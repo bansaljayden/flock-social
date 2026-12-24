@@ -8,7 +8,7 @@ const { bestTimeDayToJsDay, getLocalTime, getSeason, sleep, withCorpusWriteLock 
 
 const pool = corpusPool();
 
-// The hour axis — read this before touching the INSERT below.
+// BestTime's day starts at 6 AM, so its array index is not an hour.
 const BESTTIME_DAY_START_HOUR = 6;
 
 // The value written into ml_training_data.hour_axis by this collector.
@@ -49,10 +49,6 @@ async function ensureNameUnansweredColumn() {
   await pool.query('ALTER TABLE ml_venues ADD COLUMN IF NOT EXISTS besttime_name_unanswered_at TIMESTAMPTZ');
 }
 
-// So this checks and refuses. Without it, Postgres raises 42P10 ("no unique or
-// exclusion constraint matching the ON CONFLICT specification") once per venue,
-// the per-venue catch logs it as a batch insert error, and a run of thousands of
-// venues reports "0 rows inserted" thousands of times without ever saying why.
 const WEEKLY_SLOT_INDEX = 'ml_training_data_weekly_slot_uniq';
 async function requireSlotIndex(client, indexName) {
   const { rows } = await client.query(
@@ -93,14 +89,9 @@ function createdAfterFrom(argv) {
   return { at };
 }
 
-// the venues real users were served a crowd score for in the last 60 days come
-// first, most served first, then the rest by reviews. Every one of those
-// serves went out on the rule engine because the venue has no curve, and an
-// admission is what moves it onto the model (measured 2026-09-08: 1.82 points
-// of MAE and 11.4 of within-10 between the two). On 2026-10-06 the served
-// venues among the retry-eligible misses sat at ranks 3 to 217 by reviews, so a
-// month spent by reviews alone reached few of them. The ORDER BY is one of two
-// fixed strings; nothing from argv is spliced into the SQL.
+// Venues real users were shown a score for in the last 60 days come first, then the rest by
+// reviews: without a curve each of those scores came from the rule engine. The ORDER BY is one of
+// two fixed strings; nothing from argv is spliced into the SQL.
 const NAME_UNANSWERED_LAST = `CASE WHEN besttime_attempted_at IS NULL
                                     OR besttime_name_unanswered_at > besttime_attempted_at
                                   THEN besttime_name_unanswered_at END ASC NULLS FIRST`;
@@ -283,14 +274,10 @@ async function collectWeekly() {
     console.log(`[ML:Weekly] ${admissions.byName} by-name lookups: each spends one of this month's 100 new-venue admissions.`);
   }
 
-  // The bill, said out loud before the first call: by-id refreshes are 1
-  // credit, by-name first-time lookups are 2, and a 404 still bills 1.
   const estCredits = venues.reduce((sum, v) => sum + (v.besttime_venue_id ? 1 : 2), 0);
   console.log(`[ML:Weekly] Estimated credits this run: ~${estCredits} `
     + `(Basic metered ~$${(estCredits * 0.04).toFixed(2)}, Pro metered ~$${(estCredits * 0.009).toFixed(2)}).`);
 
-  // The same hard ceiling collectRealtime has, because an estimate printed a moment
-  // before the money leaves is a receipt, not a guard.
   const maxCredits = credits.value;
   if (estCredits > maxCredits) {
     console.error(
@@ -311,8 +298,7 @@ async function collectWeekly() {
   let newRows = 0;
   let skipped = 0;
 
-  // Resilient query helper — retries up to 3× on transient pg pool errors (ECONNRESET /
-  // ETIMEDOUT / connection terminated).
+  // Retries up to 3 times on transient connection errors.
   const safeQuery = async (sql, params) => {
     let lastErr;
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -384,13 +370,8 @@ async function collectWeekly() {
 
       // Update besttime_venue_id if we got one + mark found
       if (forecast.venueId && !venue.besttime_venue_id) {
-        // The forecast was already paid for by the lookup that revealed the
-        // id; what is refused is storing it twice. The venue is left unmapped
-        // and marked rather than retried forever: besttime_status = 'duplicate'
-        // is the same vocabulary scripts/ml/repairBestTimeDiscoveredVenues.js
-        // writes on the losing row of an existing pair, so a later reader has
-        // one word to look for. The run continues; this is not a per-venue
-        // failure.
+        // Another row already holds this id. This one is marked 'duplicate' (as
+        // repairBestTimeDiscoveredVenues.js does) and left unmapped, not retried forever.
         let holder = null;
         try {
           holder = await withCorpusWriteLock(pool, async (client) => {
@@ -470,17 +451,13 @@ async function collectWeekly() {
       let insertFailed = false;
       const params = [];
       const valueRows = [];
-      // The slot -> (day, hour) transform is a rotation of the 168-cell week, so
-      // a well-formed forecast cannot produce the same cell twice. A vendor
-      // response that repeats a day CAN, and `ON CONFLICT ... DO UPDATE` raises
-      // 21000 ("cannot affect row a second time") when one statement hits the
-      // same key twice — which would throw away the whole venue's week over a
-      // vendor glitch. Keep the first occurrence of each cell instead.
+      // A vendor answer that repeats a day would put one cell in the statement twice, which
+      // Postgres refuses (21000) for the whole week, so the first of each cell is kept.
       const seenCells = new Set();
       let duplicateCells = 0;
       for (const day of forecast.days) {
         const jsDayOfWeek = bestTimeDayToJsDay(day.dayInt);
-        // `slot` is BestTime's array index, NOT an hour. See "The hour axis" above.
+        // `slot` is BestTime's array index, NOT an hour.
         for (let slot = 0; slot < day.hours.length && slot < 24; slot++) {
           const busyness = day.hours[slot];
           if (busyness == null) continue;
@@ -517,10 +494,8 @@ async function collectWeekly() {
       let vanished = false;
       if (valueRows.length > 0) {
         try {
-          // The venue list was read when the run began, which can be hours ago, so the row and its
-          // BestTime id are checked again inside the write's transaction, under the lock
-          // repairBestTimeDiscoveredVenues.js also takes. Otherwise a deleted or remapped venue
-          // would lose the rows or file them under another name.
+          // The list is hours old by now, so the row and its BestTime id are checked again inside
+          // the write's transaction, under the lock repairBestTimeDiscoveredVenues.js takes.
           const res = await withCorpusWriteLock(pool, async (client) => {
             const { rows: still } = await client.query(
               'SELECT 1 FROM ml_venues WHERE id = $1 AND besttime_venue_id IS NOT DISTINCT FROM $2',
@@ -580,9 +555,6 @@ async function collectWeekly() {
           if (!res) {
             vanished = true;
           } else {
-            // The old log said "168 rows inserted" for a run that inserted nothing, which
-            // is the same class of untruth that let the missing unique index hide for so
-            // long.
             venueRows = res.rows.length;
             venueNew = res.rows.filter((r) => r.inserted).length;
           }
@@ -628,7 +600,6 @@ async function collectWeekly() {
         break;
       }
       await stampFailedAsk(venue);
-      // A 503 is BestTime asking for space, so it gets its OWN budget.
       const throttled = err && /503/.test(String(err.message || ''));
       if (throttled) {
         consecutiveThrottles++;
@@ -640,7 +611,6 @@ async function collectWeekly() {
         await sleep(60000);
         continue;
       }
-      // Per-venue errors must NOT kill the run. Log, count, sleep, continue.
       consecutiveErrors++;
       console.error(`  [PER-VENUE ERROR ${consecutiveErrors}] ${describeError(err)}`);
       if (consecutiveErrors >= 10) {
@@ -674,7 +644,6 @@ module.exports = {
   WEEKLY_SLOT_INDEX,
 };
 
-// Allow direct execution
 if (require.main === module) {
   run().catch(err => {
     console.error(`[ML:Weekly] Fatal error: ${describeError(err)}`);

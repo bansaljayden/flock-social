@@ -1,14 +1,6 @@
-// BestTime's search answers with a BestTime venue id and no Google place id, so
-// the insert below built one — `bt_${venue.venue_id}` — and upserted
-// `ON CONFLICT (google_place_id)`. ml_venues is UNIQUE on google_place_id and
-// on nothing else, so a venue already stored under its REAL Google place id did
-// not conflict with anything: it got a SECOND row under the pseudo id, carrying
-// the same besttime_venue_id.
-//
-// The arbiter is now besttime_venue_id, which is the thing BestTime is actually
-// identifying, and migration 060 gives that column the unique index that makes
-// the clause enforceable. scripts/ml/repairBestTimeDiscoveredVenues.js merges
-// the groups already stored.
+// BestTime's search answers with a BestTime venue id and no Google place id, so the insert below
+// stores a pseudo one (`bt_...`). The row's identity is besttime_venue_id, which has a unique
+// index since migration 060.
 
 // backend/.env only when this file is the command run: harvestVenueFilter.js
 // requires it for requireVenueIdIndex, and an offline import must load no key.
@@ -17,8 +9,6 @@ if (require.main === module) require('dotenv').config({ path: require('path').jo
 const { corpusPool } = require('./corpusPool');
 const { bestTimeDayToJsDay, sleep } = require('./config');
 const { labelFor, describeError, describeDbError, safeText } = require('./logSafe');
-// A second copy here is how the two would drift, and a six-hour drift in this column is
-// the defect that made a dinner restaurant read 20% at 6 PM.
 const {
   bestTimeSlotToLocal, venueCalendar, requireSlotIndex,
   HOUR_AXIS_VENUE_LOCAL, WEEKLY_SLOT_INDEX,
@@ -150,19 +140,11 @@ async function pollResults(jobId, collectionId) {
   return [];
 }
 
-// The name of the unique index migration 060 builds. Named here rather than
-// spelled inline so the refusal below, the ON CONFLICT clause and the repair
-// script cannot drift apart about which index they mean.
+// Built by migration 060.
 const VENUE_ID_INDEX = 'ml_venues_besttime_venue_id_uniq';
 
-// Same refusal collectWeekly.requireSlotIndex makes, for the same reason and
-// with a different remedy. A missing COLUMN can be created from a collector; a
-// missing unique INDEX cannot, because building one means first deciding what
-// to do with the duplicates the database is already holding, and here that
-// decision is a merge across two venue rows. Without this check Postgres raises
-// 42P10 ("no unique or exclusion constraint matching the ON CONFLICT
-// specification") once per venue, the per-venue catch logs it as a failed
-// insert, and a run of thousands of venues says nothing about why.
+// A missing index is refused, not built: building it first means merging the duplicate venue rows
+// (repairBestTimeDiscoveredVenues.js). Without this check every insert fails with 42P10.
 async function requireVenueIdIndex(client) {
   const { rows } = await client.query(
     `SELECT i.indisvalid
@@ -193,8 +175,6 @@ async function requireVenueIdIndex(client) {
 async function upsertVenue(venue, cityKey, city) {
   const category = mapCategory(venue.venue_type || venue.venue_name);
 
-  // A pseudo google_place_id is still minted, because google_place_id is NOT NULL and
-  // BestTime's search does not return one.
   const pseudoPlaceId = `bt_${venue.venue_id}`;
 
   const result = await pool.query(
@@ -225,14 +205,8 @@ async function upsertVenue(venue, cityKey, city) {
     ]
   );
 
-  // DO UPDATE SET updated_at, and NOTHING ELSE, which is deliberate. The row we
-  // conflicted with is either a venue Google gave us (rating, review count,
-  // price level, a real category) or an earlier discovery of this same BestTime
-  // venue. Everything in EXCLUDED is either equal to what is stored or poorer
-  // than it: Willow Grove Park is a 'mall' with 9,880 reviews in Google's
-  // record and a 'park' with none in BestTime's. Overwriting would be the same
-  // defect in a quieter form. DO NOTHING would be tempting and is wrong: it
-  // returns no row, and the id is what the forecast attaches to.
+  // Only updated_at: the row held is Google's record or an earlier discovery, never poorer than
+  // this one. DO NOTHING would return no row, and the forecast needs its id.
   return result.rows[0];
 }
 
@@ -319,7 +293,6 @@ async function insertForecastData(dbVenue, venue, city) {
         );
         rows++;
       } catch (err) {
-        // EVERY error is printed now.
         console.error(`  Row insert error (${err.code || 'no code'}): ${describeDbError(err)}`);
       }
     }
@@ -420,7 +393,6 @@ module.exports = {
   VENUE_ID_INDEX,
 };
 
-// Allow direct execution — and ONLY direct execution.
 if (require.main === module) {
   discover().catch(err => {
     console.error(`[ML:BTSearch] Fatal error: ${describeError(err)}`);
