@@ -258,7 +258,7 @@ describe('/new-years-eve/<area>', () => {
     const boxes = ['Where', 'Place 2', 'Place 3', 'Place 4'].map((label) => screen.getByLabelText(label).value);
     expect(boxes).toEqual(asked(planHref(area, places)).getAll('where'));
     const first = places.map((p) => p.at).sort()[0];
-    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent)
+    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent.replace(/ ET$/, ''))
       .toBe(new Date(2026, 11, 31, ...first.split(':').map(Number)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
   });
 });

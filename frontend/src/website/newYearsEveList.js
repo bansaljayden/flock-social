@@ -1,7 +1,7 @@
 // The words and links of /new-years-eve (NewYearsEve.js), from the places in newYearsEve.json.
 import { NEW_YEARS_EVE } from './tonightNow';
 import { ownerOf } from './ownersNights';
-import { whereOf } from './tonightList';
+import { sameSpot, startWith } from './tonightList';
 
 // id, its heading, its word in a title.
 const KINDS = [
@@ -15,14 +15,12 @@ const KINDS = [
 ];
 const YEAR = NEW_YEARS_EVE.slice(0, 4);
 
-const samePlace = (a) => (b) => a.n === b.n && a.t === b.t;
-
 /** An area with the parties that owners have changed since the site was built (ownersNights.js). */
 export const asOwnersSay = (area, owners) => {
   if (owners.size === 0) return area;
   const stands = (place) => ownerOf(owners, place).same.some(([day, at]) => day === NEW_YEARS_EVE && at === place.at);
   const owned = area.places.filter((place) => ownerOf(owners, place));
-  const changed = owned.filter((place, i) => owned.findIndex(samePlace(place)) === i).flatMap((place) => ownerOf(owners, place).nights
+  const changed = owned.filter((place, i) => owned.findIndex(sameSpot(place)) === i).flatMap((place) => ownerOf(owners, place).nights
     .filter(([, , , , until]) => until === NEW_YEARS_EVE)
     .map(([, at, w]) => ({ n: place.n, t: place.t, u: place.u, k: place.k, w, at })));
   return { ...area, places: [...area.places.filter((place) => !ownerOf(owners, place) || stands(place)), ...changed] };
@@ -38,11 +36,9 @@ export const groupsOf = (area) => KINDS.map(([id, title]) => ({
 })).filter((group) => group.places.length > 0);
 
 /** The start form with these places filled in, at the hour of the first of them. */
-export const planHref = (area, places) => {
-  const q = new URLSearchParams({ plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort()[0] });
-  for (const place of places) q.append('where', whereOf(area, place));
-  return `/start#${q}`;
-};
+export const planHref = (area, places) => startWith(area, places, {
+  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort()[0],
+});
 
 const LINK = 'Pick up to four and friends vote on one link.';
 

@@ -1,5 +1,5 @@
 // The words and links of /things-to-do (ThingsToDo.js), from the places in thingsToDo.json.
-import { whereOf } from './tonightList';
+import { startWith } from './tonightList';
 
 // id, its heading, its chip, its word in a description.
 const KINDS = [
@@ -60,11 +60,16 @@ export const planNameOf = (places) => {
   return first ? first.name : 'Hang out';
 };
 
-/** The start form with these places filled in (startHref in tonightList.js says why after a #). */
+// The kinds that keep earlier hours than a night out, for the hours the form offers (StartPlan.js).
+const OPEN = new Map([['museums', 'day'], ['outside', 'day'], ['make', 'afternoon'], ['sports', 'afternoon']]);
+
+/** The start form with these places filled in. */
 export const planHref = (area, places) => {
-  const q = new URLSearchParams({ plan: planNameOf(places) });
-  for (const place of places) q.append('where', whereOf(area, place));
-  return `/start#${q}`;
+  const hours = places.map(({ k }) => OPEN.get(k));
+  return startWith(area, places, {
+    plan: planNameOf(places),
+    ...(hours.every(Boolean) ? { open: hours.includes('day') ? 'day' : 'afternoon' } : {}),
+  });
 };
 
 const LINK = 'Pick up to four and friends vote on one link.';

@@ -4,8 +4,8 @@ const path = require('path');
 const React = require('react');
 const { act, render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/tonight.json');
-const { DAYS, nightNow } = require('../website/tonightNow');
-const { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } = require('../website/tonightList');
+const { DAYS, clockThere, momentThere, nightNow } = require('../website/tonightNow');
+const { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, startHref } = require('../website/tonightList');
 const { forTonight } = require('../../functions/_lib/tonight.js');
 const Tonight = require('../website/Tonight').default;
 
@@ -88,6 +88,14 @@ describe('what day it is where the places are', () => {
     ['2027-03-14T12:00:00Z', 'sun'], ['2027-02-28T17:00:00Z', 'sun'], ['2027-03-01T17:00:00Z', 'mon'],
   ])('%s is %s', (iso, day) => {
     expect(nightNow(new Date(iso)).day).toBe(day);
+  });
+
+  test.each([
+    ['2026-12-28T00:00:00Z', [2026, 11, 27, 19, 0, 0]], ['2027-01-01T05:00:00Z', [2027, 0, 1, 0, 0, 0]], ['2027-07-01T03:59:30Z', [2027, 5, 30, 23, 59, 30]],
+  ])('%s is on the clock there, and back', (iso, shown) => {
+    const there = clockThere(new Date(iso));
+    expect([there.getFullYear(), there.getMonth(), there.getDate(), there.getHours(), there.getMinutes(), there.getSeconds()]).toEqual(shown);
+    expect(momentThere(there).toISOString()).toBe(new Date(iso).toISOString());
   });
 
   test('a holiday today or in the six days ahead has a line under its day', () => {

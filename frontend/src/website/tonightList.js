@@ -45,19 +45,24 @@ export const inTown = (town) => {
 /** A place as the start form takes it: "The Copper Finch, Bethlehem, PA". */
 export const whereOf = (area, place) => `${place.n}, ${place.t}${/, [A-Z]{2}$/.test(place.t) ? '' : `, ${area.state}`}`;
 
+export const sameSpot = (a) => (b) => a.n === b.n && a.t === b.t;
+
+/**
+ * The start form (StartPlan.js) with these places filled in, on the clock where they are. It goes
+ * after a # because a crawler reads an address only up to there, and hundreds of filled-in forms are
+ * one page to a search engine.
+ */
+export const startWith = (area, places, filled) => {
+  const q = new URLSearchParams({ ...filled, zone: 'ET' });
+  for (const place of places) q.append('where', whereOf(area, place));
+  return `/start#${q}`;
+};
+
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
 
-/**
- * The start form (StartPlan.js) filled in with one night. It goes after a # because a crawler reads
- * an address only up to there, and hundreds of filled-in forms are one page to a search engine.
- */
-export const startHref = (area, place, [day, at, what]) => `/start#${new URLSearchParams({
-  plan: PLAN_NAMES[what] || what,
-  on: day,
-  at,
-  where: whereOf(area, place),
-})}`;
+/** The start form filled in with one night. */
+export const startHref = (area, place, [day, at, what]) => startWith(area, [place], { plan: PLAN_NAMES[what] || what, on: day, at });
 
 /** An area with the nights that owners have changed since the site was built (ownersNights.js). */
 export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {

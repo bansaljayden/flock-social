@@ -79,6 +79,13 @@ describe('the places', () => {
   });
 });
 
+test('a plan for somewhere open by day says so, and one with a bowling alley in it does not', () => {
+  const area = areaOf('lehigh-valley');
+  const open = (...kinds) => asked(planHref(area, kinds.map((k) => ({ k, n: k, t: 'Bethlehem', w: '' })))).get('open');
+  expect([open('museums'), open('outside', 'make'), open('make', 'sports'), open('bowling'), open('museums', 'bowling'), open('shows')])
+    .toEqual(['day', 'day', 'afternoon', null, null, null]);
+});
+
 describe('what a plan is called', () => {
   const place = (k, n, w) => ({ k, n, w });
   test.each([

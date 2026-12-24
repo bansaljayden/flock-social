@@ -2,6 +2,17 @@
 // functions/_middleware.js reads this too.
 const ZONE = 'America/New_York';
 
+/** What the clocks show where the places are, as a Date that reads the same on this one. */
+export function clockThere(at = new Date()) {
+  const is = {};
+  for (const { type, value } of new Intl.DateTimeFormat('en-US', {
+    timeZone: ZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(at)) is[type] = Number(value);
+  return new Date(is.year, is.month - 1, is.day, is.hour % 24, is.minute, is.second);
+}
+/** The moment a Date from clockThere stands for. */
+export const momentThere = (shown) => new Date(2 * shown - clockThere(shown));
+
 export const DAYS = [
   ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
   ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday'],
@@ -24,16 +35,13 @@ const holidayOn = (date) => {
  * with the place first.' } }, where through is the last of the week's seven days.
  */
 export function nightNow(now = new Date()) {
-  const at = {};
-  for (const { type, value } of new Intl.DateTimeFormat('en-US', { timeZone: ZONE, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now)) {
-    at[type] = Number(value);
-  }
+  const at = clockThere(now);
   const notes = {};
   let today = '';
   let through = '';
   let first = '';
   for (let ahead = 0; ahead < 7; ahead += 1) {
-    const date = new Date(Date.UTC(at.year, at.month - 1, at.day + ahead));
+    const date = new Date(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate() + ahead));
     const [id] = DAYS[(date.getUTCDay() + 6) % 7];
     through = date.toISOString().slice(0, 10);
     if (!ahead) [today, first] = [id, through];
