@@ -7,7 +7,7 @@ const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
 const app = read('App.js') + read('screens/ChatDetail.js') + read('screens/DmDetail.js') + read('screens/VenueDashboard.js') + read('screens/AddFriends.js')
   + read('screens/ProfileSettings.js') + read('screens/FlockDetail.js') + read('screens/CreateScreen.js')
   + read('screens/PastFlocksScreen.js') + read('screens/CalendarScreen.js') + read('screens/ChatListScreen.js')
-  + read('components/PaymentSheets.js')
+  + read('components/PaymentSheets.js') + read('components/chat/threadParts.js')
   + read('components/SearchResultsOverlay.js')
   + read('components/overlays/VenueDetailSheet.js')
   + read('components/birdie/BirdiePanel.js')
@@ -19,7 +19,7 @@ const app = read('App.js') + read('screens/ChatDetail.js') + read('screens/DmDet
 const CHAT_MODULE_FILES = [
   'components/chat/MessageList.js', 'components/chat/MessageGroup.js', 'components/chat/MessageRow.js',
   'components/chat/StatusLine.js', 'components/chat/TypingRow.js', 'components/chat/DayDivider.js',
-  'components/chat/ChatInputBar.js',
+  'components/chat/ChatInputBar.js', 'components/chat/threadParts.js',
   'components/chat/cards/VenueCardRow.js', 'components/chat/cards/BillCard.js', 'components/chat/cards/PollCard.js',
   'components/chat/cards/WhoIsHereCard.js',
   'components/chat/cards/SystemRow.js', 'components/chat/cards/NudgeRow.js',
@@ -279,7 +279,7 @@ describe('icon-only controls on the hot paths are named', () => {
   it('the scan finds the icon-only buttons rather than an empty set', () => {
     // Without this, every assertion below passes on a scan that matched nothing, which is
     // how a sweep survives the code moving out from under it.
-    expect(iconOnlyButtons.length).toBeGreaterThanOrEqual(77);
+    expect(iconOnlyButtons.length).toBeGreaterThanOrEqual(76);
   });
 
   it('every button whose only child is an icon carries a name', () => {

@@ -167,11 +167,13 @@ describe('the shell and the photo viewers are wired to it', () => {
     expect(APP).toMatch(/<div style=\{fullBleed && topIsNavy \? \{ \.\.\.styles\.notch, backgroundColor: colors\.navyBg \} : styles\.notch\}>/);
   });
 
-  test.each(['ChatDetail.js', 'DmDetail.js'])('%s holds light glyphs while its photo viewer is open', (file) => {
-    const src = read('screens', file);
-    expect(src).toMatch(/import \{ holdStatusBarOverDark \} from '\.\.\/services\/systemBars';/);
-    expect(src).toMatch(/const imageViewerOpen = !!imageViewer;\s*React\.useEffect\(\(\) => \(imageViewerOpen \? holdStatusBarOverDark\(\) : undefined\), \[imageViewerOpen\]\);/);
+  test('both chats hold light glyphs while the photo viewer is open', () => {
+    const src = read('components', 'chat', 'threadParts.js');
+    expect(src).toMatch(/const isOpen = !!viewer;\s*React\.useEffect\(\(\) => \(isOpen \? holdStatusBarOverDark\(\) : undefined\), \[isOpen\]\);/);
     // And the viewer is the full screen scrim this is for.
-    expect(src).toMatch(/\{imageViewer && \(\s*<div className="modal-backdrop" style=\{\{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba\(6,16,31,0\.92\)'/);
+    expect(src).toMatch(/<div className="modal-backdrop" style=\{\{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba\(6,16,31,0\.92\)'/);
+    for (const file of ['ChatDetail.js', 'DmDetail.js']) {
+      expect(read('screens', file)).toMatch(/<PhotoViewer photo=\{photo\}/);
+    }
   });
 });

@@ -1,10 +1,11 @@
 // A direct message thread.
 import React from 'react';
-import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
+import { sendFriendRequest, FRIEND_REQUEST_REFUSED, trackDmVenueVote, getDmMessageImage, addDmReaction, removeDmReaction, userMessage } from '../services/api';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
-import { dmStopSharingLocation, dmVoteVenue, getSocket } from '../services/socket';
+import { dmStopSharingLocation, dmVoteVenue } from '../services/socket';
 import { groupReactions } from '../components/chat/MessageRow';
 import { useStableFn } from '../components/chat/useStableFn';
+import { highlightMatches, PhotoViewer, useConnectionState, usePhotoViewer } from '../components/chat/threadParts';
 import { MessageList, StatusLine, TypingRow, VenueCardRow, ChatInputBar, ComposerPlusSheet, PinStrip, canQuote, DM_FRIEND_COLOUR } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 import { crowdChipFor } from '../lib/crowd';
@@ -17,7 +18,6 @@ import { votedFor, moveMyVote, takeBackMyVote, votersCounted } from '../lib/dmVo
 /* The keyboard lane, the same hook the flock thread calls. See the block at
    its call below, and the longer version of the reasoning in ChatDetail.js. */
 import useKeyboardComposer from '../hooks/useKeyboardComposer';
-import { holdStatusBarOverDark } from '../services/systemBars';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useSheetDrag from '../hooks/useSheetDrag';
 import Icons from '../components/ui/Icons';
@@ -25,33 +25,16 @@ import Icons from '../components/ui/Icons';
    it; the server sends it per person on each row of the DM's tally. */
 import VenueDealLine, { dealOf } from '../components/venue/VenueDealLine';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
-// The photo viewer's wait, the same one ChatDetail's viewer draws.
-import { SkeletonBlock } from '../components/ui/Skeleton';
 // Google's attribution for the venue lists and the pinned venue, and the
 // button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
-import { photoFailure } from '../lib/fullPhoto';
 
 /* The stream is the chat module's now, and this is the first screen wired to it. */
-
-// Same cadence the flock header samples at (ChatDetail SOCKET_SAMPLE_MS).
-const DM_SOCKET_SAMPLE_MS = 2000;
 
 /* One shared empty array, so a render before the thread's rows exist does not
    hand the list a fresh reference and reset its anchor. */
 const NO_DM_ROWS = [];
-
-/** A search match, highlighted where it sits. */
-const highlightMatches = (text, query) => (
-  String(text)
-    .split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
-    .map((part, pi) => (
-      part.toLowerCase() === query.toLowerCase()
-        ? <mark key={pi} style={{ background: 'var(--search-highlight)', color: 'inherit', borderRadius: '2px', padding: '0 1px' }}>{part}</mark>
-        : part
-    ))
-);
 
 export default function DmDetail({
   // Module-level helpers, constants and components that live in App.js and are shared
@@ -204,41 +187,8 @@ export default function DmDetail({
     return false;
   };
 
-  // Three states, not two, with the same sampling and the same words as the flock header.
-  const readConnection = () => {
-    if (getSocket()?.connected) return 'online';
-    if (isDeviceOffline()) return 'offline';
-    return 'reconnecting';
-  };
-  // Full-size photo viewer, the same shape ChatDetail carries: history rows hold only the
-  // thumbnail, the original is one gated fetch away.
-  const [imageViewer, setImageViewer] = React.useState(null);
-  // Light glyphs over the viewer's near-black scrim, as in ChatDetail.
-  const imageViewerOpen = !!imageViewer;
-  React.useEffect(() => (imageViewerOpen ? holdStatusBarOverDark() : undefined), [imageViewerOpen]);
-  const openImageViewer = (m) => {
-    if (m.image_url) { setImageViewer({ src: m.image_url }); return; }
-    // Only this message's answer replaces this message's loading state: see the same
-    // viewer in ChatDetail.js.
-    setImageViewer({ loading: true, id: m.id, thumb: m.thumb_url || m.thumb || null });
-    getDmMessageImage(m.id)
-      .then((d) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { src: d.image } : prev)))
-      .catch((err) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? photoFailure(err, m) : prev)));
-  };
-
-  const [connectionState, setConnectionState] = React.useState(readConnection);
-  React.useEffect(() => {
-    const sample = () => setConnectionState(readConnection());
-    sample();
-    const id = setInterval(sample, DM_SOCKET_SAMPLE_MS);
-    window.addEventListener('online', sample);
-    window.addEventListener('offline', sample);
-    return () => {
-      clearInterval(id);
-      window.removeEventListener('online', sample);
-      window.removeEventListener('offline', sample);
-    };
-  }, []);
+  const photo = usePhotoViewer('image_url', getDmMessageImage);
+  const connectionState = useConnectionState();
 
   /* The rows the stream draws Two arrays, and the distinction between them is load
      bearing. */
@@ -418,7 +368,7 @@ export default function DmDetail({
   };
   // A notification tapped for this same chat: what was open over it closes.
   React.useEffect(() => {
-    setImageViewer(null);
+    photo.close();
     setDmPlusOpen(false);
     setDmActionRect(null);
   }, [tapSeq]);
@@ -496,7 +446,7 @@ export default function DmDetail({
   const stableDmLoadOlder = useStableFn(() => loadOlderDms(selectedDmId, oldestServerId(dmSourceRows)));
   const stableDmLongPress = useStableFn((m, detail) => openDmActions(m, detail));
   const stableDmSwipeReply = useStableFn((m) => startDmReply(m));
-  const stableDmOpenImage = useStableFn((m) => openImageViewer(originalDmRow(m)));
+  const stableDmOpenImage = useStableFn((m) => photo.open(originalDmRow(m)));
   const stableDmReactionTap = useStableFn((emoji, m) => toggleDmReaction(emoji, m));
 
   /* Every child of this component renders after this line, so a row drawn in this render
@@ -937,40 +887,7 @@ export default function DmDetail({
         </div>
       )}
 
-      {/* Image preview modal */}
-      {/* The flock side has never worked that way. */}
-
-      {/* Messages area */}
-      {imageViewer && (
-        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba(6,16,31,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-        <DialogBehavior onClose={() => setImageViewer(null)} label="Photo" />
-          <button aria-label="Close photo" className="hit44" onClick={() => setImageViewer(null)} style={{ position: 'absolute', top: 'calc(var(--safe-top) + 14px)', right: '14px', width: '40px', height: '40px', borderRadius: 'var(--r-pill)', border: 'none', background: 'rgba(255,255,255,0.16)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1 }}>{Icons.x('white', 18)}</button>
-          {imageViewer.src ? (
-            <img src={imageViewer.src} alt="Full size" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)' }} />
-          ) : imageViewer.error ? (
-            <div style={{ textAlign: 'center' }}>
-              <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', margin: 0 }}>{imageViewer.error}</p>
-              {imageViewer.retry && (
-                <button type="button" className="hit44" onClick={() => openImageViewer(imageViewer.retry)} style={{ marginTop: '14px', minHeight: '44px', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid rgba(255,255,255,0.5)', background: 'transparent', color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
-              )}
-            </div>
-          ) : (
-            /* While the original is fetched, the row's own thumbnail, as in ChatDetail's
-               viewer, which says why, with the sentence beside the busy picture as it is
-               there. */
-            <>
-              <span className="sr-only" role="status">Loading the full photo</span>
-              <div aria-busy="true" style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {imageViewer.thumb ? (
-                  <img src={imageViewer.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)', filter: 'blur(4px)' }} />
-                ) : (
-                  <SkeletonBlock dark width="min(80vw, 320px)" height="min(80vw, 320px)" radius="var(--r-sm)" />
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      <PhotoViewer photo={photo} DialogBehavior={DialogBehavior} />
 
       {/* Rows, not messages: dmRows is the search-filtered, quote-resolved,
           match-highlighted view of the thread. */}
@@ -1169,7 +1086,7 @@ export default function DmDetail({
               <button aria-label="Unsend message" className="hit44" onClick={(e) => { e.stopPropagation(); const id = dmActionMessage.id; closeDmActions(); handleUnsendDm(id); }} style={{ fontSize: 'var(--t-meta)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 6px', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', fontWeight: '600' }} title="Unsend">Unsend</button>
             )}
             {dmActionMessage.message_type === 'image' && (dmActionMessage.image_url || dmActionMessage.thumb_url) && (
-              <button aria-label="View photo full size" className="hit44" onClick={(e) => { e.stopPropagation(); const m = dmActionMessage; closeDmActions(); openImageViewer(m); }} style={{ fontSize: 'var(--t-body)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 6px', borderRadius: 'var(--r-sm)', color: colors.navy, fontWeight: '600' }} title="View photo">{Icons.eye(colors.navy, 14)}</button>
+              <button aria-label="View photo full size" className="hit44" onClick={(e) => { e.stopPropagation(); const m = dmActionMessage; closeDmActions(); photo.open(m); }} style={{ fontSize: 'var(--t-body)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 6px', borderRadius: 'var(--r-sm)', color: colors.navy, fontWeight: '600' }} title="View photo">{Icons.eye(colors.navy, 14)}</button>
             )}
             {canQuote(dmActionMessage) && (
               <button aria-label="Reply" className="hit44" onClick={(e) => { e.stopPropagation(); startDmReply(dmActionMessage); }} style={{ fontSize: 'var(--t-body)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 6px', borderRadius: 'var(--r-sm)', color: colors.navy, fontWeight: '600' }} title="Reply">{Icons.reply(colors.navy, 14)}</button>
