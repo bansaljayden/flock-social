@@ -88,7 +88,7 @@ describe('a photo sent while replying', () => {
   test('the plan chat sends the quote with it and takes the bar down', () => {
     const fn = APP.slice(APP.indexOf('const shareImageToChat = useCallback('), APP.indexOf('const handleChatImageSelect = useCallback('));
     expect(fn).toMatch(/const quoting = flockReplyingTo;\s*setFlockReplyingTo\(null\);/);
-    expect(fn).toMatch(/message_type: 'image',\s*image_url: image,\s*\.\.\.\(quoting \? \{\s*reply_to_id: quoting\.id,/);
+    expect(fn).toMatch(/message_type: 'image',\s*image_url: image,\s*\.\.\.quoteFields\(quoting\),/);
     expect(fn).toMatch(/\}, \[pendingImage, transmitFlockMessage, setChatInput, flockReplyingTo\]\);/);
   });
 });

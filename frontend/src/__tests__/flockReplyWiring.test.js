@@ -76,7 +76,8 @@ describe('the send path', () => {
     // Read first, then cleared, then sent. The other order sends nothing.
     const readAt = body.indexOf('const quoting = flockReplyingTo;');
     const clearAt = body.indexOf('setFlockReplyingTo(null);');
-    const sendAt = body.indexOf('transmitFlockMessage(selectedFlockId, text, quoting');
+    const sendAt = body.indexOf('transmitFlockMessage(selectedFlockId, text, quoteFields(quoting));');
+    expect(slice(appSrc, 'const quoteFields = ', 300)).toContain('reply_to_id: m.id,');
     expect(readAt).toBeGreaterThan(-1);
     expect(clearAt).toBeGreaterThan(readAt);
     expect(sendAt).toBeGreaterThan(clearAt);

@@ -1901,6 +1901,11 @@ const colorsDark = {
 // eslint-disable-next-line no-unused-vars
 const colors = colorsLight;
 
+const quoteFields = (m) => (m ? {
+  reply_to_id: m.id,
+  reply_to: { id: m.id, text: m.text, sender: m.sender, senderId: m.senderId, message_type: m.message_type || 'text' },
+} : {});
+
 const liveSensorCard = (payload, prev) => ({
   sensor_data: {
     venue_place_id: payload.venue_place_id,
@@ -9782,18 +9787,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       typingActiveRef.current = false;
       const quoting = flockReplyingTo;
       setFlockReplyingTo(null);
-      transmitFlockMessage(selectedFlockId, text, quoting
-        ? {
-          reply_to_id: quoting.id,
-          reply_to: {
-            id: quoting.id,
-            text: quoting.text,
-            sender: quoting.sender,
-            senderId: quoting.senderId,
-            message_type: quoting.message_type || 'text',
-          },
-        }
-        : {});
+      transmitFlockMessage(selectedFlockId, text, quoteFields(quoting));
     }
   }, [selectedFlockId, transmitFlockMessage, flockReplyingTo]);
 
@@ -9935,16 +9929,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     transmitFlockMessage(flockId, caption, {
       message_type: 'image',
       image_url: image,
-      ...(quoting ? {
-        reply_to_id: quoting.id,
-        reply_to: {
-          id: quoting.id,
-          text: quoting.text,
-          sender: quoting.sender,
-          senderId: quoting.senderId,
-          message_type: quoting.message_type || 'text',
-        },
-      } : {}),
+      ...quoteFields(quoting),
     });
   }, [pendingImage, transmitFlockMessage, setChatInput, flockReplyingTo]);
 
