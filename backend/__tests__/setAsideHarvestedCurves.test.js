@@ -2,29 +2,17 @@
 // Run: node --test __tests__/setAsideHarvestedCurves.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('setAsideHarvestedCurves');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_setaside_test`;
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('setAsideHarvestedCurves');
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-set-aside';
 
 const { migrate } = require('../db/migrate');
 const { setAside, restore, LIVE, SET_ASIDE } = require('../scripts/ml/setAsideHarvestedCurves');
 
-let pg;
 let pool;
-let dataDir;
 const quiet = () => {};
 
 async function venue(place, status) {
@@ -49,11 +37,8 @@ const indexNames = async (table) => (await pool.query(
 const exists = async (name) => (await pool.query('SELECT to_regclass($1) IS NOT NULL AS present', [name])).rows[0].present;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-setaside-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'setAsideHarvestedCurves', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_setaside_test');
-  pool = new Pool({ connectionString: CONN });
+  await db.open();
+  pool = new Pool({ connectionString: db.url });
   await migrate(pool);
   await venue('ChIJsetAsideLive1', 'found');
   await venue('ChIJsetAsideLive2', null);
@@ -67,11 +52,7 @@ test.before(async () => {
   await curve('ChIJsetAsideNoVenue', 10);
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'setAsideHarvestedCurves');
-});
+test.after(() => db.stop(pool));
 
 test('the dry run counts the slots it would keep and writes nothing', async () => {
   const before = await rowsOf(LIVE);
