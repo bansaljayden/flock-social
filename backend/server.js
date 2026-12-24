@@ -1227,6 +1227,8 @@ let neighborProbeInterval = null;
 let neighborProbeKickoff = null;
 let venueClaimSweepInterval = null;
 let venueClaimSweepKickoff = null;
+let venueClaimAskInterval = null;
+let venueClaimAskKickoff = null;
 
 async function boot() {
   try {
@@ -1390,6 +1392,11 @@ async function boot() {
   venueClaimSweepInterval = setInterval(sweepPendingClaims, CLAIM_SWEEP_INTERVAL_MS);
   venueClaimSweepKickoff = setTimeout(sweepPendingClaims, CLAIM_SWEEP_KICKOFF_MS);
 
+  // An owner who finished set-up without asking to be verified is asked for, ten seconds later.
+  const { requestForgottenClaims } = require('./services/venueClaimDecision');
+  venueClaimAskInterval = setInterval(requestForgottenClaims, CLAIM_SWEEP_INTERVAL_MS);
+  venueClaimAskKickoff = setTimeout(requestForgottenClaims, CLAIM_SWEEP_KICKOFF_MS + 10 * 1000);
+
   // The money watch. Registered LAST because it reads what the others spend,
   // and every read is non-consuming. See its block above for why it exists.
   const moneyWatch = () => runMoneyWatch().catch((e) => console.error('[moneyWatch] sweep failed:', e && e.message));
@@ -1453,6 +1460,8 @@ function shutdown(signal) {
   if (neighborProbeKickoff) clearTimeout(neighborProbeKickoff);
   if (venueClaimSweepInterval) clearInterval(venueClaimSweepInterval);
   if (venueClaimSweepKickoff) clearTimeout(venueClaimSweepKickoff);
+  if (venueClaimAskInterval) clearInterval(venueClaimAskInterval);
+  if (venueClaimAskKickoff) clearTimeout(venueClaimAskKickoff);
   if (moneyWatchInterval) clearInterval(moneyWatchInterval);
   if (moneyWatchKickoff) clearTimeout(moneyWatchKickoff);
 

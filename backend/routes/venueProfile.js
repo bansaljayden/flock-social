@@ -27,10 +27,8 @@ const { rejectIfProfane } = require('../utils/moderation');
 const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueEntitlements');
 // Whether the Monday digest sends at all (DIGEST_ENABLED).
 const { digestEnabled } = require('../services/venueDigest');
-// The verification request has to reach a person, not just a column.
-const emailService = require('../services/emailService');
 // A request whose owner's confirmed address is on the listing's own website is decided at once.
-const { autoVerifyClaim, notifyVerifiedAutomatically, sendClaimNotice, ownerWords } = require('../services/venueClaimDecision');
+const { autoVerifyClaim, notifyVerifiedAutomatically, notifyVerificationRequested } = require('../services/venueClaimDecision');
 // Is the claimed place in the corpus the model runs on?
 const {
   checkCorpusMembership, corpusSummary, hasModelBackedData, CORPUS_TTL_MS,
@@ -185,36 +183,6 @@ function profileView(row) {
       ? 'verified'
       : (row.verification_requested_at ? 'pending' : 'unverified'),
   };
-}
-
-// A log line always, and an email when RESEND_API_KEY is set.
-async function notifyVerificationRequested(profile) {
-  const name = ownerWords(profile.business_name, 200) || 'A venue';
-  console.log(
-    `[venue-verification] profile #${profile.id} (${name}) requested verification. `
-    + `Place ${profile.google_place_id}, owner ${emailService.maskAddress(profile.owner_email)}. `
-    + 'Queue: GET /api/admin/venues/unverified. Decide: PUT /api/admin/venues/'
-    + `${profile.id}/verify with googlePlaceId ${profile.google_place_id}.`
-  );
-
-  // The page with the Verify button, so the decision is one tap from a phone.
-  const board = `${emailService.baseWebUrl()}/admin/moderation`;
-  const next = `Check that this account runs the listing, then verify it on ${board}, signed in to the app as the admin account. By hand it is PUT /api/admin/venues/${profile.id}/verify with the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
-
-  const result = await sendClaimNotice(profile, name, {
-    subject: `Venue verification requested: ${name}`,
-    lead: `${name} asked to be verified on Flock.`,
-    board,
-    link: 'Open the venue claims',
-    next,
-  });
-  if (!result.sent) {
-    console.error(
-      `[venue-verification] profile #${profile.id}: the operator email did not go out `
-      + `(${result.error || result.reason || 'skipped'}). The log line above is the only `
-      + 'record that this claim is waiting.'
-    );
-  }
 }
 
 // The three owner-typed intake strings, screened together. Returns true when a
