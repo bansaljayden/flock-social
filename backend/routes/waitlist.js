@@ -6,15 +6,13 @@ const { sendWaitlistConfirmation } = require('../services/emailService');
 // Shape before content — see validators/shape.js.
 const { EMAIL_FORM, requireScalarBody, rejectInvalid } = require('../validators/shape');
 
-// Budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
-// In-memory is fine on the single-instance deployment.
+// 3 signups an hour per address, 500 confirmation emails a day.
 const ipHourly = new Map(); // ip -> { count, resetAt }
 let dailySends = { count: 0, resetAt: 0 };
 const WAITLIST_IP_HOURLY = 3;
 const WAITLIST_GLOBAL_DAILY = 500;
 
-// Charged on every request (that's the abuse signal), unlike the global send budget
-// below.
+// On every request.
 function allowWaitlistSignup(req) {
   const now = Date.now();
   const ip = req.ip || 'unknown';
@@ -31,8 +29,7 @@ function allowWaitlistSignup(req) {
   return true;
 }
 
-// The global budget exists to bound outbound MAIL, so it is spent only when an email is
-// actually sent.
+// Only when an email is sent.
 function claimWaitlistSend() {
   const now = Date.now();
   if (now > dailySends.resetAt) {
@@ -43,16 +40,13 @@ function claimWaitlistSend() {
   return true;
 }
 
-// Handing it back keeps the budget's own rule — spent only when an email is actually sent
-// — true in keyless deployments too.
+// Nothing was sent, so nothing is spent.
 function refundWaitlistSend() {
   if (dailySends.count > 0) dailySends.count -= 1;
 }
 
-// POST /api/waitlist — no auth required
 router.post('/',
-  // Scalars first: isEmail passes `{"email": ["a@b.com"]}` and the array would reach waitlist.email
-  // as a 500, on a route anyone can call.
+  // isEmail accepts ["a@b.com"], which would be a 500 at the column.
   requireScalarBody,
   body('email').trim().isEmail().normalizeEmail(EMAIL_FORM).withMessage('Valid email is required'),
   async (req, res) => {
