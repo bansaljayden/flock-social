@@ -8353,8 +8353,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setBudgetStatus(null);
         if (err?.status !== 404) setMoneyError(userMessage(err, 'The money side of this plan did not load.'));
       });
-    /* The leave route then refused everyone it named with "settle your share first", and
-       nothing on screen could. */
     setBillSplit(prev => (prev && String(prev.flockId) !== String(flockId) ? null : prev));
     setBudgetStatus(prev => (prev && String(prev.flockId) !== String(flockId) ? null : prev));
     getBillSplit(flockId)
@@ -8366,35 +8364,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, []);
 
-  /* The Try again behind a failed money read. Same reason as
-     reloadFlockMessages: the prop bag binds names, so the id closes over
-     here, and it sits below loadMoneyState because it names it in a
-     dependency array. */
+  // Sits below loadMoneyState because it names it in a dependency array.
   const reloadMoneyState = useCallback(
     () => { if (selectedFlockId) loadMoneyState(selectedFlockId); },
     [loadMoneyState, selectedFlockId],
   );
 
-  // A notification tap on a cold start opens a plan before GET /api/flocks has answered, and the
-  // plan's own reads write into rows that are not there yet. A read that found no row to land in is
-  // noted here, by plan and by read, and run again once the list brings the row. (A DM's missing
-  // row is built by loadDmMessages; a plan's carries too much that only the list knows.)
+  // A notification tap on a cold start reads a plan before the list has its row. A read with no row
+  // to land in is noted here and run again once the row arrives.
   const rowlessReadsRef = useRef(new Map());
   const noteRowlessRead = useCallback((flockId, read) => {
     if (flocksRef.current.some(f => f.id === flockId)) return;
     const reads = rowlessReadsRef.current.get(flockId) || new Set();
     reads.add(read);
     rowlessReadsRef.current.set(flockId, reads);
-    // A tally with no row to land in was not read, whatever loadFlockVotes
-    // recorded on its way through, so the nudge waits for the real one.
+    // No row to land in means the tally was not read, so the nudge waits for the real one.
     if (read === 'votes') votesLoadedRef.current.delete(flockId);
   }, []);
-  // Only for the plan still on screen. The row can land after the person has
-  // moved to another plan, and the history read's spinner and error line are
-  // the chat screen's, not the plan's, so a late row flashed a skeleton over
-  // a different chat; the retry count re-runs the plan screen's read for
-  // whatever plan it shows. A plan that has been left needs nothing here: the
-  // screen that opens it next reads all of it on the way in.
+  // Only for the plan still on screen: a late row must not flash a skeleton over a different chat.
   const rereadRowlessFlock = useCallback((flockId) => {
     const reads = rowlessReadsRef.current.get(flockId);
     if (!reads) return;
@@ -8406,11 +8393,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (reads.has('roster')) refreshFlockRoster(flockId);
     if (reads.has('votes')) loadFlockVotes(flockId);
     if (inChat && reads.has('messages')) loadFlockMessages(flockId, { showSpinner: true });
-    // The plan screen's read is its effect below, which its retry count runs
-    // again.
     if (onPlan && reads.has('plan')) setRosterAttempt(n => n + 1);
   }, [refreshFlockRoster, loadFlockVotes, loadFlockMessages, selectedFlockId, currentScreen]);
-  // Checked whenever the list changes, which is when a row can arrive.
   React.useLayoutEffect(() => {
     if (rowlessReadsRef.current.size === 0) return;
     for (const flockId of [...rowlessReadsRef.current.keys()]) {
@@ -8420,37 +8404,32 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   useEffect(() => {
     if (currentScreen === 'chatDetail' && selectedFlockId) {
-      // Leave previous room — unless a live location share is still running in it.
+      // Leave the previous room, unless a live location share is still running in it.
       if (prevFlockIdRef.current && prevFlockIdRef.current !== selectedFlockId
           && sharingLocationRef.current !== prevFlockIdRef.current) {
         leaveFlock(prevFlockIdRef.current);
       }
       prevFlockIdRef.current = selectedFlockId;
 
-      // Join socket room
       joinFlock(selectedFlockId);
 
-      // The three reads below write into this plan's row.
       const enteredId = selectedFlockId;
 
-      // Fetch flock members + momentum
       refreshFlockRoster(enteredId).then(() => noteRowlessRead(enteredId, 'roster'));
 
-      // Votes already cast (members + guests), so the panel isn't blank
+      // Votes already cast, so the panel isn't blank.
       loadFlockVotes(enteredId).then(() => noteRowlessRead(enteredId, 'votes'));
 
-      // Skip message fetch for just-created flocks (we already have the messages locally)
+      // A just-created flock has its messages already.
       if (newlyCreatedFlockRef.current === selectedFlockId) {
         newlyCreatedFlockRef.current = null;
       } else {
-        // Fetch message history via HTTP
         loadFlockMessages(enteredId, { showSpinner: true }).then(() => noteRowlessRead(enteredId, 'messages'));
       }
-      // Load budget status and bill split
       loadMoneyState(selectedFlockId);
 
     } else if (currentScreen !== 'chatDetail' && prevFlockIdRef.current) {
-      // Don't leave socket room if actively sharing location (need to keep receiving updates)
+      // A running share needs its room.
       if (!sharingLocationRef.current || sharingLocationRef.current !== prevFlockIdRef.current) {
         leaveFlock(prevFlockIdRef.current);
       }
@@ -8464,9 +8443,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [currentScreen, selectedFlockId, loadFlockVotes, refreshFlockRoster, loadFlockMessages, loadMoneyState, noteRowlessRead]);
 
-  // Liveness is read on a timer, not subscribed to: the socket instance is replaced on a token swap
-  // or a session expiry, and a listener on the old one goes quiet. A drop shorter than one sample
-  // is never seen.
+  // Read on a timer, not subscribed to: a token swap replaces the socket, and a listener on the old
+  // one goes quiet.
   const socketAliveRef = useRef(null); // null until the first sample
   const [reconnectTick, setReconnectTick] = useState(0);
   // References to state the app already holds, not copies.
@@ -8481,11 +8459,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (socketAliveRef.current === live) return;
       const firstSample = socketAliveRef.current === null;
       socketAliveRef.current = live;
-      // A drop the disconnect event did not report still ends every thread's
-      // claim to be current (historyCurrentRef).
+      // A drop the disconnect event did not report still ends every thread's claim to be current.
       if (!live) socketDropsRef.current += 1;
-      // A first connect is not a RE-connect: the screen that needs history
-      // fetches its own on entry.
+      // A first connect is not a reconnect: a screen that needs history reads its own on entry.
       if (live && !firstSample) {
         catchUpOwedRef.current = true;
         setReconnectTick(n => n + 1);
@@ -8495,20 +8471,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { clearInterval(id); offDisconnect(); };
   }, []);
 
-  // What a catch-up would target, read at fire time rather than closed over.
   const catchUpTargetRef = useRef(null);
   catchUpTargetRef.current = { screen: currentScreen, flockId: selectedFlockId, dmId: selectedDmId };
   const catchUpTimerRef = useRef(null);
   const catchUpPendingRef = useRef(false);
   const runCatchUpRef = useRef(null);
-  // readDmVenueSlots is declared further down, with the DM's own effects.
   const readDmVenueSlotsRef = useRef(null);
 
-  // `force` skips the minimum gap, for the one caller that has to: the return to the
-  // foreground with the socket gone (the visibility handler below says why).
+  // `force` skips the minimum gap (the visibility handler below says why).
   const runCatchUp = useCallback(({ force = false } = {}) => {
-    // Nobody is looking. Hold the intent and flush it when they are, rather
-    // than either spending the request or losing the gap.
+    // Nobody is looking: hold the intent until they are.
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       catchUpPendingRef.current = true;
       return;
@@ -8519,34 +8491,29 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     let read = null;
     if (screen === 'chatDetail' && typeof flockId === 'number') {
       key = `flock:${flockId}`;
-      // Votes, joins and leaves are socket-only with no replay, so a pocketed
-      // phone came back to the tally and roster from before.
+      // Votes, joins and leaves are socket-only with no replay.
       read = (anchor) => { loadFlockMessages(flockId, { keepOlder: true, anchor }); loadMoneyState(flockId); loadFlockVotes(flockId); refreshFlockRoster(flockId); };
     } else if (screen === 'dmDetail' && dmId) {
       key = `dm:${dmId}`;
       read = (anchor) => { loadDmMessages(dmId, { keepOlder: true, anchor }); readDmVenueSlotsRef.current?.(dmId); };
     } else if (screen === 'detail' && typeof flockId === 'number') {
-      // The screen's own entry read runs again (roster, guests, momentum and votes),
-      // stamped so a flapping connection gets one read per window, not one per reconnect.
+      // Stamped, so a flapping connection gets one read per window.
       const planKey = `plan:${flockId}`;
       key = planKey;
       read = () => { historyReadAtRef.current[planKey] = Date.now(); setRosterAttempt(n => n + 1); };
     }
-    // No conversation open, nothing to catch up on. Nothing is owed either:
-    // the next one opened reads fresh, so the snapshot can move on.
+    // No conversation open: the next one opened reads fresh.
     if (!key) {
       catchUpOwedRef.current = false;
       return;
     }
     const waitMs = force ? 0 : CATCHUP_MIN_GAP_MS - (Date.now() - (historyReadAtRef.current[key] || 0));
     if (waitMs <= 0) {
-      // A deferred read is now redundant — this one covers the same window.
+      // A deferred read is redundant now.
       if (catchUpTimerRef.current) {
         clearTimeout(catchUpTimerRef.current);
         catchUpTimerRef.current = null;
       }
-      // Taken as the read goes out, and the sampler is free to move the snapshot on after
-      // it.
       const anchor = heldBeforeDrop(heldWhileUpRef.current, screen === 'chatDetail' ? { flockId } : { dmId });
       catchUpOwedRef.current = false;
       read(anchor);
@@ -8579,24 +8546,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [runCatchUp]);
 
-  // Fetch flock members + momentum when opening flock detail overview
   useEffect(() => {
     if (currentScreen === 'detail' && selectedFlockId) {
       setRosterError(false);
       readRoster(selectedFlockId)
         .then((data) => {
-          // Same block filter as refreshFlockRoster, and for the same reason: the server
-          // still lists a blocked member here.
+          // The server still lists a blocked member here.
           const members = (data.members || []).filter(m => !blockedIdsRef.current.has(String(m.id))).map(m => ({ id: m.id, name: m.name, image: m.profile_image_url || null, status: m.status, reconfirmed: m.reconfirmed === true, attendance: m.attendance || 'unmarked' }));
           const guests = (data.guests || []).map(g => ({
             id: g.id, guestId: guestRsvpId(g), name: g.name, status: g.status, isGuest: true, reconfirmed: g.reconfirmed === true,
           }));
           const acceptedCount = (data.members || []).filter(m => m.status === 'accepted').length;
-          // Measured against the SERVER'S count, as refreshFlockRoster's `hidden` is.
+          // Against the server's count, as in refreshFlockRoster.
           const hiddenAccepted = Math.max(0, (data.flock?.member_count ?? acceptedCount) - members.filter(m => m.status === 'accepted').length);
           const eventTime = data.flock?.event_time || null;
-          // hiddenAccepted rides on the flock so a live going count (a guest answering,
-          // below) can subtract the same blocked members this does.
+          // So a live going count can subtract the same blocked members.
           setFlocks(prev => prev.map(f => f.id === selectedFlockId ? { ...f, members, guests, hiddenAccepted, memberCount: Math.max(0, (data.momentum?.accepted ?? acceptedCount) - hiddenAccepted), askedIds: askedMemberIds(data.members, blockedIdsRef.current), notGoing: notGoingPeople(data.members, blockedIdsRef.current), momentum: data.momentum || null, reconfirm: data.reconfirm || null, eventTime: eventTime || f.eventTime || null } : f));
           noteRowlessRead(selectedFlockId, 'plan');
         })
@@ -8605,20 +8569,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [currentScreen, selectedFlockId, loadFlockVotes, readRoster, rosterAttempt, noteRowlessRead]);
 
-  // Listen for real-time messages via WebSocket
   useEffect(() => {
     const unsub = onNewMessage((msg) => {
       if (String(msg.sender_id) === String(authUser?.id)) {
-        // The send's own client id now comes back on the echo and decides (echoMatches);
-        // content is only for a server that does not send it.
+        // Content decides only for a server that does not send the client id back.
         const entry = [...pendingEchoRef.current.entries()]
           .find(([, p]) => p.flockId === msg.flock_id && echoMatches(p, msg));
         if (entry) {
           clearTimeout(entry[1].timer);
           pendingEchoRef.current.delete(entry[0]);
         }
-        // A bubble the failure timer gave up on, reclaimed below: its copy in
-        // the reload store goes too, or it came back failed on the next open.
+        // A failed bubble reclaimed below leaves the reload store too, or it comes back failed.
         if (!entry) {
           const held = (flocksRef.current.find(f => f.id === msg.flock_id) || {}).messages || [];
           const gaveUp = held.find(m => m.failed && echoMatches(m, msg));
@@ -8631,8 +8592,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           const at = entry
             ? msgs.findIndex(m => m.id === entry[0])
             : msgs.findIndex(m => (m.pending || m.failed) && echoMatches(m, msg));
-          // Return the SAME array so React bails out instead of re-rendering the whole
-          // tree on every echo.
+          // The same array, so React bails out of every echo.
           if (msgs.some(m => m.id === msg.id)) {
             if (at === -1) return prev;
             const next = [...prev];
@@ -8653,35 +8613,29 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         });
         return;
       }
-      // The same for a row whose unsend or takedown this client has already applied.
+      // Nor a row whose unsend or takedown is already applied.
       if (blockedIdsRef.current.has(String(msg.sender_id))) return;
       if (retractionsRef.current.log.some(e => e.kind === 'flock' && String(e.messageId) === String(msg.id))) return;
-      // The history read's own mapper, so a live row and a reloaded one are the same
-      // object: the quote a reply carries and the kind a plan event carries both arrive
-      // with it.
+      // The history read's own mapper, so a live row and a reloaded one are the same.
       const mapped = withoutBlockedQuote(mapFlockRow(msg, authUser?.id), blockedIdsRef.current);
-      // Unread rides the append: the badge is server truth on every list load and this is
-      // the live half between loads.
+      // The live half of the badge between list loads.
       const target = catchUpTargetRef.current || {};
       const chatOpen = target.screen === 'chatDetail'
         && Number(target.flockId) === Number(msg.flock_id)
         && (typeof document === 'undefined' || document.visibilityState === 'visible');
       setFlocks(prev => prev.map(f => {
         if (f.id !== msg.flock_id) return f;
-        // Deduplicate — skip if message ID already exists
         if ((f.messages || []).some(m => m.id === msg.id)) return f;
-        // In id order, not arrival order: see orderByServerId.
+        // In id order, not arrival order.
         return { ...f, messages: orderByServerId([...(f.messages || []), mapped]), unread: chatOpen ? (f.unread || 0) : (f.unread || 0) + 1 };
       }));
     });
     return unsub;
   }, [authUser]);
 
-  // ── RECEIPTS ARRIVING (migration 065) ────────────────────────────────────
   const departedSeatsRef = useRef(new Set());
   useEffect(() => {
-    // The DM pair is a property of the ROW: two events carrying the exact ids that moved,
-    // addressed to the sender's room alone.
+    // The DM pair names the exact ids that moved.
     const applyDmReceipt = (word) => (ev) => {
       const withUserId = Number(ev?.withUserId);
       if (!Number.isInteger(withUserId)) return;
@@ -8694,15 +8648,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         const messages = (prev[at].messages || []).map((m) => {
           if (!ids.has(Number(m.id))) return m;
           if (m.status === word) return m;
-          // 'opened' outranks 'delivered' everywhere in this feature, including in
-          // backend/utils/messageStatus.js, so a late delivery event leaves an opened row
-          // alone.
+          // 'opened' outranks 'delivered', as in backend/utils/messageStatus.js.
           if (word === 'delivered' && m.status === 'opened') return m;
           touched = true;
           return { ...m, status: word };
         });
-        // The same array back when nothing moved, so React bails out instead
-        // of re-rendering an open thread on every no-op receipt.
+        // The same array when nothing moved, so React bails out.
         if (!touched) return prev;
         const next = prev.slice();
         next[at] = { ...prev[at], messages };
@@ -8712,13 +8663,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubDelivered = onDmDelivered(applyDmReceipt('delivered'));
     const unsubOpened = onDmOpened(applyDmReceipt('opened'));
 
-    // MERGED ON userId, never on name, and the name is treated as optional
-    // because it IS optional: the send-time delivery sweep in
-    // backend/sockets/handlers.js updates every online member in one statement
-    // and has their ids and nothing else, so it emits `name: null`. A client
-    // that keyed on the name would lose every one of those, and a client that
-    // overwrote the roster's name with the event's would erase the names it
-    // needs for "Opened by Ava and Bo".
+    // Merged on userId, never on name: the send-time delivery sweep emits `name: null`.
     const unsubFlockRead = onFlockRead((ev) => {
       const flockId = Number(ev?.flockId);
       const userId = Number(ev?.userId);
@@ -8727,7 +8672,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (meRef.current?.id != null && Number(meRef.current.id) === userId) return;
       const delivered = Number(ev.lastDeliveredMessageId) || 0;
       const opened = Number(ev.lastOpenedMessageId) || 0;
-      // Which membership the marks belong to (null from an older server).
+      // null from an older server.
       const seatId = Number(ev.seatId) || null;
       setFlocks((prev) => {
         const at = prev.findIndex((f) => Number(f.id) === flockId);
@@ -8752,11 +8697,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }
         const cur = list[seat];
         const name = cur.name || ev.name || null;
-        // A different seat is a different membership, and seats are ordered
-        // (services/flockReaders.js): a rejoin always gets the higher one.
+        // Seats are ordered (services/flockReaders.js): a rejoin always gets the higher one.
         const curSeat = Number(cur.seatId) || null;
-        // A seatless event cannot be ordered against a seated row: it may be
-        // about the membership before this one. It changes nothing.
+        // A seatless event may be about the membership before this one.
         if (seatId == null && curSeat != null) return prev;
         if (seatId != null && seatId !== curSeat) {
           if (curSeat != null && seatId < curSeat) return prev;
@@ -8768,8 +8711,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }
         const curDelivered = Number(cur.lastDeliveredMessageId) || 0;
         const curOpened = Number(cur.lastOpenedMessageId) || 0;
-        // Forward only, on both marks. A watermark that went backwards would
-        // be a message un-delivering itself.
+        // Forward only, on both marks.
         const nextDelivered = Math.max(curDelivered, delivered);
         const nextOpened = Math.max(curOpened, opened);
         if (nextDelivered === curDelivered && nextOpened === curOpened && name === cur.name) return prev;
@@ -8781,7 +8723,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
     });
 
-    /* The PIN list changed (migration 068). */
     const unsubPins = onFlockPinsChanged((ev) => {
       const flockId = Number(ev?.flockId);
       if (!Number.isInteger(flockId)) return;
@@ -8790,8 +8731,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         let touched = false;
         const next = prev.map(f => {
           if (f.id !== flockId) return f;
-          // Same array back when nothing moved, so an open thread does not
-          // re-render on a pin event that changed nothing for this reader.
+          // The same array when nothing moved for this reader.
           const before = f.pins || [];
           if (before.length === pins.length
             && before.every((p, i) => String(p.id) === String(pins[i].id))) return f;
@@ -8805,10 +8745,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubDelivered(); unsubOpened(); unsubFlockRead(); unsubPins(); };
   }, []);
 
-  // Listen for typing indicators via WebSocket (scoped to current flock, multi-user)
   const typingUsersRef = useRef({}); // { [userId]: name }
-  // What the chat shows is DRAWN from that ref (below the listener), and a change asks
-  // for a draw only while the chat is the screen on show.
+  // Drawn from that ref, and only while the chat is the screen on show.
   const [, repaintTyping] = useState(0);
   const typingDrawnRef = useRef('false|');
   useEffect(() => {
@@ -8838,7 +8776,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (data.flockId !== selectedFlockId) return;
       forget(data.userId);
     });
-    // Clear typing state when switching flocks
     typingUsersRef.current = {};
     show();
     return () => { unsubTyping(); unsubStop(); Object.values(expiry).forEach(clearTimeout); };
@@ -8858,10 +8795,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(t);
   }, [selectedFlockId]);
 
-  // --- Live location sharing ---
-
-  // The last tap on Share is the one that counts: a position still on its way for an
-  // earlier tap starts nothing.
+  // The last tap on Share counts: a position still on its way for an earlier tap starts nothing.
   const shareAskRef = useRef(0);
   // `travel` is optional: { intent, mode, seats }.
   const startSharingLocation = useCallback((flockId, travel = null) => {
@@ -8871,34 +8805,25 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast('This plan is over, so there is nobody to share your location with.', 'error');
       return;
     }
-    // Share location in a second plan's chat while a share runs in the first
-    // moves the share: from here on every send goes to the second plan. The
-    // first was never told. Nothing sent its stop, so its members kept the last
-    // position under a live dot until the staleness sweep took it, and the
-    // room the share had held open stayed joined for the rest of the session.
+    // Sharing in a second plan moves the share, so the first plan is told it stopped.
     const running = sharingLocationRef.current;
     if (running && running !== flockId) stopLocationSharingRef.current();
     shareAskRef.current += 1;
     const mine = shareAskRef.current;
     setMyTravel(travel);
     myTravelRef.current = travel;
-    // A device fix from the last minute is where the person is. Anything
-    // else (a position restored from a previous session, a launch fix from
-    // hours ago, no fix at all) is asked for again first, the way a DM share
-    // already asks.
+    // A device fix from the last minute is where the person is; anything older is asked for again.
     const fix = deviceFixRef.current;
     if (fix && Date.now() - fix.at < SHARE_FIX_FRESH_MS) {
       emitLocation(flockId, fix.lat, fix.lng, travel);
       setSharingLocationForFlock(flockId);
       return;
     }
-    // Asking for a fix IS what the tap means, and a tap is the gesture the browser wants
-    // before it will prompt.
+    // The browser wants a tap before it will prompt, and this is one.
     if (!geolocationAvailable()) {
       showToast("This device can't share a location", 'error');
       return;
     }
-    // The same stamp as the location toggle (locationAskRef).
     const ask = locationAskRef.current;
     getCurrentPosition(
       (pos) => {
@@ -8932,8 +8857,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (prevFlockIdRef.current !== flockId) leaveFlock(flockId);
     setSharingLocationForFlock(null);
   }, [sharingLocationForFlock]);
-  // startSharingLocation, declared above, ends a share running in another plan
-  // by calling exactly this, so it reads the current one here.
+  // startSharingLocation, declared above, ends a share in another plan by calling this.
   const stopLocationSharingRef = useRef(stopLocationSharing);
   stopLocationSharingRef.current = stopLocationSharing;
 
@@ -8946,7 +8870,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [locationEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Emit location every 10 seconds while sharing is active
+  // Sent every 10 seconds while sharing.
   const userLocationRef = useRef(userLocation);
   userLocationRef.current = userLocation;
   const myTravelRef = useRef(myTravel);
@@ -8957,13 +8881,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const id = watchPosition(
       (pos) => {
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        /* Writing it here keeps what goes out on the wire exact. */
         userLocationRef.current = next;
         deviceFixRef.current = stampFix(next.lat, next.lng);
         setUserLocation((prev) => (movedAtLeast(prev, next, 10) ? next : prev));
       },
-      // A watch that stops answering must not stop the share: the last fix is
-      // still the best thing known, and the emitters keep sending it.
+      // A watch that stops answering must not stop the share: the last fix is still the best known.
       () => {},
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 }
     );
@@ -8971,12 +8893,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [sharingAnywhere]);
 
   useEffect(() => {
-    // The device fix, never the map's position: see deviceFixRef.
+    // The device fix, never the map's position.
     const fix = deviceFixRef.current;
     if (!sharingLocationForFlock || !fix) return;
     emitLocation(sharingLocationForFlock, fix.lat, fix.lng, myTravelRef.current);
-    // Named in lib/livePins.js, because a receiver's staleness rule is a
-    // multiple of it: the two cannot be changed apart.
+    // In lib/livePins.js, because a receiver's staleness rule is a multiple of it.
     const interval = setInterval(() => {
       const loc = deviceFixRef.current;
       if (loc) emitLocation(sharingLocationForFlock, loc.lat, loc.lng, myTravelRef.current);
@@ -8984,7 +8905,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(interval);
   }, [sharingLocationForFlock]);
 
-  // The loop keeps carrying the new value.
   const reconfirmFlock = useCallback(async (flockId) => {
     try {
       const r = await apiReconfirmFlock(flockId);
@@ -9001,8 +8921,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }));
       showToast("You're in.");
     } catch (err) {
-      // A window that closed while the strip was on screen: the server said
-      // so in words, and the roster refresh takes the strip down.
+      // The window closed while the strip was on screen: the refresh takes it down.
       refreshFlockRoster(flockId);
       showToast(userMessage(err, "Couldn't save that. Try again."), 'error');
     }
@@ -9019,12 +8938,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const sharingFlockStatusRef = useRef(null);
   useEffect(() => {
     if (!sharingLocationForFlock) { sharingFlockStatusRef.current = null; return; }
-    // The status is kept with the plan it was read from. A share can move
-    // straight from one plan to another (Share location in a second chat while
-    // the first share runs), and a bare status carried the first plan's over:
-    // a share begun in a plan still being decided read as a plan that had just
-    // left 'confirmed', and stopped after its first position. A plan this has
-    // not looked at yet has no status here.
+    // Kept with the plan it was read from: a share moved to a plan still being decided must not
+    // read the first plan's status and stop.
     const seen = sharingFlockStatusRef.current;
     const known = seen && seen.flockId === sharingLocationForFlock ? seen.status : null;
     const flock = flocks.find(f => f.id === sharingLocationForFlock);
@@ -9040,8 +8955,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       sharingFlockStatusRef.current = null;
       return;
     }
-    // The chat offers a share wherever somebody else is in the flock, so a share can
-    // start while the plan is still being decided (status 'voting').
+    // A share can start while the plan is still being decided.
     const was = known;
     sharingFlockStatusRef.current = { flockId: sharingLocationForFlock, status: flock.status || '' };
     if (was === 'confirmed' && flock.status !== 'confirmed') {
@@ -9050,7 +8964,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [flocks, sharingLocationForFlock, stopLocationSharing]);
 
-  // Listen for member location updates
   useEffect(() => {
     const unsubLocation = onLocationUpdate((data) => {
       if (blockedIdsRef.current.has(String(data.userId))) return;
@@ -9063,8 +8976,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setFlockMemberLocations(prev => {
         const current = prev[data.userId];
         if (!current) return prev;
-        // A stop in flock A does not clear a position that belongs to flock
-        // B. An entry with no flock (an older server) is cleared as before.
+        // A stop in flock A does not clear a position that belongs to flock B.
         if (current.flockId != null && data.flockId != null && String(current.flockId) !== String(data.flockId)) return prev;
         const next = { ...prev };
         delete next[data.userId];
@@ -9074,9 +8986,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubLocation(); unsubStopped(); };
   }, []);
 
-  // A pin that has stopped moving comes off. member_stopped_sharing is sent
-  // once and never replayed, so a stop this device missed while it was offline
-  // or backgrounded left the pin on the map, live dot and all, until a reload.
+  // A pin that has stopped moving comes off. member_stopped_sharing is sent once and never
+  // replayed.
   const hasMemberPins = Object.keys(flockMemberLocations).length > 0;
   useEffect(() => {
     if (!hasMemberPins) return undefined;
@@ -9086,12 +8997,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(tick);
   }, [hasMemberPins]);
 
-  // A plan that is over takes its pins with it. The host calling it off (the
-  // Cancel plan confirm, or flock_updated for everyone else) and the plan
-  // finishing (the host's done slide, or the completion sweep) end every share
-  // in it (the auto-stop above), but a pin this device already holds only
-  // comes off on a stop, and a stop can be missed. Asked only while there is a
-  // pin, and only about the plans those pins name.
+  // A plan that is over takes its pins with it. A stop can be missed.
   useEffect(() => {
     const pinned = new Set(Object.values(flockMemberLocations)
       .map(entry => entry && entry.flockId)
@@ -9104,11 +9010,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (over.length > 0) setFlockMemberLocations(prev => withoutFlockPins(prev, over));
   }, [flocks, flockMemberLocations]);
 
-  // Clean up location sharing on unmount. Through the ref: with [] deps this
-  // cleanup closes over the MOUNT-TIME value, which is null, so the guard was
-  // dead and the hook could never fire. Two other layers masked it (endSession
-  // disconnects the socket, and the server announces member_stopped_sharing
-  // on disconnect), which is why nobody saw it.
+  // Clean up location sharing on unmount. Through the ref: with [] deps this cleanup closes over
+  // the mount-time value.
   useEffect(() => {
     return () => {
       const live = sharingLocationRef.current;
@@ -9116,11 +9019,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, []);
 
-  // Listen for real-time flock invite notifications
   useEffect(() => {
     const unsubInvite = onFlockInviteReceived((data) => {
-      // The server reads the plan when it announces an invite and says whether it has
-      // ended.
       if (data.finished) return;
       setPendingFlockInvites(prev => {
         if (prev.some(f => f.id === data.flockId)) return prev;
@@ -9128,17 +9028,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           id: data.flockId,
           name: data.flockName,
           host: data.invitedBy.name,
-          // NOT creatorId: whoever sent the invite need not be the creator, and
-          // screens/FlockDetail.js gates its edit controls on creatorId. This is the
-          // id behind the name on the invite row, nothing more.
+          // Not creatorId: whoever sent the invite need not be the creator, and FlockDetail gates
+          // its edit controls on that.
           hostId: data.invitedBy.userId,
           memberStatus: 'invited',
           members: [],
           memberCount: data.goingCount || 1,
           time: data.eventTime ? formatEventTime(data.eventTime) : 'TBD',
           eventTime: data.eventTime || null,
-          // 'voting', the client's word for planning: 'planning' printed as
-          // "Locked in" on the optimistic row after an accept.
+          // The client's word for planning.
           status: 'voting',
           venue: data.venueName || 'TBD',
           messages: [],
@@ -9155,25 +9053,22 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           const alreadyMember = (f.members || []).some(m => m.id === data.userId);
           return {
             ...f,
-            // The server's own count, read after the join, when the event carries one.
+            // The server's own count, read after the join.
             memberCount: Number.isFinite(data.going)
               ? Math.max(0, Number(data.going) - (f.hiddenAccepted || 0))
               : (f.memberCount || 0) + 1,
-            // The plan screen's loader keeps an invited member's row, so the joiner can
-            // be here already, as 'invited'.
+            // The joiner can be here already, as 'invited'.
             members: alreadyMember
               ? f.members.map(m => (m.id === data.userId ? { ...m, status: 'accepted' } : m))
               : [...(f.members || []), { id: data.userId, name: data.userName, image: data.userImage || null, status: 'accepted' }],
-            // The card draws memberPreviews when it has them: a joiner's face appears, a leaver's goes.
             memberPreviews: Array.isArray(f.memberPreviews) && !f.memberPreviews.some(m => m.id === data.userId)
               ? [...f.memberPreviews, { id: data.userId, name: data.userName, profile_image_url: data.userImage || null }]
               : f.memberPreviews,
-            // Their face is among the going now, so it leaves the people still asked.
+            // They leave the people still asked.
             notGoing: Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== String(data.userId)) : f.notGoing,
           };
         }));
       } else if (data.action === 'declined') {
-        // The word under their face goes from Invited to Can't go.
         const answered = (list) => {
           if (!Array.isArray(list)) return list;
           const at = list.findIndex(p => p && typeof p === 'object' && String(p.id) === String(data.userId) && p.status === 'invited');
@@ -9194,7 +9089,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubInvite(); unsubResponse(); };
   }, [showToast]);
 
-  // Listen for real-time friend request notifications.
   useEffect(() => {
     const unsubReq = onFriendRequestReceived((data) => {
       if (!data || data.fromUserId === undefined || data.fromUserId === null) return;
@@ -9213,7 +9107,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubReq(); unsubResp(); };
   }, [showToast, applyRelationship]);
 
-  // Read once on signing in, so a request that came while the app was closed is on the Nest.
+  // A request can have come while the app was closed.
   useEffect(() => {
     if (authUser?.id) refreshFriendRequests();
   }, [authUser?.id, refreshFriendRequests]);
@@ -9231,8 +9125,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (reconnectTick) refreshFriendRequests();
   }, [reconnectTick, refreshFriendRequests]);
 
-  // Guest RSVPs arrive from the public share link, not from a member's client, so the
-  // socket is the only path they reach us on.
+  // Guests answer on the public share link, so the socket is the only path here.
   useEffect(() => {
     const unsub = onGuestRsvp((data) => {
       setFlocks(prev => prev.map(f => {
@@ -9245,32 +9138,27 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, []);
 
-  // The budget-set toast is DECIDED in the setBudgetStatus updater below, on the newest
-  // state, and SHOWN by the layout effect after the listener as that update commits.
+  // Decided in the setBudgetStatus updater, on the newest state, and shown by the layout effect
+  // after the listener.
   const budgetSetToastRef = useRef(false);
-  // Money layer socket listeners
   useEffect(() => {
     const unsubBudget = onBudgetUpdated((data) => {
-      // The server sends a ceiling in exactly one budget_updated, the one that settles
-      // the flock, and null in every other.
+      // Only the budget_updated that settles the flock carries a ceiling.
       if (data.ceiling) setFlocks(prev => prev.map(f => f.id === data.flockId ? { ...f, budgetCeiling: data.ceiling, budgetLocked: true } : f));
       if (data.reset) setFlocks(prev => prev.map(f => f.id === data.flockId ? { ...f, budgetCeiling: null, budgetLocked: false, iBudgetOpen: true } : f));
-      // Update detailed status if viewing this flock
       if (data.flockId === selectedFlockId) {
         setBudgetStatus(prev => {
           if (prev && !prev.ceiling && data.ceiling) {
             budgetSetToastRef.current = true;
           }
           if (!prev) return prev;
-          // An answer that crossed the settle on its way here carries a null ceiling and
-          // must not take the number back off the sheet; a reset clears it.
+          // A null ceiling must not take the number back off the sheet; a reset clears it.
           return mergeBudgetUpdate(prev, data);
         });
         if (data.reset) loadMoneyState(selectedFlockId);
       }
     });
     const unsubLocked = onBudgetLocked((data) => {
-      // Always update flock-level state
       setFlocks(prev => prev.map(f => f.id === data.flockId ? { ...f, budgetLocked: true } : f));
       if (data.flockId === selectedFlockId) {
         setBudgetStatus(prev => prev ? { ...prev, budgetLocked: true, ceiling: data.ceiling } : prev);
@@ -9279,11 +9167,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubReminder = onBudgetReminder((data) => {
       showToast(`Submit your budget for ${data.flockName}`);
     });
-    // The Nest's "you owe" (lib/nestAsks.js) follows the bill between two list
-    // reads, for every plan and not only the one on screen: a bill posted the
-    // morning after is exactly the one nobody has open. Each event is this
-    // reader's own copy (per-member fan-out in routes/billing.js), and only
-    // their own share moves their own flag.
+    // The Nest's "you owe" follows the bill between list reads, for every plan. Only a reader's own
+    // share moves their own flag.
     const setMyOwe = (flockId, owe) => setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, iOwe: owe } : f));
     const isMe = (userId) => userId != null && String(userId) === String(meRef.current?.id);
     const unsubBillCreated = onBillCreated((data) => {
@@ -9293,7 +9178,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubSettled = onShareSettled((data) => {
       if (isMe(data.userId)) setMyOwe(data.flockId, false);
       if (data.flockId === selectedFlockId) {
-        // The array only; the counts arrive on bill_tally, see below.
+        // The array only; the counts arrive on bill_tally.
         setBillSplit(prev => prev ? { ...prev, shares: prev.shares.map(s => s.userId === data.userId ? { ...s, settled: true, outstanding: 0 } : s) } : prev);
       }
     });
@@ -9301,12 +9186,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // A payment taken back is a debt again.
       if (isMe(data.userId)) setMyOwe(data.flockId, true);
       if (data.flockId === selectedFlockId) {
-        // The figure comes back with the flag: a settled row is served with
-        // outstanding 0, and leaving that in place read as nothing owed.
+        // A settled row is served with outstanding 0, so the figure comes back with the flag.
         setBillSplit(prev => prev ? { ...prev, shares: prev.shares.map(s => s.userId === data.userId ? { ...s, settled: false, settledAt: null, outstanding: owedOn(s) } : s) } : prev);
       }
     });
-    // The tally over every row, from the server, after any settlement moves.
+    // From the server, after any settlement moves.
     const unsubTally = onBillTally((data) => {
       if (data.flockId === selectedFlockId) {
         setBillSplit(prev => prev ? {
@@ -9320,7 +9204,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubFullySettled = onBillFullySettled((data) => {
       if (data.flockId === selectedFlockId) showToast("Everyone's settled up");
     });
-    // The payer's nudge, for somebody with the app open (the push covers the rest).
+    // For somebody with the app open; the push covers the rest.
     const unsubBillReminder = onBillReminder((data) => {
       if (!data) return;
       if (data.flockId != null) setMyOwe(data.flockId, true);
