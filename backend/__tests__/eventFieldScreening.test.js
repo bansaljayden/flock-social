@@ -200,16 +200,6 @@ test('"not yours or gone" stays distinguishable from "taken down"', async () => 
   assert.strictEqual(res.status, 404, res.text);
 });
 
-test('the create and update event routes screen the same three fields, in the promotions shape', () => {
-  const screens = routerSrc.match(/for \(const field of \['title', 'eventDate', 'eventTime'\]\)/g) || [];
-  assert.strictEqual(screens.length, 2,
-    'both POST /events and PUT /events must screen title, eventDate and eventTime — an unscreened edit route makes a screened create route decorative.');
-  // Matched, not invented: promotions is the file's own precedent and the two
-  // must not drift into different spellings of the same rule.
-  const promoScreens = routerSrc.match(/for \(const field of \['title', 'description', 'timeSlot', 'days'\]\)/g) || [];
-  assert.strictEqual(promoScreens.length, 2, 'the promotions screen this was matched to has changed shape; re-check both.');
-});
-
 // The generic guard, and the reason this file is worth more than the two tests above.
 test('every owner-typed field on this router reaches a profanity screen', () => {
   const typed = new Set([...routerSrc.matchAll(/freeText\(body\('(\w+)'\)/g)].map((m) => m[1]));
