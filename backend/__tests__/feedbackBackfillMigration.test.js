@@ -3,23 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
-const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
 const MIGRATION_FILE = '021_backfill_feedback_local_buckets.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
 
-// This suite boots its own embedded Postgres, so its port must be distinct from
-// e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('feedbackBackfillMigration');
+const db = realDb('feedbackBackfillMigration');
 
 const KNOWN_PLACE = 'ChIJbackfillKnownNY01';   // in ml_venues, America/New_York
 const UTC_PLACE = 'ChIJbackfillUtcVenue1';     // in ml_venues, UTC
@@ -64,9 +55,7 @@ const ROWS = {
   garbageTz:      { place: GARBAGE_PLACE, at: '2026-01-10T02:30:00Z', seeded: utcBucket('2026-01-10T02:30:00Z') },
 };
 
-let pg;
 let pool;
-let dataDir;
 const ids = {}; // tag -> venue_feedback.id
 
 async function fetchRows() {
@@ -85,23 +74,9 @@ const byTag = (rows) => Object.fromEntries(
 const runMigrationSql = () => pool.query(fs.readFileSync(MIGRATION_PATH, 'utf8'));
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-backfill-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'feedbackBackfillMigration', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_backfill_test');
-
-  pool = new Pool({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_backfill_test`,
-  });
-
   // The REAL chain, via the REAL runner: 021 must apply cleanly in order, or
   // production's boot (server.js awaits migrate() before listen) dies with it.
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   // Seed reference venues + feedback rows shaped like production provenances.
   for (const [placeId, tz, name] of [
@@ -127,11 +102,7 @@ test.before(async () => {
   }
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'feedbackBackfillMigration');
-});
+test.after(() => db.stop());
 
 test('the migration runner applied 021 as part of the real chain', async () => {
   const { rows } = await pool.query(
