@@ -1,11 +1,12 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-ugc-shape-test-secret';
 delete process.env.VENUE_BILLING_ENABLED;
@@ -18,19 +19,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
+scriptPool(pool, () => ({ handlers, log }), { loose: true });
 
 // Patched BEFORE the routers are required: venueDashboard.js calls
 // router.use(authenticate) at require time.
@@ -47,15 +36,7 @@ app.set('io', null);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api/sensors', sensorsRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => { server.close(() => resolve()); }));
+const api = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -65,15 +46,7 @@ test.beforeEach(() => {
 
 async function call(method, path_, body, headers = {}) {
   log = [];
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, text, body: json };
+  return api.call(method, path_, body, headers);
 }
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
@@ -349,7 +322,6 @@ test('ordinary punctuation survives the new sanitizer byte for byte', async () =
   await call('POST', '/api/venue-dashboard/promotions', { title: '2 for 1 < 9pm & after' });
   assert.strictEqual(insert[2], '2 for 1 < 9pm & after');
 });
-
 
 const REAL_KEY = 'flock-sensor-key-abc123';
 const STORED_DIGEST = 'sha256:' + crypto.createHash('sha256').update(REAL_KEY, 'utf8').digest('hex');

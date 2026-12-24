@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'venue-dashboard-authz-test-secret';
 // Set BEFORE requiring the router: venueDashboard captures the key at load.
@@ -218,7 +218,6 @@ weatherService.getWeather = async () => ({ temp: 60, condition: 'Clear' });
 
 const authMod = require('../middleware/auth');
 const OWNER_A = { id: 1, name: 'Ava', role: 'venue_owner' };
-const OWNER_B = { id: 2, name: 'Bea', role: 'venue_owner' };
 const PLAIN_USER = { id: 3, name: 'Cal', role: 'user' };
 let CURRENT_USER = OWNER_A;
 authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); };
@@ -256,21 +255,12 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   resetTables();
@@ -281,23 +271,10 @@ test.beforeEach(() => {
   delete process.env.VENUE_BILLING_ENABLED;
 });
 
-async function call(method, path, body) {
-  const res = await realFetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const promo = (id) => PROMOS.find((r) => r.id === id);
 const event = (id) => EVENTS.find((r) => r.id === id);
 const review = (id) => REVIEWS.find((r) => r.id === id);
-
 
 test('GET /promotions returns only the caller\'s rows', async () => {
   const res = await call('GET', '/api/venue-dashboard/promotions');
@@ -351,7 +328,6 @@ test('a smuggled venue_user_id / place id on promotion create is discarded for r
   assert.strictEqual(ins.params[1], 'PLACE_A', 'the insert did not use the server-side profile place id');
 });
 
-
 test('GET /events returns only the caller\'s rows', async () => {
   const res = await call('GET', '/api/venue-dashboard/events');
   assert.strictEqual(res.status, 200);
@@ -390,7 +366,6 @@ test('a smuggled owner on event create is discarded for req.user', async () => {
   assert.strictEqual(ins.params[1], 'PLACE_A');
 });
 
-
 test('A replying to a review of B\'s venue is a 404 with no write', async () => {
   const res = await call('POST', '/api/venue-dashboard/reviews/701/reply', { reply: 'Thanks from the wrong bar' });
   assert.strictEqual(res.status, 404);
@@ -423,7 +398,6 @@ test('an unverified claim cannot speak as the business', async () => {
   assert.strictEqual(ran(/UPDATE venue_reviews/).length, 0);
   assert.strictEqual(review(702).venue_reply, null);
 });
-
 
 test('incoming-flocks is keyed to the caller\'s own place, query string ignored', async () => {
   const res = await call('GET', '/api/venue-dashboard/incoming-flocks?placeId=PLACE_B&venueId=PLACE_B&google_place_id=PLACE_B');
@@ -520,7 +494,6 @@ test('the reply write records who wrote it, from the session and nothing else', 
   assert.strictEqual(review(702).venue_reply_user_id, 1);
 });
 
-
 test('intelligence forecasts the caller\'s own place, whatever the query string claims', async () => {
   const res = await call('GET', '/api/venue-dashboard/intelligence?placeId=PLACE_B&googlePlaceId=PLACE_B');
   assert.strictEqual(res.status, 200);
@@ -547,7 +520,6 @@ test('a plain user gets available:false from intelligence and spends nothing', a
   assert.deepStrictEqual(budgetCharges, [], 'a user with no venue charged the shared Places budget');
   assert.deepStrictEqual(placesFetches, []);
 });
-
 
 // Roost only. Deals, events and the flocks feed are free on every plan and tested below.
 const ROOST_SURFACES = [
@@ -606,7 +578,6 @@ test('the Free-tier surfaces still answer with billing on: own lists, reviews, r
   assert.strictEqual(reply.status, 200);
   assert.strictEqual(ran(/FROM venue_profiles vp LEFT JOIN venue_subscriptions/).length, 0, 'a Free-tier surface consulted the tier gate');
 });
-
 
 test('non-numeric, fractional and beyond-int4 ids never reach the database', async () => {
   for (const bad of ['abc', '501.5', '99999999999999999999', '-1', '0']) {
