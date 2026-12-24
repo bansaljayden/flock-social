@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const answerSql = require('./helpers/answerSql');
 const txClient = require('./helpers/txClient');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'dm-parity-test-secret';
 
@@ -27,52 +28,6 @@ pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => txClient(dispatch, calls);
 
 test.after(() => { pool.end?.().catch(() => {}); });
-
-function fakeSocket(id, user) {
-  const handlers = new Map();
-  const emitted = [];
-  const rooms = new Set();
-  const socket = {
-    id,
-    user,
-    rooms,
-    handshake: null, // no handshake => the session watchdog timer stays off
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { rooms.add(room); },
-    leave(room) { rooms.delete(room); },
-    emit(event, payload) { emitted.push({ target: 'self', event, payload }); },
-    // `except` records what it was handed, so a test can assert that a
-    // broadcast was actually narrowed rather than merely sent.
-    to(room) {
-      const op = {
-        excepted: null,
-        except(rooms) { op.excepted = [].concat(rooms); return op; },
-        emit(event, payload) { emitted.push({ target: room, event, payload, excepted: op.excepted }); },
-      };
-      return op;
-    },
-    disconnect() { socket.disconnected = true; },
-    handlers,
-    emitted,
-  };
-  return socket;
-}
-
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = {
-        excepted: null,
-        except(rooms) { op.excepted = [].concat(rooms); return op; },
-        emit(event, payload) { emitted.push({ room, event, payload, excepted: op.excepted }); },
-      };
-      return op;
-    },
-  };
-}
 
 // A socket with the handlers attached, a clean rate limiter and a clean log.
 function connect(user = { id: 1, name: 'Ava' }) {
