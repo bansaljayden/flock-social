@@ -3,6 +3,7 @@
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
 const fs = require('fs');
 const path = require('path');
+const { extractDeclaration, liftCallback } = require('./helpers/liftSource.cjs');
 
 const appPath = path.join(__dirname, '..', 'App.js');
 const apiPath = path.join(__dirname, '..', 'services', 'api.js');
@@ -29,42 +30,6 @@ const messageListSource = chatModule('MessageList.js');
 const chatInputBarSource = chatModule('ChatInputBar.js');
 const messageRowSource = chatModule('MessageRow.js');
 const statusLineSource = chatModule('StatusLine.js');
-
-function extractDeclaration(source, name) {
-  const start = source.search(new RegExp(`^const ${name} = `, 'm'));
-  if (start === -1) throw new Error(`extractDeclaration: no module-scope \`const ${name} =\` in source`);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') {
-      i = source.indexOf('\n', i);
-      if (i === -1) break;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`extractDeclaration: unterminated declaration for ${name}`);
-}
 
 const HELPER_NAMES = [
   'SERVER_ID_MAX',
@@ -341,44 +306,6 @@ describe('a message that leaves the composer arrives, fails, or says which', () 
 
 // `chatInputHasText` is the only thing arming Send on both chat screens, and both input
 // handlers write it.
-
-/** Lift a `const <name> = useCallback(...)` declared INSIDE a component. */
-function liftCallback(source, name) {
-  const marker = `  const ${name} = useCallback(`;
-  const start = source.indexOf(marker);
-  if (start === -1) throw new Error(`liftCallback: no \`${name} = useCallback(\` in source`);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') {
-      i = source.indexOf('\n', i);
-      if (i === -1) break;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`liftCallback: unterminated declaration for ${name}`);
-}
 
 /** Build one composer handler and hand back what it wrote. */
 function runComposerHandler(name, value, { threadOpen = true } = {}) {
