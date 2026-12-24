@@ -1752,7 +1752,7 @@ async function newAppContext(browser, { size, mode, token, userMode }) {
   });
   /* The site story's answers from outside Flock (installSiteStubs). */
   if (SITE) await installSiteStubs(context);
-  // Every venue picture on every screen is a drawing from shot-art.mjs, never
+  // Every venue picture on every screen comes from shot-art.mjs, never
   // a Places photo (see that file for why).
   await installVenueArt(context, requireFrontend('sharp'));
   await context.addInitScript(([theme, jwt, uMode, lat, lng]) => {
