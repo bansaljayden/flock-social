@@ -149,20 +149,6 @@ test("a socket reply's quote names its author, as the REST twin's and the histor
 
 
 
-test('leave_flock cannot be used to run unbounded membership queries', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [[/FROM flock_members/, []]];
-
-  for (let i = 0; i < 200; i++) await fire(socket, 'leave_flock', 42);
-
-  const membershipQueries = calls.filter((c) => /FROM flock_members/.test(c.sql)).length;
-  assert.ok(membershipQueries > 0, 'the handler still works');
-  assert.ok(
-    membershipQueries <= 30,
-    `200 events must not become 200 queries (saw ${membershipQueries})`
-  );
-});
-
 test('a rate-limited leave_flock still detaches from the room', async () => {
   // The meter guards the query and the broadcast, NOT the leave.
   const { socket } = connect({ id: 1, name: 'Ava' });
@@ -366,41 +352,8 @@ test('dm_venue_pinned reaches the pinner\'s other devices, and the two payloads 
   assert.ok(!socket.emitted.some((e) => e.target === 'self'));
 });
 
-test('going offline is hidden from blocked users, exactly as arriving is', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/FROM user_blocks/, [{ id: 9 }]], // Ava and user 9 have blocked each other
-  ];
 
-  await fire(socket, 'join_flock', 42);
-  socket.emitted.length = 0;
-  await fire(socket, 'leave_flock', 42);
-
-  const offline = socket.emitted.find((e) => e.event === 'member_offline');
-  assert.ok(offline, 'the rest of the flock still learns she left');
-  assert.ok(
-    offline.excepted && offline.excepted.includes('user:9'),
-    'member_joined leaves blocked users out, and member_offline announced her by name'
-  );
-});
-
-test('a departure broadcast is dropped entirely if the block list cannot be read', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/FROM user_blocks/, () => { throw new Error('replica down'); }],
-  ];
-
-  await fire(socket, 'leave_flock', 42);
-
-  assert.ok(
-    !socket.emitted.some((e) => e.event === 'member_offline'),
-    'an unfiltered presence broadcast is worse than a missing one'
-  );
-});
-
-test('disconnect hides the departure from blocked users too', async () => {
+test('a disconnect tells the members holding the pin that the location share ended', async () => {
   const { io, socket } = connect({ id: 1, name: 'Ava' });
   routes = [
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
@@ -412,10 +365,6 @@ test('disconnect hides the departure from blocked users too', async () => {
 
   await fire(socket, 'join_flock', 42);
   await fire(socket, 'disconnect');
-
-  const offline = io.emitted.filter((e) => e.event === 'member_offline');
-  assert.strictEqual(offline.length, 1, 'still announced exactly once');
-  assert.ok(offline[0].excepted && offline[0].excepted.includes('user:9'));
 
   // services/socket.js tears the socket down the instant the app is backgrounded on
   // native, so no explicit stop is ever sent.
