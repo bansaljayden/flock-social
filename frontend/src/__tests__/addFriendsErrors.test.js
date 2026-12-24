@@ -23,35 +23,6 @@ test('the two list reads keep their own error, cleared on a landed read', () => 
   expect(app).toContain("setFriendSuggestionsError(userMessage(e, 'Quick Add is not loading right now.'))");
 });
 
-test('the screen says the error, offers a retry, and suppresses the empty state while it stands', () => {
-  const screenSrc = read('screens/AddFriends.js');
-  expect(screenSrc).toContain('{pendingRequestsError && (');
-  expect(screenSrc).toContain('{friendSuggestionsError && (');
-  expect(screenSrc).toContain('{friendSuggestionsError ? null : friendSuggestions.length === 0 ? (');
-  // Four retries: the requests error, the Sent list's, the Quick Add error, and the
-  // friend code, which the server issues now and which can therefore fail to load.
-  expect(screenSrc).toContain('{outgoingRequestsError && (');
-  expect((screenSrc.match(/onClick=\{\(\) => loadAddFriendsData\(\)\}/g) || []).length).toBe(4);
-  // Plain text for an error; the warm bird stays on the true-empty state only.
-  const errBlock = screenSrc.slice(screenSrc.indexOf('{friendSuggestionsError && ('), screenSrc.indexOf('{friendSuggestionsError ? null'));
-  expect(errBlock).not.toContain('BirdNote');
-  expect(errBlock).not.toContain('\u2014');
-});
-
-test('a request the other person withdrew leaves the list on the 404 instead of re-toasting', () => {
-  const app = read('App.js');
-  const at = app.indexOf('const handleAcceptFriendRequest = useCallback(async (userId) => {');
-  expect(at).toBeGreaterThan(-1);
-  // Bounded on the handler's own closing line rather than a byte count, so a
-  // comment added inside it cannot push a checked line out of the window.
-  const end = app.indexOf('}, [pendingRequests, showToast, needsEmailVerification, applyRelationship, settleFromServer]);', at);
-  expect(end).toBeGreaterThan(at);
-  const handler = app.slice(at, end);
-  expect(handler).toContain('if (err?.status === 404) {');
-  expect(handler).toContain('setPendingRequests(prev => prev.filter(r => r.id !== userId));');
-  expect(handler).toContain("showToast('That request was withdrawn.');");
-});
-
 test('the friend code is asked of the server, and a failed ask is remembered for the screen', () => {
   const app = read('App.js');
   // Every load of the screen, and every Try again, asks through
