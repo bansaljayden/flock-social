@@ -2,13 +2,12 @@ const { createSecretKey } = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const { prepared } = require('../db/prepared');
-// Admin access keys (migration 135). Every variant below hands a key bearer to
-// this file before it verifies anything; see the top of middleware/adminKeys.js.
+// Every variant here hands an admin key (migration 135) to middleware/adminKeys.js before verifying
+// anything.
 const adminKeys = require('./adminKeys');
 
-// The access token's life. Short on purpose: every request and socket carries it, so it is the one
-// a theft yields. What keeps a person signed in past it is the refresh credential
-// (services/refreshTokens.js), kept on the server, rotated on every use and revocable.
+// Short, because every request carries it. The refresh credential (services/refreshTokens.js) keeps
+// people signed in.
 const TOKEN_EXPIRY = '24h';
 
 const TOKEN_ALGORITHMS = ['HS256'];
@@ -25,15 +24,12 @@ function jwtVerifyKey() {
   return jwtKeyObject;
 }
 
-// One lookup per request, however many routers it crosses. A later pass reuses an earlier pass's
-// token and row when the header is the same and that pass checked the token's clock. Every pass
-// still applies its own token-version, ban and unverified checks to the row.
+// One lookup per request, however many routers it crosses. Each pass still applies its own version,
+// ban and unverified checks.
 const VERIFIED_BEARER = Symbol('verifiedBearer');
 
-// Every Flock JWT carries the user's token_version as `tv` (migration 009), so bumping
-// users.token_version ends every token outstanding for that account. Anything that is not an
-// integer reads as version 0. sockets/handlers.js and routes/checkin.js import this, so the rule is
-// one.
+// Bumping users.token_version (migration 009) ends every token of that account. Not an integer
+// reads as version 0.
 function tokenVersionOf(value) {
   return Number.isInteger(value) ? value : 0;
 }
@@ -46,11 +42,8 @@ function currentTokenVersion(row) {
   return tokenVersionOf(row?.token_version);
 }
 
-// hasFreshSession in routes/users.js, which must not treat a renewal as a
-// fresh sign-in for deletion and export, and the device-token claim in
-// routes/notifications.js, which must not let a renewed old session look newer
-// than a later sign-in. Left out, it is now, which is right for every caller
-// that mints at an actual sign-in.
+// authTime is when the person signed in, which a renewal keeps: deletion, export and the
+// device-token claim must not take a renewal for a sign-in. Left out, it is now.
 function signUserToken(user, { authTime } = {}) {
   const signedIn = Number.isInteger(authTime) && authTime > 0
     ? authTime
@@ -69,9 +62,7 @@ function signedInAt(decoded) {
   return null;
 }
 
-// Disconnects every live socket of an account. A socket authenticates only at the
-// handshake, so after a token_version bump it would keep receiving DMs and locations
-// until the recheck in sockets/handlers.js. Anything that bumps token_version calls this.
+// A socket authenticates only at the handshake, so anything that bumps token_version calls this.
 function revokeUserSessions(io, userId) {
   if (userId === undefined || userId === null) return false;
   // The device rows go with the sessions.
@@ -87,31 +78,20 @@ function revokeUserSessions(io, userId) {
   }
 }
 
-// An unconfirmed account cannot set payment handles, add friends or join flocks, the things
-// somebody could gain by registering another person's address. The rest stays open, so a
-// mistyped address is not a dead end. Crowd reports stay open too, since only verified ones move
-// a number.
-//
-// A backstop for requireVerified on the routes. Patterns are anchored and matched against
-// Express's own path, never the query string.
+// What somebody could gain by registering another person's address. A second gate behind
+// requireVerified on the routes. Matched against Express's own path, never the query string.
 const UNVERIFIED_DENY = [
   // 1. Payment handles — routes/users.js
   { method: 'PUT', pattern: /^\/api\/users\/payment-methods$/ },
-  // 2. Friendships — routes/friends.js. `request` is included as well as
-  //    `accept`: a squatter's outgoing request is half of an accepted edge, and
-  //    the victim accepting it is the attack working.
+  // `request` too: the victim accepting it is the attack working.
   { method: 'POST', pattern: /^\/api\/friends\/(request|accept|add-by-code)$/ },
   // Contact discovery resolves an address book to names and faces.
   { method: 'POST', pattern: /^\/api\/friends\/find-by-phone$/ },
-  // 3. Flock membership — routes/flocks.js. Creating a flock makes you its
-  //    first member, so it belongs on the list next to join and invite.
+  // Creating a flock makes you its first member.
   { method: 'POST', pattern: /^\/api\/flocks$/ },
-  // `rerun` makes a new flock from an old one with the caller as its member. routes/flocks.js
-  // mounts requireVerified on all four; this list is the second gate, for a refactor that drops
-  // one.
+  // `rerun` makes a new flock with the caller in it.
   { method: 'POST', pattern: /^\/api\/flocks\/[^/]+\/(join|invite|invite-link|rerun)$/ },
-  // Joining by invite link is the other way in (routes/guest.js POST /:token/join). POST
-  // /api/feedback is not listed only because an unverified account cannot join a flock.
+  // The other way in (routes/guest.js).
   { method: 'POST', pattern: /^\/api\/guest\/[^/]+\/join$/ },
   // The venue side. routes/venueProfile.js mounts requireVerified on both; this is the second gate.
   { method: 'POST', pattern: /^\/api\/venue-profile$/ },
@@ -121,29 +101,25 @@ const UNVERIFIED_DENY = [
 const UNVERIFIED_MESSAGE =
   'Confirm your email to do this. Check your inbox for the link we sent, or ask for a new one.';
 
-// Normalise one path the way Express's default router settings do: case insensitive,
-// trailing slash optional.
+// As Express does by default: any case, trailing slash optional.
 function normalizeGatePath(value) {
   let p = String(value || '').toLowerCase().replace(/\/{2,}/g, '/');
   while (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
   return p || '/';
 }
 
-// The routed path, in both the raw and percent-decoded spellings.
 function gateCandidates(req) {
   const raw = `${req.baseUrl || ''}${req.path || ''}`;
   const out = new Set([normalizeGatePath(raw)]);
   try {
     out.add(normalizeGatePath(decodeURIComponent(raw)));
   } catch {
-    // Malformed percent-escape. The raw form is what Express routed on, and it
-    // is already in the set.
+    // A bad percent-escape: the raw form is already in the set.
   }
   return out;
 }
 
-// users.email_verified is NOT NULL, so in any database this code can actually query it is
-// exactly true or false.
+// The column is NOT NULL.
 function isUnverified(row) {
   return row?.email_verified === false;
 }
@@ -163,10 +139,9 @@ function requireVerified(req, res, next) {
   next();
 }
 
-// allowBanned is for what a banned person still needs: deleting the account, the SOS contacts,
-// raising an SOS and standing one down. allowExpired is for POST /api/auth/logout, so signing out
-// after a day away still retires the refresh credential and the phone's push row. An admin access
-// key (flk_admin_) is never taken for a session.
+// allowBanned: deleting the account and the SOS routes. allowExpired: logout, so signing out after
+// a day away still retires the refresh credential and the push row. An admin key is never taken for
+// a session.
 function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
   return async function authenticateRequest(req, res, next) {
     const adminKey = adminKeys.adminKeyBearer(req);
@@ -189,9 +164,8 @@ function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
           ignoreExpiration: allowExpired,
         });
 
-        // `email_verified` is selected BEFORE is_banned deliberately: it keeps
-        // the `is_banned, token_version FROM users WHERE id = $1` substring that
-        // the existing test harnesses dispatch on intact.
+        // Before is_banned: test harnesses match `is_banned, token_version FROM users WHERE id =
+        // $1`.
         result = await pool.query(
           prepared('auth-user', 'SELECT id, email, name, role, email_verified, is_banned, token_version FROM users WHERE id = $1'),
           [decoded.userId]
@@ -207,25 +181,19 @@ function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
         return res.status(401).json({ error: 'Session expired, please sign in again' });
       }
 
-      // Banned-user enforcement (A6): a ban locks the account out on the next request,
-      // everywhere except the routes that opted in above (account deletion and the SOS
-      // path).
+      // On the next request, everywhere but the routes that opted in above.
       if (result.rows[0].is_banned && !allowBanned) {
         return res.status(403).json({ error: 'This account has been suspended for violating our community guidelines.' });
       }
 
-      // Unverified-account backstop. See UNVERIFIED_DENY above for
-      // the rule and why it lives here as well as in the routes.
       if (isUnverified(result.rows[0]) && unverifiedBlocked(req)) {
         return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
       }
 
       req.user = result.rows[0];
       req.authVia = 'session';
-      // When this session signed in, for routes/notifications.js: a device token moves to another
-      // account only for a session that signed in no earlier than the one holding it. The sign-in
-      // and not the mint, because a renewed token is minted today for a sign-in from last week.
-      // Null when a token carries neither.
+      // The sign-in and not the mint: a device token moves only to a session that signed in later
+      // (routes/notifications.js). Null when the token says neither.
       req.tokenIssuedAt = signedInAt(decoded);
       next();
     } catch (err) {
@@ -243,14 +211,12 @@ function makeAuthenticate({ allowBanned = false, allowExpired = false } = {}) {
 }
 
 const authenticate = makeAuthenticate();
-// Opt-in variant for DELETE /api/users/me and the three SOS routes in
-// routes/safety.js (see makeAuthenticate above for why each one keeps it).
+// For DELETE /api/users/me and the SOS routes.
 const authenticateAllowBanned = makeAuthenticate({ allowBanned: true });
 // Opt-in variant for POST /api/auth/logout alone (see allowExpired above).
 const authenticateAllowExpired = makeAuthenticate({ allowExpired: true });
 
-// The answer to a handshake the server could not CHECK, as opposed to one it checked and
-// refused.
+// For a handshake the server could not check, not one it refused.
 const SOCKET_RETRYABLE_MESSAGE = 'Server busy, try again shortly';
 
 function socketRetryableError() {
@@ -259,7 +225,6 @@ function socketRetryableError() {
   return err;
 }
 
-// Socket.io middleware: verify JWT from handshake auth
 const authenticateSocket = async (socket, next) => {
   let decoded;
   try {
@@ -270,8 +235,6 @@ const authenticateSocket = async (socket, next) => {
 
     decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: TOKEN_ALGORITHMS });
   } catch (err) {
-    // Expired, tampered or malformed: this credential will be refused the
-    // same way on every attempt.
     return next(new Error('Authentication failed'));
   }
 
@@ -292,9 +255,8 @@ const authenticateSocket = async (socket, next) => {
     }
 
     socket.user = result.rows[0];
-    // sockets/handlers.js re-runs these same checks on a timer for the life of
-    // the socket, and revokeUserSessions above cuts it immediately when we
-    // already know the session is dead. Neither can be dropped for the other.
+    // sockets/handlers.js repeats these checks on a timer; revokeUserSessions cuts a session we
+    // know is dead.
     next();
   } catch (err) {
     // The lookup failed, not the credential. See SOCKET_RETRYABLE_MESSAGE.
@@ -316,8 +278,6 @@ module.exports = {
   TOKEN_ALGORITHMS,
   UNVERIFIED_MESSAGE,
   SOCKET_RETRYABLE_MESSAGE,
-  // Token-version helpers, exported so sockets/handlers.js and
-  // routes/checkin.js compare versions with THIS file's rule instead of a copy.
   tokenVersionOf,
   issuedTokenVersion,
   currentTokenVersion,
