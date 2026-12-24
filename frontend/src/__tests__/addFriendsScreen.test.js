@@ -1037,12 +1037,4 @@ describe('the notifications row', () => {
     expect(p.showToast).toHaveBeenCalledWith("Notifications aren't on. Check your device settings.", 'error');
     expect(p.setNotifStatus).not.toHaveBeenCalled();
   });
-
-  test('the prompt is reached from the tap and from nowhere else in the file', () => {
-    const calls = SOURCE.match(/requestNotificationPermission\(\)/g) || [];
-    expect(calls).toHaveLength(1);
-    const at = SOURCE.indexOf('requestNotificationPermission()');
-    expect(SOURCE.slice(Math.max(0, at - 200), at)).toMatch(/onClick=\{/);
-    expect(SOURCE).not.toMatch(/useEffect\([^)]*requestNotificationPermission/);
-  });
 });

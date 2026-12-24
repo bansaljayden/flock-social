@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+const ask = read('components', 'ui', 'NotifyAsk.js');
 const chat = read('screens', 'ChatDetail.js');
 const explore = read('screens', 'ExploreScreen.js');
 const friends = read('screens', 'AddFriends.js');
@@ -15,48 +16,23 @@ const settings = read('screens', 'ProfileSettings.js');
 
 const PERMISSION_WORDS = />\s*(Allow|Enable|Turn on)[^<]*<\/button>/;
 
-describe('the chat\'s notification row', () => {
-  const start = chat.indexOf('Know when they answer');
-  const block = chat.slice(start, chat.indexOf('</div>\n        )}', start) + 20);
+describe('the notification row', () => {
+  const row = ask.slice(ask.indexOf('Know when they answer'));
 
   test('asks with Continue and offers no way to close the row', () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(block).toMatch(/requestNotificationPermission\(\)/);
-    expect(block).toMatch(/>\s*Continue\s*<\/button>/);
-    expect(block).not.toMatch(PERMISSION_WORDS);
-    expect(block).not.toMatch(/aria-label="Not now"/);
-    expect(block).not.toMatch(/Icons\.x\(/);
-    expect((block.match(/<button/g) || []).length).toBe(1);
+    expect(row).toMatch(/onClick=\{onContinue\}/);
+    expect(row).toMatch(/>\s*Continue\s*<\/button>/);
+    expect(row).not.toMatch(PERMISSION_WORDS);
+    expect(row).not.toMatch(/aria-label="Not now"/);
+    expect(row).not.toMatch(/Icons\.x\(/);
+    expect((row.match(/<button/g) || []).length).toBe(1);
   });
-});
 
-describe('the notification row on Add Friends', () => {
-  const start = friends.indexOf('Know when they answer</p>');
-  const block = friends.slice(start, friends.indexOf('</div>\n        )}', start) + 20);
-
-  test('asks with Continue and offers no way to close the row', () => {
+  test.each([['a plan chat', chat], ['Add Friends', friends], ['a direct message', dm]])('in %s, Continue leads to the prompt', (_, src) => {
+    const start = src.indexOf('<NotifyAsk');
     expect(start).toBeGreaterThan(-1);
-    expect(block).toMatch(/requestNotificationPermission\(\)/);
-    expect(block).toMatch(/>\s*Continue\s*<\/button>/);
-    expect(block).not.toMatch(PERMISSION_WORDS);
-    expect(block).not.toMatch(/aria-label="Not now"/);
-    expect(block).not.toMatch(/Icons\.x\(/);
-    expect((block.match(/<button/g) || []).length).toBe(1);
-  });
-});
-
-describe('the notification row in a direct message thread', () => {
-  const start = dm.indexOf('Know when they answer</p>');
-  const block = dm.slice(start, dm.indexOf('{/* Location sharing indicator */}', start));
-
-  test('asks with Continue and offers no way to close the row', () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(block).toMatch(/requestNotificationPermission\(\)/);
-    expect(block).toMatch(/>\s*Continue\s*<\/button>/);
-    expect(block).not.toMatch(PERMISSION_WORDS);
-    expect(block).not.toMatch(/aria-label="Not now"/);
-    expect(block).not.toMatch(/Icons\.x\(/);
-    expect((block.match(/<button/g) || []).length).toBe(1);
+    expect(src.slice(start, src.indexOf('/>\n', start))).toMatch(/onContinue=\{[^]*turnOnNotifications\(/);
+    expect(ask).toMatch(/turnOnNotifications = [^\n]*\n\s*requestNotificationPermission\(\)/);
   });
 });
 
@@ -99,7 +75,7 @@ describe('the Settings row', () => {
   test('keeps a plain label that is not a permission word', () => {
     const start = settings.indexOf('Push notifications</span>');
     const row = settings.slice(start, settings.indexOf('{notifStatus === \'unsupported\'', start));
-    expect(row).toMatch(/requestNotificationPermission\(\)/);
+    expect(row).toMatch(/turnOnNotifications\(/);
     expect(row).toMatch(/'Set up'\}<\/button>/);
     expect(row).not.toMatch(PERMISSION_WORDS);
   });

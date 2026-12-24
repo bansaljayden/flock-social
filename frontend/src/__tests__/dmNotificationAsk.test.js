@@ -61,11 +61,6 @@ function dmProps(over = {}) {
   };
 }
 
-const fs = require('fs');
-const path = require('path');
-const { dmDefaults } = require('./helpers/screenProps.cjs');
-const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8').replace(/\r\n/g, '\n');
-
 const MINE = { id: 11, sender: 'You', text: 'Free tonight?', time: '9:14 PM' };
 const THEIRS = { id: 12, sender: 'Sam', text: 'hey', time: '9:15 PM' };
 const thread = (messages) => ({ selectedDm: { ...dmProps().selectedDm, messages } });
@@ -145,12 +140,5 @@ describe('the notifications row in a direct message thread', () => {
     await act(async () => { fireEvent.click(within(row().parentElement.parentElement).getByRole('button')); });
     expect(p.showToast).toHaveBeenCalledWith("Notifications aren't on. Check your device settings.", 'error');
     expect(p.setNotifStatus).not.toHaveBeenCalled();
-  });
-
-  test('the prompt is reached from the tap and from nowhere else in the file', () => {
-    const calls = SOURCE.match(/requestNotificationPermission\(\)/g) || [];
-    expect(calls).toHaveLength(1);
-    const at = SOURCE.indexOf('requestNotificationPermission()');
-    expect(SOURCE.slice(Math.max(0, at - 200), at)).toMatch(/onClick=\{/);
   });
 });

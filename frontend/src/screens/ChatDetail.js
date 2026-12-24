@@ -2,9 +2,9 @@
 import React from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
 import { useStableFn } from '../components/chat/useStableFn';
-import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, trackNotificationPermission, unsettleShare, getBillSplit, isOffline as isDeviceOffline, userMessage } from '../services/api';
+import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, isOffline as isDeviceOffline, userMessage } from '../services/api';
 import { getSocket, leaveFlock } from '../services/socket';
-import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
+import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 // The vote sheet's loading rows and the photo viewer's wait.
@@ -1755,37 +1755,17 @@ export default function ChatDetail({
         {/* It waits while the keys are up, which leaves a short phone room for the messages. */}
         {((flock.memberCount || 1) > 1 || (isCreator && !planClosed)) && notifStatus !== 'granted' && notifStatus !== 'denied'
           && notifStatus !== 'unsupported' && !notifAskDismissed && keyboard.bottomInset === 0 && (
-          <div style={{ padding: '10px 14px', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              {Icons.bell(colors.navy, 18)}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Know when they answer</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0' }}>{isCreator && (flock.memberCount || 1) <= 1
-                ? "Flock can tell you when someone says they're in."
-                : 'Flock can tell you when someone replies here, or this plan changes.'}</p>
-            </div>
-            <button
-              className="hit44 glass-btn glass-navy"
-              onClick={(e) => {
-                confirmClick(e);
-                dismissNotifAsk();
-                requestNotificationPermission().then((token) => {
-                  trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'chat_banner');
-                  if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
-                  else {
-                    // The status Settings draws too. A grant with no token
-                    // (Brave fails every registration) is not on.
-                    setNotifStatus(pushSetupStatus(getNotificationStatus()));
-                    showToast("Notifications aren't on. Check your device settings.", 'error');
-                  }
-                }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error'));
-              }}
-              style={{ padding: '8px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0, position: 'relative', overflow: 'hidden' }}
-            >
-              Continue
-            </button>
-          </div>
+          <NotifyAsk
+            line={isCreator && (flock.memberCount || 1) <= 1
+              ? "Flock can tell you when someone says they're in."
+              : 'Flock can tell you when someone replies here, or this plan changes.'}
+            colors={colors}
+            onContinue={(e) => {
+              confirmClick(e);
+              dismissNotifAsk();
+              turnOnNotifications('chat_banner', { setNotifStatus, showToast });
+            }}
+          />
         )}
 
         {/* Live location sharing banner */}
