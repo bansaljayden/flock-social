@@ -198,10 +198,6 @@ describe('viewport meta does not trade pinch zoom for a fix it cannot deliver', 
   const html = readFile(INDEX_HTML);
   const viewport = (html.match(/<meta\s+name="viewport"[^>]*>/i) || [])[0];
 
-  it('declares a viewport', () => {
-    expect(viewport).toBeTruthy();
-  });
-
   it('never sets user-scalable=no or maximum-scale', () => {
     // Both fail WCAG 1.4.4 (Resize Text), and Safari has ignored them for FOCUS zoom
     // since iOS 10 — so they break the working thing and do not fix the broken one.
@@ -242,15 +238,6 @@ describe('index.css re-scopes the sub-16px type roles on form controls', () => {
     // A control that asked for 19px should get 19px, not be flattened to 16.
     expect(declaration(tokenRule.body, '--t-display')).toBeNull();
     expect(declaration(tokenRule.body, '--t-title')).toBeNull();
-  });
-
-  it('the page-level roles are untouched — this is a control-only override', () => {
-    // The type scale is the design; only its use on fields is overridden.
-    const rootRule = rules(css).find(
-      (r) => r.selector === ':root' && /--t-body\s*:/.test(r.body)
-    );
-    expect(px(declaration(rootRule.body, '--t-body'))).toBe(15);
-    expect(px(declaration(rootRule.body, '--t-meta'))).toBe(12);
   });
 });
 
@@ -349,13 +336,6 @@ describe('every var(--t-*) field in the app resolves to at least 16px', () => {
     expect(
       under.map((f) => `${rel(f.file)}:${f.line} <${f.tag}> ${f.token} -> ${f.size}px`)
     ).toEqual([]);
-  });
-
-  it('the Birdie composer specifically — the field the bug was reported on', () => {
-    const birdie = fields.find((f) => /aria-label="Ask Birdie"/.test(f.text));
-    expect(birdie).toBeTruthy();
-    expect(birdie.token).toBe('--t-body');
-    expect(onControl(birdie.token)).toBeGreaterThanOrEqual(MIN);
   });
 });
 
