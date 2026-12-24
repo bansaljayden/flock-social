@@ -173,6 +173,10 @@ const whenLabel = (d) => {
 // A plan that is on every week, as the server sends it: { day: 0-6 from Sunday, time: 'HH:MM' }
 // on the plan's own clock.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// Where a plan is once its place is locked in, else null.
+const placeOf = (flock) => (
+  flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
+);
 const weeklyOf = (flock) => {
   const w = flock && flock.weekly;
   return w && typeof w === 'object' && WEEKDAYS[w.day] && choiceOfClock(w.time) ? w : null;
@@ -196,9 +200,12 @@ const money = (n) => {
 
 // How long after the last read a tab somebody comes back to is read again, by what it is
 // showing. A page that failed gets its next try almost at once.
-const REREAD_AFTER_MS = { ready: 15000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
+const REREAD_AFTER_MS = { ready: 4000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
 // Their own answer is asked about again no sooner than this: the server meters POST /:token/me.
 const ME_AGAIN_AFTER_MS = 60000;
+// A page left open keeps up with the group this often, until nobody has touched it for ten minutes.
+const KEEP_UP_EVERY_MS = 30000;
+const KEEP_UP_FOR_MS = 10 * 60 * 1000;
 
 // The server's own bounds on an amount (routes/guest.js, the same validators POST
 // /api/budget/:id/submit carries).
@@ -339,6 +346,7 @@ export default function GuestInvite() {
   // loading | ready | gone | badlink | error | slow | stalled | blocked
   const [phase, setPhase] = useState('loading');
   const [data, setData] = useState(null);
+  const [holdOrder, setHoldOrder] = useState(false);
   const [name, setName] = useState('');
   // A starter's mark with no identity left under it is nobody to answer as.
   const [guest, setGuest] = useState(() => {
@@ -387,9 +395,10 @@ export default function GuestInvite() {
   const closedRef = useRef(null);
   const cancelling = useRef(false);
   const budgetRef = useRef(null);
-  // The identity POST /:token/me was last asked about, so the question is
-  // put once per identity and not once per render or once per refresh.
+  // The identity POST /:token/me was last asked about, and the date the plan was on then, so the
+  // question is put once for each and not once per render or once per refresh.
   const meAskedFor = useRef(null);
+  const meAskedWhen = useRef(null);
   const meAskedAt = useRef(0);
   const joinAfterAnswer = useRef(null);
   // Which phase the last committed render used, so a phase CHANGE can be told
@@ -440,6 +449,7 @@ export default function GuestInvite() {
     if (r.torn === 'foreign') { fail('blocked'); return; }
     if (!r.body.flock) { fail('error'); return; }
     if (!current()) return;
+    setHoldOrder(opts.still === true);
     setData(r.body);
     setPhase('ready');
   }, [token, claim]);
@@ -468,6 +478,9 @@ export default function GuestInvite() {
       meAskedFor.current = null;
       setVisit((n) => n + 1);
     }
+    // What the last tap did was said of the plan as it stood then. An answer's line is read off the
+    // plan as it is now.
+    setFeedback((f) => (f.kind === 'note' && !f.answer ? { where: f.where, kind: '', text: '' } : f));
     load({ back: true });
   }, [phase, load]);
   useRestoredPage(comeBack);
@@ -519,6 +532,27 @@ export default function GuestInvite() {
     ? ['completed', 'cancelled'].includes(flock.status) || (!!eventDate && Date.now() - eventDate.getTime() > OVER_AFTER_MS)
     : false;
   const closed = calledOff || finished;
+
+  const touchedAt = useRef(Date.now());
+  const busyRef = useRef(false);
+  busyRef.current = busy !== null;
+  const keepsUp = phase === 'ready' && !closed;
+  useEffect(() => {
+    if (!keepsUp) return undefined;
+    const touched = () => { touchedAt.current = Date.now(); };
+    const again = setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState === 'hidden' || busyRef.current || reading.current > 0) return;
+      if (now - touchedAt.current > KEEP_UP_FOR_MS || now - askedAt.current < KEEP_UP_EVERY_MS / 2) return;
+      load({ back: true, still: true });
+    }, KEEP_UP_EVERY_MS);
+    const events = ['pointerdown', 'keydown', 'scroll'];
+    events.forEach((e) => window.addEventListener(e, touched, { passive: true }));
+    return () => {
+      clearInterval(again);
+      events.forEach((e) => window.removeEventListener(e, touched));
+    };
+  }, [keepsUp, load]);
   // The host who cancels loses the form they did it from, so focus moves to the line that says it is off.
   useEffect(() => {
     if (closed && cancelling.current && closedRef.current) closedRef.current.focus();
@@ -529,6 +563,7 @@ export default function GuestInvite() {
   const settled = flock
     ? ['confirmed', 'locked', 'completed'].includes(flock.status)
     : false;
+  const settledPlace = placeOf(flock);
 
   // The venue the group locked in may have zero votes, in which case the tally query
   // never returns it.
@@ -545,6 +580,15 @@ export default function GuestInvite() {
     }
     return rows.sort((a, b) => b.votes - a.votes);
   }, [data, flock]);
+
+  // Counts that came in while somebody looks at the list move no row from under a finger.
+  const orderShown = useRef([]);
+  const shownVenues = useMemo(() => {
+    const was = orderShown.current;
+    const at = (v) => (was.includes(v.venue_name) ? was.indexOf(v.venue_name) : was.length);
+    return holdOrder ? [...venues].sort((a, b) => at(a) - at(b)) : venues;
+  }, [venues, holdOrder]);
+  useEffect(() => { orderShown.current = shownVenues.map((v) => v.venue_name); }, [shownVenues]);
 
   // Whether a vote row is the host's pick, under whichever spelling it was voted for.
   const isThePick = (v) => !!flock && samePlace(v.venue_name, flock.chosenVenue);
@@ -611,6 +655,16 @@ export default function GuestInvite() {
     ? Math.abs((parseWhen(guest.when) || 0).valueOf() - (eventDate || 0).valueOf()) : 0;
   const timeMoved = movedBy > 0;
   const otherWeek = !!weekly && movedBy >= OTHER_WEEK_MS;
+  // And the place it was at, once there was one.
+  const placeMoved = !!guest && !!settledPlace && !!guest.place && !samePlace(guest.place, settledPlace);
+  useEffect(() => {
+    if (!guest || !settledPlace || guest.place) return;
+    const next = { ...guest, place: settledPlace };
+    setGuest(next);
+    writeStore(storageKey, next);
+  }, [guest, settledPlace, storageKey]);
+  // The week they had answered for, while it is still to come: it is off.
+  const weekOff = parseWhen(guest && (otherWeek ? guest.when : guest.off));
 
   const topVotes = venues.reduce((m, v) => Math.max(m, v.votes), 0);
   const answered = !!(guest && guest.guestToken);
@@ -627,7 +681,13 @@ export default function GuestInvite() {
   // has loaded.
   const cameAnswered = useRef(answered || joinedInApp).current;
   const [askedThisVisit, setAskedThisVisit] = useState(() => !!guest && (parseWhen(guest.when) || Infinity) < Date.now());
-  useEffect(() => { if (askedAgain) setAskedThisVisit(true); }, [askedAgain]);
+  useEffect(() => {
+    if (!askedAgain) return;
+    setAskedThisVisit(true);
+    // Last week's answer and vote are gone, and so are the lines that said they were counted.
+    setFeedback((f) => (['vote', 'budget', 'reconfirm'].includes(f.where) || (f.where === 'rsvp' && f.kind === 'note')
+      ? { where: f.where, kind: '', text: '' } : f));
+  }, [askedAgain]);
   const noRoom = !!(data && data.guestsFull === true) && !answered;
   const takesAnswers = phase === 'loading' || (phase === 'ready' && !closed && !noRoom);
   const holdQuestion = !kept && takesAnswers && (isHost || !cameAnswered || askedThisVisit);
@@ -662,6 +722,10 @@ export default function GuestInvite() {
     setJoinedAs(null);
     setJoinedInApp(false);
   };
+  const meAsked = (guestToken, when = (flock && flock.when) || null) => {
+    meAskedFor.current = guestToken;
+    meAskedWhen.current = when;
+  };
   const startOver = () => {
     dropIdentity();
     // The field carries aria-describedby="gi-problem-rsvp", so landing on it reads the
@@ -681,7 +745,7 @@ export default function GuestInvite() {
     } else {
       writeStore(storageKey, entry);
       setJoinedAs(entry);
-      meAskedFor.current = guestToken;
+      meAsked(guestToken);
     }
     setJoinedInApp(true);
     say('rsvp', JOINED_IN_APP_NOTE);
@@ -728,7 +792,13 @@ export default function GuestInvite() {
     if (body.status === 'none' || askedAgain) delete next.vote;
     // The server's word is about the date the plan is on now. A guest whose plan was moved a little
     // keeps the time they answered to, and is told the new one.
-    if (body.isHost === true || otherWeek || body.status === 'none') next.when = (flock && flock.when) || null;
+    if (body.isHost === true || otherWeek || body.status === 'none') {
+      next.when = (flock && flock.when) || null;
+      next.place = settledPlace;
+    }
+    // The date they had answered for, for as long as it has not come and they are asked about another.
+    if (otherWeek && body.status === 'none') next.off = mine.when;
+    else if (status) delete next.off;
     if (typeof body.reconfirmed === 'boolean') next.reconfirmed = body.reconfirmed;
     if (me) {
       if (me.userSubmitted === true) {
@@ -774,11 +844,12 @@ export default function GuestInvite() {
   };
 
   // The public preview carries what anyone with the link may see.
+  const planWhen = (flock && flock.when) || null;
   useEffect(() => {
     if (phase !== 'ready' || !serverHasMe) return undefined;
     const guestToken = (guest || joinedAs || {}).guestToken;
-    if (!guestToken || meAskedFor.current === guestToken) return undefined;
-    meAskedFor.current = guestToken;
+    if (!guestToken || (meAskedFor.current === guestToken && meAskedWhen.current === planWhen)) return undefined;
+    meAsked(guestToken);
     meAskedAt.current = Date.now();
     const seq = stateSeq.current;
     let stale = false;
@@ -820,7 +891,7 @@ export default function GuestInvite() {
       stale = true;
       if (!landed && meAskedFor.current === guestToken) meAskedFor.current = null;
     };
-  }, [phase, serverHasMe, guest, joinedAs, token, visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, serverHasMe, guest, joinedAs, token, visit, planWhen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stash the token, then hand the browser to the app's signup entry. An answer that has just
   // finished passes what it left: the identity it made, or null when the server refused the old one.
@@ -948,7 +1019,7 @@ export default function GuestInvite() {
     }
 
     trackGuest((api) => api.trackGuestRsvp(status));
-    if (!carried) meAskedFor.current = body.guestToken;
+    if (!carried) meAsked(body.guestToken);
     // The same row, re-answered: a budget answer survives a change of answer on the
     // server, so it survives here.
     const sameRow = !!(guest && guest.guestToken === body.guestToken);
@@ -957,6 +1028,7 @@ export default function GuestInvite() {
       name: typed,
       status,
       when: (flock && flock.when) || null,
+      place: settledPlace,
       vote: startNew || askedAgain ? undefined : guest && guest.vote,
       ...(sameRow && guest.host === true ? { host: true } : {}),
       ...(sameRow && guest.budget ? { budget: guest.budget } : {}),
@@ -1289,7 +1361,8 @@ export default function GuestInvite() {
     const from = eventDate ? eventDate.getTime() : 0;
     const to = (parseWhen(plan.when) || 0).valueOf();
     // Their own answer goes with the plan, and to another week as the server took it there.
-    const next = { ...guest, when: plan.when || null };
+    const next = { ...guest, when: plan.when || null, place: placeOf(plan) };
+    meAsked(guest.guestToken, next.when);
     if (to !== from) delete next.reconfirmed;
     if (weekly && Math.abs(to - from) >= OTHER_WEEK_MS) {
       delete next.vote;
@@ -1328,7 +1401,7 @@ export default function GuestInvite() {
   };
   const lockIn = async (place) => {
     if (await changePlan({ place }, 'vote')) {
-      say('vote', place ? 'Locked in. Send the link again so your group sees it.' : 'The vote is open again.');
+      say('vote', place ? 'Locked in. Send the link again so your group sees it.' : 'The vote is open again. Send the link again so your group sees it.');
     }
   };
 
@@ -1474,7 +1547,9 @@ export default function GuestInvite() {
   // A server from before the weekly plan sends no such field, and has no route for either.
   const hasWeekly = !!eventDate && flock.weekly !== undefined;
   const repeats = busy && busy.kind === 'weekly' ? busy.key === 'on' : !!weekly;
-  const showRepeat = hosting && answered && hasWeekly && (!!weekly || browserZone() !== null);
+  const night = eventDate ? nightOf(eventDate) : null;
+  const lastOfYear = !!night && night.getMonth() === 11 && night.getDate() === 31;
+  const showRepeat = hosting && answered && hasWeekly && (!!weekly || (browserZone() !== null && !lastOfYear));
   const showCalendar = hasWeekly && !closed && (hosting || rsvpStatus === 'in')
     && (!!weekly || eventDate.getTime() > Date.now()) && !inAppBrowser();
   const canChange = hosting && answered && !!eventDate;
@@ -1490,6 +1565,8 @@ export default function GuestInvite() {
     ...(flock.chosenVenue ? { where: flock.chosenVenue } : {}),
   })}` : null;
   const showNameField = !guest || editingName;
+  // A new name for an answer already given goes with that answer.
+  const renaming = editingName && said;
   const shown = people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
 
@@ -1566,6 +1643,7 @@ export default function GuestInvite() {
           <PlanChanges
             id="gi-change"
             eventDate={eventDate}
+            day={dayLabel(eventDate)}
             places={venues.map((v) => v.venue_name)}
             pick={(settled && (venues.find(isThePick) || {}).venue_name) || ''}
             weekly={!!weekly}
@@ -1636,13 +1714,17 @@ export default function GuestInvite() {
         </div>
       )}
 
-      {(timeMoved || askedAgain) && answered && !closed && !inApp && !hosting && (
+      {(timeMoved || placeMoved || askedAgain) && answered && !closed && !inApp && !hosting && (
         <div className="gi-notice" role="status">
           <p>
             <strong>
-              {askedAgain
-                ? `Are you in${eventDate ? ` for ${dayLabel(eventDate)}` : ''}?`
-                : when ? `The time is now ${when}.` : 'This plan has no set time now.'}
+              {(askedAgain ? [
+                weekOff && weekOff > new Date() && weekOff < eventDate && `${dayLabel(weekOff)} is off.`,
+                `Are you in${eventDate ? ` for ${dayLabel(eventDate)}` : ''}?`,
+              ] : [
+                timeMoved && (when ? `The time is now ${when}.` : 'This plan has no set time now.'),
+                placeMoved && `It's at ${settledPlace} now.`,
+              ]).filter(Boolean).join(' ')}
             </strong>
           </p>
           <div className="gi-row">
@@ -1840,20 +1922,30 @@ export default function GuestInvite() {
             {showNameField ? (
               <span className="gi-field">
                 <label className="gi-label" htmlFor="gi-name">Your name</label>
-                <input
-                  id="gi-name"
-                  ref={nameRef}
-                  className="gi-input"
-                  type="text"
-                  value={name}
-                  onChange={(e) => { setName(e.target.value); if (nameProblem) setNameProblem(false); }}
-                  placeholder="Tommy"
-                  autoComplete="name"
-                  enterKeyHint="go"
-                  maxLength={60}
-                  aria-invalid={nameProblem ? 'true' : undefined}
-                  aria-describedby="gi-problem-rsvp"
-                />
+                <span className="gi-place-row">
+                  <input
+                    id="gi-name"
+                    ref={nameRef}
+                    className="gi-input"
+                    type="text"
+                    value={name}
+                    onChange={(e) => { setName(e.target.value); if (nameProblem) setNameProblem(false); }}
+                    onKeyDown={(e) => {
+                      if (!renaming || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      answer(rsvpStatus);
+                    }}
+                    placeholder="Tommy"
+                    autoComplete="name"
+                    enterKeyHint="go"
+                    maxLength={60}
+                    aria-invalid={nameProblem ? 'true' : undefined}
+                    aria-describedby="gi-problem-rsvp"
+                  />
+                  {renaming && (
+                    <button type="button" className="gi-btn" onClick={() => answer(rsvpStatus)} aria-disabled={busy !== null}>Save</button>
+                  )}
+                </span>
               </span>
             ) : (
               <p className="gi-sub">
@@ -2036,7 +2128,7 @@ export default function GuestInvite() {
               </p>
             )}
             <ul className="gi-venues">
-              {venues.map((v) => {
+              {shownVenues.map((v) => {
                 const pct = topVotes > 0 ? Math.round((v.votes / topVotes) * 100) : 0;
                 // A guest who is out keeps the pick they made (it counts again if they
                 // come back in), but the tally beside it leaves them out, so the row does

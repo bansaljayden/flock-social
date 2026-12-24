@@ -3,10 +3,15 @@
 // address. A weekly plan is written as a clock on the wall with no zone, so its hour holds when the
 // clocks change.
 const crypto = require('crypto');
-const { civilTime } = require('./venueZone');
+const { civilTime, DEFAULT_VENUE_TIMEZONE } = require('./venueZone');
 
-// Nobody says when a plan ends.
+// Nobody says when a plan ends. One on the evening of December 31 is there for midnight.
 const LENGTH_MS = 2 * 60 * 60 * 1000;
+const endOf = (atMs) => {
+  const at = civilTime(atMs, DEFAULT_VENUE_TIMEZONE);
+  const past = at.month === 12 && at.day === 31 && at.hour >= 17 ? ((24 - at.hour) * 60 - at.minute + 30) * 60 * 1000 : 0;
+  return atMs + Math.max(LENGTH_MS, past);
+};
 const REMIND = '-PT3H';
 
 const two = (n) => String(n).padStart(2, '0');
@@ -40,7 +45,7 @@ function planCalendar({ name, place, at, weeklyZone, url }) {
   const atMs = new Date(at).getTime();
   const wall = weeklyZone ? civilTime(atMs, weeklyZone) : null;
   const from = wall ? Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) : atMs;
-  const [start, end] = [from, from + LENGTH_MS].map((ms) => stamp(ms) + (wall ? '' : 'Z'));
+  const [start, end] = [from, wall ? from + LENGTH_MS : endOf(from)].map((ms) => stamp(ms) + (wall ? '' : 'Z'));
   const title = oneLine(name) || 'Plan';
   const where = oneLine(place);
   const note = `Say if you're in: ${url}`;

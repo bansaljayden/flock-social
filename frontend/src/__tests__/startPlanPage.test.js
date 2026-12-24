@@ -147,7 +147,7 @@ describe('the page', () => {
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent)
       .toBe(at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
     const src = read('src', 'website', 'StartPlan.js');
-    expect(src).toContain("import { choiceOfClock, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';");
+    expect(src).toContain("import { choiceOfClock, clockOfChoice, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';");
     expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';");
     expect(read('src', 'App.js')).toMatch(/^import \{ [\w, ]*\bresolveEventTime\b[\w, ]* \} from '\.\/lib\/planTime';/m);
     expect(read('src', 'App.js')).not.toMatch(/const resolveEventTime = /);
@@ -442,11 +442,10 @@ describe('a reload while the reply is lost', () => {
     await waitFor(() => expect(problem()).toBe('That did not go through. Check your connection and try again.'));
     expect(sessionStorage.getItem(HELD)).toBe(FIRST);
 
-    // The reload: a new page, with nothing of the old one but the tab's storage.
+    // The reload: a new page, with nothing of the old one but the tab's storage, which has the form.
     before.unmount();
     render(React.createElement(StartPlan));
-    expect(screen.getByLabelText('What is the plan?').value).toBe('');
-    fill();
+    expect(screen.getByLabelText('What is the plan?').value).toBe('Dinner Friday');
     send();
     await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST, FIRST]);
@@ -1052,6 +1051,101 @@ describe('a link that fills the form in', () => {
     const { pagesAnswer } = require('../../scripts/build-cloudflare.js');
     const got = pagesAnswer('/nye', { files: new Set(['/index.html', '/start.html']), redirects: read('cloudflare', '_redirects') });
     expect(got).toEqual({ status: 307, location: `/start${EVE}` });
+  });
+});
+
+describe('a form the phone dropped, or left for one of the lists', () => {
+  afterEach(() => jest.useRealTimers());
+  const at = (d, h = 12) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(2026, 11, d, h, 0)); };
+  const open = (hash = '') => {
+    serve([() => reply(201, made())]);
+    window.location.hash = hash;
+    return render(React.createElement(StartPlan));
+  };
+  const box = (label) => screen.getByLabelText(label);
+  const type = (label, value) => fireEvent.change(box(label), { target: { value } });
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  const DRAFT = 'flock_start_draft';
+
+  test('opens as it was left, and is forgotten once the plan is made', async () => {
+    const first = open();
+    fill({ title: 'Maya turns 17', where: 'Kome' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add another place' }));
+    type('Place 2', 'Bolete');
+    first.unmount();
+    const second = open();
+    expect(['What is the plan?', 'Where', 'Place 2', 'Your first name'].map((label) => box(label).value)).toEqual(['Maya turns 17', 'Kome', 'Bolete', 'Sam']);
+    expect([pressed('Tomorrow'), pressed('8 PM')]).toEqual(['true', 'true']);
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({ title: 'Maya turns 17', name: 'Sam', eventTime: tomorrowAtEight(), venue: { name: 'Kome' }, otherPlaces: [{ name: 'Bolete' }] });
+    expect(sessionStorage.getItem(DRAFT)).toBeNull();
+    second.unmount();
+    open();
+    expect(box('What is the plan?').value).toBe('');
+    expect(box('Your first name').value).toBe('');
+  });
+
+  test('nothing is kept of a form nobody has touched', () => {
+    open('#plan=Skating&where=Coralville+Rink');
+    expect(sessionStorage.getItem(DRAFT)).toBeNull();
+  });
+
+  test('places picked on a list go in, and the plan keeps the name and the time it was given', () => {
+    at(26);
+    const first = open();
+    fill({ title: 'Maya turns 17' });
+    first.unmount();
+    open('#plan=Skating&where=Rink+One&where=Rink+Two');
+    expect(['What is the plan?', 'Where', 'Place 2', 'Your first name'].map((label) => box(label).value)).toEqual(['Maya turns 17', 'Rink One', 'Rink Two', 'Sam']);
+    expect([pressed('Tomorrow'), pressed('8 PM')]).toEqual(['true', 'true']);
+  });
+
+  test("a list's own day and hour win over the ones picked before", () => {
+    at(26);
+    const first = open();
+    fill();
+    first.unmount();
+    open("#plan=New+Year's+Eve&on=2026-12-31&at=20:30&where=Kome");
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 20, 30)));
+    expect(box('What is the plan?').value).toBe('Dinner Friday');
+  });
+
+  test('what one link filled in does not stay for the next link', () => {
+    const first = open('#plan=Skating&where=Rink+One');
+    type('Your first name', 'Sam');
+    first.unmount();
+    open('#plan=Bowling&where=Lanes');
+    expect(['What is the plan?', 'Where', 'Your first name'].map((label) => box(label).value)).toEqual(['Bowling', 'Lanes', 'Sam']);
+  });
+
+  test('the same link again is the form as it was changed', () => {
+    const first = open('#plan=Skating&where=Rink+One&where=Rink+Two');
+    type('What is the plan?', 'Skate night');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place 2' }));
+    type('Where', '');
+    first.unmount();
+    open('#plan=Skating&where=Rink+One&where=Rink+Two');
+    expect(['What is the plan?', 'Where'].map((label) => box(label).value)).toEqual(['Skate night', '']);
+    expect(screen.queryByLabelText('Place 2')).toBeNull();
+  });
+
+  test('a day later the words are there and the day is a new one', () => {
+    at(26, 18);
+    const first = open();
+    fill();
+    first.unmount();
+    jest.useRealTimers();
+    at(27, 10);
+    open();
+    expect(box('What is the plan?').value).toBe('Dinner Friday');
+    expect([pressed('Tonight'), pressed('Tomorrow')]).toEqual(['true', 'false']);
+  });
+
+  test.each(['not json', '[]', '"x"', '{"title":7,"places":[null,3],"day":"soon","hour":"noon","on":true}'])('%s kept there opens the empty form', (kept) => {
+    sessionStorage.setItem(DRAFT, kept);
+    open();
+    expect(['What is the plan?', 'Where', 'Your first name'].map((label) => box(label).value)).toEqual(['', '', '']);
   });
 });
 

@@ -42,7 +42,7 @@ export const inTown = (town) => {
 };
 
 /** A place as the start form takes it: "The Copper Finch, Bethlehem, PA". */
-export const whereOf = (area, place) => `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`;
+export const whereOf = (area, place) => `${place.n}, ${place.t}${/, [A-Z]{2}$/.test(place.t) ? '' : `, ${area.state}`}`;
 
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };

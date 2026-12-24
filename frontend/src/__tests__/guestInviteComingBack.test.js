@@ -73,7 +73,7 @@ describe('GuestInvite: somebody coming back to the tab', () => {
   test('a glance at another app sends nothing', async () => {
     mount(() => reply(200, PLAN));
     await title(/friday night out/i);
-    await comeBackAfter(10000);
+    await comeBackAfter(3000);
     expect(asked.preview).toBe(1);
   });
 
@@ -230,16 +230,53 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     expect(asked.preview).toBe(2);
   });
 
-  test('nothing is asked within fifteen seconds of the last read, however they come back', async () => {
+  test('nothing is asked within four seconds of the last read, however they come back', async () => {
     mount(() => reply(200, PLAN));
     await title(/friday night out/i);
-    await after(14000, shown, focused);
+    await after(3000, shown, focused);
     expect(asked.preview).toBe(1);
-    await after(2000, focused);
+    await after(1500, focused);
     await waitFor(() => expect(asked.preview).toBe(2));
-    // The fifteen seconds run from that read now.
-    await after(14000, shown, focused);
+    // The four seconds run from that read now.
+    await after(3000, shown, focused);
     expect(asked.preview).toBe(2);
+  });
+
+  test('what the last tap did is not said again of a plan that has moved on', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(ME));
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    const reads = global.fetch;
+    global.fetch = jest.fn((url, opts) => (/\/vote$/.test(url) ? reply(200, { venues: PLAN.venues }) : reads(url, opts)));
+    fireEvent.click(screen.getByRole('button', { name: /^Kome/ }));
+    await screen.findByText('Counted. You picked Kome.');
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    await after(16000, shown);
+    await waitFor(() => expect(text()).not.toMatch(/Counted/));
+  });
+
+  test('an answer keeps its line, which is read off the plan as it is', async () => {
+    mount((n) => reply(200, n < 3 ? PLAN : { ...PLAN, flock: { ...PLAN.flock, status: 'confirmed', chosenVenue: 'Kome' } }));
+    await title(/friday night out/i);
+    const reads = global.fetch;
+    global.fetch = jest.fn((url, opts) => (/\/rsvp$/.test(url) ? reply(200, { guestToken: ME.guestToken, status: 'in' }) : reads(url, opts)));
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Sam' } });
+    fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+    await screen.findByText("You're in. Now say where.");
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    await after(16000, shown);
+    await screen.findByText("You're in. Maya can see it.");
+  });
+
+  test('a new date is asked about at once, not once the minute is over', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify(ME));
+    const when = (day) => ({ ...PLAN, flock: { ...PLAN.flock, when: `2027-02-${day}T23:00:00.000Z` } });
+    mount((n) => reply(200, when(n === 1 ? '06' : '13')));
+    await title(/friday night out/i);
+    await waitFor(() => expect(asked.me).toBe(1));
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    await after(16000, shown);
+    await waitFor(() => expect(asked.me).toBe(2));
   });
 
   test('a read still on its way is the only one, however long it takes', async () => {
@@ -359,5 +396,63 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     await after(61000, shown, focused);
     expect(asked.preview).toBe(1);
     state.mockRestore();
+  });
+
+  describe('that nobody leaves', () => {
+    const wait = async (ms) => {
+      for (let gone = 0; gone < ms; gone += 30000) {
+        now += 30000;
+        // eslint-disable-next-line no-await-in-loop
+        await act(async () => { jest.advanceTimersByTime(30000); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+      }
+    };
+    const settle = () => act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); }); // eslint-disable-line no-await-in-loop
+    beforeEach(() => { jest.useFakeTimers('legacy'); });
+    // The page goes first: its interval belongs to the clock being put away.
+    afterEach(() => { unmount(); jest.useRealTimers(); });
+
+    test('is read again every half minute, for ten minutes after the last touch', async () => {
+      mount((n) => reply(200, n === 1 ? PLAN : LATER));
+      await settle();
+      expect(text()).toMatch(/Kome2 votes/);
+      await wait(30000);
+      expect(asked.preview).toBe(2);
+      expect(text()).toMatch(/Kome5 votes/);
+      expect(screen.getByText('Priya')).toBeInTheDocument();
+      await wait(20 * 60 * 1000);
+      expect(asked.preview).toBe(21);
+      fireEvent.scroll(window);
+      await wait(30000);
+      expect(asked.preview).toBe(22);
+    });
+
+    test('keeps the places where they are, with the new counts on them', async () => {
+      const venues = (a, b) => ({ ...PLAN, venues: [{ venue_name: 'Kome', votes: a }, { venue_name: 'Bolete', votes: b }].sort((x, y) => y.votes - x.votes) });
+      mount((n) => reply(200, n === 1 ? venues(2, 1) : venues(2, 3)));
+      await settle();
+      const rows = () => [...document.querySelectorAll('.gi-venue-name')].map((v) => v.textContent);
+      expect(rows()).toEqual(['Kome', 'Bolete']);
+      await wait(30000);
+      expect(text()).toMatch(/Bolete3 votes/);
+      expect(rows()).toEqual(['Kome', 'Bolete']);
+      // Somebody coming back sees the list in its own order.
+      await after(16000, shown);
+      await settle();
+      expect(rows()).toEqual(['Bolete', 'Kome']);
+    });
+
+    test('a hidden one, and one whose plan is over, are left alone', async () => {
+      const state = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      mount(() => reply(200, PLAN));
+      await settle();
+      await wait(60000);
+      expect(asked.preview).toBe(1);
+      state.mockRestore();
+      unmount();
+      mount(() => reply(200, { ...PLAN, flock: { ...PLAN.flock, status: 'cancelled' } }));
+      await settle();
+      await wait(60000);
+      expect(asked.preview).toBe(1);
+    });
   });
 });

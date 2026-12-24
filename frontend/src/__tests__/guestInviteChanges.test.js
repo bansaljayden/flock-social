@@ -212,7 +212,7 @@ describe('the host locks a place in from the vote', () => {
     expect(screen.getByText('Locked in')).toBeInTheDocument();
     expect(facts()).toMatch(/WhereKome$/);
     fireEvent.click(button('Open the vote again'));
-    await screen.findByText('The vote is open again.');
+    await screen.findByText(`The vote is open again. ${SEND_AGAIN}`);
     expect(button('Lock in Kome')).toBeInTheDocument();
     expect(sent()).toEqual([{ guestToken: HOST, place: 'Kome' }, { guestToken: HOST, place: null }]);
   });
@@ -236,7 +236,16 @@ describe('a week that is off, and a plan that is', () => {
     const next = new Date(COMING);
     next.setDate(next.getDate() + 7);
     mount(served({ weekly: everyWeek(COMING) }, {}, () => ({ when: next.toISOString() })));
-    fireEvent.click(within(await open()).getByRole('button', { name: 'Skip this week' }));
+    const box = await open();
+    fireEvent.click(within(box).getByRole('button', { name: 'Skip this week' }));
+    expect(within(box).getByText(`Skip ${label(COMING)}? Everybody answers again for the week after.`)).toBeInTheDocument();
+    expect(button('Keep it')).toHaveFocus();
+    fireEvent.click(button('Keep it'));
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Skip this week', 'Cancel plan']);
+    expect(button('Skip this week')).toHaveFocus();
+    expect(sent()).toEqual([]);
+    fireEvent.click(button('Skip this week'));
+    fireEvent.click(button('Skip it'));
     await screen.findByText(`The next one is ${label(next)}. Everybody answers again.`);
     expect(sent()).toEqual([{ guestToken: HOST, change: 'skip' }]);
     expect(form()).toBeNull();
@@ -290,9 +299,115 @@ describe('a guest on a weekly plan the host moved', () => {
   test('to another week, is asked about that one', async () => {
     const to = daysAway(12);
     asRiley();
+    const plan = {
+      '': () => reply(200, page({ when: to.toISOString(), weekly: everyWeek(to) })),
+      '/me': () => reply(200, me(false, 'Riley', 'none')),
+      '/rsvp': () => reply(200, { guestToken: RILEY, status: 'in' }),
+    };
+    const { unmount } = mount(plan);
+    await loaded();
+    // The week they had said yes to is off, which they are told until they have answered.
+    const asks = `${label(COMING)} is off. Are you in for ${label(to)}?`;
+    expect(await screen.findByText(asks)).toBeInTheDocument();
+    await waitFor(() => expect(stored()).not.toHaveProperty('status'));
+    expect(screen.getByText(asks)).toBeInTheDocument();
+    unmount();
+    mount(plan);
+    await loaded();
+    fireEvent.click(within((await screen.findByText(asks)).closest('.gi-notice')).getByRole('button', { name: "I'm in" }));
+    await waitFor(() => expect(screen.queryByText(asks)).toBeNull());
+    expect(stored()).toMatchObject({ status: 'in', when: to.toISOString() });
+    expect(stored()).not.toHaveProperty('off');
+  });
+
+  test('once the week they answered for has been, only the next one is asked about', async () => {
+    const to = daysAway(5);
+    asRiley({ when: daysAway(-2).toISOString() });
     mount({ '': () => reply(200, page({ when: to.toISOString(), weekly: everyWeek(to) })), '/me': () => reply(200, me(false, 'Riley', 'none')) });
     await loaded();
     expect(await screen.findByText(`Are you in for ${label(to)}?`)).toBeInTheDocument();
-    await waitFor(() => expect(stored()).not.toHaveProperty('status'));
   });
+});
+
+describe('a guest on a plan whose place changed', () => {
+  const at = (chosenVenue, over = {}) => ({
+    '': () => reply(200, page({ status: 'confirmed', chosenVenue, ...over })),
+    '/me': () => reply(200, me(false, 'Riley')),
+    '/rsvp': () => reply(200, { guestToken: RILEY, status: 'in' }),
+  });
+  const notice = () => document.querySelector('.gi-notice');
+
+  test('the first place locked in is not news, and the next one is', async () => {
+    asRiley({ vote: 'Kome' });
+    const { unmount } = mount(at('Bolete'));
+    await loaded();
+    await waitFor(() => expect(stored().place).toBe('Bolete'));
+    expect(notice()).toBeNull();
+    unmount();
+    mount(at('Kome'));
+    await loaded();
+    expect(notice().querySelector('strong').textContent).toBe("It's at Kome now.");
+    fireEvent.click(within(notice()).getByRole('button', { name: 'That works' }));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(stored()).toMatchObject({ status: 'in', place: 'Kome', vote: 'Kome' });
+  });
+
+  test('a new time and a new place are said together', async () => {
+    const to = daysAway(6, 20);
+    asRiley({ place: 'Bolete' });
+    mount(at('Kome', { when: to.toISOString() }));
+    await loaded();
+    expect(notice().querySelector('strong').textContent).toMatch(new RegExp(`^The time is now ${label(to)}.*\\. It's at Kome now\\.$`));
+  });
+
+  test('a place still up for the vote is nobody\'s news', async () => {
+    asRiley({ place: 'Bolete' });
+    mount(at('Kome', { status: 'planning' }));
+    await loaded();
+    expect(notice()).toBeNull();
+  });
+});
+
+describe('a name changed after answering', () => {
+  const renaming = async (status) => {
+    asRiley({ status });
+    mount({
+      '': () => reply(200, page()), '/me': () => reply(200, me(false, 'Riley', status)), '/rsvp': () => reply(200, { guestToken: RILEY, status }),
+    });
+    await loaded();
+    fireEvent.click(button('Change name'));
+    const box = screen.getByLabelText('Your name');
+    fireEvent.change(box, { target: { value: 'Riley P' } });
+    return box;
+  };
+  const answers = () => calls.filter((c) => c.route === '/rsvp').map((c) => [c.body.name, c.body.status]);
+
+  test.each(['in', 'out'])('goes with the answer that was given: %s', async (status) => {
+    await renaming(status);
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(answers()).toEqual([['Riley P', status]]));
+    await waitFor(() => expect(button('Change name')).toBeInTheDocument());
+    expect(stored()).toMatchObject({ name: 'Riley P', status });
+  });
+
+  test('from the keyboard too', async () => {
+    fireEvent.keyDown(await renaming('out'), { key: 'Enter' });
+    await waitFor(() => expect(answers()).toEqual([['Riley P', 'out']]));
+  });
+});
+
+test("New Year's Eve is not offered as something for every week", async () => {
+  const now = new Date();
+  const eve = new Date(now.getFullYear() + (now.getMonth() === 11 && now.getDate() === 31 ? 1 : 0), 11, 31, 20);
+  asHost({ when: eve.toISOString() });
+  const { unmount } = mount(served({ when: eve.toISOString() }));
+  await loaded();
+  expect(screen.queryByRole('switch')).toBeNull();
+  unmount();
+  asHost();
+  const day = new Date(COMING);
+  if (day.getMonth() === 11 && day.getDate() === 31) day.setDate(day.getDate() + 1);
+  mount(served({ when: day.toISOString() }));
+  await loaded();
+  expect(screen.getByRole('switch')).toBeInTheDocument();
 });

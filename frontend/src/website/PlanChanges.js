@@ -8,19 +8,23 @@ const clockOf = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 
 // What the host of a plan started on the website changes from its link (website/GuestInvite.js).
 // `onSave` is given what differs: { eventTime, place }, with a null place for a vote left open.
-export default function PlanChanges({ id, eventDate, places, pick, weekly, busy, onSave, onSkip, onCancel, onProblem, children }) {
+export default function PlanChanges({ id, eventDate, day: dayIs, places, pick, weekly, busy, onSave, onSkip, onCancel, onProblem, children }) {
   const [day, setDay] = useState(() => dayOf(nightOf(eventDate)));
   const [clock, setClock] = useState(() => clockOf(eventDate));
   const [place, setPlace] = useState(pick);
-  const [sure, setSure] = useState(null);
+  // 'skip' or 'off' while that one is being asked about.
+  const [asking, setAsking] = useState(null);
+  const asked = useRef(null);
   const keepRef = useRef(null);
+  const skipRef = useRef(null);
   const cancelRef = useRef(null);
 
   // The button that was tapped goes with the question, so focus moves to the one that takes its place.
   useEffect(() => {
-    const next = sure === null ? null : sure ? keepRef.current : cancelRef.current;
-    if (next) next.focus();
-  }, [sure]);
+    const next = asking ? keepRef : asked.current && (asked.current === 'skip' ? skipRef : cancelRef);
+    asked.current = asking;
+    if (next && next.current) next.current.focus();
+  }, [asking]);
 
   const now = new Date();
   const last = new Date(now.getFullYear(), now.getMonth(), now.getDate() + START_DAYS_AHEAD);
@@ -67,20 +71,28 @@ export default function PlanChanges({ id, eventDate, places, pick, weekly, busy,
           </span>
         </p>
       )}
-      {!sure ? (
+      {!asking ? (
         <p className="gi-row">
           <button type="submit" className="gi-btn gi-btn-strong" aria-disabled={busy}>Save</button>
           {weekly && (
-            <button type="button" className="gi-btn-quiet" aria-disabled={busy} onClick={onSkip}>Skip this week</button>
+            <button type="button" ref={skipRef} className="gi-btn-quiet" onClick={() => setAsking('skip')}>Skip this week</button>
           )}
-          <button type="button" ref={cancelRef} className="gi-btn-quiet" onClick={() => setSure(true)}>Cancel plan</button>
+          <button type="button" ref={cancelRef} className="gi-btn-quiet" onClick={() => setAsking('off')}>Cancel plan</button>
         </p>
       ) : (
         <div role="group" aria-labelledby="gi-sure">
-          <p id="gi-sure"><strong>Cancel this plan? It can't be opened again.</strong></p>
+          <p id="gi-sure">
+            <strong>
+              {asking === 'skip'
+                ? `Skip ${dayIs}? Everybody answers again for the week after.`
+                : "Cancel this plan? It can't be opened again."}
+            </strong>
+          </p>
           <p className="gi-row">
-            <button type="button" ref={keepRef} className="gi-btn" onClick={() => setSure(false)}>Keep it</button>
-            <button type="button" className="gi-btn gi-btn-bad" aria-disabled={busy} onClick={onCancel}>Cancel plan</button>
+            <button type="button" ref={keepRef} className="gi-btn" onClick={() => setAsking(null)}>Keep it</button>
+            {asking === 'skip'
+              ? <button type="button" className="gi-btn" aria-disabled={busy} onClick={onSkip}>Skip it</button>
+              : <button type="button" className="gi-btn gi-btn-bad" aria-disabled={busy} onClick={onCancel}>Cancel plan</button>}
           </p>
         </div>
       )}

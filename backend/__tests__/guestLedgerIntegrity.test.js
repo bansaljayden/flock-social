@@ -8,8 +8,8 @@ const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'guest.js'), 'utf8');
 const guest = require('../routes/guest');
 
-test('a table on one wifi can all answer: the per-network identity budget is twelve an hour', () => {
-  assert.strictEqual(guest.NEW_GUESTS_PER_IP_PER_FLOCK, 12);
+test('a party on one wifi can all answer: the per-network identity budget is thirty an hour', () => {
+  assert.strictEqual(guest.NEW_GUESTS_PER_IP_PER_FLOCK, 30);
 });
 
 test('the same name cannot answer twice on one plan, and the refusal says what to do', () => {

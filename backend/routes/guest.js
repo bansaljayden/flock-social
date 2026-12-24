@@ -132,7 +132,7 @@ function createGuestCounter({ name, limit, windowMs, maxKeys }) {
 
 // Abuse stays bounded by the per-plan ledger cap below, the per-row action budget, and
 // the same hour window: a flood from one address still cannot fill a plan.
-const NEW_GUESTS_PER_IP_PER_FLOCK = 12;
+const NEW_GUESTS_PER_IP_PER_FLOCK = 30;
 const NEW_GUEST_WINDOW_MS = 60 * 60 * 1000;
 const NEW_GUEST_MAX_KEYS = 5000;
 
@@ -364,6 +364,18 @@ function firstNameOnly(name) {
   return String(name || '').trim().split(/\s+/)[0].slice(0, 24);
 }
 
+// Two people on one list with the same first name: a guest who gave more than one word gets the
+// first letter of the last, "Theo B". Whoever is there only as Theo stays Theo.
+function toldApart(rows) {
+  const same = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
+  return rows.map(({ typed, ...p }) => {
+    const words = String(typed || '').trim().split(/\s+/);
+    const initial = words.length > 1 && words[words.length - 1].match(/[\p{L}\p{N}]/u);
+    if (!initial || !rows.some((other) => other.typed !== typed && same(other, p))) return p;
+    return { ...p, name: `${p.name} ${initial[0].toUpperCase()}` };
+  });
+}
+
 // hostGuestId is the guest row that started a plan no account has kept yet, or null.
 async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId = null) {
   const [members, guests] = await Promise.all([
@@ -401,6 +413,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
     })),
     ...guests.rows.map((r) => ({
       name: firstNameOnly(r.name),
+      typed: r.name,
       // guest_rsvps.status is in | out | none (CHECK constraint, migration 150).
       rsvp: GUEST_ANSWERS.has(r.status) ? r.status : 'none',
       kind: 'guest',
@@ -412,7 +425,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
   // Yes first, then no, then silent, so the page's most useful line is its first one.
   const RANK = { in: 0, out: 1, none: 2 };
   rows.sort((a, b) => RANK[a.rsvp] - RANK[b.rsvp]);
-  return rows.slice(0, ROSTER_LIMIT);
+  return toldApart(rows.slice(0, ROSTER_LIMIT));
 }
 
 // Tell the members a guest answered the link.
