@@ -1,15 +1,10 @@
 import React from 'react';
 import { BirdieStill, BIRDIE, WARM_BIRD } from './ui/BirdieBird';
-// STATICALLY imported on purpose, against this file's own rule about the entry chunk.
+// These three are static: a second chunk could fail to download on the very screen that needs it.
 import FloppyBird from './ui/FloppyBird';
-// Static for the same reason as the game: a button lazy-loaded from a second
-// chunk could fail to download on the very screen that needs it.
 import CrashReportButton, { CRASH_REPORT_NOTE, worthReporting } from './CrashReportButton';
-// Static for the same reason again: this is what gets a tab past a chunk the
-// site no longer has, and a second chunk is the thing that just failed.
 import { healStaleBuild, NEWER_BUILD_NOTE } from '../lib/staleBuild';
 
-/** A failed lazy chunk: a network event, not a bug. */
 export function isChunkLoadError(error) {
   return !!error && (
     error.name === 'ChunkLoadError' ||
@@ -19,14 +14,11 @@ export function isChunkLoadError(error) {
 export const CHUNK_ERROR_TITLE = "Part of the app didn't load";
 export const CHUNK_ERROR_BODY = "A piece of the app didn't finish downloading. That happens on a weak connection, or right after we ship an update. Nothing of yours is lost.";
 
-/**
- * This class reports through the exact same SDK, but loads it on demand and only when
- * there is a DSN AND something has actually crashed.
- */
+/** The Sentry SDK loads on demand, only when there is a DSN and something has crashed. */
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    // newerBuildFor is the error healIfStale found a newer build behind.
+    // The error healIfStale found a newer build behind.
     this.state = { error: null, eventId: null, componentStack: null, newerBuildFor: null };
     this._mounted = false;
     this.reload = this.reload.bind(this);
@@ -45,8 +37,7 @@ class ErrorBoundary extends React.Component {
     this._mounted = false;
   }
 
-  // Navigating away from a crashed screen and back must not land on the error state
-  // again.
+  // Navigating away and back must not land on the error state again.
   componentDidUpdate(prevProps) {
     if (!this.state.error) return;
     if (Object.is(prevProps.resetKey, this.props.resetKey)) return;
@@ -55,10 +46,8 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     const label = this.props.label || 'root';
-    // Console first and unconditionally. Sentry is best-effort; a crash must
-    // always leave a trace someone can read off a device log.
+    // Console first: a crash must always leave a trace on the device log.
     console.error(`[ErrorBoundary:${label}]`, error, info && info.componentStack);
-    // Kept only while it still describes the error on screen.
     if (this.state.error === error) {
       this.setState({ componentStack: (info && info.componentStack) || null });
     }
@@ -71,16 +60,15 @@ class ErrorBoundary extends React.Component {
           tags: { boundary: label },
           contexts: { react: { componentStack: info && info.componentStack } },
         });
-        // The reference id is the one thing that turns "it crashed" into a searchable
-        // report, so surface it to the user.
+        // The reference id turns "it crashed" into a searchable report.
         if (eventId && this._mounted && this.state.error === error) this.setState({ eventId });
       })
       .catch(() => { /* reporting must never crash the fallback */ });
   }
 
-  // A chunk the site no longer has, in a tab open across a deploy. lib/staleBuild.js asks the site
-  // and reloads once when a newer build is live. A download that only failed keeps the card,
-  // because "Try again" gets it.
+  // A tab open across a deploy asks for a chunk the site no longer has. lib/staleBuild.js reloads
+  // once when a newer build is live; a download that only failed keeps the card and its "Try
+  // again".
   healIfStale(error) {
     if (!isChunkLoadError(error)) return;
     const stillOnScreen = () => this._mounted && this.state.error === error;
@@ -116,16 +104,14 @@ class ErrorBoundary extends React.Component {
 
     const canReset = typeof this.props.onReset === 'function';
 
-    // A failed lazy chunk is a network event, not a bug: the download died on weak
-    // signal, or a deploy replaced the file mid-session.
+    // A network event, not a bug.
     const isChunkError = isChunkLoadError(error);
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
 
     return (
       <div style={styles.screen} role="alert">
         <div style={styles.card}>
-          {/* Eager: this card IS the fold, and a lazy image on a crash screen would be
-              the one bird that never arrives. */}
+          {/* Eager: a lazy image on a crash screen would never arrive. */}
           <BirdieStill bird={isChunkError ? WARM_BIRD : BIRDIE} size={72} eager style={{ margin: '0 0 12px' }} />
           <h1 style={styles.title}>{isChunkError ? CHUNK_ERROR_TITLE : 'The app hit an error'}</h1>
           {isChunkError ? (
@@ -162,8 +148,7 @@ class ErrorBoundary extends React.Component {
                 {this.props.resetLabel || 'Go back'}
               </button>
             )}
-            {/* Not for a download that died: that is the network, not a bug,
-                and there is nothing in it for us to fix. */}
+            {/* Not for a download that died. */}
             {worthReporting(error) && (
               <CrashReportButton
                 error={error}
@@ -177,8 +162,7 @@ class ErrorBoundary extends React.Component {
           {worthReporting(error) && <p style={styles.detail}>{CRASH_REPORT_NOTE}</p>}
 
           {eventId && <p className="selectable" style={styles.detail}>Reference {eventId}</p>}
-          {/* Something to do while you wait for a reload. Collapsed by
-              default so the failure and the reference id are read first. */}
+          {/* Collapsed, so the failure and the reference id are read first. */}
           <FloppyBird />
         </div>
       </div>
