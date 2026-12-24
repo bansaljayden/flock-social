@@ -59,6 +59,7 @@ function scanSql(sql) {
   const blank = (s) => s.replace(/[^\n]/g, ' ');
   let comments = '';
   let code = '';
+  const semicolons = [];
   const emit = (text, opts) => {
     comments += opts.comment ? text : blank(text);
     code += opts.code ? text : blank(text);
@@ -106,65 +107,23 @@ function scanSql(sql) {
     const dollar = /^\$[A-Za-z_0-9]*\$/.exec(sql.slice(i));
     if (dollar) { dollarTag = dollar[0]; emit(dollarTag, { code: true }); i += dollarTag.length; continue; }
 
+    if (ch === ';') semicolons.push(i);
     emit(ch, { code: true });
     i += 1;
   }
 
-  return { comments, code };
+  return { comments, code, semicolons };
 }
 
 // Split a file into statements on top-level semicolons.
 function splitStatements(sql) {
   const out = [];
-  let buf = '';
-  let inSingle = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-  let dollarTag = null;
-  let i = 0;
-
-  while (i < sql.length) {
-    const ch = sql[i];
-    const two = sql.slice(i, i + 2);
-
-    if (inLineComment) {
-      buf += ch;
-      if (ch === '\n') inLineComment = false;
-      i += 1;
-      continue;
-    }
-    if (inBlockComment) {
-      if (two === '*/') { buf += two; i += 2; inBlockComment = false; continue; }
-      buf += ch; i += 1;
-      continue;
-    }
-    if (dollarTag) {
-      if (sql.startsWith(dollarTag, i)) { buf += dollarTag; i += dollarTag.length; dollarTag = null; continue; }
-      buf += ch; i += 1;
-      continue;
-    }
-    if (inSingle) {
-      buf += ch;
-      if (ch === "'") {
-        if (sql[i + 1] === "'") { buf += "'"; i += 2; continue; } // escaped quote
-        inSingle = false;
-      }
-      i += 1;
-      continue;
-    }
-    if (two === '--') { inLineComment = true; buf += two; i += 2; continue; }
-    if (two === '/*') { inBlockComment = true; buf += two; i += 2; continue; }
-    if (ch === "'") { inSingle = true; buf += ch; i += 1; continue; }
-
-    const dollar = /^\$[A-Za-z_0-9]*\$/.exec(sql.slice(i));
-    if (dollar) { dollarTag = dollar[0]; buf += dollarTag; i += dollarTag.length; continue; }
-
-    if (ch === ';') { out.push(buf); buf = ''; i += 1; continue; }
-
-    buf += ch;
-    i += 1;
+  let from = 0;
+  for (const at of scanSql(sql).semicolons) {
+    out.push(sql.slice(from, at));
+    from = at + 1;
   }
-  out.push(buf);
+  out.push(sql.slice(from));
 
   // Drop chunks that are only whitespace/comments (trailing text after the last
   // semicolon, file headers, etc.) — Postgres rejects an empty query string.
