@@ -97,7 +97,6 @@ const own = (w) => Object.prototype.hasOwnProperty.call(SPELLING, w);
 // "Quite" is a real word ("quite busy"), and it is also how "quiet" gets typed.
 const QUITE_AS_QUIET = /\bquite\b(?=\s*(?:[.,!?;:]|$|\s+(?:on|in|at|during|lately|today|tonight|this|these|and|but|so|after|before|until|til|till|between|from|all|every|most|when|now|recently|again|mid\w*)\b))/g;
 
-/** The owner's question in the spelling Roost's cues use. */
 function normalizeOwnerText(text) {
   if (typeof text !== 'string' || !text) return '';
   return text

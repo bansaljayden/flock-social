@@ -35,7 +35,6 @@ const venueOf = (name, placeId) => {
   return { name: name.trim(), placeId: typeof placeId === 'string' && placeId ? placeId : null };
 };
 
-/** The plan of flock `flockId` for `userId`, or null when there is none to give them. */
 async function loadFlockPlan(flockId, userId, db = pool) {
   const id = planFlockId(flockId);
   if (id == null || userId == null) return null;
