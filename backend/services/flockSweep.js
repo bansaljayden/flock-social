@@ -251,18 +251,11 @@ async function runFlockCompletionSweep(io) {
 
 module.exports = {
   runFlockCompletionSweep,
-  moveWeeklyPlans,
-  purgeUnclaimedWebPlans,
-  purgeOldWebPlanStarts,
-  UNCLAIMED_PLAN_KEEP_DAYS,
   WEB_PLAN_START_KEEP_HOURS,
   flockSweepEnabled,
   graceHours,
   FLOCK_SWEEP_INTERVAL_MS,
   DEFAULT_GRACE_HOURS,
-  // Exported so the test names the same numbers the sweep does. A test that
-  // spells 500 itself passes after somebody changes the batch size, which is
-  // the one edit that could put the statement back over the 15s cap.
   SWEEP_BATCH_SIZE,
   SWEEP_MAX_BATCHES,
 };
