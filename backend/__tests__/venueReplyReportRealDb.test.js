@@ -14,7 +14,6 @@ delete process.env.RESEND_API_KEY;
 const PLACE = 'ChIJreplyReport000001';
 
 let pool;
-let base;
 let signUserToken;
 let seq = 0;
 
@@ -27,7 +26,7 @@ test.before(async () => {
   app.use('/api/admin', require('../routes/admin'));
   app.use('/api/venue-dashboard', require('../routes/venueDashboard'));
   app.use('/api', require('../routes/moderation'));
-  base = await db.serve(app);
+  await db.serve(app);
 });
 
 test.after(() => db.stop(pool));
@@ -42,14 +41,7 @@ async function user(name, role = 'user') {
 }
 
 async function call(method, url, who, body) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) { /* empty body */ }
-  return { status: res.status, body: json };
+  return db.call(method, url, body, { Authorization: `Bearer ${who.token}` });
 }
 
 async function publicReview(who, reviewId, place = PLACE) {

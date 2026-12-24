@@ -53,7 +53,6 @@ global.fetch = async (url) => {
   return { status: 200, json: async () => ({ id, websiteUri: sites.get(id) }) };
 };
 
-let base;
 let admin;
 let sent = [];
 
@@ -69,7 +68,7 @@ test.before(async () => {
   app.set('io', null);
   app.use('/api/venue-profile', venueProfileRoutes);
   app.use('/api/admin', adminRoutes);
-  base = await db.serve(app);
+  await db.serve(app);
 
   const { rows } = await testPool.query(
     `INSERT INTO users (email, password, name, role, email_verified)
@@ -148,11 +147,7 @@ async function claim(who, site, name = 'The Heron Bar') {
 async function call(method, p, { as, body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (as) headers.Authorization = `Bearer ${jwt.sign({ userId: as, tv: 0 }, process.env.JWT_SECRET)}`;
-  const res = await realFetch(base + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
+  return db.call(method, p, body, headers);
 }
 
 const request = (who) => call('POST', '/api/venue-profile/request-verification', { as: who.id });

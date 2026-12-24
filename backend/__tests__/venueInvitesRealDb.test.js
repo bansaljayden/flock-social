@@ -30,7 +30,6 @@ const venueInvites = require('../services/venueInvites');
 const { sealInvite, readInvite } = venueInvites;
 
 let pool;
-let base;
 let sent = [];
 let logged = [];
 const realLog = console.log;
@@ -43,7 +42,7 @@ test.before(async () => {
   app.set('io', null);
   app.use('/api/auth', require('../routes/auth'));
   app.use('/api/venue-profile', require('../routes/venueProfile'));
-  base = await db.serve(app);
+  await db.serve(app);
 });
 
 test.after(async () => {
@@ -63,16 +62,10 @@ test.beforeEach(() => {
 test.afterEach(() => { console.log = realLog; });
 
 const post = async (url, body, session) => {
-  const res = await fetch(base + url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session}` } : {}) },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
+  return db.call('POST', url, body, session ? { Authorization: `Bearer ${session}` } : {});
 };
 const get = async (url, session) => {
-  const res = await fetch(base + url, { headers: { Authorization: `Bearer ${session}` } });
-  return { status: res.status, body: await res.json() };
+  return db.call('GET', url, undefined, { Authorization: `Bearer ${session}` });
 };
 const settled = () => new Promise((r) => { setTimeout(r, 60); });
 
