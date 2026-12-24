@@ -7,27 +7,25 @@ const NOT_CONFIRMED_NOTE = 'Not confirmed yet. Open the link in the email, then 
 const OTHER_ACCOUNT_NOTE = 'This browser is signed in to another account now. Sign in again to carry on.';
 const REFUSED_NOTE = 'We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.';
 
-// "Confirm your email", for both sign-up screens: `start` takes the sign-up's answer and `screen` is
-// what to draw until it is over. It is an element, not a component, so the screen around it stays
-// put instead of rising again. `goal` is what the account is for (" to join Friday").
+// `screen` is an element, not a component, so the screen around it stays put. `goal` is what the
+// account is for (" to join Friday").
 export default function useConfirmEmail({ email, goal = '', refusedLabel, onConfirmed, onSignIn }) {
   const [waiting, setWaiting] = useState(false);
-  // The account the sign-up made, when the server named it. The stored session is shared with every
-  // other tab and can become another account's while this screen waits.
+  // The stored session is shared with every other tab and can become another account's.
   const [account, setAccount] = useState(null);
   const [linkSent, setLinkSent] = useState(true);
-  // The address is on the do-not-mail list. Asking again cannot help.
+  // On the do-not-mail list: asking again cannot help.
   const [mailRefused, setMailRefused] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [note, setNote] = useState('');
   const [checking, setChecking] = useState(false);
-  // Open while the screen is waiting. It goes on once, and never after it was left.
+  // Goes on once, and never after it was left.
   const open = useRef(false);
   const wait = useRef(0);
   const latest = useRef({});
 
   const start = (data) => {
-    // Absent means an older backend that does not report it, and is treated as sent.
+    // Absent means an older backend, treated as sent.
     setLinkSent(data.verificationSent !== false);
     setMailRefused(Boolean(data.mailRefused));
     setAccount(data.user || null);
@@ -40,7 +38,7 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
     latest.current.onConfirmed(user);
   };
 
-  // quiet: asked by coming back to the screen, so it speaks only when the answer is yes.
+  // quiet: speaks only when the answer is yes.
   const check = async (quiet = false) => {
     if (checking && !quiet) return;
     const mine = wait.current;
@@ -67,8 +65,7 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
   };
   latest.current = { account, onConfirmed, check };
 
-  // The link opens in another tab, or in Safari beside the app, and nothing here hears about it.
-  // Coming back to the screen asks.
+  // The link opens in another tab, and nothing here hears about it. Coming back asks.
   useEffect(() => {
     if (!waiting) return undefined;
     wait.current += 1;
@@ -117,7 +114,7 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
       }
     } catch (err) {
-      // Most likely never sent; if it was, the server's own one-a-minute limit answers the next tap.
+      // The server's one-a-minute limit answers the next tap if it was sent.
       if (err?.isNetworkError && !err.isTimeout && !err.isBadReply) setCooldown(0);
       setNote(userMessage(err, err?.status === 429
         ? 'That is a lot of emails. Try again later.'
