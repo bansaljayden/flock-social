@@ -1,6 +1,6 @@
 /** A row is an object child, which React refuses outright. */
 
-import { groupReactions } from '../screens/ChatDetail';
+import { groupReactions } from '../components/chat/MessageRow';
 
 const fs = require('fs');
 const path = require('path');
