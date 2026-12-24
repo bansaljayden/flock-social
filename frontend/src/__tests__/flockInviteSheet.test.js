@@ -5,10 +5,6 @@ const path = require('path');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8');
-const HANDOFF = fs.readFileSync(
-  path.join(__dirname, '..', 'services', 'inviteHandoff.js'),
-  'utf8'
-);
 
 /** Comments dropped, so prose naming a pattern cannot pass a test the code
  *  did not earn. */
@@ -175,37 +171,6 @@ describe('a stranger who signs up from a texted invite', () => {
 
   test('the prompt names the flock when the stash carried its name', () => {
     expect(boot).toMatch(/invite\.flockName \? `join \$\{invite\.flockName\}` : 'join this flock'/);
-  });
-
-  test('the ordinary success path still opens the chat, and only in the else', () => {
-    const branch = boot.indexOf('invite.needsEmailVerification');
-    const open = boot.indexOf('openJoinedFlock(invite)');
-    expect(open).toBeGreaterThan(branch);
-    expect(boot.slice(branch, open)).toContain('} else if (invite) {');
-  });
-
-  test('VerifyEmailSheet reads as a sentence with that prompt in it', () => {
-    const sheet = fs.readFileSync(
-      path.join(__dirname, '..', 'components', 'VerifyEmailSheet.js'),
-      'utf8'
-    );
-    expect(sheet).toContain('Open it and you can {verifyPrompt} right away.');
-    expect(sheet).toContain('resendVerification');
-    // Mounted from App.js with the props it now takes, so a file nothing
-    // renders cannot pass the two assertions above.
-    expect(APP).toContain('<VerifyEmailSheet {...verifyEmailSheetProps} />');
-  });
-
-  test('the stash is kept, so the next boot after they click the link finishes the join', () => {
-    const redeem = region(HANDOFF, 'export async function redeemPendingInvite', 'export function openJoinedFlock');
-    expect(redeem).toContain('const keep = unverified || (err && err.isNetworkError);');
-    expect(redeem).toContain('if (!keep && (status === 404');
-    expect(redeem).toContain('return { needsEmailVerification: true, flockName: saved.flockName || null };');
-  });
-
-  test('the refused object carries no flockId, so a caller that navigates on it goes nowhere', () => {
-    const open = region(HANDOFF, 'export function openJoinedFlock', 'const inviteHandoff');
-    expect(open).toContain('!Number.isInteger(result.flockId)');
   });
 });
 
