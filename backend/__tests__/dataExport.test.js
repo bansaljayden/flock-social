@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -232,7 +231,6 @@ async function exportCall(token, { password, headers = {} } = {}) {
 
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 
-
 test('a password account exports its own data as a named, uncached JSON file', async () => {
   const res = await exportCall(tokenFor(1), { password: PASSWORD });
   assert.strictEqual(res.status, 200, res.text);
@@ -269,7 +267,6 @@ test('a password account exports its own data as a named, uncached JSON file', a
 
   assert.deepStrictEqual(b.truncated_sections, []);
 });
-
 
 test('the export contains no other person\'s content and no credential of any kind', async () => {
   const res = await exportCall(tokenFor(1), { password: PASSWORD });
@@ -319,7 +316,6 @@ test('inline image data is replaced with a marker; external image URLs pass thro
   assert.strictEqual(withExternal.image_url, 'https://places.example.com/photo.jpg');
   assert.strictEqual(withExternal.image_omitted, undefined);
 });
-
 
 test('a missing password is a prompt; a wrong one is a guess; five guesses lock the proof', async () => {
   // No header: the shipped client has not prompted yet. 401 with the prompt
@@ -376,7 +372,6 @@ test('an oversized password header is a client bug, answered 400, not a guess', 
   assert.strictEqual(ok.status, 200, ok.text);
 });
 
-
 test('five proven exports an hour, then 429 — and a failed proof never spends the quota', async () => {
   // A wrong guess first: proof runs BEFORE metering, so this must not count.
   await exportCall(tokenFor(1), { password: 'WrongGuess9' });
@@ -390,7 +385,6 @@ test('five proven exports an hour, then 429 — and a failed proof never spends 
   // The refusal is the meter's, not the proof's: the password was right.
   assert.ok(capped.body.error.toLowerCase().includes('exported'), capped.text);
 });
-
 
 test('a section past its row cap is truncated and says so', async () => {
   MESSAGES = [];

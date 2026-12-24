@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -18,7 +16,6 @@ delete process.env.PAYWALL_ENABLED;
 const crowdEngine = require('../services/crowdEngine');
 const { calculateCrowdScore, describePredictionSupport, publishedConfidence,
   publishedLabel, hedgeLabel, getLabel, TIME_ONLY_CONFIDENCE } = crowdEngine;
-
 
 // A Kome-shaped venue: a well-reviewed, mid-priced Japanese/sushi restaurant.
 // Google's real type array for such a place, tail types included.
@@ -88,7 +85,6 @@ test('no restaurant-ish category reads like the small hours at 6 PM', () => {
       `${name} scored ${score} at Friday 6 PM; no landing for a popular restaurant should read that low at dinner`);
   }
 });
-
 
 const pool = require('../config/database');
 let FEEDBACK_ROWS = [];
@@ -249,7 +245,6 @@ test('other zones and other peak hours land on their own wall clock, not the ser
   assert.equal(body.predictions[0].venueClock.hour, 20);
 });
 
-
 // (It now writes (index + 6) % 24 and declares hour_axis = 'venue_local'.)
 const BESTTIME_DAY_STARTS_AT = 6;
 
@@ -341,7 +336,6 @@ test("a 6 PM lookup now reads the venue's 6 PM slot, not its midnight", { skip: 
       + 'slot 18 is still holding the overnight number and the axis is bent');
   }
 });
-
 
 test('the corpus covers 34 seed cities, so a real user\'s venue has no baseline', () => {
   const { CITIES } = require('../scripts/ml/config');

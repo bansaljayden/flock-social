@@ -454,7 +454,6 @@ test('every column type the migration chain produces has a case in this file', a
   }
 });
 
-
 // The catalog read from main(), narrowed to one table. Kept in the same shape so
 // the columns this test feeds createTableStatement are the columns the dump does.
 async function ddlColumns(table) {

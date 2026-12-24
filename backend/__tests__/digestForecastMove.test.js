@@ -1,5 +1,3 @@
-// Run: node --test __tests__/digestForecastMove.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -579,7 +577,6 @@ test('a venue with its own crowd history never reads the card, and its money mov
     advisorFacts.buildWeekProjection = realProjection;
   }
 });
-
 
 const HISTORY_CARDS = [
   { id: 'last_night_verdict', title: 'Yesterday, against your own numbers', status: 'ok', facts: [

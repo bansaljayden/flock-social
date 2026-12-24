@@ -1,5 +1,4 @@
 // A new area in the home page demo: how many event lookups it makes, and when.
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
