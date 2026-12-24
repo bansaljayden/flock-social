@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-auth-reaudit-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-reaudit.apps.googleusercontent.com';

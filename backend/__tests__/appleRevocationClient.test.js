@@ -1,5 +1,3 @@
-// Run: node --test __tests__/appleRevocationClient.test.js (from backend/)
-
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-apple-revocation';
 delete process.env.APPLE_CLIENT_ID;
 delete process.env.APPLE_WEB_CLIENT_ID;

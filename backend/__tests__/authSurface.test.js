@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 process.env.JWT_SECRET = 'test-secret-for-auth-surface-tests';
 process.env.GOOGLE_CLIENT_ID = 'flock-test.apps.googleusercontent.com';
 delete process.env.APPLE_TEAM_ID;

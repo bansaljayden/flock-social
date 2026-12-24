@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -8,7 +7,6 @@ process.env.VISION_API_KEY = 'test-key';
 
 const moderation = require('../utils/moderation');
 const { inspectImageFrames } = moderation.__test;
-
 
 // GIF: header + logical screen descriptor (no global colour table) + N image
 // descriptors, each with a 1-byte LZW code size and an empty sub-block chain.
@@ -86,7 +84,6 @@ const UNFLAGGED_ANIMATED_WEBP = webp([
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32), Buffer.from([0xff, 0xd9])]);
 
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
-
 
 test('a single-frame GIF is a still image; a two-frame GIF is not', () => {
   assert.strictEqual(inspectImageFrames(gif({ frames: 1 })).animated, false);
@@ -176,7 +173,6 @@ test('hostile length fields cannot spin the parsers', () => {
   assert.ok(typeof inspectImageFrames(neverTerminates).animated === 'boolean');
 });
 
-
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };
 let visionCalls = 0;
@@ -231,7 +227,6 @@ test('the refusal explains itself instead of implying the photo looked unsafe', 
   // Copy rule: no em dashes in user-visible text.
   assert.ok(!/—/.test(moderation.ANIMATED_IMAGE_REJECTED_MESSAGE));
 });
-
 
 const STILL = asDataUrl('image/png', png());
 
@@ -357,7 +352,6 @@ test('fail-closed: an animated file is refused with no provider configured eithe
   }
 });
 
-
 test('frame inspection never throws, whatever bytes it is handed', () => {
   // Seeded so a failure is reproducible.
   let seed = 0x5eed1234;
@@ -379,7 +373,6 @@ test('frame inspection never throws, whatever bytes it is handed', () => {
     assert.strictEqual(typeof out.format, 'string');
   }
 });
-
 
 test('the avatar data URL takes its MIME from the bytes, not from the client', () => {
   // The fileFilter tests it with a SUBSTRING regex, so `image/svg+xml;png` passed.
@@ -403,7 +396,6 @@ test('the avatar data URL takes its MIME from the bytes, not from the client', (
     assert.match(DETECTED_MIME[format], /^image\/[a-z]+$/);
   }
 });
-
 
 test('every image upload path screens through the one shared function', () => {
   const fs = require('fs');

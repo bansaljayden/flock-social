@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -8,7 +7,6 @@ process.env.VISION_API_KEY = 'test-key';
 
 const moderation = require('../utils/moderation');
 const { inspectImageFrames } = moderation.__test;
-
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -80,7 +78,6 @@ const STILL_HEIC = isobmff('heic', ['heic', 'mif1'], [isoBox('meta', Buffer.allo
 
 const asDataUrl = (mime, buf) => `data:${mime};base64,${buf.toString('base64')}`;
 
-
 test('a one-entry ICO wrapping an APNG is multi-frame', () => {
   // The whole trick: the directory says "1 image", which the old check read as
   // "a still", while the single entry is a complete animated PNG.
@@ -120,7 +117,6 @@ test('an ICO nested inside itself terminates, and stops being provably still', (
   assert.strictEqual(inspectImageFrames(benign).animated, true,
     'a 12-deep icon is not something a user sends; unprovable is not clean');
 });
-
 
 test('an animated AVIF is caught by its brand and by its movie box', () => {
   assert.strictEqual(inspectImageFrames(ANIMATED_AVIF).animated, true);
@@ -167,7 +163,6 @@ test('an ftyp container is typed as one, not misread as an icon', () => {
   assert.strictEqual(inspectImageFrames(ico([png()])).format, 'ico');
 });
 
-
 test('MNG has its own signature and is animation by definition', () => {
   const mng = Buffer.concat([Buffer.from([0x8a, 0x4d, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
   assert.strictEqual(inspectImageFrames(mng).animated, true);
@@ -175,7 +170,6 @@ test('MNG has its own signature and is animation by definition', () => {
   // find none.
   assert.notStrictEqual(inspectImageFrames(mng).format, 'png');
 });
-
 
 test('routes/users.js and utils/moderation.js cannot disagree about a format', () => {
   const { detectImageFormat } = require('../routes/users').__testing;
@@ -204,7 +198,6 @@ test('routes/users.js and utils/moderation.js cannot disagree about a format', (
   assert.strictEqual(detectImageFormat(png()), 'png');
   assert.strictEqual(detectImageFormat(JPEG), 'jpeg');
 });
-
 
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };
@@ -251,7 +244,6 @@ test('the new gates cost no Vision quota and do not eat still images', async () 
   }
   assert.strictEqual(visionCalls, 4, 'every still image was still screened by the provider');
 });
-
 
 const STILL = asDataUrl('image/png', png());
 
@@ -328,7 +320,6 @@ test('nothing undecodable is ever reported as clean', async () => {
   assert.strictEqual(visionCalls, 0, 'none of that should have reached the provider');
 });
 
-
 test('frame inspection never throws on truncated or corrupted new containers', () => {
   // It runs OUTSIDE the provider try/catch and walks attacker-chosen bytes, so a throw
   // would surface as a 500 rather than a refusal.
@@ -367,7 +358,6 @@ test('frame inspection returns promptly on hostile sizes', () => {
   for (const buf of shapes) assert.strictEqual(typeof inspectImageFrames(buf).animated, 'boolean');
   assert.ok(Date.now() - started < 5000, 'frame inspection must not become the slow path');
 });
-
 
 test('both REST message paths refuse on the verdict and explain it accurately', () => {
   const fs = require('fs');

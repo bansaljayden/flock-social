@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 process.env.JWT_SECRET = 'test-secret-for-auth-lifecycle-attack';
 process.env.GOOGLE_CLIENT_ID = 'flock-attack.apps.googleusercontent.com';
 process.env.PUBLIC_WEB_URL = 'https://web.flock.test';
