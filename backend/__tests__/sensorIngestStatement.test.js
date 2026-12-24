@@ -2,31 +2,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 // Before anything can reach config/database.js: backend/.env points at the
 // live Railway database, and dotenv never overrides a variable already set.
-const PG_PORT = pickEmbeddedPgPort('sensorIngestStatement');
-const DB_NAME = 'flock_sensor_ingest_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('sensorIngestStatement');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-sensor-ingest-statement';
 
-let pg;
 let pool;
-let dataDir;
-let server;
-let base;
 
 // Swappable per test: the order log and the broadcast behaviour.
 let events = [];
@@ -40,13 +26,7 @@ const VENUE = 'ChIJsensorStatementVenue01';
 const digestOf = (key) => 'sha256:' + crypto.createHash('sha256').update(key, 'utf8').digest('hex');
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-sensor-ingest-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'sensorIngestStatement', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const app = express();
   app.use(express.json());
@@ -65,18 +45,10 @@ test.before(async () => {
     next();
   };
   app.use('/api/sensors', require('../routes/sensors'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'sensorIngestStatement');
-});
+test.after(() => db.stop(pool));
 
 test.beforeEach(async () => {
   // A live reading with tables writes the table floor after its answer. Let
@@ -96,12 +68,7 @@ test.beforeEach(async () => {
 });
 
 async function push(body, key = KEY) {
-  const res = await fetch(`${base}/api/sensors/data`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': key },
-    body: JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json(), headers: res.headers };
+  return db.call('POST', '/api/sensors/data', body, { 'x-api-key': key });
 }
 
 const reading = (extra = {}) => ({ ir_beam_count: 6, thermal_headcount: 11, noise_db: 70.5, ...extra });
@@ -342,8 +309,7 @@ const estimateRows = async () => (await pool.query(
   'SELECT occupancy, occupancy_low, occupancy_high, dwell_minutes FROM venue_sensor_data ORDER BY recorded_at'
 )).rows;
 const getJson = async (p) => {
-  const res = await fetch(`${base}${p}`);
-  return { status: res.status, body: await res.json() };
+  return db.call('GET', p);
 };
 
 test('an occupancy estimate is stored, returned by /current and broadcast', async () => {
@@ -743,8 +709,8 @@ test('on the real schema: seat counts are stored, kept when an entry leaves them
 // sensorTables.test.js pins the gate and the response shape against a model; these run
 // routes/sensors.js TABLE_FLOOR_SQL and TABLE_HOURS_SQL for real.
 const ownerGet = async (p, userId) => {
-  const res = await fetch(`${base}${p}`, { headers: { 'x-test-user': String(userId) } });
-  return { status: res.status, body: await res.json() };
+  const { status, body } = await db.call('GET', p, undefined, { 'x-test-user': String(userId) });
+  return { status, body };
 };
 
 async function withVenueOwner(fn, { verified = true } = {}) {
