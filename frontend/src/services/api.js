@@ -2522,10 +2522,8 @@ export async function sendAiChat(messages, location, currentContext, locationAge
   return data;
 }
 
-// Birdie's permission to send personal data to Google's Gemini (backend
-// routes/ai.js, migration 100). Both answer { consented, consentedAt }, and
-// /chat refuses this client (it sends consentFlow, see sendAiChat) with
-// BIRDIE_CONSENT_REQUIRED until the grant has landed.
+// Birdie's permission to send personal data to Google's Gemini. Both answer { consented,
+// consentedAt }.
 export const BIRDIE_CONSENT_COPY = 2;
 export async function grantBirdieConsent() {
   return request('/api/ai/consent', { method: 'POST', body: JSON.stringify({ copy: BIRDIE_CONSENT_COPY }) });
@@ -2535,8 +2533,7 @@ export async function withdrawBirdieConsent() {
   return request('/api/ai/consent', { method: 'DELETE' });
 }
 
-// Optional, because a client whose runtime cannot answer must still be able to register
-// for push; services/pushHelper.js treats an unknown zone as "deliver now".
+// Optional: services/pushHelper.js treats an unknown zone as "deliver now".
 export async function registerDeviceToken(token, deviceType = 'web', timezone) {
   const body = { token, deviceType };
   if (timezone) body.timezone = timezone;
@@ -2558,13 +2555,11 @@ export async function unregisterAllTokens(deviceType) {
   return request(`/api/notifications/unregister-all${kind}`, { method: 'DELETE' });
 }
 
-// Sensor + check-in — hardware-driven occupancy + NFC tap pipeline
 export async function getSensorCurrent(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/current`);
 }
 
-// The venue's own units and when each last reported. For the verified owner
-// only; anybody else is refused.
+// For the verified owner only.
 export async function getSensorStatus(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/status`);
 }
@@ -2573,8 +2568,7 @@ export async function getSensorHistory(placeId, hours = 24) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/history?hours=${encodeURIComponent(hours)}`);
 }
 
-// Table zones on the same sensor: every table's state and head count now, and tables in
-// use by hour over the last 7 days.
+// Every table's state and head count now, and tables in use by hour over 7 days.
 export async function getSensorTables(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables`);
 }
@@ -2583,7 +2577,7 @@ export async function getSensorTableHours(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/hours`);
 }
 
-// Table availability for the people choosing a venue, never a table's detail.
+// For the people choosing a venue, never a table's detail.
 export async function getTableSummary(placeId, party) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/summary?party=${encodeURIComponent(party)}`);
 }
@@ -2595,15 +2589,14 @@ export async function getTableSummaries(placeIds, party) {
   });
 }
 
-// /tables/waits the walk-in wait for a party of 2, 4, 6 and 8 now.
+// /tables/waits is the walk-in wait for a party of 2, 4, 6 and 8 now.
 export const TABLE_STATS_DAYS = 28;
 
 export async function getSensorTableStats(placeId, days = TABLE_STATS_DAYS) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/stats?days=${encodeURIComponent(days)}`);
 }
 
-// How often the table camera looked on one day (the venue's today unless
-// `day`, YYYY-MM-DD, is given), under the same owner-only plan gate.
+// How often the table camera looked on one day (the venue's today unless `day`).
 export async function getSensorTableCameraLooks(placeId, day) {
   const q = day ? `?day=${encodeURIComponent(day)}` : '';
   return request(`/api/sensors/${encodeURIComponent(placeId)}/tables/camera-looks${q}`);
@@ -2633,13 +2626,11 @@ export async function checkInManual(placeId) {
 }
 
 export async function getNfcCheckin(placeId, sig) {
-  // retry: false — this GET WRITES a check-in row. An automatic replay on a
-  // gateway blip would record the same tap twice.
+  // retry: false, because this GET writes a check-in row.
   const qs = sig ? `?sig=${encodeURIComponent(sig)}` : '';
   return request(`/api/checkin/${encodeURIComponent(placeId)}${qs}`, { retry: false });
 }
 
-// Personal calendar events — persisted per-user (CRUD, /api/calendar)
 export async function getCalendarEvents(start, end) {
   const qs = start && end ? `?start=${start}&end=${end}` : '';
   return request(`/api/calendar${qs}`);
@@ -2663,21 +2654,18 @@ export async function deleteCalendarEvent(id) {
   return request(`/api/calendar/${id}`, { method: 'DELETE' });
 }
 
-// Availability Pulse — 3-tap status: down / maybe / not
 export async function setAvailability({ status, note, expiresAt }) {
   const data = await request('/api/availability', {
     method: 'POST',
     body: JSON.stringify({ status, note, expires_at: expiresAt }),
   });
-  // The status is clamped to the three the UI offers, so a forged body cannot invent
-  // product-data categories (the nfc_tap lesson).
+  // Clamped to the three the UI offers, so a forged body cannot invent categories.
   track('pulse_set', { status: ['down', 'maybe', 'not'].includes(status) ? status : 'other' });
   return data;
 }
 
 export async function clearAvailability() {
   const data = await request('/api/availability', { method: 'DELETE' });
-  // Tapping the lit status again clears it; that is a real answer too.
   track('pulse_set', { status: 'cleared' });
   return data;
 }
@@ -2690,9 +2678,7 @@ export async function getFriendsAvailability() {
   return request('/api/availability/friends');
 }
 
-/* `tag` is the ?s= value from the URL: s=stand on the acrylic table stand, s=card on the handout
-   cards. The caller is website/TapPage.js, through a dynamic import, and usually has no signed-in
-   session. */
+// The ?s= value from the URL: s=stand on the table stand, s=card on the handout cards.
 const NFC_SOURCES = ['stand', 'card'];
 const NFC_UNKNOWN = 'unknown';
 
@@ -2700,8 +2686,6 @@ function nfcSource(tag) {
   return NFC_SOURCES.includes(tag) ? tag : NFC_UNKNOWN;
 }
 
-/* This is the replacement, and it is one effect on currentScreen rather than a call
-   scattered through the twelve places that navigate. */
 const APP_SCREENS = [
   'main',
   'create',
@@ -2711,8 +2695,7 @@ const APP_SCREENS = [
   'addFriends',
   'profile',
   'pastFlocks',
-  // Reached by setCurrentScreen since a tag tap can arrive as a universal
-  // link while the app is open.
+  // A tag tap can arrive as a universal link while the app is open.
   'nfcCheckin',
   'venueDashboard',
   'adminRevenue',
@@ -2730,7 +2713,6 @@ export function trackNfcAction(tag, choice) {
   track('nfc_tap_action', { source: nfcSource(tag), action: choice });
 }
 
-/* No venue, no amount, no price. */
 const PAYWALL_TRIGGERS = ['birdie', 'forecast', 'settings', 'pro_page'];
 const METERS = ['birdie', 'forecast'];
 const STORES = ['app_store', 'web'];
@@ -2756,19 +2738,15 @@ export function trackPurchaseCompleted(store, plan) {
   });
 }
 
-/* `destination` is the resolved screen bucket and nothing else. */
+// The resolved screen bucket and nothing else.
 const PUSH_DESTINATIONS = ['flock', 'flockInvite', 'flocks', 'dm', 'friends', 'addFriends', 'home', 'admin', 'venueTables'];
 function pushDestination(screen) {
   if (!screen) return 'none';
   return PUSH_DESTINATIONS.includes(screen) ? screen : 'unknown';
 }
 
-/* This is the only thing in the product that reports a real one. */
 const WEB_VITALS = ['CLS', 'FID', 'FCP', 'LCP', 'TTFB', 'INP'];
-// The real page ids from index.js's PAGES table, plus 'app' for the product
-// itself. Written out rather than bucketed, because a route list that folds
-// six real pages into 'other' answers fewer questions than it looks like it
-// does - and the whole point of collecting this is to find the slow one.
+// The page ids from index.js's PAGES table, plus 'app' for the product itself.
 const VITAL_ROUTES = ['app', 'landing', 'guest-invite', 'privacy', 'terms',
   'guidelines', 'support', 'about', 'delete-account', 'tap', 'moderation', 'other'];
 
@@ -2779,11 +2757,10 @@ export function analyticsRunToken() {
 
 export function trackWebVital(metric, route, run) {
   if (!metric || !WEB_VITALS.includes(metric.name)) return;
-  // Measured under a run that has since ended (index.js attachWebVitals).
+  // Measured under a run that has since ended.
   if (run !== undefined && run !== accountAnalyticsRun) return;
   track('web_vital', {
     metric: metric.name,
-    // CLS is a unitless score well under 1; everything else is milliseconds.
     value: metric.name === 'CLS' ? Math.round(metric.value * 1000) / 1000 : Math.round(metric.value),
     route: VITAL_ROUTES.includes(route) ? route : 'other',
   });
@@ -2793,7 +2770,7 @@ export function trackPushOpened(screen) {
   track('push_opened', { destination: pushDestination(screen) });
 }
 
-/* Why a location request failed, and nothing about where the person is. */
+// Why a location request failed, and nothing about where the person is.
 const LOCATION_SOURCES = ['discover', 'toggle', 'flock_share', 'dm_share', 'emergency'];
 
 export function trackLocationError(err, source) {
@@ -2806,9 +2783,8 @@ export function trackLocationError(err, source) {
   });
 }
 
-/* This file is the only place a capture may appear. The invite page (website/GuestInvite.js,
-   /i/<token>) reaches these through a dynamic import at the moment of the tap, so this client never
-   delays its first paint. */
+// The invite page reaches these through a dynamic import at the tap, so this client never delays
+// its first paint.
 export function trackGuestRsvp(status) {
   track('flock_rsvp', { response: status === 'in' ? 'yes' : 'no', surface: 'guest' });
 }
@@ -2817,8 +2793,7 @@ export function trackGuestVenueVote() {
   track('venue_vote_cast', { surface: 'guest' });
 }
 
-// The handoff out of the guest page and into an account, which is the step
-// services/inviteHandoff.js finishes.
+// Out of the guest page and into an account.
 export function trackInviteHandoffStarted(destination) {
   track('invite_handoff_started', { destination: destination === '/signup' ? 'signup' : 'app' });
 }
@@ -2831,19 +2806,15 @@ export function trackAppOpened(shell) {
   track('app_opened', { shell: shell === 'native' ? 'native' : 'web', signed_in: isLoggedIn() });
 }
 
-/* A password signup lands email_verified false, and joining a flock is refused until it
-   is true, so this step is a wall, not a formality. */
+// Joining a flock is refused until the address is verified.
 const EMAIL_VERIFIED_OUTCOMES = ['1', 'expired', 'invalid', 'error'];
 export function trackEmailVerified(outcome) {
   track('email_verified', { outcome: EMAIL_VERIFIED_OUTCOMES.includes(outcome) ? outcome : 'error' });
 }
 
-/* 'signup' or 'login', clamped; nothing about the person rides. */
 const AUTH_SCREENS = ['signup', 'login'];
-// The single biggest retention lever's outcome, at each of the four places the
-// app asks (a plan's chat, a direct message thread, Add Friends, Settings). Both properties are clamped: the Notification API's own vocabulary
-// is granted/denied/default, ours adds unsupported, and anything a future
-// browser invents lands as 'other' rather than as a new category.
+// The Notification API says granted/denied/default, ours adds unsupported, and anything else lands
+// as 'other'.
 export function trackNotificationPermission(outcome, surface) {
   track('notification_permission', {
     outcome: ['granted', 'denied', 'default', 'unsupported'].includes(outcome) ? outcome : 'other',
