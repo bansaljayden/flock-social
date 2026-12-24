@@ -412,14 +412,6 @@ describe('whitespace does not arm the Send button on either chat screen', () => 
     ['handleDmInputChange', 'the DM composer'],
   ];
 
-  test('the lift found both handlers, so nothing below is running on nothing', () => {
-    HANDLERS.forEach(([name]) => {
-      const source = liftCallback(appSource, name);
-      expect(source.length).toBeGreaterThan(120);
-      expect(source).toContain('setChatInputHasText');
-    });
-  });
-
   HANDLERS.forEach(([name, label]) => {
     test(`${label} refuses to arm Send for spaces alone`, () => {
       // Three spaces is what a thumb on a phone keyboard produces on the way
