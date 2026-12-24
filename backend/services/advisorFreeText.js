@@ -869,7 +869,6 @@ function __copyStrings() {
 }
 
 module.exports = {
-  freeTextEnabled,
   freeTextAvailable,
   sanitizeQuestion,
   screen,
@@ -883,8 +882,6 @@ module.exports = {
   fenceQuestion,
   MODES,
   FREE_TEXT_MAX_CHARS,
-  FREE_TEXT_MIN_CHARS,
-  CLASSIFIER_MAX_OUTPUT_TOKENS,
   ADVICE_MAX_OUTPUT_TOKENS,
   UNAVAILABLE_TEXT,
   REFUSAL_INJECTION,
@@ -898,9 +895,6 @@ module.exports = {
   refusalCeiling,
   refusalGlobalWall,
   GLOBAL_WALL,
-  INJECTION_PATTERNS,
-  GUARDRAIL_PATTERNS,
-  OUT_OF_SCOPE_PATTERNS,
   SMALL_TALK,
   smallTalk,
   prohibitedClass,
