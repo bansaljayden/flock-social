@@ -1,12 +1,10 @@
-// A one-line prompt from Birdie in the chat, with one action.
 import React, { useRef, useState } from 'react';
 import { BirdieStill, WARM_BIRD } from '../../ui/BirdieBird';
 import Icons from '../../ui/Icons';
 import { startsInEdgeBand } from '../../../hooks/useEdgeSwipeBack';
 import './cards.css';
 
-// Measured against the plan's 32pt dismiss chip: far enough that a vertical
-// scroll never trips it, short enough to reach with a thumb on a 390px screen.
+// Far enough that a vertical scroll never trips it, short enough for a thumb at 390px.
 const DISMISS_AT = 64;
 
 export default function NudgeRow({
@@ -20,13 +18,10 @@ export default function NudgeRow({
   const [settling, setSettling] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  // No text, no nudge. A bird and a chip with nothing between them is a
-  // control that has not said what it is for.
   if (typeof text !== 'string' || text.trim().length === 0) return null;
 
   const dismiss = () => {
-    // Once is once. The X keeps focus after the first press, so a second Enter
-    // on it told the parent to dismiss a row that was already leaving.
+    // The X keeps focus after the first press, so a second Enter would dismiss again.
     if (leaving) return;
     if (typeof onDismiss !== 'function') return;
     setLeaving(true);
@@ -35,13 +30,12 @@ export default function NudgeRow({
 
   const onPointerDown = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // A press that starts on a control belongs to that control, not to the row.
+    // A press that starts on a control belongs to that control.
     if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
     if (startsInEdgeBand(e.clientX)) return;
     startX.current = e.clientX;
     setSettling(false);
-    // jsdom has no pointer capture and neither does every WebView; the drag
-    // works without it, it is just less forgiving at the edges.
+    // jsdom and some WebViews have no pointer capture; the drag works without it.
     if (typeof e.currentTarget.setPointerCapture === 'function' && e.pointerId != null) {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture is a nicety */ }
     }
@@ -55,7 +49,6 @@ export default function NudgeRow({
   const endDrag = () => {
     if (startX.current === null) return;
     startX.current = null;
-    // Past the threshold AND somebody is listening: the row leaves.
     if (Math.abs(dx) >= DISMISS_AT && typeof onDismiss === 'function') {
       dismiss();
       return;
@@ -64,13 +57,12 @@ export default function NudgeRow({
     setDx(0);
   };
 
-  // The leaving row is a fade, and a fade leaves a box behind.
+  // A fade leaves a box behind, so the row's height goes too.
   return (
     <div
       className={`${settling ? 'chat-nudge-settling ' : ''}${leaving ? 'chat-nudge-leaving ' : ''}`.trim()}
       data-nudge-row="true"
-      // Its own sideways drag dismisses it, so the chat's swipe back from
-      // anywhere takes it only from the edge band (useEdgeSwipeBack).
+      // The chat's swipe back takes this row only from the edge band (useEdgeSwipeBack).
       data-edge-swipe="band"
       aria-hidden={leaving || undefined}
       onPointerDown={onPointerDown}
@@ -82,8 +74,7 @@ export default function NudgeRow({
         alignItems: 'center',
         gap: '8px',
         padding: '6px 16px',
-        // pan-y so a vertical flick still scrolls the stream. Without it the
-        // browser claims the gesture and the row never moves.
+        // Or the browser claims the gesture and the row never moves.
         touchAction: 'pan-y',
         transform: dx ? `translateX(${dx}px)` : undefined,
         boxSizing: 'border-box',
@@ -104,7 +95,6 @@ export default function NudgeRow({
         {text}
       </span>
 
-      {/* One chip, and only when there is somewhere for it to go. */}
       {actionLabel && typeof onAction === 'function' && (
         <button
           type="button"
@@ -129,7 +119,6 @@ export default function NudgeRow({
         </button>
       )}
 
-      {/* The other half of the pair the header describes. */}
       {typeof onDismiss === 'function' && (
         <button
           type="button"
