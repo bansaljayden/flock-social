@@ -217,17 +217,65 @@ describe('a set-up link that names the venue', () => {
 });
 
 describe('the optional steps', () => {
-  it('Skip the rest goes to the last step, from every optional step but the two last', () => {
+  it('Skip the rest saves and opens the dashboard, from every optional step but the two last', async () => {
     for (let step = 0; step <= LAST_STEP; step += 1) {
+      api.createVenueProfile.mockReset();
+      api.createVenueProfile.mockResolvedValue({ role: 'owner' });
       const utils = open({ initialStep: step });
       const skipAll = utils.queryByRole('button', { name: 'Skip the rest' });
       expect([step, Boolean(skipAll)]).toEqual([step, step >= 5 && step <= 9]);
       if (skipAll) {
-        fireEvent.click(skipAll);
-        expect(utils.getByRole('button', { name: 'Launch Dashboard' })).toBeTruthy();
+        act(() => { skipAll.click(); skipAll.click(); });
+        expect(utils.getByRole('button', { name: 'Launching…' }).disabled).toBe(true);
+        await waitFor(() => expect(utils.spies.setCurrentScreen).toHaveBeenCalledWith('venueDashboard'));
+        expect(api.createVenueProfile).toHaveBeenCalledTimes(1);
       }
       utils.unmount();
     }
+  });
+
+  it('a refused skip stays where it was, with the reason, and can be tried again', async () => {
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    api.createVenueProfile.mockReset();
+    api.createVenueProfile.mockRejectedValueOnce(Object.assign(new Error('Confirm your email first.'), { status: 403, data: { emailVerificationRequired: true } }));
+    const utils = open({ initialStep: 5 });
+    fireEvent.click(utils.getByRole('button', { name: 'Skip the rest' }));
+    await waitFor(() => expect(utils.getByRole('alert').textContent).toMatch(/^Confirm your email first/));
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(false);
+    api.createVenueProfile.mockResolvedValueOnce({ role: 'owner' });
+    fireEvent.click(utils.getByRole('button', { name: 'Skip the rest' }));
+    await waitFor(() => expect(utils.spies.setCurrentScreen).toHaveBeenCalledWith('venueDashboard'));
+    quiet.mockRestore();
+  });
+});
+
+describe('the address step', () => {
+  it('is passed over both ways when the listing gave an address', () => {
+    const utils = open({ initialStep: 2 });
+    fireEvent.click(utils.getByRole('button', { name: 'Continue' }));
+    expect(utils.getByText('What are your goals? Pick at least one.')).toBeTruthy();
+    fireEvent.click(utils.getByRole('button', { name: 'Back' }));
+    expect(utils.getByText('What type of venue?')).toBeTruthy();
+  });
+
+  it('Not this one takes the old address away with the pick', async () => {
+    api.checkVenueClaim.mockResolvedValue({});
+    api.getVenueDetails.mockResolvedValue({ venue: {} });
+    api.searchVenues.mockResolvedValue({ venues: [{ place_id: 'place-2', name: 'The Owl', types: ['bar'] }] });
+    const utils = open({ initialStep: 1 });
+    fireEvent.click(utils.getByRole('button', { name: 'Not this one' }));
+    fireEvent.change(utils.getByLabelText('Venue name'), { target: { value: 'The Owl' } });
+    fireEvent.click(await utils.findByRole('button', { name: /The Owl/ }));
+    fireEvent.click(utils.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(utils.getByRole('button', { name: 'Continue' }));
+    expect(utils.getByLabelText('Venue address').value).toBe('');
+  });
+
+  it('is asked when the listing had none', () => {
+    const utils = open({ initialStep: 2, initialData: { location: '' } });
+    fireEvent.click(utils.getByRole('button', { name: 'Continue' }));
+    expect(utils.getByLabelText('Venue address')).toBeTruthy();
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(true);
   });
 });
 

@@ -50,6 +50,18 @@ const VerifyEmailSheet = ({
         >
           {verifyChecking ? 'Checking' : "I've confirmed"}
         </button>
+        {/* Starting a plan is the one thing here that has a way through with no account. */}
+        {verifyPrompt === 'start a flock' && (
+          <a
+            className="hit44"
+            href="https://www.flockcorp.com/start"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '48px', marginTop: '8px', boxSizing: 'border-box', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', textDecoration: 'none' }}
+          >
+            Start a plan without an account
+          </a>
+        )}
         <button
           className="hit44"
           onClick={() => setVerifyPrompt(null)}
