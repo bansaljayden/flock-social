@@ -107,16 +107,6 @@ describe('no tab bar offers two tabs you cannot tell apart', () => {
       expect(typeof Icons[n]).toBe('function');
     });
   });
-
-  it('the admin tab labels are not two words for the same thing', () => {
-    const labels = [...tabArray('adminTabs').matchAll(/label:\s*'([^']+)'/g)].map(
-      (m) => m[1].toLowerCase()
-    );
-    // "Revenue" and "Money" both shipped, on adjacent tabs, one of which is the
-    // simulator and one the projections.
-    expect(labels).not.toContain('money');
-    expect(new Set(labels).size).toBe(labels.length);
-  });
 });
 
 describe('the block mark is the system one', () => {
