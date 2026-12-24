@@ -118,6 +118,8 @@ const VenueDetailSheet = ({
   pickingVenueForCreate,
   setPickingVenueForCreate,
   setSelectedVenueForCreate,
+  // The create form filled in from one of the venue's events: (venue, { day, time }).
+  planVenueEvent,
   // Navigation out of the sheet.
   selectedDmId,
   setSelectedDmId,
@@ -239,6 +241,21 @@ const VenueDetailSheet = ({
             fallback={<div style={{ width: '100%', height: '100%', background: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.mapPin('rgba(255,255,255,0.3)', 48)}</div>}
           />
         );
+        // The place's photo with Google's credit for that same photo, from the list it came from, so
+        // a venue picked here can be credited where it lands.
+        const photoUrl = (venueDetailModal.photos && venueDetailModal.photos[0]) || venueDetailModal.photo_url || null;
+        const photoCredit = (venueDetailModal.photos && venueDetailModal.photos[0]) ? creditAt(venueDetailModal.photo_attributions, 0) : seedCredit;
+        // This place as the create form holds one.
+        const venueForPlan = () => ({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
+        const openCreateForm = () => {
+          setVenueDetailModal(null);
+          // A pick the plan form sent for goes back to the form over the Nest.
+          if (pickingVenueForCreate) setCurrentTab('home');
+          setCurrentScreen('create');
+        };
+        // An event starts a plan of its own unless the card was opened to pick a place for something
+        // else, or by the venue's owner.
+        const eventsStartPlans = !pickingVenueForDm && !pickingVenueForFlockId && !venueDetailReturnTo && !venueOwnerView;
         return (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)', boxSizing: 'border-box' }}
           onClick={(e) => { if (e.target === e.currentTarget) closeVenueDetail(); }}
@@ -411,6 +428,10 @@ const VenueDetailSheet = ({
                     credits={(venueDetailModal.photos && venueDetailModal.photos.length > 0) ? venueDetailModal.photo_attributions : (seedCredit ? [seedCredit] : [])}
                     colors={colors}
                     onReport={(e) => setModerationTarget({ userName: 'this venue', contentType: 'venue_event', contentId: e.id })}
+                    onPlan={eventsStartPlans ? (e, when) => {
+                      planVenueEvent({ ...venueForPlan(), event_name: e.title }, when);
+                      openCreateForm();
+                    } : undefined}
                   />
 
                   {venueDetailModal.detailsFailed && (
@@ -630,10 +651,6 @@ const VenueDetailSheet = ({
               ) : null}
               <button onClick={(e) => {
                 confirmClick(e);
-                const photoUrl = (venueDetailModal.photos && venueDetailModal.photos[0]) || venueDetailModal.photo_url || null;
-                // Google's credit for that same photo, from the list it came
-                // from, so a venue picked here can be credited where it lands.
-                const photoCredit = (venueDetailModal.photos && venueDetailModal.photos[0]) ? creditAt(venueDetailModal.photo_attributions, 0) : seedCredit;
                 if (pickingVenueForDm) {
                   const v = { name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, photo_url: photoUrl };
                   pinDmVenueNow(selectedDmId, v);
@@ -667,13 +684,7 @@ const VenueDetailSheet = ({
                   // A place found here can also go into a plan that is still deciding, as it does
                   // when that plan sent you here.
                   const deciding = plansTakingAPlace(flocks);
-                  const startPlanHere = () => {
-                    setSelectedVenueForCreate({ name: venueDetailModal.name, addr: venueDetailModal.formatted_address, place_id: venueDetailModal.place_id, rating: venueDetailModal.rating, stars: venueDetailModal.rating, price_level: venueDetailModal.price_level, price: venueDetailModal.price_level ? '$'.repeat(venueDetailModal.price_level) : null, photo_url: photoUrl, photo_attribution: photoCredit, type: venueDetailModal.types?.[0]?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase()) || 'Venue', crowd: (typeof sheetCrowdData?.score === 'number' ? sheetCrowdData.score : null), crowdLabel: sheetCrowdData?.label || null, lat: venueDetailModal.location?.latitude, lng: venueDetailModal.location?.longitude });
-                    setVenueDetailModal(null);
-                    // A pick the plan form sent for goes back to the form over the Nest.
-                    if (pickingVenueForCreate) setCurrentTab('home');
-                    setCurrentScreen('create');
-                  };
+                  const startPlanHere = () => { setSelectedVenueForCreate(venueForPlan()); openCreateForm(); };
                   if (deciding.length === 0) { startPlanHere(); return; }
                   openPlanChooser({
                     venueName: venueDetailModal.name,
@@ -701,7 +712,7 @@ const VenueDetailSheet = ({
                   });
                 }
               }} className={directionsIsPrimary ? 'hit44 glass-btn' : 'hit44 glass-btn glass-primary'} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navy : colors.navyBg}`, background: directionsIsPrimary ? 'var(--bg-card-solid)' : colors.navyBg, color: directionsIsPrimary ? colors.navy : 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', boxShadow: directionsIsPrimary ? 'none' : '0 4px 12px rgba(13,40,71,0.10)', position: 'relative', overflow: 'hidden' }}>
-                {pickingVenueForDm ? Icons.pin(directionsIsPrimary ? colors.navy : 'white', 16) : venueDetailReturnTo ? Icons.arrowLeft(directionsIsPrimary ? colors.navy : 'white', 16) : Icons.plus('white', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : pickSuggests ? 'Suggest to flock' : 'Add to Flock'}
+                {(pickingVenueForDm ? Icons.pin : venueDetailReturnTo ? Icons.arrowLeft : Icons.plus)('currentColor', 16)} {pickingVenueForDm ? 'Pin to DM' : venueDetailReturnTo ? 'Back to chat' : pickSuggests ? 'Suggest to flock' : 'Add to Flock'}
               </button>
             </div>
           </div>

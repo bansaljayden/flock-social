@@ -2,7 +2,7 @@
 import React from 'react';
 import Icons from '../ui/Icons';
 import { PhotoCredit, creditAt } from '../ui/GoogleCredit';
-import { eventWhenLine } from '../../lib/venueEvents';
+import { eventPlanWhen, eventWhenLine } from '../../lib/venueEvents';
 
 // Cards before "Show all". Three fill a phone screen without burying the deals
 // and reviews below them.
@@ -57,8 +57,9 @@ export const eventPhoto = (photos, i) => {
 };
 
 // `credits` is Google's credit for each photo, index for index with `photos`
-// (components/ui/GoogleCredit.js).
-const VenueEventsSection = ({ events, photos, credits, colors, onReport }) => {
+// (components/ui/GoogleCredit.js). `onPlan` gets the event and the day and hour its plan starts
+// with; without it the cards offer no plan.
+const VenueEventsSection = ({ events, photos, credits, colors, onReport, onPlan }) => {
   // The URLs that failed to load.
   const [failed, setFailed] = React.useState(() => new Set());
   const [showAll, setShowAll] = React.useState(false);
@@ -74,12 +75,13 @@ const VenueEventsSection = ({ events, photos, credits, colors, onReport }) => {
       </h4>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {shown.map((e, i) => {
-          const when = eventWhenLine(e.event_date, e.event_time);
+          const when = eventWhenLine(e.event_date, e.event_time, undefined, { weekly: e.repeats_weekly === true });
+          const planWhen = onPlan ? eventPlanWhen(e) : null;
           const k = eventPhotoIndex(photos, i);
           const src = k >= 0 ? photos[k] : null;
           const credit = src && !failed.has(src) ? creditAt(credits, k) : null;
           return (
-            <li key={e.id} style={{ position: 'relative', height: '124px', borderRadius: 'var(--r-md)', overflow: 'hidden', backgroundColor: colors.navyBg }}>
+            <li key={e.id} style={{ position: 'relative', minHeight: '124px', display: 'flex', alignItems: 'flex-end', borderRadius: 'var(--r-md)', overflow: 'hidden', backgroundColor: colors.navyBg }}>
               {src && !failed.has(src) ? (
                 <img
                   src={src}
@@ -104,9 +106,23 @@ const VenueEventsSection = ({ events, photos, credits, colors, onReport }) => {
               >
                 {Icons.flag('white', 13)}
               </button>
-              <div style={{ position: 'absolute', left: '12px', right: '48px', bottom: '10px' }}>
-                {when && <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'rgba(255,255,255,0.9)', margin: 0, textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{when}</p>}
-                <p style={{ fontSize: 'var(--t-label)', fontWeight: '700', color: 'white', margin: '2px 0 0', lineHeight: 1.25, textShadow: '0 1px 6px rgba(0,0,0,0.5)', overflowWrap: 'anywhere' }}>{e.title}</p>
+              {/* In the flow, so a long title makes its card taller, below the credit and the flag. */}
+              <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-end', gap: '10px', padding: '44px 12px 10px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {when && <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'rgba(255,255,255,0.9)', margin: 0, textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{when}</p>}
+                  <p style={{ fontSize: 'var(--t-label)', fontWeight: '700', color: 'white', margin: '2px 0 0', lineHeight: 1.25, textShadow: '0 1px 6px rgba(0,0,0,0.5)', overflowWrap: 'anywhere' }}>{e.title}</p>
+                </div>
+                {planWhen && (
+                  <button
+                    type="button"
+                    className="hit44"
+                    aria-label={`Start a flock for ${e.title}`}
+                    onClick={() => onPlan(e, planWhen)}
+                    style={{ flexShrink: 0, padding: '8px 12px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'white', color: '#0d2847', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}
+                  >
+                    Start a flock
+                  </button>
+                )}
               </div>
             </li>
           );

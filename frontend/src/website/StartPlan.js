@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
-import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
-import { forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
+import { choiceOfClock, hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
+import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
@@ -20,7 +20,6 @@ const TITLE_MAX = 60;
 const NAME_MAX = 60;
 const PLACE_MAX = 80;
 const PLACES_MAX = 4;
-const LAST_DAY_AHEAD = 59;
 const TOKEN_MIN = 8;
 const TOKEN_MAX = 64;
 
@@ -75,19 +74,30 @@ const settleWhen = (picked, hour, hours, now = new Date()) => {
   return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
-// What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31. A day a plan cannot be on
-// any more fills in nothing, so an old link opens the empty form.
+// What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31, or a weekly night as
+// /start?plan=Trivia&on=tue&at=19:00&where=The Copper Finch. A day a plan cannot be on any more
+// fills in nothing, so an old link opens the empty form.
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const NOTHING_FILLED = { title: '', day: '', hour: '', where: '' };
+// The next such day: today until the night's own hour has gone.
+const nextWeekday = (n, hour, now) => {
+  const ahead = (n - now.getDay() + 7) % 7;
+  return dateKeyOf(daysOn(now, ahead === 0 && hour && hourGoneAt(hour, now) ? 7 : ahead));
+};
 const filledIn = (now = new Date()) => {
   try {
     const q = new URLSearchParams(window.location.search);
-    const title = (q.get('plan') || '').trim().slice(0, TITLE_MAX);
-    const day = q.get('on');
-    if (!day) return { title, day: '' };
-    const m = DATE_KEY_RE.exec(day);
-    const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === day;
-    return real && day >= dateKeyOf(now) && day <= dateKeyOf(daysOn(now, LAST_DAY_AHEAD)) ? { title, day } : { title: '', day: '' };
+    const text = (key, max) => (q.get(key) || '').trim().slice(0, max);
+    const filled = { title: text('plan', TITLE_MAX), day: '', hour: choiceOfClock(q.get('at')) || '', where: text('where', PLACE_MAX) };
+    const on = (q.get('on') || '').toLowerCase();
+    if (!on) return filled;
+    const weekday = on.length >= 3 ? WEEKDAYS.findIndex((d) => d.startsWith(on)) : -1;
+    if (weekday >= 0) return { ...filled, day: nextWeekday(weekday, filled.hour, now) };
+    const m = DATE_KEY_RE.exec(on);
+    const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === on;
+    return real && on >= dateKeyOf(now) && on <= dateKeyOf(daysOn(now, START_DAYS_AHEAD)) ? { ...filled, day: on } : NOTHING_FILLED;
   } catch {
-    return { title: '', day: '' };
+    return NOTHING_FILLED;
   }
 };
 
@@ -134,14 +144,14 @@ function AnotherDay({ value, min, max, onPick, onOutside }) {
 export default function StartPlan() {
   const [filled] = useState(filledIn);
   const [title, setTitle] = useState(filled.title);
-  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', EVENING_HOURS.first, EVENING_HOURS.choices));
+  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', filled.hour || EVENING_HOURS.first, EVENING_HOURS.choices));
   const [hours, setHours] = useState(EVENING_HOURS.choices);
   const daytime = hours === DAYTIME_HOURS.choices;
   const afternoon = hours === AFTERNOON_HOURS.choices;
-  // A day or an hour the person picked is never moved by the venue's answer.
-  const pickedWhen = useRef(filled.day !== '');
+  // A day or an hour the person picked, or an hour the link did, is never moved by the venue's answer.
+  const pickedWhen = useRef(Boolean(filled.hour));
   const [dayProblem, setDayProblem] = useState('');
-  const [where, setWhere] = useState('');
+  const [where, setWhere] = useState(filled.where);
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
   const [others, setOthers] = useState([]);
   const [name, setName] = useState('');
@@ -193,10 +203,10 @@ export default function StartPlan() {
       if (!venue.daytime && !venue.afternoon) return;
       const kind = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
       setHours(kind.choices);
-      if (!pickedWhen.current) setWhen(settleWhen('Tonight', kind.first, kind.choices));
+      if (!pickedWhen.current) setWhen(settleWhen(filled.day || 'Tonight', kind.first, kind.choices));
     });
     return () => controller.abort();
-  }, [kept]);
+  }, [kept, filled]);
 
   // Read again each half minute, so an hour that has just gone by stops showing as tonight's.
   const [, setTick] = useState(0);
@@ -215,7 +225,7 @@ export default function StartPlan() {
   const hourGone = (label) => hourGoneAt(label, now);
   const tonightLeft = hours.filter((t) => !hourGone(t));
   const todayKey = dateKeyOf(now);
-  const lastKey = dateKeyOf(daysOn(now, LAST_DAY_AHEAD));
+  const lastKey = dateKeyOf(daysOn(now, START_DAYS_AHEAD));
   const eveKey = newYearsEve(now);
 
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.

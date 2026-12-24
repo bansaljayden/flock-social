@@ -39,6 +39,22 @@ function isUpcoming(day, now = new Date()) {
   return typeof day === 'string' && day >= firstUpcomingDay(now);
 }
 
+// The next date of an event that is on every week: its first date, or the first one after it that
+// still counts as upcoming.
+function nextWeeklyDay(day, now = new Date()) {
+  const from = firstUpcomingDay(now);
+  if (day >= from) return day;
+  const start = Date.parse(day);
+  const weeks = Math.ceil((Date.parse(from) - start) / (7 * DAY_MS));
+  return new Date(start + weeks * 7 * DAY_MS).toISOString().slice(0, 10);
+}
+
+// The date an event is on, or on next when it repeats; null when it has no calendar date.
+function dayOfEvent(e, now = new Date()) {
+  const day = eventDay(e && e.event_date);
+  return day && e.repeats_weekly === true ? nextWeeklyDay(day, now) : day;
+}
+
 // Anything else ("doors at 9", "9:30", "late") is null: a bare "9:30" at a bar is almost
 // never the morning, and a guess would put it first.
 const TIME_12 = /^(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?\s*m\.?$/i;
@@ -92,6 +108,8 @@ module.exports = {
   firstUpcomingDay,
   lastAllowedDay,
   isUpcoming,
+  nextWeeklyDay,
+  dayOfEvent,
   eventTimeMinutes,
   soonestFirst,
   eventDayProblem,

@@ -94,7 +94,8 @@ import { readVenueBillingReturn, settleVenueCheckout } from './lib/venueBillingR
 // asks. Here it keeps Roost's price off every screen inside the app.
 import { isNativeShell } from './lib/nativeShell';
 import { DRINK_DEAL_LINE_PROMO, DRINK_EVENT_LINE } from './lib/drinkDeals';
-import { parseEventDay, eventPickerBounds } from './lib/venueEvents';
+import { parseEventDay, eventPickerBounds, planDayChoice } from './lib/venueEvents';
+import { hoursForVenue } from './lib/planHours';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, splitPromoChoice, joinPromoChoice } from './lib/promoChoice';
 import { MotionConfig, LazyMotion } from 'framer-motion';
 // BirdNote is the shape every empty and error state with a bird uses. The bird decorates a state
@@ -2933,8 +2934,8 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
   const storedDate = editing ? String(editing.date || editing.event_date || '').trim() : '';
   const legacyDate = storedDate && !parseEventDay(storedDate) ? storedDate : '';
   const [form, setForm] = React.useState(() => editing
-    ? { title: editing.title || '', date: legacyDate ? '' : storedDate, time: editing.time || editing.event_time || '', capacity: (editing.capacity || '').toString() }
-    : { title: '', date: '', time: '', capacity: '' });
+    ? { title: editing.title || '', date: legacyDate ? '' : storedDate, time: editing.time || editing.event_time || '', capacity: (editing.capacity || '').toString(), weekly: editing.weekly === true }
+    : { title: '', date: '', time: '', capacity: '', weekly: false });
   const [dateTouched, setDateTouched] = React.useState(false);
   const [saving, save] = useSaveInFlight(onSave);
   // The form is its own scroll box, so the field being typed in comes up
@@ -2952,8 +2953,8 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
     else if (form.date > bounds.max) dateProblem = 'Pick a date within the next year.';
   }
   // A new event needs its date, and so does an edit of one that has a calendar date
-  // already.
-  const dateRequired = !editing || (!!storedDate && !legacyDate);
+  // already. One that repeats every week is on its first date's weekday.
+  const dateRequired = !editing || (!!storedDate && !legacyDate) || form.weekly;
   const canSave = !saving && !!form.title.trim() && !dateProblem && (!dateRequired || !!form.date);
   // undefined leaves the stored date alone (PUT /events keeps a field the edit
   // does not send), which is what an untouched older date needs.
@@ -2974,13 +2975,16 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label} htmlFor="event-title">Event Title</label>
             <input id="event-title" aria-label="Event title" type="text" maxLength={120} value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder={words.eventTitle} style={input} autoFocus /></div>
-          <div><label style={label} htmlFor="event-date">Date</label>
+          <div><label style={label} htmlFor="event-date">{form.weekly ? 'First date' : 'Date'}</label>
             <input id="event-date" aria-label="Event date" type="date" min={bounds.min} max={bounds.max} value={form.date} onChange={(e) => { setDateTouched(true); setForm(f => ({ ...f, date: e.target.value })); }} style={input} aria-invalid={dateProblem ? true : undefined} aria-describedby={dateProblem || (legacyDate && !form.date) ? 'event-date-note' : undefined} />
             {dateProblem ? (
               <p id="event-date-note" role="alert" style={{ ...note, color: colors.redText || 'var(--text-primary)' }}>{dateProblem}</p>
             ) : legacyDate && !form.date ? (
               <p id="event-date-note" style={note}>{`You wrote “${legacyDate}”. Pick the date on the calendar so people can see this event.`}</p>
             ) : null}</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', minHeight: '32px' }}>
+            <span style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-primary)' }}>Every week</span>
+            <Toggle on={form.weekly} onChange={() => setForm(f => ({ ...f, weekly: !f.weekly }))} label="Every week" /></div>
           <div><label style={label} htmlFor="event-time">Time</label>
             <input id="event-time" aria-label="Event time" type="text" maxLength={40} value={form.time} onChange={(e) => setForm(f => ({ ...f, time: e.target.value }))} placeholder={words.eventTime} style={input} /></div>
           <div><label style={label} htmlFor="event-capacity">Capacity</label>
@@ -13439,6 +13443,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockDate('Tonight');
     setFlockTime('9 PM');
   }, []);
+  // The create form for one of a venue's own events. The day and hour come from the event and stay
+  // the person's to change; an event with no hour that can be read starts on the place's usual one.
+  const planVenueEvent = useCallback((venue, when) => {
+    planAutoWhenRef.current = null;
+    setSelectedVenueForCreate(venue);
+    setFlockDate(planDayChoice(when.day));
+    setFlockTime(when.time || hoursForVenue(venue).first);
+  }, []);
   // People whose friend request already carries a message from here: a plan for one of
   // them would be refused until they accept.
   const waitingDmIds = useMemo(() => new Set(directMessages
@@ -15192,7 +15204,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueEventsList((d?.events || []).map(e => ({
         id: e.id, title: e.title, date: e.event_date, time: e.event_time,
         capacity: e.capacity, hidden_by_moderation: isModerationHidden(e),
-        public_status: e.public_status || null,
+        public_status: e.public_status || null, weekly: e.repeats_weekly === true,
       })));
       setVenueListLoaded(prev => (prev.events ? prev : { ...prev, events: true }));
       setVenueListErrors(prev => (prev.events ? { ...prev, events: false } : prev));
@@ -17831,6 +17843,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             setPickingVenueForFlockId={setPickingVenueForFlockId}
             setPickingVenueForCreate={setPickingVenueForCreate}
             setSelectedVenueForCreate={setSelectedVenueForCreate}
+            planVenueEvent={planVenueEvent}
             selectedDmId={selectedDmId}
             setSelectedDmId={setSelectedDmId}
             setSelectedFlockId={setSelectedFlockId}

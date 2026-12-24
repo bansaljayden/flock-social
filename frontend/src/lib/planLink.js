@@ -1,6 +1,8 @@
 // A venue's link for planning a night there: https://flockcorp.com/plan/<Google place id>.
 
 export const PLAN_LINK_BASE = 'https://flockcorp.com';
+// How many days ahead a plan made without an account can be (backend/routes/guest.js takes 60).
+export const START_DAYS_AHEAD = 59;
 
 // The shape the server checks before any Places read (backend/utils/places.js).
 const PLACE_ID = /^[A-Za-z0-9_-]{6,128}$/;

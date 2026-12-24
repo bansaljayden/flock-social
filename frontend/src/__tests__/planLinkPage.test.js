@@ -1,8 +1,9 @@
 /** A venue's link, https://flockcorp.com/plan/<place id>, on the website and in the app. */
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import PlanLink from '../website/PlanLink';
 import PlanLinkSheet, { planVenueFrom } from '../components/PlanLinkSheet';
+import { localDayString } from '../lib/venueEvents';
 import { keptPlanPlace, keptPlanEntry, keepPlanPlace, forgetPlanPlace, isPlaceId, KEPT_PLAN_KEY } from '../lib/planLink';
 
 jest.mock('../components/ui/BirdieBird', () => ({
@@ -21,6 +22,10 @@ const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 const realLocation = window.location;
+const dayFromNow = (n) => {
+  const now = new Date();
+  return localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+};
 
 function at(pathname) {
   const assign = jest.fn();
@@ -165,9 +170,64 @@ describe("the website's page for a venue's link", () => {
       expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title');
       act(() => { jest.advanceTimersByTime(1); });
       expect(screen.getByRole('heading', { level: 1 }).className).toBe('pl-title is-ready');
-      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
-      await act(async () => { reply({ ok: true, status: 200, json: () => Promise.resolve({ name: 'Copper Kettle Tap Room' }) }); });
+      // What is on there goes under the buttons, so it can still come.
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(false);
+      await act(async () => { reply({ ok: true, status: 200, json: () => Promise.resolve({ name: 'Copper Kettle Tap Room', events: [{ title: 'Quiz', event_date: '2099-01-01', event_time: '7 PM' }, { title: 'Open mic', event_date: dayFromNow(3), event_time: null }] }) }); });
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan a meetup here with your friends');
+      // One further off than a plan can be is left out.
+      expect(screen.getAllByRole('listitem').map((li) => li.querySelector('.pl-event-title').textContent)).toEqual(['Open mic']);
+    });
+
+    test('an answer that never comes is given up on', () => {
+      jest.useFakeTimers();
+      global.fetch = jest.fn(() => new Promise(() => {}));
+      at(`/plan/${PLACE}`);
+      const { unmount } = render(React.createElement(PlanLink));
+      act(() => { jest.advanceTimersByTime(9999); });
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(false);
+      act(() => { jest.advanceTimersByTime(1); });
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+      unmount();
+    });
+
+    describe('what is on there', () => {
+      const answerWith = (events) => { global.fetch = answer(200, { name: 'Copper Kettle Tap Room', events }); };
+      const events = () => screen.getAllByRole('listitem').map((li) => within(li).getByRole('button').textContent);
+
+      test('each event is under the two buttons, and starts a plan with its name, day and hour', async () => {
+        const quizDay = dayFromNow(5);
+        answerWith([
+          { title: 'Open mic', event_date: dayFromNow(1), event_time: 'doors at 9' },
+          { title: 'Pub quiz & pizza', event_date: quizDay, event_time: '7 PM', starts_at: '19:00', repeats_weekly: true },
+        ]);
+        const { assign } = at(`/plan/${PLACE}`);
+        render(React.createElement(PlanLink));
+        expect(await screen.findByRole('heading', { level: 2, name: 'Happening here' })).toBeTruthy();
+        const weekday = new Date(`${quizDay}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+        expect(events()).toEqual(['Open micTomorrow · doors at 9Start a plan', `Pub quiz & pizzaEvery ${weekday} · 7 PMStart a plan`]);
+        const account = screen.getByRole('button', { name: 'I already have an account' });
+        expect(account.compareDocumentPosition(screen.getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Pub quiz/ }));
+        expect(keptPlanPlace()).toBe(PLACE);
+        const to = new URL(assign.mock.calls[0][0], 'https://flockcorp.com');
+        expect(to.pathname).toBe('/start');
+        expect(Object.fromEntries(to.searchParams)).toEqual({ plan: 'Pub quiz & pizza', on: quizDay, at: '19:00' });
+        // No hour that can be read: the start form picks its own.
+        fireEvent.click(screen.getByRole('button', { name: /Open mic/ }));
+        expect(Object.fromEntries(new URL(assign.mock.calls[1][0], 'https://flockcorp.com').searchParams)).toEqual({ plan: 'Open mic', on: dayFromNow(1) });
+      });
+
+      test('nothing on, or a list that is not one, draws nothing', async () => {
+        for (const none of [undefined, [], 'quiz', [null, { title: '  ' }, { title: 'Quiz', event_date: 'Friday' }, { title: 'Quiz', event_date: dayFromNow(-1) }]]) {
+          answerWith(none);
+          at(`/plan/${PLACE}`);
+          const { unmount } = render(React.createElement(PlanLink));
+          await screen.findByRole('heading', { level: 1, name: /Copper Kettle/ });
+          expect(screen.queryByText('Happening here')).toBeNull();
+          unmount();
+        }
+      });
     });
 
     test('signed in, or a bad id, asks nothing', () => {
@@ -407,8 +467,9 @@ describe('in the app', () => {
 
   test("Start a flock gets the same fields the place sheet's Start a plan here gives it", () => {
     const sheet = read('components', 'overlays', 'VenueDetailSheet.js');
-    const from = sheet.indexOf('const startPlanHere = () => {');
-    const literal = sheet.slice(sheet.indexOf('setSelectedVenueForCreate({', from), sheet.indexOf('});', from));
+    expect(sheet).toContain('const startPlanHere = () => { setSelectedVenueForCreate(venueForPlan()); openCreateForm(); };');
+    const from = sheet.indexOf('const venueForPlan = () => ({');
+    const literal = sheet.slice(from, sheet.indexOf('});', from));
     const keys = [...literal.matchAll(/[{,]\s*([A-Za-z_]+):/g)].map((m) => m[1]).sort();
     expect(keys.length).toBeGreaterThan(10);
     expect(Object.keys(planVenueFrom(DETAILS)).sort()).toEqual(keys);

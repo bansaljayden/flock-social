@@ -147,7 +147,7 @@ describe('the page', () => {
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent)
       .toBe(at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
     const src = read('src', 'website', 'StartPlan.js');
-    expect(src).toContain("import { hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';");
+    expect(src).toContain("import { choiceOfClock, hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';");
     expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';");
     expect(read('src', 'App.js')).toContain("import { resolveEventTime } from './lib/planTime';");
     expect(read('src', 'App.js')).not.toMatch(/const resolveEventTime = /);
@@ -887,13 +887,85 @@ describe('a link that fills the form in', () => {
     ['a day gone by', '?plan=Old&on=2026-12-25'],
     ['a day past the last one a plan can be on', '?plan=Far&on=2027-06-01'],
     ['no such day', '?plan=Odd&on=2027-02-30'],
-    ['not a day', '?plan=Odd&on=friday'],
+    ['not a day', '?plan=Odd&on=someday'],
     ['a broken address', '?plan=%E0%A4%A&on=2026-12-25'],
   ])('%s fills in nothing', (_, search) => {
     at(2026, 11, 26);
     open(search);
     expect(title()).toBe('');
     expect(pressed('Tonight')).toBe('true');
+  });
+
+  // Dec 26, 2026 is a Saturday.
+  test.each([
+    ['tue', 12, 29],
+    ['Tuesday', 12, 29],
+    ['fri', 1, 1],
+  ])('%s is the next one, at the night\'s own hour and place', async (on, month, date) => {
+    at(2026, 11, 26);
+    open(`?plan=Quiz+night&on=${on}&at=19:30&where=The+Copper+Finch`);
+    expect(title()).toBe('Quiz night');
+    expect(screen.getByLabelText('Where').value).toBe('The Copper Finch');
+    expect(pressed('7:30 PM')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      title: 'Quiz night',
+      venue: { name: 'The Copper Finch' },
+      eventTime: new Date(month === 12 ? 2026 : 2027, month - 1, date, 19, 30).toISOString(),
+    });
+  });
+
+  test('on its own day a weekly night is tonight until it has started, then next week', () => {
+    at(2026, 11, 29, 18);
+    open('?plan=Quiz&on=tue&at=19:00');
+    expect(pressed('Tonight')).toBe('true');
+    expect(pressed('7 PM')).toBe('true');
+    cleanup();
+    jest.useRealTimers();
+    at(2026, 11, 29, 21);
+    open('?plan=Quiz&on=tue&at=19:00');
+    expect(pressed('Tonight')).toBe('false');
+    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent).toMatch(/^Tue, Jan 5.*7:00/);
+  });
+
+  test.each([
+    ['no such time', '?plan=Quiz&on=tue&at=25:99'],
+    ['no time', '?plan=Quiz&on=tue'],
+  ])('%s leaves the hour as the form has it', (_, search) => {
+    at(2026, 11, 26);
+    open(search);
+    expect(title()).toBe('Quiz');
+    expect(pressed('9 PM')).toBe('true');
+  });
+
+  test('from a venue\'s page, a day with no hour starts on that kind of place\'s usual one, and an hour in the link stays', async () => {
+    const from = async (search) => {
+      at(2026, 11, 26, 9);
+      keepPlanPlace(PLACE);
+      serve([() => reply(201, made())], 'Juniper Beans', { daytime: true });
+      window.location.search = search;
+      render(React.createElement(StartPlan));
+      await waitFor(() => expect(screen.getByRole('button', { name: '9 AM' })).toBeTruthy());
+      expect(title()).toBe('Latte art');
+      expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent).toMatch(/^Tue, Dec 29/);
+    };
+    await from('?plan=Latte+art&on=2026-12-29');
+    expect(pressed('11 AM')).toBe('true');
+    cleanup();
+    jest.useRealTimers();
+    await from('?plan=Latte+art&on=2026-12-29&at=16:30');
+    expect(pressed('4:30 PM')).toBe('true');
+  });
+
+  test('two letters are not a day, and a place is cut to what its box holds', () => {
+    at(2026, 11, 26);
+    open('?plan=Quiz&on=tu');
+    expect(title()).toBe('');
+    cleanup();
+    open(`?where=${'y'.repeat(120)}`);
+    expect(screen.getByLabelText('Where').value).toBe('y'.repeat(80));
   });
 
   test('a plan alone fills its box, cut to what a plan\'s name holds', () => {
@@ -944,7 +1016,7 @@ describe('where the page lives', () => {
     expect(read('src', 'website', 'LandingPage.js')).toContain('<a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan</a>');
     expect(read('src', 'website', 'PlanLink.js')).toContain("onClick={() => go('/start')}>Start a plan here</button>");
     const linked = /["'`]\/start["'`/?#]/g;
-    for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 1], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 1], ['FriendLink.js', 0]]) {
+    for (const [file, times] of [['LandingPage.js', 1], ['PlanLink.js', 2], ['SiteNav.js', 0], ['SiteFooter.js', 0], ['GuestInvite.js', 1], ['FriendLink.js', 0]]) {
       expect([file, (read('src', 'website', file).match(linked) || []).length]).toEqual([file, times]);
     }
     expect(read('public', 'sitemap.xml')).toContain('<loc>https://www.flockcorp.com/start</loc>');
