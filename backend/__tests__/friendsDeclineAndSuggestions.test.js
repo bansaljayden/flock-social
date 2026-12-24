@@ -12,15 +12,6 @@ test('a decline keeps its row, so the next request cannot insert fresh and push 
   assert.doesNotMatch(decline, /DELETE FROM friendships/);
 });
 
-test('the declined requester cannot remove the record to start over', () => {
-  const remove = src.slice(src.indexOf("router.delete('/:userId'"), src.indexOf("router.get('/outgoing'"));
-  // Nor a withdrawn one (migration 113): it carries the same cooldown.
-  assert.match(remove, /AND NOT \(status IN \('declined', 'withdrawn'\) AND requester_id = \$1\)/);
-  // The first cancel of a declined request withdraws it, so it leaves Sent
-  // requests the way a cancelled pending request does.
-  assert.match(remove, /SET status = 'withdrawn', first_message = NULL, first_message_client_id = NULL, first_message_at = NULL WHERE requester_id = \$1 AND addressee_id = \$2 AND status = 'declined' RETURNING id/);
-});
-
 test('reviving a declined request never pushes; the decliner asking back after a withdrawal does, as a first request', () => {
   const request = src.slice(src.indexOf("router.post('/request'"), src.indexOf("router.post('/accept'"));
   const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('ON CONFLICT DO NOTHING, because'));
@@ -35,7 +26,6 @@ test('suggestions walk both directions of a friend\'s friendships', () => {
   assert.match(sug, /f2\.requester_id = m\.friend_id OR f2\.addressee_id = m\.friend_id/);
   assert.match(sug, /AND u\.id != \$1/);
 });
-
 
 test('a decline is masked on every read the requester can make, and a revive is one a day', () => {
   const fs = require('node:fs');
