@@ -4,8 +4,11 @@ import { CardShell, MemberAvatar, formatMoney } from './SystemRow';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../../../lib/billShares';
 import './cards.css';
 
-// Kept out of the component so the tests can reason about it and so the
-// integration pass can see it is the same rule ChatDetail.js applies today.
+/**
+ * How much of a bill is settled, counted from `shares`: the server's own three figures are from
+ * the first read, and every settle afterwards changes only `shares`. The server counts every row
+ * and then drops the shares of anyone the reader has blocked, which is what `hidden` is.
+ */
 export const billTally = (bill) => {
   const shares = Array.isArray(bill?.shares) ? bill.shares : [];
   const visibleSettled = shares.filter((s) => !!s.settled).length;
@@ -19,8 +22,8 @@ export const billTally = (bill) => {
   };
 };
 
-// Settled by credit rather than by a tap.
-const coveredByCredit = (share) => Number(share?.paidAmount) >= Number(share?.amount);
+// Settled by credit rather than by a tap, by the comparison the route makes.
+export const coveredByCredit = (share) => Number(share?.paidAmount) >= Number(share?.amount);
 
 const same = (a, b) => a != null && b != null && String(a) === String(b);
 

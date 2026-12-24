@@ -5,6 +5,7 @@ import { useStableFn } from '../components/chat/useStableFn';
 import { highlightMatches, PhotoViewer, useConnectionState, usePhotoViewer } from '../components/chat/threadParts';
 import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, userMessage } from '../services/api';
 import { leaveFlock } from '../services/socket';
+import { billTally, coveredByCredit } from '../components/chat/cards/BillCard';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -152,26 +153,6 @@ function reconfirmDeadlineLabel(iso) {
   return localeTime(at, 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/**
- * How much of a bill is settled, right now, counted from `shares`. The server's fullySettled,
- * settledCount and shareCount are from the first read, and every settle path afterwards changes
- * only `shares`.
- */
-const billTally = (bill) => {
-  const shares = Array.isArray(bill?.shares) ? bill.shares : [];
-  const visibleSettled = shares.filter((sh) => sh.settled).length;
-  // billing.js computes fullySettled/settledCount/shareCount over every row and then
-  // sends `shares` with anyone you have blocked removed.
-  const total = Math.max(shares.length, Number(bill?.shareCount) || 0);
-  const hidden = total - shares.length;
-  const settled = Math.min(total, Math.max(visibleSettled, Number(bill?.settledCount) || 0));
-  return {
-    settled,
-    total,
-    all: total > 0 && (hidden === 0 ? visibleSettled === shares.length : !!bill?.fullySettled),
-  };
-};
-
 // The three tallies off a settle or unsettle response, when it carried them.
 const tallyOf = (r) => (r && Number.isFinite(Number(r.shareCount))
   ? { shareCount: Number(r.shareCount), settledCount: Number(r.settledCount) || 0, fullySettled: !!r.fullySettled }
@@ -217,9 +198,6 @@ const remindedFirstName = (bill, userId) => {
   const share = (bill?.shares || []).find((s) => String(s.userId) === String(userId));
   return share ? String(share.name || '').trim().split(/\s+/)[0] : '';
 };
-// The same comparison the route makes.
-const coveredByCredit = (s) => Number(s?.paidAmount) >= Number(s?.amount);
-
 /* Asks the route for the flock's live guest link and puts it in `heldRef`, the link the
    invite sheet's Share tap sends without waiting on anything. */
 function refreshHeldInviteLink(heldRef, flockId, { quiet = true } = {}) {
