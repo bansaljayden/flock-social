@@ -13,11 +13,9 @@ const ADMIN_KEY_SHAPE = /^flk_admin_[A-Za-z0-9_-]{43}$/;
 const ADMIN_KEY_DEFAULT_DAYS = 90;
 const ADMIN_KEY_MAX_DAYS = 180;
 const ADMIN_KEY_NAME_MAX = 60;
-// Live keys one admin may hold at once. A tool per machine is a handful; ten
-// is room for that with a ceiling on a runaway script that mints in a loop.
+// One per machine, with a ceiling on a script that mints in a loop.
 const ADMIN_KEY_ACTIVE_MAX = 10;
-// A key outlives the session that mints it by months, so a key works at once only when it
-// is minted within this long of a sign-in.
+// A key outlives its session by months, so only a fresh sign-in mints one that works at once.
 const ADMIN_KEY_MINT_FRESH_SECONDS = 15 * 60;
 const ADMIN_KEY_APPROVAL_MINUTES = 15;
 const ADMIN_KEY_PENDING_MAX = 3;
@@ -28,8 +26,7 @@ const ADMIN_KEY_RECENT_USES = 5;
 // Refused uses written down per key per hour.
 const ADMIN_KEY_REFUSALS_LOGGED_PER_HOUR = 200;
 
-// The scopes a key can carry, with what each one covers. One for now; the
-// table's CHECK refuses any word not listed here (migration 135).
+// The table's CHECK refuses any other word (migration 135).
 const ADMIN_KEY_SCOPES = Object.freeze({
   admin: 'The admin routes in ADMIN_KEY_ROUTES, read and write.',
 });
@@ -37,8 +34,7 @@ const DEFAULT_SCOPES = Object.freeze(['admin']);
 
 const ADMIN_MOUNT = '/api/admin';
 
-// Every route a key can reach. Method and path, matched exactly; `:id` is a
-// whole number. `self` means the id must be the key's own.
+// Matched exactly; `:id` is a whole number. `self`: the id must be the key's own.
 const ADMIN_KEY_ROUTES = Object.freeze([
   { method: 'GET', path: '/api/admin/whoami', scope: 'admin', why: 'Who the key acts as, and when it expires.' },
   { method: 'GET', path: '/api/admin/money', scope: 'admin', why: 'The money hub.' },
@@ -100,8 +96,7 @@ function isAdminKeyShape(value) {
   return typeof value === 'string' && ADMIN_KEY_SHAPE.test(value);
 }
 
-// Anything starting with the prefix is a key attempt, well formed or not: it is answered
-// here and never reaches jwt.verify.
+// Well formed or not, it is answered here and never reaches jwt.verify.
 function adminKeyBearer(req) {
   const header = req && req.headers ? req.headers.authorization : undefined;
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null;
@@ -115,15 +110,13 @@ function onAdminMount(req) {
   return String(req.baseUrl || '').toLowerCase().replace(/\/+$/, '') === ADMIN_MOUNT;
 }
 
-// This request is on its way to the admin router: a catch-all mounted at /api
-// is running its authenticate on a path under /api/admin.
+// A catch-all at /api runs its authenticate on /api/admin paths too.
 function boundForAdminMount(req) {
   const p = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
   return p === ADMIN_MOUNT || p.startsWith(`${ADMIN_MOUNT}/`);
 }
 
-// The path a key request is judged on: the mount and the path Express routed, lower case,
-// one trailing slash dropped.
+// Lower case, one trailing slash dropped.
 const PLAIN_PATH = /^(?:\/[a-z0-9_-]+)+$/;
 
 function keyRequestPath(req) {
@@ -142,8 +135,7 @@ function compileRoute(template) {
 
 const COMPILED_ROUTES = ADMIN_KEY_ROUTES.map((r) => ({ ...r, re: compileRoute(r.path) }));
 
-// { allowed, rule, notSelf }. Scopes are checked too: a key reaches a route
-// only if it carries the route's scope.
+// { allowed, rule, notSelf }. The key must carry the route's scope.
 function keyRouteDecision(method, path, key) {
   const scopes = key && Array.isArray(key.scopes) ? key.scopes : [];
   if (typeof path !== 'string' || !PLAIN_PATH.test(path)) return { allowed: false };
@@ -159,8 +151,7 @@ function keyRouteDecision(method, path, key) {
 }
 
 
-// `expired` and `approval_open` are read off the database clock, the one the
-// deadlines were written with, so the server's own clock cannot stretch a key.
+// Deadlines are read off the database clock, which wrote them.
 const KEY_LOOKUP_SQL = `SELECT k.id, k.name, k.key_hash, k.scopes, k.session_version, k.created_at, k.expires_at,
           k.revoked_at, k.approved_at, (k.expires_at <= NOW()) AS expired,
           (k.approval_expires_at > NOW()) AS approval_open,
@@ -169,8 +160,7 @@ const KEY_LOOKUP_SQL = `SELECT k.id, k.name, k.key_hash, k.scopes, k.session_ver
      JOIN users u ON u.id = k.created_by
     WHERE k.key_hash = $1`;
 
-// One statement for the key's last use and the log row, so a use is never on one and
-// missing from the other.
+// One statement, so a use is never on one and missing from the other.
 const USE_INSERT_SQL = `WITH used AS (
        UPDATE admin_access_keys SET last_used_at = NOW(), last_used_ip = $2::text
         WHERE id = $1::int AND revoked_at IS NULL AND approved_at IS NOT NULL AND expires_at > NOW()
@@ -182,15 +172,13 @@ const USE_INSERT_SQL = `WITH used AS (
 
 const USE_STATUS_SQL = `UPDATE admin_key_uses SET status = $2 WHERE id = $1 AND status IS NULL`;
 
-// Written only while this key has fewer than $7 refusals in the last hour
-// (ADMIN_KEY_REFUSALS_LOGGED_PER_HOUR), counted on the (key_id, used_at) index.
+// Only while this key has fewer than $7 refusals this hour.
 const REFUSAL_INSERT_SQL = `INSERT INTO admin_key_uses (key_id, method, route, status, ip, refused)
      SELECT $1::int, $2::text, $3::text, $4::smallint, $5::text, $6::text
       WHERE (SELECT COUNT(*) FROM admin_key_uses
               WHERE key_id = $1::int AND refused IS NOT NULL AND used_at > NOW() - INTERVAL '1 hour') < $7::int`;
 
-// What one use is written as. The path only, never the query string, which a
-// caller can fill with anything; all three bounded to their columns.
+// The path only: a caller can fill the query string with anything.
 function useContext(req) {
   const route = `${req.baseUrl || ''}${req.path || ''}` || '/';
   return {
@@ -206,8 +194,7 @@ async function lookupKey(token) {
   const { rows } = await pool.query(KEY_LOOKUP_SQL, [presented]);
   const row = rows[0];
   if (!row) return null;
-  // The row was found BY this hash, so this compare is belt and braces. It is
-  // constant-time anyway: nothing about a key is ever compared any other way.
+  // Found by this hash already; constant time all the same.
   const a = Buffer.from(String(row.key_hash), 'hex');
   const b = Buffer.from(presented, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
@@ -225,8 +212,7 @@ function deadReason(row) {
   return null;
 }
 
-// A pending key is refused as forbidden (the key is real and waiting); every
-// other dead key as unauthenticated.
+// A pending key is real and waiting, so 403.
 const DEAD_STATUS = (reason) => (reason === 'pending' ? 403 : 401);
 
 function refuseDead(res, reason) {
@@ -248,8 +234,7 @@ async function recordUse(keyId, ctx) {
   return rows[0] ? rows[0].id : null;
 }
 
-// The status goes on the row when the answer is sent. A client that hangs up
-// before then leaves it empty, which reads as "no answer went out".
+// Empty means the client hung up first.
 function recordStatusOnFinish(res, useId) {
   res.once('finish', () => {
     pool.query(USE_STATUS_SQL, [useId, res.statusCode])
@@ -263,7 +248,6 @@ function refuseUnknown(req, res) {
 }
 
 
-// On the admin router.
 async function authenticateAdminKey(req, res, next, token) {
   const ctx = useContext(req);
   let row;
@@ -294,8 +278,7 @@ async function authenticateAdminKey(req, res, next, token) {
     console.error(`[admin-key] key ${row.id}: the use could not be logged, so it was refused: ${err.message}`);
     return res.status(503).json({ error: KEY_WORDS.unlogged });
   }
-  // The key was revoked, ran out or went with its account between the lookup
-  // and the write.
+  // Revoked, expired or deleted since the lookup.
   if (!useId) return res.status(401).json({ error: KEY_WORDS.invalid });
   recordStatusOnFinish(res, useId);
 
@@ -317,14 +300,12 @@ async function authenticateAdminKey(req, res, next, token) {
     createdAt: row.created_at,
     expiresAt: row.expires_at,
   };
-  // A key is not a sign-in, so nothing that asks how recent the sign-in was
-  // can be satisfied by one.
+  // A key is not a sign-in.
   req.tokenIssuedAt = null;
   return next();
 }
 
-// Anywhere that is not the admin router. Always a refusal; the lookup is only
-// so the refusal can be written against the key that was tried.
+// Always refused; the lookup is only to log which key was tried.
 async function refuseAdminKeyOffAdmin(req, res, token) {
   const ctx = useContext(req);
   let row;
@@ -388,13 +369,11 @@ function keyMetadata(row, now = Date.now()) {
   };
 }
 
-// The body POST /api/admin/keys takes: { name, days }. Returns { name, days }
-// or { error }.
+// { name, days } or { error }.
 function readMintBody(body) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   if (typeof b.name !== 'string') return { error: 'name is required: a few words for where the key will live, such as "PC tools".' };
-  // Markup out and whitespace folded, the way every typed name in the app is
-  // stored, so the dashboard shows the words that were meant.
+  // As every typed name is stored.
   const name = stripHtml(b.name).replace(/\s+/g, ' ').trim();
   if (name.length < 1 || name.length > ADMIN_KEY_NAME_MAX) {
     return { error: `name must be 1 to ${ADMIN_KEY_NAME_MAX} characters` };
@@ -409,16 +388,14 @@ function readMintBody(body) {
   return { name, days };
 }
 
-// Seconds since the session that sent this request signed in, or null when
-// it cannot be told (req.tokenIssuedAt, set by middleware/auth.js).
+// Null when it cannot be told.
 function sessionAgeSeconds(req, nowMs = Date.now()) {
   const at = req.tokenIssuedAt;
   if (!Number.isInteger(at) || at <= 0) return null;
   return Math.floor(nowMs / 1000) - at;
 }
 
-// True when a mint from this request works at once: a session, signed in within
-// ADMIN_KEY_MINT_FRESH_SECONDS.
+// A session that signed in within ADMIN_KEY_MINT_FRESH_SECONDS.
 function isFreshSession(req, nowMs = Date.now()) {
   const age = sessionAgeSeconds(req, nowMs);
   return age !== null && age <= ADMIN_KEY_MINT_FRESH_SECONDS;
@@ -433,8 +410,7 @@ function isApprovalTokenShape(value) {
 }
 
 const MINT_LOCK_SQL = 'SELECT id FROM users WHERE id = $1 FOR UPDATE';
-// Live: approved and not ended by its own dates, or still waiting inside its approval
-// window.
+// Approved and in date, or still waiting for approval.
 const MINT_COUNTS_SQL = `SELECT
           COUNT(*) FILTER (WHERE k.approved_at IS NOT NULL OR k.approval_expires_at > NOW())::int AS live,
           COUNT(*) FILTER (WHERE k.approved_at IS NULL AND k.approval_expires_at > NOW())::int AS pending
@@ -453,8 +429,7 @@ const MINT_PENDING_SQL = `INSERT INTO admin_access_keys
      RETURNING id, name, scopes, created_at, created_ip, expires_at, approved_at, approved_via, approval_expires_at,
                last_used_at, last_used_ip, revoked_at, revoked_via, session_version`;
 
-// Mints one key for `user`: active when `fresh`, pending with an approval token
-// otherwise.
+// Active when `fresh`, else pending with an approval token.
 async function mintAdminKey(user, { name, days, fresh, ip }) {
   const { currentTokenVersion } = require('./auth');
   const client = await pool.connect();
@@ -490,8 +465,7 @@ async function mintAdminKey(user, { name, days, fresh, ip }) {
   }
 }
 
-// A pending key whose approval email could not be sent can never work, and it
-// was never handed out, so it goes. Only a key nobody approved or used.
+// Its approval email never went, so it can never work. Only one nobody approved or used.
 const DISCARD_PENDING_SQL = `DELETE FROM admin_access_keys
     WHERE id = $1 AND approved_at IS NULL AND last_used_at IS NULL`;
 
@@ -544,8 +518,7 @@ async function listAdminKeys(now = Date.now()) {
   return rows.map((r) => ({ ...keyMetadata(r, now), recentUses: uses[Number(r.id)] || [] }));
 }
 
-// Revokes, and answers with the key and its owner's address, which the revoke
-// email goes to.
+// With the owner's address, for the email.
 const REVOKE_SQL = `UPDATE admin_access_keys k SET revoked_at = NOW(), revoked_via = $2
      FROM users u
     WHERE k.id = $1 AND k.revoked_at IS NULL AND u.id = k.created_by
@@ -556,8 +529,7 @@ const REVOKED_ALREADY_SQL = `SELECT id, name, scopes, created_at, created_ip, ex
           approval_expires_at, last_used_at, last_used_ip, revoked_at, revoked_via
      FROM admin_access_keys WHERE id = $1`;
 
-// Revokes key `id`. `via` is 'session' or 'key'. Returns null for a key that
-// does not exist, or { key, already, owner }.
+// `via` is 'session' or 'key'. Null, or { key, already, owner }.
 async function revokeAdminKey(id, via) {
   const { rows: [row] } = await pool.query(REVOKE_SQL, [id, via]);
   if (row) return { key: keyMetadata(row), already: false, owner: { email: row.owner_email, name: row.owner_name } };
@@ -591,8 +563,7 @@ const DENY_SQL = `UPDATE admin_access_keys k
       AND k.approval_expires_at > NOW()
     RETURNING k.id, k.name, k.revoked_at, u.email AS owner_email, u.name AS owner_name`;
 
-// The key an approval token was made for, or null. Looked up by the token's
-// hash, then compared in constant time like a key.
+// Null when there is none.
 async function findApproval(token) {
   if (!isApprovalTokenShape(token)) return null;
   const presented = hashAdminKey(token);
@@ -617,8 +588,7 @@ function approvalState(row) {
   return 'open';
 }
 
-// Approves (`action` 'approve') or revokes ('deny') the key behind `token`.
-// Returns { done: true, row } or { done: false, state } with the reason.
+// { done: true, row } or { done: false, state }.
 async function settleApproval(token, action, ip) {
   if (!isApprovalTokenShape(token)) return { done: false, state: 'invalid' };
   const hash = hashAdminKey(token);
