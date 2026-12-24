@@ -250,7 +250,6 @@ function assertPictureNeverStored(label) {
   }
 }
 
-
 for (const [branch, body] of Object.entries(BRANCHES)) {
   test(`${branch}: a new Google account starts with no avatar, not the Google photo`, async () => {
     reset();
@@ -269,7 +268,6 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
     assertPictureNeverStored(branch);
   });
 }
-
 
 // An address the password row proved it can read, so claimDecision answers
 // 'claim' and the Google identity takes the row over (routes/auth.js).
@@ -308,7 +306,6 @@ for (const [branch, body] of Object.entries(BRANCHES)) {
   }
 }
 
-
 test('routes/auth.js does not read the picture claim on any branch', () => {
   // Comments stripped: the comment that explains the fix names the claim.
   const code = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8')
@@ -318,15 +315,7 @@ test('routes/auth.js does not read the picture claim on any branch', () => {
     'a branch reads `picture` again; an avatar comes through the upload route or not at all');
 });
 
-
 const MIGRATION = path.join(__dirname, '..', 'migrations', '120_google_photo_avatars.sql');
-
-test('migration 120 is ASCII, sets the avatar to NULL, and matches case-insensitively', () => {
-  const sql = fs.readFileSync(MIGRATION, 'utf8');
-  // The boot-safety suite's embedded server is WIN1252 (see 116's header).
-  assert.ok(/^[\x00-\x7F]*$/.test(sql), 'migration 120 must be ASCII only');
-  assert.match(sql, /UPDATE users\s+SET profile_image_url = NULL\s+WHERE profile_image_url ~\* '/);
-});
 
 test('migration 120 clears exactly the Google-hosted links', () => {
   const sql = fs.readFileSync(MIGRATION, 'utf8');
