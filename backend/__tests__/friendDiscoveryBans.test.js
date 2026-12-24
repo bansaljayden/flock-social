@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -153,7 +152,6 @@ test.beforeEach(() => {
 const call = (method, pathname, payload) =>
   jsonRequest(method, `${base}${pathname}`, payload, { token: signUserToken(ME) });
 
-
 test('a friend request at a banned account is refused, and no row is written', async () => {
   const res = await call('POST', '/api/friends/request', { user_id: BANNED_ID });
   assert.strictEqual(res.status, 404, res.text);
@@ -212,7 +210,6 @@ test('an ordinary account is still reachable through both doors', async () => {
   assert.strictEqual(friendships.length, 1);
 });
 
-
 test('accepting a request from an account banned since it was sent is refused', async () => {
   friendships.push({ id: 500, requester_id: BANNED_ID, addressee_id: ME.id, status: 'pending' });
 
@@ -238,7 +235,6 @@ test('an ordinary pending request still accepts', async () => {
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(friendships[0].status, 'accepted');
 });
-
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'routes', 'friends.js'), 'utf8');
 

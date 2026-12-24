@@ -1,4 +1,3 @@
-// Run: node --test __tests__/feedbackPlanWindow.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -20,7 +19,6 @@ const {
 
 const at = (iso) => Date.parse(iso);
 const iso = (ms) => new Date(ms).toISOString();
-
 
 // Friday 2026-11-06, 9 PM in each zone, as instants.
 const NY_FRI_9PM = at('2026-11-07T02:00:00Z');      // EST, UTC-5
@@ -196,7 +194,6 @@ test('standing: every rule but time must hold, or the window is not this report\
   // A count that arrives as a string reads the same.
   assert.equal(stand(planRow({ members_in_time: '2' }), now).counts, true);
 });
-
 
 const pool = require('../config/database');
 
