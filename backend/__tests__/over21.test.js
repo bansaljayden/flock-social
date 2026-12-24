@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'over21-test-secret';
 process.env.TICKETMASTER_API_KEY = 'tm-test-key'; // routes/events.js reads this at load
@@ -15,22 +16,7 @@ const pool = require('../config/database');
 
 let handlers = [];
 let log = [];
-function dispatch(sql, params) {
-  const text = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: text, params });
-  for (const [re, fn] of handlers) {
-    if (re.test(text)) {
-      try {
-        const out = fn(params || [], text);
-        return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-      } catch (err) {
-        return Promise.reject(err);
-      }
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${text.slice(0, 140)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 // Patched BEFORE the routers load: both destructure `authenticate` at require
 // time and mount it with router.use().
@@ -62,16 +48,7 @@ app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api/events', eventsRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  global.fetch = realFetch;
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const site = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -85,11 +62,7 @@ test.beforeEach(() => {
 
 async function get(pathname, user) {
   if (user) CURRENT_USER = user;
-  const res = await realFetch(base + pathname);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body, text };
+  return site.call('GET', pathname);
 }
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
@@ -100,7 +73,6 @@ const thisYear = new Date().getUTCFullYear();
 const AGE_30 = `${thisYear - 30}-01-01`;
 const AGE_20 = `${thisYear - 20}-12-31`; // 19 or 20 depending on the day, never 21
 const viewerDob = (dob) => [DOB_SQL, () => ({ rows: dob === undefined ? [] : [{ date_of_birth: dob }] })];
-
 
 test('the drink words are exactly the reviewed list', () => {
   assert.deepStrictEqual([...over21.DRINK_WORDS], [
@@ -211,7 +183,6 @@ test('an event is read by its name, headliners and genres, never by its logistic
   assert.strictEqual(over21.eventIsOver21(null), false);
 });
 
-
 test('21 by the stored date of birth, on the birthday and not the day before', () => {
   const now = new Date('2026-10-18T12:00:00Z');
   assert.strictEqual(over21.knownOver21('2005-10-18', now), true);
@@ -243,7 +214,6 @@ test('the viewer is read from users.date_of_birth, and any failure is "not known
   assert.strictEqual(await over21.viewerKnownOver21(untouched, null), false);
   assert.strictEqual(untouched.calls.length, 0);
 });
-
 
 const WINGS = { id: 11, title: 'Half-price wings', description: null, time_slot: 'All Day', days: 'Daily' };
 const DRAFTS = { id: 12, title: '$5 drafts', description: null, time_slot: 'Late Night', days: 'Fri-Sun' };
@@ -366,7 +336,6 @@ test('every box a venue event card prints is read, and only the title can say th
   assert.strictEqual(over21.venueEventIsOver21(null), false);
 });
 
-
 const tmEvent = (id, name, extra = {}) => ({
   id,
   name,
@@ -448,7 +417,6 @@ test('a list with no drink event costs no birthday read', async () => {
   assert.deepStrictEqual(names(res), ['Test Show', 'Family Concert']);
   assert.strictEqual(ran(DOB_SQL).length, 0);
 });
-
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
