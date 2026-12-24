@@ -6,6 +6,17 @@ const path = require('path');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'FlockDetail.js'), 'utf8');
 
+test('opening the editor picks the chip that lands on the plan\'s own day', () => {
+  expect(src).toMatch(/setTimeEditDay\(dayChipFor\(resolveEventTime, FLOCK_DAY_CHOICES, when, hourLabel\)\);/);
+  expect(src).not.toMatch(/\n\s+setTimeEditDay\('Tonight'\);\n\s+setShowTimeEditor\(true\);/);
+});
+
+test('a plan on no relative day gets its own date as a chip, and it resolves to that date', () => {
+  expect(src).toMatch(/\[\.\.\.FLOCK_DAY_CHOICES, \.\.\.\(isDateKey\(timeEditDay\) \? \[timeEditDay\] : \[\]\)\]\.map/);
+  expect(src).toMatch(/const chosen = resolveEditTime\(resolveEventTime, timeEditDay, timeEditHour\);[\s\S]{0,500}?saveFlockEventTime\(flock\.id, chosen\.toISOString\(\)\)/);
+  expect(src).not.toMatch(/resolveEventTime\(timeEditDay, timeEditHour\)/);
+});
+
 test('the helpers behave', () => {
   // Pull the helper block out and evaluate it: pure functions, no React.
   const start = src.indexOf('const DATE_KEY_RE');
@@ -88,6 +99,19 @@ test('the helpers behave', () => {
   expect(api.hourChoicesWith(CHIPS, '12:30 AM')).toEqual([...CHIPS, '12:30 AM']);
   expect(api.hourChoicesWith(CHIPS, '9 PM')).toBe(CHIPS);
   expect(api.hourChoicesWith(CHIPS, null)).toBe(CHIPS);
+});
+
+test('the editor opens on the plan\'s own time and offers it as a chip', () => {
+  expect(src).toMatch(/const hourLabel = timeChoiceOf\(when\);\s*setTimeEditHour\(hourLabel\);/);
+  expect(src).not.toMatch(/FLOCK_HOUR_CHOICES\.includes\(label\) \? label : '9 PM'/);
+  expect(src).toMatch(/const ownTimeChoice = flock\.eventTime && !isNaN\(new Date\(flock\.eventTime\)\.getTime\(\)\) \? timeChoiceOf\(new Date\(flock\.eventTime\)\) : null;/);
+  expect(src).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
+  expect(src).toContain("import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
+  // The day chip is found with the same resolver the save uses.
+  expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEventTime\(d, '11 PM', dawn\), night\)\s+&& sameLocalDay\(nightOf\(resolveEditTime\(resolveEventTime, d, hourLabel, now\)\), night\)\)/);
+  // Every hour picked in the sheet goes through the one handler.
+  expect(src).toContain('const next = editDayAfterHour(resolveEventTime, { day: timeEditDay, moved: timeDayMovedRef.current }, t);');
+  expect(src).not.toMatch(/onClick=\{\(\) => setTimeEditHour\(t\)\}|onPick=\{setTimeEditHour\}/);
 });
 
 test('with the app\'s own days, a plan for tomorrow keeps its day through any hour picked', () => {
