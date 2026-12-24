@@ -92,7 +92,7 @@
   --toggle-off: #d1d5db;
   --toggle-knob: #ffffff;
   --accent-amber-bg: #fef3c7;
-  --accent-amber-text: #92400e;  /* was #b45309: 3.84:1 on --bg-tertiary. Now 5.42 */
+  --accent-amber-text: #92400e;
   --accent-amber-plate: #fef3c7;  /* --accent-amber-bg, kept opaque in both themes for a chip drawn on a photo */
   --accent-red-bg: #fee2e2;
   --accent-green-bg: #d1fae5;
@@ -101,15 +101,13 @@
   --search-highlight: #fde047;
   --skeleton-bg: #e7e2d3;
   --star-empty: #d1d5db;
-  --accent-green-text: #065f46;  /* was #047857: 4.19:1 on --bg-tertiary. Now 5.87 */
+  --accent-green-text: #065f46;
   --accent-blue-text: #1d4ed8;
   --accent-red-text: #b91c1c;
-  --accent-purple-bg: #edf2f8;   /* de-purpled 2026-07: steel-navy tint */
+  --accent-purple-bg: #edf2f8;
   --accent-purple-text: #2d5a87;
-  /* The steel of the usual-night bars and Birdie's quick actions; it was
-     used with a fallback and defined nowhere (UsualNightStrip.js). */
   --accent-steel: #2d5a87;
-  /* Keyboard focus ring. See the :focus-visible rule for the measurements. */
+  /* Keyboard focus ring. */
   --focus-ring: rgba(45,90,135,0.9);
 
   /* Font tokens — theme-independent, so they live here on :root only. */
@@ -142,7 +140,6 @@
   --r-pill: 999px;
   --r-frame: 44px;
 
-  /* New tokens only: nothing above is redefined. */
   --bg-inset: #e7e2d3;
   --face-bg: #e7e2d3;
   --btn-primary-bg: #1e293b;
@@ -179,10 +176,8 @@
   --bg-tertiary: #1e3a5c;
   --bg-elevated: #1e293b;
   --text-primary: #f1ede0;
-  --text-secondary: #c8c3b2;   /* warm cream-gray (2026-08: cream more prominent in dark) */
-  /* Was #98937f: 3.75:1 on --bg-hover/--bg-tertiary #1e3a5c, which is where most of the
-     app's tertiary text sits in dark mode. */
-  --text-tertiary: #a9a594;    /* warm muted cream */
+  --text-secondary: #c8c3b2;
+  --text-tertiary: #a9a594;
   --google-maps-attribution: #FFFFFF;
   --border-color: #1e3a5c;
   --border-light: #162d4a;
@@ -214,18 +209,16 @@
   --star-empty: #2d5a87;
   --accent-green-text: #34d399;
   --accent-blue-text: #60a5fa;
-  --accent-red-text: #fca5a5;   /* was #f87171: 4.18:1 on --bg-hover #1e3a5c. Now 6.10 */
-  --accent-purple-bg: rgba(109,154,195,0.15);   /* de-purpled 2026-07 */
+  --accent-red-text: #fca5a5;
+  --accent-purple-bg: rgba(109,154,195,0.15);
   --accent-purple-text: #a9c7e4;
   /* Light steel in dark: the light theme's #2d5a87 is --border-mid here, so
      the busiest bars of a usual night read the same as the rest. */
   --accent-steel: #a9c7e4;
-  /* Cream, not the light-mode steel navy: navy on navy measured 1.61:1 on
-     --bg-hover and the ring was invisible. See the :focus-visible rule. */
+  /* Cream, not the light theme's steel: navy on navy cannot be seen. */
   --focus-ring: rgba(241,237,224,0.9);
-  /* The Nest's surfaces, dark. See the light block for each one's job. The
-     hero steps UP in lightness from the ground and the cards, which is how
-     a dark palette shows what is raised. */
+  /* The hero is lighter than the ground and the cards, which is how a dark palette shows what is
+     raised. */
   --bg-inset: #1b2539;
   --face-bg: #2b3a52;
   --btn-primary-bg: #f1ede0;
@@ -240,10 +233,8 @@
   --nest-edge: #1e3a5c;
   --pulse-maybe-bg: #3d2f2e;
   --pulse-maybe-ink: #fde68a;
-  --pulse-not-bg: #2b3a52;   /* 1.27:1 from the track, a card now (was #232d40 on --bg-inset); ink 9.8:1 */
+  --pulse-not-bg: #2b3a52;
   --pulse-not-ink: #f1ede0;
-  /* The second accent keeps its light values here: blush is a fill under
-     navy words in both themes. See the light block for where it goes. */
   --accent-blush: #F4C6CF;
   --on-accent-blush: #1e293b;
 }
@@ -261,7 +252,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg-primary);
   color: var(--text-primary);
-  /* Equal-width numerals so stats, crowd %, budgets and timestamps line up cleanly. */
+  /* Equal-width numerals, so figures line up. */
   font-variant-numeric: tabular-nums;
   /* A pasted link or an email used as a name breaks instead of running off the screen. */
   overflow-wrap: break-word;
@@ -272,9 +263,8 @@ input, textarea, select, button {
   font-family: inherit;
 }
 
-/* Map attribution: keep it legal but quiet — tiny, translucent, collapsed. */
+/* Map attribution: legal but quiet. */
 .maplibregl-ctrl-attrib {
-  /* 9px failed the 12px body-size floor and the opacity made it worse. */
   font-size: 12px !important;
   opacity: 0.8;
   border-radius: 8px;
@@ -293,7 +283,6 @@ video::-webkit-media-controls {
 
 html {
   color-scheme: light;
-  /* Paint the app colour on the root element too, not just <body>. */
   background: var(--bg-primary);
 }
 [data-theme="dark"] {
@@ -350,7 +339,6 @@ html.flock-app a[href^="mailto:"] {
   -webkit-touch-callout: default;
 }
 
-/* Visible to assistive tech, invisible on screen. */
 .sr-only {
   position: absolute !important;
   width: 1px;
@@ -394,7 +382,7 @@ html.flock-app a[href^="mailto:"] {
   }
 }
 
-/* Film-grain texture — fixed, non-interactive, barely-there. */
+/* Film grain. */
 body::after {
   content: '';
   position: fixed;
@@ -490,7 +478,6 @@ select {
   background-color: var(--bg-tertiary);
 }
 
-/* In light mode keep legacy white inputs where explicitly set; in dark mode force readable bg */
 [data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]),
 [data-theme="dark"] textarea,
 [data-theme="dark"] select {
@@ -498,7 +485,6 @@ select {
   color: var(--text-primary);
 }
 
-/* Make placeholder text consistently muted in both light/dark modes */
 input::placeholder,
 textarea::placeholder {
   color: var(--text-tertiary);
@@ -521,8 +507,6 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
-
-/* Primary = navy glass (light) / cream glass (dark) - login language. */
 
 /* The glass press is the shared one (the PRESS block at the end of this file): down at
    once, back on --press-out, never past full size, no press at all while disabled. */
@@ -583,8 +567,7 @@ code {
   color: #78a4cb !important;
 }
 
-/* Was rgba(220,38,38,0.88): white on it composited to 4.21-4.29:1 (Log Out, destructive
-   confirms). */
+/* Opaque: white on a see-through red falls under 4.5:1. */
 .glass-danger {
   background: #b91c1c !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
@@ -603,8 +586,6 @@ code {
   transform: none !important;
   cursor: not-allowed;
 }
-
-/* If a screen needs motion on first paint, animate the header once — never the list. */
 
 .birdie-bg {
   position: relative;
@@ -739,7 +720,6 @@ code {
   outline-color: rgba(255, 255, 255, 0.9);
 }
 
-/* Smooth fade + slide in */
 @keyframes fadeSlideIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -795,9 +775,6 @@ code {
   transform: scale(0.88) !important;
   transition: transform 0.1s ease !important;
 }
-
-/* The press every other button gets, and the tap highlight, live in the PRESS
-   block at the end of this file. */
 
 /* A bare <input type="range"> paints the platform's default 4px track and mini thumb,
    which reads as unstyled next to the glass buttons under it. */
@@ -894,11 +871,8 @@ code {
 .venue-sheet {
   --venue-sheet-room: calc(100vh - var(--safe-top) - var(--safe-bottom) - 16px);
   max-height: var(--venue-sheet-room);
-  /* One height from the first frame. The sheet sized itself to its content,
-     so it opened at half height over the loading shapes and jumped to full
-     height when Place Details answered. It is the full room now (to 860px on
-     a tall desktop window), whatever has loaded; the scroll region inside
-     takes up the difference. */
+  /* One height from the first frame, whatever has loaded, so the sheet does not jump when the
+     details arrive. */
   height: min(860px, var(--venue-sheet-room));
 }
 @supports (height: 100dvh) {
