@@ -1,15 +1,13 @@
-// "Flock Paper" and "Flock Night": the Discover basemap, written as Flock's own layer
-// list against the MapTiler Planet v4 vector schema.
+// The Discover basemap, against the MapTiler Planet v4 vector schema.
 
 import { paletteFor, poiColor, CROWD_TINT } from './palette.js';
 
-// Bump on ANY visual change. The hosted copies pasted into MapTiler's Map
-// Designer (for Static Maps) record which version they mirror.
+// Bump on ANY visual change: the copies pasted into MapTiler's Map Designer record which version
+// they mirror.
 export const FLOCK_STYLE_VERSION = 1;
 
 export const FLOCK_LAYER_IDS = { buildings3d: 'flock-3d-buildings', firstLabel: 'flock-first-label' };
-// crowdBand values: 'green' | 'amber' | 'red'. With no state set a building
-// keeps the base colour; a building is tinted only where a real score exists.
+// 'green' | 'amber' | 'red'. A building is tinted only where a real score exists.
 export const FLOCK_BUILDINGS = { source: 'maptiler_buildings', sourceLayer: 'building', stateKey: 'crowdBand' };
 
 // MapTiler hosts Noto Sans with real glyphs.
@@ -19,20 +17,16 @@ export const FLOCK_FONTS = {
   bold: ['Noto Sans Bold'],
 };
 
-// Required on every map (MapTiler terms §5 and their attribution guide): the text and
-// both links.
+// Required on every map (MapTiler terms §5): the text and both links.
 export const FLOCK_ATTRIBUTION =
   '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> ' +
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
 
 const MAPTILER = 'https://api.maptiler.com';
-// The general icon sprite MapTiler's v4 maps use.
 const SPRITE_URL = `${MAPTILER}/sprites/general/sprite`;
 
 // Planet v4 hides these in poi_public class `adult` and poi_shopping class `beauty`.
 export const HIDDEN_POI_SUBCLASSES = ['brothel', 'stripclub', 'adult_gaming_centre', 'gambling', 'erotic'];
-
-// --- expression helpers -----------------------------------------------------
 
 const get = (k) => ['get', k];
 const inList = (key, values) => ['match', get(key), values, true, false];
@@ -46,8 +40,7 @@ const notConstruction = ['!=', get('construction'), true];
 const brunnelIs = (v) => ['==', get('brunnel'), v];
 const onGround = notIn('brunnel', ['bridge', 'tunnel']);
 
-// Zoom-stepped boolean: `tiers` is [[zoom, condition], ...], cumulative, so a
-// feature that qualifies at one zoom stays in at every zoom above it.
+// [[zoom, condition], ...], cumulative.
 const zoomTiers = (tiers) => {
   const expr = ['step', ['zoom'], false];
   const sofar = [];
@@ -58,7 +51,7 @@ const zoomTiers = (tiers) => {
   return expr;
 };
 
-// Sort key: the tier a feature first qualifies in. Lower is placed first.
+// The tier a feature first qualifies in. Lower is placed first.
 const tierRank = (tiers) => {
   const expr = ['case'];
   tiers.forEach(([, cond], i) => expr.push(cond, i + 1));
@@ -77,8 +70,6 @@ const tieredName = (tiers, lag, nameExpr = get('name')) => {
   });
   return expr;
 };
-
-// --- roads ------------------------------------------------------------------
 
 const ROAD_GROUPS = {
   motorway: ['motorway'],
@@ -103,8 +94,7 @@ const ROAD_WIDTH = [
   [18, 18, 16, 13, 10, 5.5],
   [20, 40, 36, 30, 24, 13],
 ];
-// Casing adds this much on top of the fill, per zoom: [motorway, major, mid, minor,
-// service].
+// On top of the fill, per zoom: [motorway, major, mid, minor, service].
 const CASING_EXTRA = {
   5: [0, 0, 0, 0, 0],
   7: [1, 0, 0, 0, 0],
@@ -129,8 +119,7 @@ const byRoadGroup = (values) => [
   0,
 ];
 
-// A ramp draws a step thinner than its road. Driveways and parking aisles draw
-// thinner than a service street.
+// A ramp draws a step thinner than its road.
 const widthFactor = ['case',
   ['==', get('ramp'), true], 0.6,
   inList('service', ['driveway', 'parking_aisle', 'drive-through']), 0.6,
@@ -290,8 +279,6 @@ const roadLayers = (P) => {
   ];
 };
 
-// --- ground -----------------------------------------------------------------
-
 const fill = (id, sourceLayer, color, extra = {}) => ({
   id,
   type: 'fill',
@@ -406,8 +393,6 @@ const buildingsLayer = (P, dark) => {
   };
 };
 
-// --- labels -----------------------------------------------------------------
-
 const halo = (P) => ({ 'text-halo-color': P.halo, 'text-halo-width': P.haloWidth, 'text-halo-blur': 0 });
 
 // Addition overlays (the heat, the accuracy ring) go in under the first symbol layer.
@@ -484,7 +469,7 @@ const roadLabelLayers = (P) => [
     paint: { 'text-color': P.road, 'text-halo-color': P.roadHalo, 'text-halo-width': P.roadHaloWidth, 'text-halo-blur': 0 },
   },
   {
-    // US route shields, from the sprite's own shield shapes, recoloured.
+    // US route shields, from the sprite's own shapes.
     id: 'flock-road-shield',
     type: 'symbol',
     source: 'maptiler_planet',
@@ -636,10 +621,7 @@ const placeLabelLayers = (P) => [
   },
 ];
 
-// --- POIs -------------------------------------------------------------------
-
-// One POI layer. `tiers` is [[zoom, condition], ...]: what appears at each zoom
-// step, most important first. Names follow `nameLag` steps after their icons.
+// `tiers`: what appears at each zoom step, most important first.
 const poiLayer = (P, dark, { id, sourceLayer, category, tiers, iconImage, base = true, nameLag = 1, minzoom }) => {
   const color = poiColor(category, dark);
   const first = tiers[0][0];
@@ -668,7 +650,7 @@ const poiLayer = (P, dark, { id, sourceLayer, category, tiers, iconImage, base =
       'icon-color': color,
       'icon-halo-color': P.halo,
       'icon-halo-width': 1.5,
-      // The first tier eases in over half a zoom step rather than switching on.
+      // Eases in rather than switching on.
       'icon-opacity': ['interpolate', ['linear'], ['zoom'], first, 0.55, first + 0.5, 1],
       'text-color': color,
       ...halo(P),
@@ -685,7 +667,6 @@ const poiLayers = (P, dark) => {
   const sub = (values) => inList('subclass', values);
   const cls = (values) => inList('class', values);
   const L = (spec) => poiLayer(P, dark, spec);
-  // Bottom of the list is placed LAST, so the least important layers go first.
   return [
     L({
       id: 'flock-poi-transport',
@@ -778,8 +759,7 @@ const poiLayers = (P, dark) => {
         [15, cls(['place_of_worship', 'monastery', 'community_centre', 'monument'])],
         [16, true],
       ],
-      // Places of worship show their tradition's own glyph where the sprite has
-      // one; everything else shows its class.
+      // A tradition's own glyph where the sprite has one.
       iconImage: ['match', get('class'),
         ['place_of_worship', 'monastery'], ['coalesce', ['image', get('subclass')], ['image', get('class')], ['image', 'place_of_worship']],
         ['coalesce', ['image', get('class')], ['image', 'landmark']]],
@@ -813,8 +793,7 @@ const poiLayers = (P, dark) => {
         [15, cls(['bar', 'pub', 'biergarten', 'restaurant', 'cafe'])],
         [16, true],
       ],
-      // A restaurant or a takeaway shows its cuisine where the sprite draws it
-      // (pizza, burger, sushi...); everything else shows its class.
+      // The cuisine where the sprite draws it.
       iconImage: ['case',
         cls(['restaurant', 'fast_food']), ['coalesce', ['image', get('cuisine')], ['image', FOOD_ICON]],
         ['image', FOOD_ICON]],
@@ -862,8 +841,6 @@ const poiLayers = (P, dark) => {
   ];
 };
 
-// --- the style --------------------------------------------------------------
-
 const withKey = (url, key) => `${url}?key=${encodeURIComponent(key)}`;
 
 export function buildFlockStyle({ dark = false, key } = {}) {
@@ -887,8 +864,7 @@ export function buildFlockStyle({ dark = false, key } = {}) {
     },
     glyphs: withKey(`${MAPTILER}/fonts/{fontstack}/{range}.pbf`, key),
     sprite: SPRITE_URL,
-    // A softer light keeps a roof close to the palette value and still shades the walls
-    // when the map is tilted.
+    // Keeps a roof close to the palette value and still shades the walls when tilted.
     light: { anchor: 'viewport', color: '#ffffff', intensity: P.lightIntensity, position: [1.15, 210, 30] },
     layers: [
       ...groundLayers(P),
@@ -904,8 +880,7 @@ export function buildFlockStyle({ dark = false, key } = {}) {
   };
 }
 
-// Satellite imagery cannot be recoloured, but v4 hybrid has a dark twin whose
-// labels sit right on the night map.
+// Satellite imagery cannot be recoloured, but v4 hybrid has a dark twin.
 export function satelliteStyleUrl({ dark = false, key } = {}) {
   if (!key) return null;
   return withKey(`${MAPTILER}/maps/hybrid-v4${dark ? '-dark' : ''}/style.json`, key);
