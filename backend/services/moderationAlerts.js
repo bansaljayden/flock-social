@@ -282,12 +282,8 @@ async function alertModerators(io, rawReport = {}) {
 
 module.exports = {
   alertModerators,
-  // Exported for the moderation queue, which has to agree with the alert email on which reports
-  // carry a federal reporting duty (MODERATION-LEGAL.md § 4).
   isChildSafetyReason,
   CHILD_SAFETY_DOC,
-  // Test seams: the hourly window is process-global, and the pure helpers are
-  // the parts worth pinning.
   __testing: {
     isMailable,
     dedupe,
