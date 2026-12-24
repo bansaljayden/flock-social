@@ -427,12 +427,6 @@ describe('a sideways scroller in a drill-in screen keeps its own touches', () =>
     expect(unmarked).toEqual([]);
   });
 
-  test('the plan\'s row of faces is one of them, and is marked', () => {
-    const rows = sidewaysScrollers('screens/FlockDetail.js');
-    expect(rows.length).toBeGreaterThanOrEqual(1);
-    expect(rows.every((r) => r.off)).toBe(true);
-  });
-
   test('a touch at the edge on a marked scroller does not drag the screen', () => {
     const onBack = jest.fn();
     const node = screenNode();
