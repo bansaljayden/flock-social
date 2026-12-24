@@ -1,65 +1,16 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const express = require('express');
-const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'sos-followup-test-secret';
 // No mail provider: sendAlertEmail short-circuits, so "was the alert CLAIMED?"
 // is what these assert on, which is exactly the question the floor decides.
 delete process.env.RESEND_API_KEY;
 
-const pool = require('../config/database');
+const { call: request, stubPool } = require('./helpers/toSafety');
 const safetyRoutes = require('../routes/safety');
 const S = safetyRoutes.__test;
-
-const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
-
-async function call(method, urlPath, body) {
-  const app = express();
-  app.use(express.json());
-  app.use('/api', safetyRoutes);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const token = jwt.sign({ userId: ME.id, tv: 0 }, process.env.JWT_SECRET);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-}
-
-function stubPool(handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  const run = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) return { rows: [ME] };
-    return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-  };
-  pool.query = run;
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        calls.push({ text: sql, params });
-        return { rows: [], rowCount: 0 };
-      }
-      return run(text, params);
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
+const call = (...args) => request(safetyRoutes, ...args);
 
 const claimed = (calls) => calls.some((c) => c.text.includes('INSERT INTO emergency_alerts'));
 
@@ -88,7 +39,6 @@ const lastAlert = (over = {}) => ({
 });
 
 const WITH_LOCATION = { latitude: 40.7128, longitude: -74.006, includeLocation: true };
-
 
 test('the exemption needs all three of: a location, a previous alert without one, and promptness', () => {
   const noLocationAlert = { latitude: null, longitude: null };
@@ -142,7 +92,6 @@ test('the exemption can never outlive the floor it lifts', () => {
   assert.ok(S.LOCATION_FOLLOWUP_WINDOW_MS <= S.ALERT_FLOOR_MS);
   assert.strictEqual(S.isEscalation({ lat: 40.7, lng: -74 }, { latitude: null, longitude: null }), true);
 });
-
 
 test('the location for an alert that went out without one is sent at once, not a minute later', async () => {
   const { calls, restore } = stubPool((sql) => baseFixtures(sql, lastAlert()));
