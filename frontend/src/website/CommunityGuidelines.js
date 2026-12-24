@@ -7,7 +7,6 @@ const SUPPORT_EMAIL = 'social@flockcorp.com';
 // Deliberately the same mailbox as SUPPORT_EMAIL.
 const CHILD_SAFETY_EMAIL = SUPPORT_EMAIL;
 
-// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'What you may not post on Flock, the zero-tolerance child safety policy, how to report or block, and what happens after a report.';
 
 export default function CommunityGuidelines() {
@@ -19,12 +18,8 @@ export default function CommunityGuidelines() {
 
   return (
     <main className="pp">
-      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
-          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the guidelines</a>
 
-      {/* The arrow is decoration and must stay out of the link's accessible
-          name, or it is announced as "left arrow flockcorp.com". */}
       <a href="/" className="pp-back">
         <span aria-hidden="true">&larr;</span> flockcorp.com
       </a>
@@ -94,7 +89,6 @@ export default function CommunityGuidelines() {
         <p>
           Press and hold a message in a flock chat or a direct message and choose{' '}
           <strong>Report</strong>. The{' '}
-          {/* ⋯ (U+22EF) is an icon rendered as a character. */}
           <strong>
             <span aria-hidden="true">⋯</span>
             <span className="pp-sr-only">More options</span>
@@ -142,8 +136,6 @@ export default function CommunityGuidelines() {
         </p>
       </section>
 
-      {/* The shared SiteFooter: legal links, the one real mailbox, and the
-          copyright. It stays inside main.pp because .pp paints the page. */}
       <SiteFooter className="pp-footer" />
     </main>
   );

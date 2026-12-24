@@ -6,13 +6,10 @@ import SiteFooter from './SiteFooter';
 const EFFECTIVE_DATE = 'November 28, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
-// The counterparty is flock social LLC, a Pennsylvania limited liability company, which
-// replaced the unregistered "Flock Corp" placeholder once the company existed.
 const OPERATOR = 'Flock Social LLC';
 const OPERATOR_KIND = 'a Pennsylvania limited liability company';
 const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
 
-// Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'The terms and EULA for Flock: age, acceptable use, reporting and blocking, your content, venue and Roost terms, subscriptions, and what we do not promise.';
 
 export default function TermsOfService() {
@@ -26,12 +23,8 @@ export default function TermsOfService() {
 
   return (
     <main className="pp">
-      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
-          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the terms</a>
 
-      {/* The arrow is decoration and must stay out of the link's accessible
-          name, or it is announced as "left arrow flockcorp.com". */}
       <a href="/" className="pp-back">
         <span aria-hidden="true">&larr;</span> flockcorp.com
       </a>
@@ -332,8 +325,6 @@ export default function TermsOfService() {
         </p>
 
         <h3>9.4 Occupancy reports</h3>
-        {/* Present tense states the same fact without selling a future nobody has
-            decided. */}
         <p>
           The dashboard lets you report how busy your venue is right now, on a scale of 0 to
           100. It costs nothing on every tier today, and nothing about how prominently a
@@ -672,8 +663,6 @@ export default function TermsOfService() {
         </p>
       </section>
 
-      {/* The shared SiteFooter: legal links, the one real mailbox, and the
-          copyright. It stays inside main.pp because .pp paints the page. */}
       <SiteFooter className="pp-footer" />
     </main>
   );

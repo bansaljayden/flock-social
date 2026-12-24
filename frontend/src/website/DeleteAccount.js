@@ -28,12 +28,8 @@ export default function DeleteAccount() {
 
   return (
     <main className="pp">
-      {/* The header carries tabIndex -1 so activating this moves focus with the scroll
-          instead of leaving it behind here. */}
       <a className="pp-skip" href="#pp-content">Skip to the main content</a>
 
-      {/* The arrow is decoration and must stay out of the link's accessible
-          name, or it is announced as "left arrow flockcorp.com". */}
       <a href="/" className="pp-back">
         <span aria-hidden="true">&larr;</span> flockcorp.com
       </a>
@@ -68,7 +64,6 @@ export default function DeleteAccount() {
           cancel it first: on your iPhone open <strong>Settings</strong>, tap your name, then{' '}
           <strong>Subscriptions</strong>.
         </p>
-        {/* Apple 5.1.1(v) is checked by a human. */}
         <p>
           <strong>If you signed in with Apple:</strong> when you delete your account, we
           also revoke Flock's Sign in with Apple access, so Flock stops appearing as a
@@ -86,8 +81,6 @@ export default function DeleteAccount() {
           Email me from the address on your account and I'll delete it for you:
         </p>
         <p>
-          {/* This is the whole deletion path for someone who has already uninstalled, so
-              its name has to survive being read aloud. */}
           <a href={mailto}>
             Request deletion by email
             <span className="pp-sr-only"> (opens a new message in your email app)</span>
@@ -95,8 +88,6 @@ export default function DeleteAccount() {
           </a>{' '}
           (or write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>)
         </p>
-        {/* "We action verified requests promptly" claimed both a team and a response
-            time, and Flock is one person. */}
         <p>
           Include the email on the account so I can verify the request. Once it checks out,
           I delete the account.
@@ -195,8 +186,6 @@ export default function DeleteAccount() {
         </ul>
       </section>
 
-      {/* The shared SiteFooter: legal links, the one real mailbox, and the
-          copyright. It stays inside main.pp because .pp paints the page. */}
       <SiteFooter className="pp-footer" />
     </main>
   );
