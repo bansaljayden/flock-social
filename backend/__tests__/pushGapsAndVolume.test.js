@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'push-gaps-test-secret';
 
@@ -94,15 +94,7 @@ app.use('/api/friends', friendsRouter);
 app.use('/api/availability', availabilityRouter);
 app.use('/api/flocks', flocksRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -116,18 +108,6 @@ test.beforeEach(() => {
 });
 
 function on(re, fn) { handlers.push([re, fn]); }
-
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
 
 // The push work is deliberately AFTER res.json, so the response arriving is not
 // evidence that the fan-out has run.
