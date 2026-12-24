@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const answerSql = require('./helpers/answerSql');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'checkin-flow-test-secret';
 // Generated, and long enough to be a key: the route treats a secret under
@@ -56,26 +56,9 @@ const server = app.listen(0);
 const port = server.address().port;
 test.after(() => server.close());
 
-function call(method, path, { token, ip } = {}) {
-  return new Promise((resolve, reject) => {
-    const headers = {};
-    if (token) headers.authorization = `Bearer ${token}`;
-    // app.set('trust proxy') is not on in this harness, so req.ip is the socket address
-    // for every request.
-    if (ip) headers['x-forwarded-for'] = ip;
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path, method, headers }, (res) => {
-      let body = '';
-      res.on('data', (c) => { body += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(body); } catch { parsed = body; }
-        resolve({ status: res.statusCode, body: parsed, headers: res.headers });
-      });
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
+const call = (method, path, { token, ip } = {}) => jsonRequest(method, `http://127.0.0.1:${port}${path}`, undefined, {
+  token, headers: ip ? { 'x-forwarded-for': ip } : {},
+});
 
 const KNOWN = 'ChIJknownVenue000001';
 const UNKNOWN = 'ChIJfabricated00001';
@@ -241,7 +224,7 @@ test('a check-in response is never cacheable', async () => {
   reset();
   scriptHappyPath();
   const res = await call('GET', `/api/checkin/${KNOWN}`, { token: tokenFor(1) });
-  assert.strictEqual(res.headers['cache-control'], 'no-store');
+  assert.strictEqual(res.headers.get('cache-control'), 'no-store');
 });
 
 // Forgery: can a tap that never happened mint verified presence?
@@ -615,7 +598,7 @@ test('a HEAD request reads, it does not check anybody in', async () => {
   assert.strictEqual(res.status, 200, 'reachability still answers');
   assert.strictEqual(insertQueries().length, 0, 'and records nothing');
   assert.strictEqual(emits.length, 0);
-  assert.strictEqual(res.headers['cache-control'], 'no-store');
+  assert.strictEqual(res.headers.get('cache-control'), 'no-store');
 
   // And it must not have quietly consumed the tap window either.
   const real = await call('GET', `/api/checkin/${KNOWN}`, { token: tokenFor(1) });
@@ -649,7 +632,7 @@ test('a refusal is uncacheable too, so it cannot outlive onboarding', async () =
   scriptHappyPath();
   const res = await call('GET', `/api/checkin/${UNKNOWN}`);
   assert.strictEqual(res.status, 404);
-  assert.strictEqual(res.headers['cache-control'], 'no-store');
+  assert.strictEqual(res.headers.get('cache-control'), 'no-store');
 });
 
 test('one IP cannot fill the table with anonymous taps across every known venue', async () => {

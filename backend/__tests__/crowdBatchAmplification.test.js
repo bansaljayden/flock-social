@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'crowd-batch-amplification-test-secret';
 process.env.TICKETMASTER_API_KEY = 'tm-amplification-test-key';
@@ -127,30 +128,9 @@ const server = http.createServer(app);
 test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => { server.close(resolve); }));
 
-function postBatch(body, userId = 3) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`${base}/api/crowd/batch`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-test-user': String(userId),
-        'Content-Length': Buffer.byteLength(payload),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch (_) { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    req.write(payload);
-    req.end();
-  });
-}
+const postBatch = (body, userId = 3) => jsonRequest('POST', `${base}/api/crowd/batch`, body, {
+  headers: { 'x-test-user': String(userId) }, via: realFetch,
+});
 
 function resetAll() {
   tmCalls = [];
