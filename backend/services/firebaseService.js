@@ -774,20 +774,14 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
 
 module.exports = {
   sendBadgeToUser,
-  buildBadgeOnlyMessage,
   sendPushNotification,
   sendPushToUser,
   currentDeviceIds,
   isEnabled,
-  // Exported for the delivery tests — these are the parts that decide where a
-  // tap lands, what text arrives, and whether a token gets deleted.
   deepLinkPath,
   buildFcmMessage,
   isStaleError,
   normalizeBody,
-  normalizeTitle,
-  // "Which conversation is this", shared with the quiet-hours merge in
-  // services/pushHelper.js so a held row and a lock-screen slot agree.
   scopeKeys,
   collapseId,
   __setSenderForTests,
