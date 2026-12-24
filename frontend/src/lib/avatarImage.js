@@ -1,12 +1,9 @@
-/** The profile photo, sized so the people in your plans can see it. */
-
 export const AVATAR_EDGE = 160;
 export const AVATAR_LIST_CEILING = 12000;
 export const AVATAR_TARGET_CHARS = 11000;
 // A softer face that everyone can see beats a sharp one nobody but its owner can.
 export const AVATAR_QUALITIES = [0.8, 0.7, 0.6, 0.5];
 
-// First quality that fits wins.
 export function encodeAvatar(canvas) {
   if (!canvas || typeof canvas.toDataURL !== 'function') return null;
   let out = null;
@@ -20,8 +17,7 @@ export function encodeAvatar(canvas) {
   return out;
 }
 
-// The upload route is multipart (routes/users.js reads a file part), so the encoded
-// string goes back to bytes for the form.
+// The upload route is multipart.
 export function dataUrlToBlob(dataUrl) {
   const m = /^data:([^;,]+);base64,(.*)$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
   if (!m) return null;
@@ -32,11 +28,9 @@ export function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: m[1] });
 }
 
-// Which over-ceiling avatar this account's server has already refused a smaller copy of,
-// as `<userId>:<length>`.
+// The over-ceiling avatar whose smaller copy the server already refused, as `<userId>:<length>`.
 export const AVATAR_REFIT_MARKER_KEY = 'flock_avatar_refit';
 
-// Whether the crop sheet can be opened on a picture that is already set.
 export const canRecrop = (url) => typeof url === 'string' && url.startsWith('data:image/');
 
 // An uploaded avatar the list reads will hide.
@@ -44,15 +38,13 @@ export function needsAvatarRefit(url) {
   return typeof url === 'string' && url.startsWith('data:image/') && url.length > AVATAR_LIST_CEILING;
 }
 
-// The centred square of a picture, which is what every avatar slot shows (they are all
-// circles with objectFit: cover).
+// What every avatar slot shows: circles with objectFit: cover.
 export function centreSquare(width, height) {
   const size = Math.min(width, height);
   return { sx: (width - size) / 2, sy: (height - size) / 2, size };
 }
 
-// Redraw an avatar that is already stored, for the one-time refit of pictures uploaded
-// before the crop sheet sized for the ceiling.
+// For pictures uploaded before the crop sheet sized for the ceiling.
 export function refitAvatar(dataUrl) {
   return new Promise((resolve) => {
     try {
@@ -71,8 +63,7 @@ export function refitAvatar(dataUrl) {
           if (!ctx) { resolve(null); return; }
           ctx.drawImage(img, sx, sy, size, size, 0, 0, AVATAR_EDGE, AVATAR_EDGE);
           const out = encodeAvatar(canvas);
-          // Only worth an upload (and the screening it pays for) if it is
-          // actually smaller than what is stored.
+          // Only worth an upload if it is smaller than what is stored.
           resolve(out && out.length < dataUrl.length ? out : null);
         } catch { resolve(null); }
       };
@@ -86,15 +77,13 @@ const GOOGLE_PHOTO_LINK = /^https?:\/\/([a-z0-9-]+\.)*googleusercontent\.com([/:
 
 export const isGooglePhotoLink = (value) => typeof value === 'string' && GOOGLE_PHOTO_LINK.test(value);
 
-// Avatars travel as profile_image_url, image_url, avatarUrl, and in live events
-// sender_image and image; the key decides.
+// profile_image_url, image_url, avatarUrl, sender_image, image.
 const AVATAR_KEY = /(image|avatar|photo)(_?url)?$/i;
 const isAvatarKey = (key) => typeof key === 'string' && AVATAR_KEY.test(key);
 
-// For JSON.parse: a Google photo link in an avatar field becomes null.
 export const withoutGooglePhotoLinks = (key, value) => (isAvatarKey(key) && isGooglePhotoLink(value) ? null : value);
 
-// The same for something already parsed (a socket event), in place.
+// For something already parsed (a socket event), in place.
 export function dropGooglePhotoLinks(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 6) return;
   try {
@@ -104,6 +93,5 @@ export function dropGooglePhotoLinks(value, depth = 0) {
       else if (v && typeof v === 'object') dropGooglePhotoLinks(v, depth + 1);
     }
   } catch {
-    // A frozen payload is left as it came.
   }
 }
