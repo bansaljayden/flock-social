@@ -3,6 +3,7 @@ import './LandingPage.css';
 import './FluxPage.css';
 import SiteFooter from './SiteFooter';
 import SiteNav, { useSiteMenu } from './SiteNav';
+import SitePicture from './SitePicture';
 import FluxViewer from './flux/FluxViewer';
 import { RENDER_QUERY } from './flux/fluxModel';
 import { shareThisPage } from './shareCard';
@@ -28,23 +29,6 @@ export const IMAGES = {
   tablesDesktop: { base: '/sensor/tables-tab-desktop-v2', one: 1080, two: 2160, height: 619 },
   tablesPhone: { base: '/sensor/tables-tab-phone-v2', one: 260, two: 520, height: 679 },
 };
-
-function Pic({ img, sizes, alt, eager = false }) {
-  const q = img.q || '';
-  const set = (ext) => `${img.base}.${ext}${q} ${img.one}w, ${img.base}@2x.${ext}${q} ${img.two}w`;
-  return (
-    <picture>
-      <source type="image/avif" srcSet={set('avif')} sizes={sizes} />
-      <source type="image/webp" srcSet={set('webp')} sizes={sizes} />
-      <img
-        src={`${img.base}.webp${q}`}
-        width={img.one} height={img.height}
-        alt={alt}
-        {...(eager ? { fetchPriority: 'high' } : { loading: 'lazy', decoding: 'async' })}
-      />
-    </picture>
-  );
-}
 
 const SENSORS = [
   {
@@ -107,7 +91,7 @@ export default function FluxPage() {
             {/* The page's largest paint, so it is not lazy and goes first. */}
             <figure className="fx-hero-fig">
               <div className="fx-plate">
-                <Pic
+                <SitePicture
                   img={IMAGES.hero}
                   sizes="(min-width: 960px) 560px, calc(100vw - 40px)"
                   alt="A render of Flux: a navy box with a 7 inch screen, a cream sensor pill holding the heat camera’s round eye, a status light and the table camera’s square window, and the Flux wordmark, leaning back on a cream stand."
@@ -168,7 +152,7 @@ export default function FluxPage() {
             </div>
             <figure className="fx-figure fx-wide">
               <div className="fx-plate fx-plate-paper">
-                <Pic
+                <SitePicture
                   img={IMAGES.pipeline}
                   sizes="(min-width: 1160px) 1080px, calc(100vw - 40px)"
                   alt="Owl's path through one frame of generated heat: a 160 by 120 thermal frame goes in, through the network's layers (718,550 weights), and out comes a 40 by 30 map where each person is a peak. Here it finds 3 people."
@@ -191,7 +175,7 @@ export default function FluxPage() {
               </div>
               <figure className="fx-figure fx-flow">
                 <div className="fx-plate fx-plate-paper">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.flow}
                     sizes="(min-width: 1160px) 528px, (min-width: 760px) calc(50vw - 32px), calc(100vw - 40px)"
                     alt="The Flux sensor deletes the frame and sends “count: 3” to the Flock server, never the frame."
@@ -238,7 +222,7 @@ export default function FluxPage() {
               </div>
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.tablesIllustration}
                     sizes="(min-width: 1160px) 528px, (min-width: 760px) calc(50vw - 32px), calc(100vw - 40px)"
                     alt="An illustration of a dining room seen from above the door, with faceless figures at eight tables. Each table is outlined in its state's color with a label, and a side panel lists three of eight tables free and two alerts."
@@ -247,7 +231,7 @@ export default function FluxPage() {
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.tablesRoom}
                     sizes="(min-width: 1160px) 528px, (min-width: 760px) calc(50vw - 32px), calc(100vw - 40px)"
                     alt="A dining room in generated heat, seen from above the door, with eight tables outlined. Each has a label: free and for how long, seated with a timer and a head count, one needing a server, one needing clearing."
@@ -258,7 +242,7 @@ export default function FluxPage() {
             <div className="fx-tabs">
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.tablesDesktop}
                     sizes="(min-width: 1160px) 866px, (min-width: 760px) calc(82vw - 40px), calc(100vw - 40px)"
                     alt="The Tables tab on a computer, with demo data: 3 of 8 tables free, two alerts at the top for a table waiting on a server and one needing clearing, a card for each table, and a chart of tables in use by hour."
@@ -267,7 +251,7 @@ export default function FluxPage() {
               </figure>
               <figure className="fx-figure fx-phone">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.tablesPhone}
                     sizes="(min-width: 760px) 190px, 260px"
                     alt="The same Tables tab on a phone, with demo data, the table cards two to a row."
@@ -286,7 +270,7 @@ export default function FluxPage() {
             </p>
             <figure className="fx-figure">
               <a className="fx-plate fx-zoom" href={`/sensor/flux-exploded@2x.webp${RENDER_QUERY}`}>
-                <Pic
+                <SitePicture
                   img={IMAGES.exploded}
                   sizes="(min-width: 1160px) 1080px, calc(100vw - 40px)"
                   alt="A render from the CAD of every part of the Flux case pulled apart and named, front to back: the cream sensor pill, with the thermal camera and the status light behind it, and the Flux wordmark; the table camera in its clamp and the lens cover's servo, set out below the front; the printed navy body with the door counter in its chin; the sound meter and 4G antenna to one side; the 7 inch touchscreen; the battery; the 4G board, Active Cooler, Raspberry Pi 5 and power board; and the navy acrylic back sheet with its CHARGE, USB and Ethernet ports."
@@ -316,7 +300,7 @@ export default function FluxPage() {
             <div className="fx-inside">
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.mockup}
                     sizes="(min-width: 960px) 640px, calc(100vw - 40px)"
                     alt="A mockup of the planned Flux build with its back sheet off: the back of the 7 inch screen, the battery standing on its end, the Raspberry Pi 5 with its cooler fan, the ports along the top and orange power cables between them."
@@ -325,7 +309,7 @@ export default function FluxPage() {
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.inside}
                     sizes="(min-width: 960px) 360px, calc(100vw - 40px)"
                     alt="The same view in the CAD: the Flux body from behind with the back sheet off, with the screen, battery, Raspberry Pi and cables in view."
@@ -370,7 +354,7 @@ export default function FluxPage() {
               </div>
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.arm}
                     sizes="(min-width: 1160px) 516px, (min-width: 760px) calc(48vw - 40px), calc(100vw - 40px)"
                     alt="A render of Flux on a black camera arm, tilted down from a wall over a door."
@@ -379,7 +363,7 @@ export default function FluxPage() {
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
-                  <Pic
+                  <SitePicture
                     img={IMAGES.back}
                     sizes="(min-width: 1160px) 516px, (min-width: 760px) calc(48vw - 40px), calc(100vw - 40px)"
                     alt="A render of the back of Flux: a navy sheet with the Ethernet, USB and CHARGE ports along the top, two vent grilles and the Flux wordmark."
