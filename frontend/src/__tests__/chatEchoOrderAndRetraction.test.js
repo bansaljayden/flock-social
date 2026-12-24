@@ -33,77 +33,10 @@ const socketApi = require('../services/socket');
 const api = require('../services/api');
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
 const { liftReaders } = require('../services/flockReaders');
+const { extractDeclaration, liftCallback } = require('./helpers/liftSource.cjs');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const appSource = read('App.js');
-
-// Same extractor as chatSurface.test.js: a module-scope `const` out of
-// App.js, by name, to be evaluated.
-function extractDeclaration(source, name) {
-  const start = source.search(new RegExp(`^const ${name} = `, 'm'));
-  if (start === -1) throw new Error(`extractDeclaration: no module-scope \`const ${name} =\` in source`);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') {
-      i = source.indexOf('\n', i);
-      if (i === -1) break;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`extractDeclaration: unterminated declaration for ${name}`);
-}
-
-// A `const <name> = useCallback(...)` declared inside the component.
-function liftCallback(source, name) {
-  const marker = `  const ${name} = useCallback(`;
-  const start = source.indexOf(marker);
-  if (start === -1) throw new Error(`liftCallback: no \`${name} = useCallback(\` in source`);
-  let i = source.indexOf('=', start) + 1;
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') { i = source.indexOf('\n', i); if (i === -1) break; continue; }
-    if (ch === '/' && next === '*') { const end = source.indexOf('*/', i + 2); i = end === -1 ? source.length : end + 2; continue; }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
-    else if (ch === ';' && depth === 0) return source.slice(start, i + 1);
-    i += 1;
-  }
-  throw new Error(`liftCallback: unterminated declaration for ${name}`);
-}
 
 const HELPERS = [
   'SERVER_ID_MAX', 'isServerId', 'sameSend', 'newClientId', 'echoMatches', 'newestServerId',
