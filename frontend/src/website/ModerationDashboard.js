@@ -523,6 +523,18 @@ export default function ModerationDashboard() {
   const venuesUnrequested = venues.list.filter((v) => !v.verification_requested_at);
   const webPlansUp = webPlans.list.filter((p) => !webPlanIsDown(p));
 
+  const claim = (v) => (
+    <VenueClaim
+      key={v.id}
+      venue={v}
+      busy={venueBusyId === v.id}
+      error={own(venueErrors, v.id)}
+      reason={own(venueReasons, v.id) || ''}
+      onReason={(value) => setVenueReasons((p) => ({ ...p, [v.id]: value }))}
+      onDecide={(verified) => decideVenue(v, verified)}
+    />
+  );
+
   return (
     <div style={S.page}>
       <div style={S.wrap}>
@@ -721,17 +733,7 @@ export default function ModerationDashboard() {
               <div style={S.list}>
                 {venuesRequested.length === 0 ? (
                   <p style={{ ...S.dim, margin: 0 }}>Nobody has asked to be verified.</p>
-                ) : venuesRequested.map((v) => (
-                  <VenueClaim
-                    key={v.id}
-                    venue={v}
-                    busy={venueBusyId === v.id}
-                    error={own(venueErrors, v.id)}
-                    reason={own(venueReasons, v.id) || ''}
-                    onReason={(value) => setVenueReasons((p) => ({ ...p, [v.id]: value }))}
-                    onDecide={(verified) => decideVenue(v, verified)}
-                  />
-                ))}
+                ) : venuesRequested.map(claim)}
                 {venuesUnrequested.length > 0 ? (
                   <div style={S.moreBlock}>
                     <button onClick={() => setShowUnrequested((s) => !s)} style={S.imgBtn}>
@@ -739,21 +741,7 @@ export default function ModerationDashboard() {
                         ? 'Hide the claims nobody has asked about'
                         : `Show ${venuesUnrequested.length} ${venuesUnrequested.length === 1 ? 'claim' : 'claims'} nobody has asked about`}
                     </button>
-                    {showUnrequested ? (
-                      <>
-                        {venuesUnrequested.map((v) => (
-                          <VenueClaim
-                            key={v.id}
-                            venue={v}
-                            busy={venueBusyId === v.id}
-                            error={own(venueErrors, v.id)}
-                            reason={own(venueReasons, v.id) || ''}
-                            onReason={(value) => setVenueReasons((p) => ({ ...p, [v.id]: value }))}
-                            onDecide={(verified) => decideVenue(v, verified)}
-                          />
-                        ))}
-                      </>
-                    ) : null}
+                    {showUnrequested ? venuesUnrequested.map(claim) : null}
                   </div>
                 ) : null}
                 {venues.list.length >= VENUE_LIST_LIMIT ? (
