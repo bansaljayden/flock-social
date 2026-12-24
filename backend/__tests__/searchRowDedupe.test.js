@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'search-row-dedupe-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -80,26 +80,20 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const venueSearchRouter = require('../routes/venueSearch');
 const app = express();
 app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(() => resolve())));
+const api = serve(app);
 
 test('the route answers one row per place, and the cache holds the clean list', async () => {
-  const first = await realFetch(`${base}/api/venues/search?query=kiln`);
+  const first = await realFetch(`${api.base}/api/venues/search?query=kiln`);
   assert.strictEqual(first.status, 200);
   const body = await first.json();
   assert.deepStrictEqual(body.venues.map((v) => v.place_id), ['ChIJdedupeKiln000000A', 'ChIJdedupeParks00000B']);
   assert.strictEqual(body.total, 2);
-  const again = await (await realFetch(`${base}/api/venues/search?query=kiln`)).json();
+  const again = await (await realFetch(`${api.base}/api/venues/search?query=kiln`)).json();
   assert.deepStrictEqual(again.venues.map((v) => v.place_id), ['ChIJdedupeKiln000000A', 'ChIJdedupeParks00000B']);
   assert.strictEqual(googleCalls, 1, 'the second answer is the cached one');
 });

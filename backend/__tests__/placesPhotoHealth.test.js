@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.GOOGLE_PLACES_API_KEY = 'test-key-never-sent-anywhere';
 
@@ -41,16 +42,9 @@ const { clearPhotoCache, resetPhotoBudget } = venueSearch.__test;
 
 const app = express();
 app.use('/api/venues', venueSearch);
-const server = http.createServer(app);
-let base;
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(() => resolve())));
+const api = serve(app);
 
-const realError = console.error;
 test.before(() => { console.error = () => {}; });
-test.after(() => { console.error = realError; });
 
 test.beforeEach(() => {
   clearPhotoCache();
@@ -66,7 +60,7 @@ let n = 0;
 const freshRef = () => `places/PLACE_HEALTH/photos/Photo${++n}${'z'.repeat(40)}`;
 function get(ref) {
   return new Promise((resolve, reject) => {
-    http.get(`${base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=400`, (res) => {
+    http.get(`${api.base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=400`, (res) => {
       res.resume();
       res.on('end', () => resolve(res.statusCode));
     }).on('error', reject);
