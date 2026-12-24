@@ -817,7 +817,7 @@ async function runMetadataSet(api, cfg, args, ctx, local) {
   calls.forEach(([m, p, b], i) => ctx.say(`${String(i + 1).padStart(3)}. ${m} ${p} ${json(b)}`));
   const fin = finishPlan(ctx, args, problems);
   if (fin !== null) return fin;
-  for (const [m, p, b] of calls) await api.patch(p, b);
+  for (const [, p, b] of calls) await api.patch(p, b);
   const after = await loadListing(api, cfg, version, locale);
   let mismatch = 0;
   for (const [field, value] of Object.entries({ ...versionAttrs, ...infoAttrs })) {
