@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const { Pool } = require('pg');
 const { stubModule } = require('./helpers/toStubModule');
-const { realDb } = require('./helpers/toRealDb');
+const { realDb, runStatements, pollUntil } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '023_backfill_ml_weekly_local_hours.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
@@ -43,7 +43,7 @@ stubModule(require.resolve('../scripts/ml/eventService'), {
   }),
 });
 
-const { splitStatements, migrate } = require('../db/migrate');
+const { migrate } = require('../db/migrate');
 const collectWeekly = require('../scripts/ml/collectWeekly');
 const collectRealtime = require('../scripts/ml/collectRealtime');
 const { bestTimeSlotToLocal, BESTTIME_DAY_START_HOUR } = collectWeekly;
@@ -109,16 +109,7 @@ const byTag = (rows) => Object.fromEntries(
   Object.entries(ids).map(([tag, id]) => [tag, rows.find((r) => r.id === id)])
 );
 
-async function applyMigration() {
-  const client = await pool.connect();
-  try {
-    for (const stmt of splitStatements(fs.readFileSync(MIGRATION_PATH, 'utf8'))) {
-      await client.query(stmt);
-    }
-  } finally {
-    client.release(true);
-  }
-}
+const applyMigration = () => runStatements(pool, MIGRATION_PATH);
 
 test.before(async () => {
   await db.open();
@@ -476,18 +467,6 @@ test('the discovery collector shares this transform rather than keeping its own'
   assert.match(src, /HOUR_AXIS_VENUE_LOCAL/,
     "the axis literal is hand-typed instead of taken from the collector that defines it");
 });
-
-// refreshCollectedBaselines runs from the hourly cron and by hand after a repair, so two
-// can overlap.
-async function pollUntil(fn, timeoutMs, everyMs = 100) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > deadline) return null;
-    await new Promise((r) => setTimeout(r, everyMs));
-  }
-}
 
 test('a rewritten baseline carries the date of its own evidence, not a newer stamp it inherited', async () => {
   // Whatever the corpus says for this slot right now, computed the way the
