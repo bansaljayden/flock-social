@@ -4,8 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 
@@ -14,16 +12,9 @@ const express = require('express');
 const { pinClock } = require('./helpers/pinnedClock');
 pinClock(Date.parse('2026-11-20T17:00:00Z'));
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('receiptInboxRealDb');
-const DB_NAME = 'flock_receipt_inbox_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const testDb = realDb('receiptInboxRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-receipt-inbox';
 
@@ -72,10 +63,7 @@ global.fetch = async (url, opts = {}) => {
   return new Response(JSON.stringify(email), { status: 200, headers: { 'content-type': 'application/json' } });
 };
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let adminId;
 let moneyHub;
@@ -83,13 +71,7 @@ let costModel;
 let receiptInbox;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-receipt-inbox-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'receiptInboxRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await testDb.start();
   const { rows: [admin] } = await pool.query(
     "INSERT INTO users (email, password, name, email_verified, role) VALUES ('admin.receipts@example.com', 'x', 'Admin', true, 'admin') RETURNING id"
   );
@@ -106,18 +88,12 @@ test.before(async () => {
   app.use('/api/email-events', express.json({ limit: '256kb', verify: (req, _res, buf) => { req.rawBody = buf; } }), require('../routes/emailWebhook'));
   app.use(express.json());
   app.use('/api/admin', require('../routes/admin'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await testDb.serve(app);
 });
 
 test.after(async () => {
   global.fetch = realFetch;
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'receiptInboxRealDb');
+  await testDb.stop(pool);
 });
 
 test.beforeEach(async () => {
@@ -242,7 +218,6 @@ async function bill(fields) {
 
 const okay = (res, what) => assert.equal(res.status, 200, `${what || 'the delivery'} answered ${res.status} ${JSON.stringify(res.json)}`);
 
-
 test('an unsigned or badly signed received event is refused before Resend is asked anything', async () => {
   const email = forwarded('stripe-railway');
   resendStore.set(email.id, email);
@@ -254,7 +229,6 @@ test('an unsigned or badly signed received event is refused before Resend is ask
   assert.equal(resendCalls.length, 0, 'Resend was asked about an event nobody signed');
   assert.deepEqual(await receipts(), []);
 });
-
 
 test('a Railway receipt sets the Railway figure the way the dashboard form does, keeping the one it replaces', async () => {
   await setReconciled('railway', 30.0, '2026-10-01', 'an estimate for the period');
@@ -381,7 +355,6 @@ test('only Railway\'s own account sets the Railway figure, and only with a month
   assert.match(last.reason, /Railway charge with no billing period, so not the month's bill/);
   assert.equal((await reconciled('railway')).usd, '30.00');
 });
-
 
 test('a receipt for a bill on the list moves its last charge and amount, and nothing else on the row', async () => {
   const monthly = await bill({ vendor: 'Example Labs', product: 'Max (20x)', category: 'ai_tools', cadence: 'monthly', amountCents: 20000, lastChargedOn: '2026-09-13', renewsOn: '2026-10-13', note: 'typed by hand', verified: false });
@@ -534,7 +507,6 @@ test('an App Store item matches a bill only by a name that says which product it
   assert.equal(appStoreItemIs({ product: 'Example Chat Plus' }, item('Example Chat Plus Business')), true, 'three words named are enough');
   assert.equal(appStoreItemIs({ product: 'Example Chat Plus' }, item('Example Chat Pro')), false);
 });
-
 
 test('a vendor the list has never seen waits, counted nowhere, until the owner adds it', async () => {
   okay(await deliver(forwarded('shop-order')));
@@ -710,7 +682,6 @@ test('the table keeps no part of an email\'s body', async () => {
     'reference', 'resend_email_id', 'resolved_at', 'sender', 'status', 'subject', 'vendor',
   ]);
 });
-
 
 test('the same receipt delivered twice, or forwarded twice, is read once', async () => {
   await setReconciled('railway', 30.0, '2026-10-01');
