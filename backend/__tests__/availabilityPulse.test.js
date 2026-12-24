@@ -139,9 +139,9 @@ function friendshipStatements() {
 
 test('both queries that carry a name and a note filter blocks in BOTH directions', () => {
   const selects = friendshipStatements();
-  // Three, not two, and the count is asserted rather than assumed.
-  assert.strictEqual(selects.length, 3,
-    'expected the two pulse fan-outs and the friends list to read friendships; found '
+  // The count is asserted rather than assumed.
+  assert.strictEqual(selects.length, 2,
+    'expected the statement both pulse fan-outs share and the friends list to read friendships; found '
     + selects.length + ', so a statement has been added or removed and this guard is no longer scanning all of them');
 
   for (const sql of selects) {

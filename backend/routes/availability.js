@@ -47,6 +47,21 @@ function clampExpiry(clientExpiry) {
   return new Date(t);
 }
 
+const friendsToTell = (userId) => pool.query(
+  `SELECT CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END AS friend_id
+    FROM friendships f
+    JOIN users u
+      ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
+    WHERE f.status = 'accepted' AND (f.requester_id = $1 OR f.addressee_id = $1)
+      AND COALESCE(u.is_banned, FALSE) = FALSE
+      AND NOT EXISTS (
+        SELECT 1 FROM user_blocks b
+        WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+           OR (b.blocker_id = u.id AND b.blocked_id = $1)
+      )`,
+  [userId]
+);
+
 router.post('/',
   // isIn() accepts ["down"], which stays an array.
   scalarOnly(body('status'), 'status').isIn(['down', 'maybe', 'not']).withMessage('status must be down, maybe, or not'),
@@ -95,20 +110,7 @@ router.post('/',
         const avatar = await ownAvatar(req.user.id);
         // Read last, so a friend removed a moment ago is not sent it. Blocks are filtered here too:
         // a block deletes the friendship in a separate statement.
-        const friends = await pool.query(
-          `SELECT CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END AS friend_id
-           FROM friendships f
-           JOIN users u
-             ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
-           WHERE f.status = 'accepted' AND (f.requester_id = $1 OR f.addressee_id = $1)
-             AND COALESCE(u.is_banned, FALSE) = FALSE
-             AND NOT EXISTS (
-               SELECT 1 FROM user_blocks b
-               WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
-                  OR (b.blocker_id = u.id AND b.blocked_id = $1)
-             )`,
-          [req.user.id]
-        );
+        const friends = await friendsToTell(req.user.id);
         friendIds = friends.rows.map((r) => r.friend_id);
         const payload = {
           userId: req.user.id,
@@ -177,20 +179,7 @@ router.delete('/', async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       // Filtered like the other two.
-      const friends = await pool.query(
-        `SELECT CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END AS friend_id
-         FROM friendships f
-         JOIN users u
-           ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
-         WHERE f.status = 'accepted' AND (f.requester_id = $1 OR f.addressee_id = $1)
-           AND COALESCE(u.is_banned, FALSE) = FALSE
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks b
-             WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
-                OR (b.blocker_id = u.id AND b.blocked_id = $1)
-           )`,
-        [req.user.id]
-      );
+      const friends = await friendsToTell(req.user.id);
       for (const r of friends.rows) {
         io.to(`user:${r.friend_id}`).emit('availability_updated', { userId: req.user.id, status: null });
       }
