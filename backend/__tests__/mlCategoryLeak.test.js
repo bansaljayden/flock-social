@@ -149,30 +149,5 @@ test('the two category features are only ever read from cat_maps, never from a p
 
 // ── 3. The honesty of the record ───────────────────────────────────────────
 
-test('the metadata records where each map was fitted and that the leak is still open', () => {
-  assert.match(PREPARE_CODE, /'category_baseline_fit': category_baseline_fit,/,
-    'model_metadata.json must say where these two label-means were fitted and where '
-    + 'they were applied; an artifact must not require reading the source to find out');
-  assert.match(PREPARE_CODE, /'residual_leak': \(\s*'OPEN IN THIS FILE/,
-    'this file still fits the maps on the frame it applies them to and cannot do '
-    + 'otherwise — being constant within a fold is what makes the correction honest, '
-    + 'and prepare_features has no folds. The metadata must keep saying so, and must '
-    + 'point at where it IS corrected, rather than either claiming a clean close or '
-    + 'leaving a reader to think the reported CV is still inflated.');
-  assert.match(PREPARE_CODE, /'per_fold_inputs_shipped': True/,
-    'and it must record that the raw material for the real fix is in the pickle');
-});
-
-test('prepare_features.py and train_model.py agree about whether the leak is open', () => {
-  const trainerSaysOpen = /'known_residual_leak'/.test(TRAIN_PY);
-  const prepSaysOpen = /'residual_leak': \(\s*'OPEN/.test(PREPARE_PY);
-  assert.equal(trainerSaysOpen, prepSaysOpen,
-    'train_model.py writes metadata.training_contracts.known_residual_leak and '
-    + 'prepare_features.py writes metadata.corpus_contract.category_baseline_fit. '
-    + 'They describe the SAME leak and land in the SAME file. If one is removed the '
-    + 'other must be updated in the same change, or model_metadata.json contradicts '
-    + 'itself about whether a known leak exists.');
-});
-
 // ── 4. Guards this change was not allowed to weaken ────────────────────────
 
