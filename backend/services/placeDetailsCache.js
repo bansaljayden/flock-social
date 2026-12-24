@@ -1,12 +1,7 @@
-// Why a cache alone would not have done it, and why the in-flight map below is the
-// load-bearing half.
-
 const { upstreamSignal } = require('../utils/upstream');
-// Outage detection for the SHARED details path.
 const { recordPlacesResult, isPlaceNotFoundAnswer } = require('../utils/placesHealth');
 const { placeTimeZone } = require('../utils/venueZone');
 
-// The union of everything any consumer of a Place Details response reads.
 const PLACE_DETAILS_FIELD_MASK = [
   'id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteUri',
   'rating', 'userRatingCount', 'priceLevel', 'photos', 'currentOpeningHours',
@@ -18,8 +13,6 @@ const PLACE_DETAILS_FIELD_MASK = [
 // CURRENT first photo (healDeadPhoto there says where the expired names come from).
 const PLACE_PHOTOS_FIELD_MASK = 'id,photos';
 
-// See the TTL argument in the header. Bounded by `currentOpeningHours.openNow`,
-// which is the only field Google computes at request time.
 const PLACE_DETAILS_TTL = 10 * 60 * 1000;
 
 // Entries are small JSON objects (a few KB with photo refs), and the thing that costs
@@ -56,7 +49,6 @@ function rememberGone(placeId) {
   }
 }
 
-/** Has Google answered NOT_FOUND for this place id within GONE_PLACE_TTL? */
 function isGonePlace(placeId) {
   const ts = gonePlaceIds.get(placeId);
   if (ts === undefined) return false;
@@ -101,18 +93,12 @@ function willCostUpstreamCall(placeId) {
   return readFresh(placeId) === null;
 }
 
-/**
- * The same question for fetchPlacePhotos: would it send a NEW request to Google right
- * now?
- */
 function photosLookupWillCost(placeId) {
   if (detailsInflight.has(placeId) || photosInflight.has(placeId)) return false;
   if (isGonePlace(placeId)) return false;
   return readFresh(placeId) === null;
 }
 
-// Collapsing them here would have quietly changed one of those, which is the kind of
-// thing a "pure refactor" ships by accident.
 async function fetchOnce(placeId, raw = fetchOnceRaw) {
   const out = await raw(placeId);
   if (out.kind !== 'unconfigured') {
@@ -135,7 +121,6 @@ async function fetchOnceRaw(placeId) {
     'X-Goog-FieldMask': PLACE_DETAILS_FIELD_MASK,
   });
   if (out.kind === 'not_found') rememberGone(placeId);
-  // Cached only here, on the success path.
   if (out.ok) write(placeId, out.place);
   return out;
 }
@@ -200,15 +185,10 @@ async function askPlaces(placeId, headers) {
   return { ok: true, place: p };
 }
 
-// The `photos` list off a Places payload, always an array.
 function photosOf(place) {
   return place && Array.isArray(place.photos) ? place.photos : [];
 }
 
-/**
- * The raw Places Details payload for one place id, from cache, from an existing in-flight
- * fetch, or from Google.
- */
 function fetchPlaceDetails(placeId) {
   const cached = readFresh(placeId);
   if (cached) return Promise.resolve({ ok: true, place: cached });
@@ -228,10 +208,6 @@ function fetchPlaceDetails(placeId) {
   return flight;
 }
 
-/**
- * One place's current `photos` list (Google's Photo objects, `name` first), for the photo
- * proxy's heal.
- */
 function fetchPlacePhotos(placeId) {
   const cached = readFresh(placeId);
   if (cached) return Promise.resolve({ ok: true, photos: photosOf(cached) });
@@ -252,14 +228,12 @@ function fetchPlacePhotos(placeId) {
   if (!flight) {
     flight = fetchOnce(placeId, fetchPhotosOnceRaw);
     photosInflight.set(placeId, flight);
-    // Both arms, for the reason fetchPlaceDetails gives above.
     const drain = () => { photosInflight.delete(placeId); };
     flight.then(drain, drain);
   }
   return flight;
 }
 
-/** The place's IANA zone off a fresh cached payload, or null. */
 function cachedTimeZone(placeId) {
   const place = typeof placeId === 'string' && placeId ? readFresh(placeId) : null;
   return place ? placeTimeZone(place) : null;
