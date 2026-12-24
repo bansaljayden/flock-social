@@ -1,9 +1,7 @@
-// A venue shared in the chat.
 import React, { useEffect, useRef, useState } from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
 import { crowdLabelFor, crowdArcFor } from '../../../lib/crowd';
-/* The table line, for a shared place whose Flux sensor watches its tables. */
 import TableAvailability, { tableCompactText } from '../../venue/TableAvailability';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './cards.css';
@@ -15,9 +13,7 @@ const bandFor = (level) => {
   return '$'.repeat(n);
 };
 
-/* One word, sentence case, underscores opened up, from whatever shape the source used. A list
-   becomes its first item: an owner-typed "Bar & grill" does not fit this row and was cut mid-word.
-   A single long name ("Coffee shop") is left alone. */
+/* One word, whatever shape the source used: a list becomes its first item. */
 const categoryFor = (venue) => {
   const raw = venue.category || venue.type || null;
   if (typeof raw !== 'string') return null;
@@ -27,7 +23,6 @@ const categoryFor = (venue) => {
   return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
 };
 
-/* How full the place is, as a ring that fills, with the capacity in the middle. */
 function CrowdDial({ score, word }) {
   const R = 11;
   const C = 2 * Math.PI * R;
@@ -65,19 +60,17 @@ export default function VenueCardRow({
   placeholder = null,
   onOpen,
   onAction,
-  // The venue's table summary (lib/tableSummaries.js) and the party it was
-  // asked for. Absent for every venue without a sensor, which is most.
+  // Absent for every venue without a sensor.
   tables = null,
   tableParty = null,
 }) {
-  /* A Google photo goes uncredited here only because a tap on the card reaches the venue
-     sheet, which credits it in full (components/ui/GoogleCredit.js). */
+  /* Uncredited here only because a tap reaches the venue sheet, which credits it in full. */
   const rawPhoto = venue && venue.place_id ? (venue.photo_url || null) : null;
   const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
   const [brokenSrc, setBrokenSrc] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const shownSrc = useRef(null);
-  // A photo not on screen yet gets a fresh image whenever the connection comes back.
+  // A photo not on screen yet gets a fresh image when the connection comes back.
   useEffect(() => {
     const again = () => {
       if (!resolved || shownSrc.current === resolved) return;
@@ -106,14 +99,12 @@ export default function VenueCardRow({
   const category = categoryFor(venue);
   const tally = Number.isFinite(Number(count)) && Number(count) > 0 ? Number(count) : null;
 
-  /* A list, so a missing fact leaves no separator behind. */
   const meta = [];
   if (ratingValue !== null) meta.push('rating');
   if (tally !== null) meta.push('tally');
   if (priceValue !== null) meta.push('price');
   if (category !== null) meta.push('category');
 
-  // A card with no page behind it is content, not a control.
   const canOpen = typeof onOpen === 'function' && !!venue.place_id;
 
   const stop = (fn) => (e) => {
@@ -125,8 +116,7 @@ export default function VenueCardRow({
     <span aria-hidden="true" style={{ color: 'var(--text-tertiary)', padding: '0 5px' }}>·</span>
   );
 
-  // The table line's words for the card's accessible name: an aria-label replaces the
-  // content it wraps, so the line drawn below would otherwise be read by nobody.
+  // An aria-label replaces the content it wraps, so the table line is said here.
   const tableLine = tables ? tableCompactText(tables, tableParty) : null;
 
   return (
@@ -138,7 +128,6 @@ export default function VenueCardRow({
       data-card="venue"
       style={{ padding: 0, overflow: 'hidden', display: 'flex', alignItems: 'stretch' }}
     >
-      {/* No photo and no placeholder means no photo. */}
       <div className="chat-venue-thumb">
         {photo
           ? (
@@ -203,11 +192,7 @@ export default function VenueCardRow({
           />
         )}
 
-        {/* The name, the facts and the photo are Google Maps data off a
-            Google map, so the card carries Google's attribution as a 16px
-            line of its own (components/ui/GoogleCredit.js). Four lines at
-            most still sit inside the 88pt row. A card with no place_id did
-            not come from Google and carries none. */}
+        {/* Google Maps data off a Google map. A card with no place_id did not come from Google. */}
         {venue.place_id && <GoogleMapsMark style={{ display: 'block', marginTop: '2px' }} />}
       </div>
 
