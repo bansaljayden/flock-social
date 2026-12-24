@@ -19,7 +19,6 @@ Sentry.captureException = (err, ctx) => { captured.push({ err, tags: ctx && ctx.
 Sentry.captureMessage = (msg, ctx) => { captured.push({ msg, tags: ctx && ctx.tags }); };
 
 // The hook wraps whatever console.error is when it is installed.
-const realError = console.error;
 console.error = () => {};
 installConsoleHook();
 
@@ -92,8 +91,6 @@ async function withServer(fn) {
 
 // 'finish' fires after the client has its answer; give it a tick.
 const settle = () => new Promise((r) => setTimeout(r, 20));
-
-test.after(() => { console.error = realError; });
 
 test('a caught 500 is counted under its route pattern, with no id or address anywhere', async () => {
   __resetServerFaults();

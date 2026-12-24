@@ -17,9 +17,6 @@ const USERS = { 1: ADMIN, 2: OWNER };
 let issued;   // every query the route actually issued (post-auth)
 let mutationRows; // rowCount the mutation should report on the happy path
 
-const realQuery = pool.query;
-const realConnect = pool.connect;
-
 function invalidIntError() {
   const e = new Error('invalid input syntax for type integer: "NaN"');
   e.code = '22P02';
@@ -74,8 +71,6 @@ pool.query = async (text, params = []) => {
 
   throw new Error(`Unmodelled query: ${sql}`);
 };
-
-test.after(() => { pool.query = realQuery; pool.connect = realConnect; });
 
 // ── Test server ───────────────────────────────────────────────────────────────
 const app = express();

@@ -28,7 +28,6 @@ function kindOf(sql) {
   return 'other';
 }
 
-const realQuery = pool.query;
 pool.query = async (text, params = []) => {
   const raw = String(text && typeof text === 'object' ? text.text : text);
   const kind = kindOf(raw.replace(/\s+/g, ' '));
@@ -78,7 +77,6 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
 test.after(() => new Promise((resolve) => server.close(resolve)));
-test.after(() => { pool.query = realQuery; });
 test.beforeEach(() => { failing = new Set(); order = []; gate = null; });
 
 test('the answer keeps its shape', async () => {

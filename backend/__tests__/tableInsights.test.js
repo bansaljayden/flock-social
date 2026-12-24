@@ -19,9 +19,6 @@ pool.query = async (sql, params = []) => {
   return { rows: [], rowCount: 0 };
 };
 
-const realStats = tableHistory.tableStats;
-const realZone = tableHistory.venueTimeZone;
-
 function reset({ zone = 'America/New_York', stats = null } = {}) {
   handlers = [];
   queryLog = [];
@@ -63,11 +60,6 @@ const FIXTURE_WEEK = [
 const WEEK_FULL = /FROM venue_sensor_data v .*GROUP BY 1, 2$/;
 
 const NOW = new Date('2026-10-19T13:00:00Z'); // a Monday morning in New York
-
-test.after(() => {
-  tableHistory.tableStats = realStats;
-  tableHistory.venueTimeZone = realZone;
-});
 
 test('last night: counts, a typical turn over the floor, and the full hours as ranges', async () => {
   reset();
