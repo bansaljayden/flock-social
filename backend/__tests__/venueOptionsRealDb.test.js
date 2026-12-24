@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 
+const { recordingIo } = require('./helpers/toPlanRows');
 const { realDb } = require('./helpers/toRealDb');
 
 const db = realDb('venueOptionsRealDb');
@@ -23,16 +24,7 @@ let venues;
 let options;
 let seq = 0;
 
-const emits = [];
-const io = {
-  sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-  to(room) {
-    const op = { except() { return op; }, emit(event, payload) { emits.push({ room, event, payload }); } };
-    return op;
-  },
-  in() { return { socketsLeave() {}, disconnectSockets() {} }; },
-  socketsLeave() {},
-};
+const { emits, io } = recordingIo();
 
 test.before(async () => {
   await db.open();
