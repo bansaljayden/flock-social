@@ -68,7 +68,6 @@ function harness({ admins = [], resendKey = 'test-key', alertEnv = undefined } =
 const SEXUAL_REPORT = { reportId: 7, content_type: 'story', reason: 'sexual', reporter: 'Ava' };
 const GENERIC_REPORT = { reportId: 8, content_type: 'dm', reason: 'harassment', reporter: 'Ava' };
 
-
 test('child safety: a sexual-content report carries the [CHILD-SAFETY] token, the statute, and the runbook in the log', async () => {
   const h = harness();
   try {
@@ -121,7 +120,6 @@ test('child safety: the token line survives a total database failure', async () 
   } finally { pool.query = realQuery; h.restore(); }
 });
 
-
 test('child safety: exhausting the generic email ceiling does not suppress a child-safety alert', async () => {
   const h = harness();
   try {
@@ -168,7 +166,6 @@ test('child safety: reason matching is exact vocabulary, not substring guessing'
     assert.strictEqual(isChildSafetyReason(notIt), false, `${JSON.stringify(notIt)} is not the category`);
   }
 });
-
 
 const realFetch = global.fetch;
 const CLEAN = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'VERY_UNLIKELY', medical: 'VERY_UNLIKELY' };

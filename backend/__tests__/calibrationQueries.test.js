@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -181,7 +179,6 @@ const PATHS = [
   },
 ];
 
-
 test('every calibration query selects the account and the age of the report', async () => {
   let i = 0;
   for (const path of PATHS) {
@@ -231,7 +228,6 @@ test('bounding the age in SQL did not cost the (day, hour) window its parameters
   assert.match(fb.sql, /\(day_of_week, hour\) IN/);
 });
 
-
 test('the single-venue read spends its 50-row budget on 50 different reporters', async () => {
   scriptFeedback([]);
   await PATHS[0].run('LIMIT');
@@ -245,7 +241,6 @@ test('the single-venue read spends its 50-row budget on 50 different reporters',
     'the row kept per account must be that account\'s newest report');
   assert.match(sql, /LIMIT 50/);
 });
-
 
 test('one account filing repeatedly is one reporter on the batch list too', async () => {
   // The batch list is the score printed beside every venue in a vote list, so it is the

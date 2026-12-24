@@ -13,7 +13,6 @@ delete process.env.TICKETMASTER_API_KEY;
 delete process.env.ML_SHIP_GATE_OVERRIDE;
 process.env.CROWD_QMAP_ENABLED = 'false';
 
-
 const crowdEngine = require('../services/crowdEngine');
 const mlPredictor = require('../services/mlPredictor');
 const { readServedAccuracy } = mlPredictor._internals;
@@ -352,7 +351,6 @@ test('an unmeasured artifact applies no second weather penalty', async () => {
     }
   });
 });
-
 
 async function withLoadedModel(fn, mutate = withServed()) {
   await withFreshPredictor({

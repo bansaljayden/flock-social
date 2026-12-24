@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -14,7 +13,6 @@ const cm = require('../services/costModel');
 // A rate card fixture. The tests below must not depend on the real published
 // prices moving, so anything checking arithmetic uses these instead.
 const RATE = { inputPerMTok: 1.0, outputPerMTok: 10.0 };
-
 
 test('with every meter at zero, every observed figure is zero, whatever the ceilings are', () => {
   // Ceilings in this repo are large.
@@ -111,7 +109,6 @@ test('a worst-case month is always at least as large as a maxed-out observed day
   assert.ok(observedPhotos > 0, 'a full day of photos costs something');
   assert.ok(worstLow > observedPhotos, 'a month of ceilings must exceed one day of them');
 });
-
 
 test('priceTokens splits a mixed token count at the share it is given', () => {
   assert.strictEqual(cm.priceTokens(1_000_000, 0.1, RATE), 1.9);
@@ -406,7 +403,6 @@ test('Railway is a reconciled line at its own estimated bill, and no fixed line 
   assert.strictEqual(dep.fixedId, null);
 });
 
-
 const VENUE_ARGS = {
   onDate: '2026-08-20',
   priceUsd: 99,
@@ -587,7 +583,6 @@ test('the watchlist carries no invented numbers', () => {
   assert.strictEqual(besttime.usd, 0, 'the subscription was cancelled on 2026-11-25, so the line bills nothing');
   assert.match(besttime.note, /cancelled on 2026-11-25/);
 });
-
 
 const pool = require('../config/database');
 
@@ -962,7 +957,6 @@ test('an unpriceable model reads as unpriced on the inventory too, never as free
   assert.strictEqual(d.unitPrice, null);
   assert.strictEqual(d.unpriceable, true);
 });
-
 
 test('the quota caps still add up to the budget they were derived from', () => {
   const q = cm.buildGoogleQuotas();

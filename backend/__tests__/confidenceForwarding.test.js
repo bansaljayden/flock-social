@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -253,7 +251,6 @@ const BLOCK_KEYS = [
   'publishedPercent', 'status', 'userReportBoost', 'weatherPenalty',
 ]; // sorted
 
-
 for (const surface of SURFACES) {
   for (const state of ['measured', 'unmeasured', 'rule_engine']) {
     test(`${surface.name} publishes the measurement block [${state}]`, async () => {
@@ -318,7 +315,6 @@ test('the unmeasured number is the larger one, and only the block tells them apa
     'the payload that measured nothing must not name a measured percentage');
 });
 
-
 test('the rule-engine path publishes the unmeasured block rather than nothing', async () => {
   // The route cannot pass that silence on, because an ABSENT field is what a client falls
   // back from into rendering the bare number as an accuracy.
@@ -345,7 +341,6 @@ test('which engine answered is still published, and it is a different question f
   assert.strictEqual(card.predictionMethod, 'rule_engine_fallback');
   assert.strictEqual(card.confidenceBasis, 'category_pattern');
 });
-
 
 const report = (userId) => ({
   venue_place_id: 'X',
@@ -391,7 +386,6 @@ test('with no reports the boost is declared as zero rather than left unstated', 
   assert.strictEqual(card.confidenceMeasurement.userReportBoost, 0);
   assert.strictEqual(card.confidence, MEASURED_CONFIDENCE);
 });
-
 
 const { confidenceMeasurementFor } = require('../routes/crowd');
 

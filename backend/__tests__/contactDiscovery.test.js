@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -14,7 +13,6 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
 const pool = require('../config/database');
 const { signUserToken } = require('../middleware/auth');
 const { toE164, discoveryDigest, phoneDiscoveryHash, normalizePhoneList } = require('../utils/phone');
-
 
 test('a bare NANP number becomes one canonical E.164 string, however it was typed', () => {
   for (const written of [
@@ -70,7 +68,6 @@ test('the list is de-duplicated and capped, and order does not survive it', () =
   assert.strictEqual(capped.length, 5);
 });
 
-
 test('the digest is KEYED, so it is not a lookup table of every phone number', () => {
   // A phone number carries about 30 bits of entropy inside a space a laptop walks in
   // seconds.
@@ -113,7 +110,6 @@ test('phoneDiscoveryHash agrees with normalise-then-digest, for every spelling',
   }
   assert.strictEqual(phoneDiscoveryHash('5550101'), null);
 });
-
 
 const ME = {
   id: 1, email: 'ava@example.com', name: 'Ava', role: 'user',
@@ -330,7 +326,6 @@ test('a 200-number address book is one statement, not two hundred', async () => 
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(queries.filter((q) => /phone_hash = ANY/i.test(q.sql)).length, 1);
 });
-
 
 const setDiscovery = (enabled) =>
   jsonRequest('PUT', `${base}/api/users/phone-discovery`, { enabled }, { token: signUserToken(ME) });
