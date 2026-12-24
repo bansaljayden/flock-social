@@ -158,7 +158,7 @@ import { asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWait
 import { isTextEntryField, isCoarsePointer } from './lib/textEntry';
 import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
-import { nightsDay, roughSpot } from './lib/nightsNear';
+import { nightsHour, roughSpot } from './lib/nightsNear';
 import { categorizeVenueTypes } from './lib/categoryGlyph';
 import { ACTIVITY_SEARCH, activitiesNear, withMorePins } from './lib/venueCategory';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
@@ -8101,10 +8101,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [mapVenuesLoaded, setMapVenuesLoaded] = useState(false);
   // The places around the person, for the Nest. A search on the map replaces its pins, not these.
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
-  // What is on near the person in the coming week, for the Nest. Read once a day for a spot.
+  // What is on near the person in the coming week, for the Nest.
   const [nightsNear, setNightsNear] = useState([]);
   const nightsSpot = locationEnabled ? roughSpot(userLocation) : null;
-  const nightsToday = nightsDay();
+  const nightsRead = nightsHour();
   useEffect(() => {
     if (!nightsSpot) return undefined;
     let current = true;
@@ -8112,7 +8112,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .then((d) => { if (current) setNightsNear(Array.isArray(d?.nights) ? d.nights : []); })
       .catch(() => {});
     return () => { current = false; };
-  }, [nightsSpot, nightsToday]);
+  }, [nightsSpot, nightsRead]);
 
   // A failure now says it failed.
 

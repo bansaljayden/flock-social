@@ -503,7 +503,8 @@ test('venue events reach their owner, admins, moderators, and everyone else thro
   const nearCallers = ['routes', 'services'].flatMap((dir) => fs.readdirSync(path.join(__dirname, '..', dir))
     .filter((f) => f.endsWith('.js') && /upcomingEventsAt|nightsNear\(/.test(read(`${dir}/${f}`))));
   assert.deepStrictEqual(nearCallers, ['venueSearch.js', 'listedNights.js', 'nightsNear.js', 'upcomingVenueEvents.js']);
-  assert.match(read('routes/venueSearch.js').replace(/\r\n/g, '\n'), /let nights = await nightsNear\(at, \{ viewerId: req\.user\.id \}\);\n\s+if \(nights\.some\(venueEventIsOver21\) && !\(await viewerKnownOver21\(pool, req\.user\.id\)\)\) \{\n\s+nights = nights\.filter\(\(e\) => !venueEventIsOver21\(e\)\);/);
+  assert.match(read('routes/venueSearch.js').replace(/\r\n/g, '\n'), /const over21 = await viewerKnownOver21\(pool, req\.user\.id\);\n\s+return res\.json\(\{ nights: await nightsNear\(at, \{ viewerId: req\.user\.id, over21 \}\) \}\);/);
+  assert.match(read('services/nightsNear.js'), /\{ viewerId = null, over21 = false, now = new Date\(\) \}[\s\S]+?\(over21 \|\| !venueEventIsOver21\(night\.e\)\)/);
   // The website's lists and the /plan/ page are open to anyone, so nobody there is known to be 21.
   assert.match(read('services/listedNights.js'), /const drinks = venueEventIsOver21\(e\);[\s\S]+?same\.push\(\[on, e\.starts_at\]\);\s+else if \(!drinks\) nights\.push\(/);
   const names = read('routes/venueSearch.js');

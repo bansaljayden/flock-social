@@ -1,5 +1,6 @@
 // A card that shows events to people has to know which ones have already happened, and
 // free text cannot say.
+const { instantForWallClock } = require('./venueZone');
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const GRACE_MS = 12 * 60 * 60 * 1000;
@@ -79,6 +80,15 @@ function eventTimeMinutes(text) {
   return null;
 }
 
+// When an event with a starts_at begins in that zone, or null without one. An hour before 4 AM belongs
+// to the night it ends.
+function startOfEvent(e, zone, now = new Date()) {
+  if (!e.starts_at) return null;
+  const [hour, minute] = e.starts_at.split(':').map(Number);
+  const on = new Date(Date.parse(e.event_date) + (hour < 4 ? DAY_MS : 0));
+  return instantForWallClock({ year: on.getUTCFullYear(), month: on.getUTCMonth() + 1, day: on.getUTCDate(), hour, minute }, zone, now.getTime());
+}
+
 // Soonest first: by day, then by start time where one can be read, then in the order
 // given (the caller's own tie-break).
 function soonestFirst(events) {
@@ -111,6 +121,7 @@ module.exports = {
   nextWeeklyDay,
   dayOfEvent,
   eventTimeMinutes,
+  startOfEvent,
   soonestFirst,
   eventDayProblem,
 };

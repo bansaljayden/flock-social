@@ -22,8 +22,8 @@ export const nightRows = (nights, now = new Date()) => {
   });
 };
 
-/** The day the nights are read for, so a page left open reads them again on the next one. */
-export const nightsDay = (now = new Date()) => localDayString(now);
+/** The hour the nights are read in. The list is cut short, so a page left open reads it again on the next one. */
+export const nightsHour = (now = new Date()) => `${localDayString(now)} ${now.getHours()}`;
 
 const ICONS = [
   ['mic', /karaoke|open mic|comedy|poetry/i],

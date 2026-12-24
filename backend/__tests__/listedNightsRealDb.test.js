@@ -42,6 +42,13 @@ const LISTED = {
   joiner: ['ChIJlistedJoiner00001', 'Joiner Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '19:00', 'Trivia night'], [weekdayAhead(5), '21:00', 'Karaoke night']]],
   busy: ['ChIJlistedBusy0000001', 'Busy Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '18:00', 'Trivia night']]],
 };
+// More places than the Nest is sent, all of them on the same evening, and a last one a day later.
+const BOSTON = [42.36, -71.06];
+const CROWD = [
+  ...Array.from({ length: 45 }, (_, i) => [`ChIJcrowdEarly0000${100 + i}`, `Early Bar ${i}`, 'Boston', ...BOSTON, [[weekdayAhead(2), '19:00', 'Trivia night']]]),
+  ...Array.from({ length: 45 }, (_, i) => [`ChIJcrowdWine00000${100 + i}`, `Wine Bar ${i}`, 'Boston', ...BOSTON, [[weekdayAhead(2), '22:00', 'Wine bingo']]]),
+  ['ChIJcrowdLater0000001', 'Next Day Hall', 'Boston', 42.4, -71.06, [[weekdayAhead(3), '19:00', 'Open mic night']]],
+];
 // What is on for one date: at a place with weekly nights as well, at one with nothing else, and one
 // whose date has gone.
 const ONCE = {
@@ -53,9 +60,11 @@ const stub = (name, exports) => {
   const file = require.resolve(name);
   require.cache[file] = { id: file, filename: file, loaded: true, children: [], paths: [], exports };
 };
-stub('../data/weeklyNights.json', { read: dayAhead(0), off: [HOLIDAY], places: Object.values(LISTED) });
+stub('../data/weeklyNights.json', { read: dayAhead(0), off: [HOLIDAY], places: [...Object.values(LISTED), ...CROWD] });
 stub('../data/listedDays.json', { days: [{ date: dayAhead(-3), places: [ONCE.gone] }, { date: dayAhead(4), places: [ONCE.both, ONCE.only] }] });
 const { listedNightsAt, GOOD_FOR_DAYS } = require('../services/listedNights');
+const { nightsNear } = require('../services/nightsNear');
+const { startOfEvent } = require('../utils/venueEventDate');
 
 let pg;
 let pool;
@@ -248,6 +257,19 @@ test('near a point: the soonest day first, then the nearest, then the earliest, 
   assert.deepStrictEqual(Object.keys(nights[0]).sort(), ['event_date', 'event_time', 'name', 'place_id', 'repeats_weekly', 'starts_at', 'title', 'town']);
   assert.deepStrictEqual((await near(viewer, BALTIMORE)).map((n) => [n.name, n.title]), [['Harbor Bar', 'Trivia night'], ['Harbor Bar', "New Year's Eve party"]]);
   assert.deepStrictEqual(await near(viewer, [34.05, -118.24]), []);
+});
+
+test('what has begun, or is not for this person, leaves its place to what is still to come', async () => {
+  const [lat, lng] = BOSTON;
+  const at = (hour) => new Date(startOfEvent({ event_date: dayAhead(2), starts_at: hour }, 'America/New_York'));
+  const names = async (hour, over21) => [...new Set((await nightsNear({ lat, lng }, { now: at(hour), over21 })).map((n) => n.name.replace(/ \d+$/, '')))];
+  assert.deepStrictEqual(await names('18:59', false), ['Early Bar']);
+  assert.deepStrictEqual(await names('19:00', false), ['Next Day Hall']);
+  assert.deepStrictEqual(await names('19:00', true), ['Wine Bar']);
+  assert.deepStrictEqual(await names('22:30', true), ['Next Day Hall']);
+  // Before seven in the morning the evening before still counts as a day to come, and it is over.
+  const nextMorning = new Date(startOfEvent({ event_date: dayAhead(3), starts_at: '05:30' }, 'America/New_York'));
+  assert.deepStrictEqual([...new Set((await nightsNear({ lat, lng }, { now: nextMorning, over21: true })).map((n) => n.name))], ['Next Day Hall']);
 });
 
 test('a point that is not one is refused, and so is a visitor with no account', async () => {
