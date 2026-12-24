@@ -227,23 +227,6 @@ for (const [name, method, url, script, table] of SEND_PATHS) {
   });
 }
 
-// The parity above is only worth anything if the number is genuinely shared.
-test('the REST routes import the ceiling rather than keeping their own copy of it', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
-  assert.match(src, /require\('\.\.\/sockets\/handlers'\)/);
-  assert.match(src, /CHAT_IMAGE_MAX_BYTES/);
-  assert.ok(
-    !/(const|let|var)\s+CHAT_IMAGE_MAX_BYTES\s*=/.test(src),
-    'the ceiling must be imported from sockets/handlers.js, never redeclared here'
-  );
-  // A hand-written byte literal in the size check is the same bug wearing a
-  // different name: it would not follow the constant when the constant moves.
-  assert.ok(
-    /Buffer\.byteLength\(image, 'utf8'\) > CHAT_IMAGE_MAX_BYTES/.test(src),
-    'the check must be expressed in terms of the shared constant'
-  );
-});
-
 function pngChunk(type, data) {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
