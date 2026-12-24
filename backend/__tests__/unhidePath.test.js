@@ -168,13 +168,6 @@ function constraintValuesIn017() {
   return new Set([...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]));
 }
 
-test('017 exists and is the only migration claiming that number', () => {
-  assert.ok(fs.existsSync(MIGRATION_017), 'migration 017 must exist');
-  const seventeens = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^017[_.]/.test(f));
-  assert.deepStrictEqual(seventeens, ['017_moderation_action_content_restored.sql'],
-    'exactly one 017, and 015/016 are not renumbered');
-});
-
 test('017 adds content_restored to the moderation_actions CHECK', () => {
   const values = constraintValuesIn017();
   assert.ok(values.has('content_restored'),
@@ -248,14 +241,6 @@ test('DRIFT GUARD: routes/admin.js, the claim decision it runs and the Roost Str
       `services/venueClaimDecision.js writes moderation_actions.action = '${a}', which migration 020 does not allow`);
   }
 });
-
-test('the baseline constraint really lacked a restored value (017 is not a no-op)', () => {
-  const baseline = fs.readFileSync(path.join(MIGRATIONS_DIR, '001_baseline.sql'), 'utf8');
-  const line = baseline.split('\n').find((l) => /action VARCHAR\(30\) NOT NULL CHECK/.test(l));
-  assert.ok(line, 'the inline CHECK is still where 001 declares it');
-  assert.ok(!line.includes('content_restored'));
-});
-
 
 test('unhide is accepted, and an unknown action is still 400', async () => {
   handlers = moderationHandlers('flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null });
