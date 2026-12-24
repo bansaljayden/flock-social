@@ -52,6 +52,13 @@ test('replying over a retired reply makes the new reply live without a reload', 
   expect(handler).toMatch(/reply_needs_review: updated\.venue_reply != null && updated\.venue_replied_at == null,/);
 });
 
+test('a free owner opens on promotions the first time, and only from the tab nobody chose', () => {
+  const app = read('App.js');
+  const load = app.slice(app.indexOf('getVenueProfile().then(async (p) => {'), app.indexOf('setVenueTierEndsAt(p.tier_expires_at || null);'));
+  const body = load.slice(load.indexOf('if (!venueFirstTabRef.current) {'));
+  expect(body).toMatch(/^if \(!venueFirstTabRef\.current\) \{\s*venueFirstTabRef\.current = true;\s*if \(p\.tier === 'free'\) setVenueTab\(\(tab\) => \(tab === 'analytics' \? 'promotions' : tab\)\);/);
+});
+
 test('the analytics tab waits for the plan instead of opening on the paywall', () => {
   // venueTier is 'free' in App.js until GET /api/venue-profile answers, and the tab drew
   // the Premium lock on that default, then snapped to the real tab.

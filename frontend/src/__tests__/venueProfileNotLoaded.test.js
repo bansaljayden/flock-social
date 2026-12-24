@@ -146,7 +146,7 @@ function opened(answer, { role = 'venue_owner', stillOpen = true, editing = {} }
   const list = jest.fn(async () => true);
   const scope = {
     currentScreen: 'venueDashboard', venueDashProfileLoaded: false,
-    venueProfileReadRef: { current: 0 }, venueEditingRef: { current: editing }, venueDashOpenRef: { current: stillOpen },
+    venueProfileReadRef: { current: 0 }, venueEditingRef: { current: editing }, venueDashOpenRef: { current: stillOpen }, venueFirstTabRef: { current: false }, setVenueTab: () => {},
     authUser: { role }, venueOnboardingData: {},
     venueReadSaysNone: new Function(`return ${none};`)(),
     getVenueProfile: answer,
