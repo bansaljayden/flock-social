@@ -2,6 +2,7 @@
 // is the control on money, as utils/placesBudget.js is for Google Places.
 
 const usageStore = require('./usageStore');
+const accountId = require('../utils/accountId');
 
 const userRateLimits = new Map();
 
@@ -15,14 +16,6 @@ const EVICT_TARGET = 18000;
 // The UTC day an instant falls in, now unless told otherwise.
 function todayKey(nowMs = Date.now()) {
   return new Date(nowMs).toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
-}
-
-// A positive integer or nothing. Number(null), Number('') and Number([]) are all 0, so a loose
-// check would give every unknown caller one shared allowance.
-function accountKey(userId) {
-  if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 // Age is the wrong key, because an attacker spends their allowance and only THEN floods
@@ -41,7 +34,7 @@ function checkUserRateLimit(userId, dailyLimit = PREMIUM_DAILY_LIMIT) {
   const now = Date.now();
   const key = todayKey(now);
 
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) {
     return { allowed: false, reason: 'identity', error: 'hold up, gimme a sec' };
   }
@@ -80,7 +73,7 @@ function checkUserRateLimit(userId, dailyLimit = PREMIUM_DAILY_LIMIT) {
 
 // Hands one daily chirp back.
 function refundTurn(userId, chargeDay) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return;
   const limit = userRateLimits.get(id);
   if (!limit) return;
@@ -93,7 +86,7 @@ function refundTurn(userId, chargeDay) {
 
 // How many Birdie messages this user has used today (0 if none or stale day).
 function getUsedToday(userId, nowMs = Date.now()) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return 0;
   const limit = userRateLimits.get(id);
   if (!limit || limit.day !== todayKey(nowMs)) return 0;
@@ -206,7 +199,7 @@ function persistDay(id) {
 // Loads one stored row for TODAY (UTC) into both ledgers; a row for any other day is
 // ignored.
 function __hydrate(row) {
-  const id = accountKey(row && row.user_id);
+  const id = accountId(row && row.user_id);
   const day = todayKey();
   if (id === null || !row || row.period !== day) return false;
   const usedNum = Number(row.used);
@@ -252,7 +245,7 @@ function allowGeminiCall(userId, tokens) {
   if (!Number.isInteger(tokens) || tokens < 1) {
     throw new Error(`birdieUsage: tokens must be a positive integer, got ${String(tokens)}`);
   }
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return false;
   if (tokens > PER_USER_HOURLY_TOKENS) return false;
 
@@ -279,7 +272,7 @@ function allowGeminiCall(userId, tokens) {
 
 /** True the estimate up after the call, from the SDK's usageMetadata. */
 function settleGeminiCall(userId, estimatedTokens, actualTokens) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return 0;
   if (!Number.isFinite(actualTokens) || !Number.isFinite(estimatedTokens)) return 0;
   const delta = Math.ceil(actualTokens - estimatedTokens);
@@ -297,7 +290,7 @@ function settleGeminiCall(userId, estimatedTokens, actualTokens) {
 function geminiSpendStatus(userId) {
   rollGeminiDay();
   const now = Date.now();
-  const id = accountKey(userId);
+  const id = accountId(userId);
   const entry = id === null ? null : geminiUserSpend.get(id);
   const hourUsed = entry ? liveHourTokens(entry, now) : 0;
   const dayUsed = entry && entry.day === geminiDayKey ? entry.dayTokens : 0;

@@ -1,6 +1,7 @@
 // Daily spending limits on billed Google Places calls.
 
 const { msUntilUtcMidnight } = require('./retryAfter');
+const accountId = require('./accountId');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -28,14 +29,6 @@ let photoDayCount = 0;
 
 function utcDay() {
   return new Date().toISOString().slice(0, 10);
-}
-
-// '5' and 5 are the same user and must share one bucket.
-function keyOf(userId) {
-  // Only a number or a numeric string is an id.
-  if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 function assertCost(cost) {
@@ -78,7 +71,7 @@ function allowPlacesSearch(userId, cost = 1) {
   // programming error.
   assertCost(cost);
   const units = cost;
-  const id = keyOf(userId);
+  const id = accountId(userId);
   if (id === null) return false;
 
   rollDay();
@@ -130,7 +123,7 @@ function placesRetryAfter(userId, cost = 1) {
     return { leg: 'global-day', ms: msUntilUtcMidnight() };
   }
 
-  const id = keyOf(userId);
+  const id = accountId(userId);
   // An unidentifiable caller is refused forever rather than throttled, so there
   // is no honest window to report. The route says so instead of inventing one.
   if (id === null) return { leg: 'identity', ms: 0 };
@@ -160,7 +153,7 @@ function globalPlacesRetryAfter(cost = 1) {
 function placesBudgetStatus(userId) {
   rollDay();
   const now = Date.now();
-  const id = keyOf(userId);
+  const id = accountId(userId);
   const hits = id === null ? [] : (userHits.get(id) || []).filter((t) => now - t < HOUR_MS);
   return {
     day: dayKey,
@@ -189,7 +182,7 @@ function __resetPlacesBudget({ keepUsers = false } = {}) {
 
 function refundPlacesSearch(userId, units = 1) {
   assertCost(units);
-  const id = keyOf(userId);
+  const id = accountId(userId);
   if (id === null) return 0;
   const hits = userHits.get(id) || [];
   const returned = Math.min(units, hits.length);

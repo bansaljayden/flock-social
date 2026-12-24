@@ -1,4 +1,5 @@
 // Identity is the authenticated numeric user id and nothing else.
+const accountId = require('./accountId');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -35,18 +36,9 @@ function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }
     }
   }
 
-  function keyOf(userId) {
-    // Only a number or a numeric string is an id.
-    if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-    const n = Number(userId);
-    // '5' and 5 must land in the same bucket, and anything that is not a real id is
-    // denied rather than given a free lane.
-    return Number.isInteger(n) && n > 0 ? n : null;
-  }
-
   // Consumes one unit if there is one. Returns true when the caller may proceed.
   function allow(userId) {
-    const id = keyOf(userId);
+    const id = accountId(userId);
     if (id === null) return false;
     const now = Date.now();
     if (now - lastPrune > PRUNE_INTERVAL_MS || entries.size > maxEntries) prune(now);
@@ -70,7 +62,7 @@ function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }
 
   // Non-consuming read, for tests and diagnostics.
   function remaining(userId) {
-    const id = keyOf(userId);
+    const id = accountId(userId);
     if (id === null) return { hourly: 0, daily: 0 };
     const now = Date.now();
     const e = entries.get(id);
@@ -84,7 +76,7 @@ function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }
 
   // How long until allow() would say yes again, in milliseconds.
   function retryAfterMs(userId) {
-    const id = keyOf(userId);
+    const id = accountId(userId);
     if (id === null) return 0;
     const e = entries.get(id);
     if (!e) return 0;

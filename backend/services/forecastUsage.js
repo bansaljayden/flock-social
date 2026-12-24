@@ -1,5 +1,6 @@
 // Monthly per-user meter for crowd levels AND the AI crowd forecast.
 const usageStore = require('./usageStore');
+const accountId = require('../utils/accountId');
 
 const FREE_MONTHLY_FORECASTS = 30;
 
@@ -10,29 +11,16 @@ function monthKey() {
   return new Date().toISOString().slice(0, 7); // YYYY-MM
 }
 
-// Why it matters even though every caller today passes a number: this is a Map
-// keyed by whatever it is handed, so the moment ONE call site reaches it with a
-// string id (a route param, a socket payload, a JSON body — the shapes user ids
-// arrive in everywhere else in this repo) that spelling gets its own fresh
-// allowance, and the same person can spend the free tier twice. It also stops
-// `undefined` from becoming a single shared bucket that every unidentified
-// caller in the process draws down together.
-function accountKey(userId) {
-  if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 // A venue already viewed this month is free to view again.
 function hasViewed(userId, placeId) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null || typeof placeId !== 'string' || !placeId) return false;
   const rec = usage.get(id);
   return !!(rec && rec.month === monthKey() && rec.venues && rec.venues.has(placeId));
 }
 
 function getUsedThisMonth(userId) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return 0;
   const rec = usage.get(id);
   if (!rec || rec.month !== monthKey()) return 0;
@@ -49,7 +37,7 @@ function persist(id, rec) {
 
 // Call this only when a free (non-premium) user is actually consuming a gated forecast.
 function recordView(userId, placeId) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return 0;
   const venue = typeof placeId === 'string' && placeId ? placeId : null;
   const month = monthKey();
@@ -69,7 +57,7 @@ function recordView(userId, placeId) {
 
 // Loads one stored row for the CURRENT month; a row for any other month is ignored.
 function __hydrate(row) {
-  const id = accountKey(row && row.user_id);
+  const id = accountId(row && row.user_id);
   if (id === null || !row || row.period !== monthKey()) return false;
   const used = Number(row.used);
   const count = Number.isInteger(used) && used > 0 ? used : 0;

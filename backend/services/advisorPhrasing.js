@@ -10,6 +10,7 @@ const {
 } = require('./kindForecast');
 const { boolFlag, warnOnce } = require('./entitlements');
 const { upstreamSignal } = require('../utils/upstream');
+const accountId = require('../utils/accountId');
 
 // Ids must never contain digits: the valve rejects any digit in raw model output,
 // placeholders included.
@@ -176,17 +177,9 @@ const CHARGE_OK = 'ok';
 const CHARGE_CEILING = 'ceiling';
 const CHARGE_UNAVAILABLE = 'unavailable';
 
-// Copied in intent from birdieUsage.accountKey: '5' and 5 share one bucket,
-// anything unidentifiable is refused rather than handed a free lane.
-function accountKey(userId) {
-  if (typeof userId !== 'number' && typeof userId !== 'string') return null;
-  const n = Number(userId);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 // Charge the per-venue meters for one phrased answer, BEFORE the call.
 async function allowVenuePhrasing(userId, tokens) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return CHARGE_UNAVAILABLE;
   if (!Number.isInteger(tokens) || tokens < 1) return CHARGE_UNAVAILABLE;
   if (tokens > PER_VENUE_DAILY_TOKENS) return CHARGE_UNAVAILABLE;
@@ -211,7 +204,7 @@ async function allowVenuePhrasing(userId, tokens) {
 }
 
 async function allowVenueQuestion(userId, tokens) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return CHARGE_UNAVAILABLE;
   if (!Number.isInteger(tokens) || tokens < 1) return CHARGE_UNAVAILABLE;
   if (tokens > PER_VENUE_DAILY_TOKENS) return CHARGE_UNAVAILABLE;
@@ -237,7 +230,7 @@ async function allowVenueQuestion(userId, tokens) {
 // Twenty attempts and a venue has spent its whole day on zero answers, having been
 // invited to retry each time.
 function releaseVenueReservation(userId, { tokens, questions = 0, answers = 0 }) {
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id === null) return;
   if (!Number.isInteger(tokens) || tokens < 0) return;
   pool.query(
@@ -278,7 +271,7 @@ function settleTokens(userId, estimated, actual) {
   // upstream billed it whether or not we read the answer.
   const delta = Math.ceil(actual - estimated);
   if (delta === 0) return;
-  const id = accountKey(userId);
+  const id = accountId(userId);
   if (id !== null) {
     // GREATEST pins the row at zero so a downward settle can never hand a venue free
     // budget it never spent.
