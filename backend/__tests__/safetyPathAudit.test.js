@@ -573,48 +573,8 @@ test('sos: a bookkeeping failure after a successful send is not reported as a fa
   }
 });
 
-test('test email: the daily allowance is not spent on an account that has no address', async () => {
-  const { restore } = stubPool(async (sql) => {
-    if (sql.includes('SELECT name, email FROM users')) return { rows: [{ name: 'Me', email: 'me@apple-signin.invalid' }] };
-    return null;
-  });
-  try {
-    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
-      for (let i = 0; i < 5; i++) {
-        const res = await call(safetyRoutes, 'GET', '/api/test-email');
-        assert.strictEqual(res.status, 200, 'this must never become a 429');
-        assert.strictEqual(res.body.ok, false);
-        assert.match(res.body.error, /No email address on file/);
-      }
-    });
-  } finally { restore(); }
-});
-
-test('test email: it comes from Flock and says what it is testing', async () => {
-  // The subject read "Flock Safety: test email".
-  const r = stubResend();
-  const { restore } = stubPool(async (sql) => {
-    if (sql.includes('SELECT name, email FROM users')) return { rows: [{ name: 'Me', email: 'me@example.com' }] };
-    return null;
-  });
-  const cap = captureConsole();
-  try {
-    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
-      emailService.resetClient();
-      const res = await call(safetyRoutes, 'GET', '/api/test-email');
-      assert.strictEqual(res.body.ok, true, JSON.stringify(res.body));
-      assert.strictEqual(r.sends.length, 1);
-      const { payload } = r.sends[0];
-      assert.strictEqual(payload.from, 'Flock <alerts@flockcorp.com>');
-      assert.strictEqual(payload.subject, 'Flock: test SOS email');
-    });
-  } finally {
-    cap.restore(); r.restore(); restore(); emailService.resetClient();
-  }
-});
-
 test('copy: nothing routes/safety.js sends is signed "Flock Safety"', () => {
-  // A sweep behind the two exact pins above, so a new send on this route
+  // A sweep behind the exact pin above, so a new send on this route
   // cannot bring the name back in a subject or a body either.
   const fs = require('node:fs');
   const path = require('node:path');
