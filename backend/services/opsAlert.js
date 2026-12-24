@@ -141,7 +141,6 @@ async function opsAlert({ key, subject, text, push, legs = LEGS, tag = '[ops-ale
 module.exports = {
   opsAlert,
   alertAddresses,
-  adminUserIds,
   pushReached,
   PUSH_TITLE_MAX,
   PUSH_BODY_MAX,
