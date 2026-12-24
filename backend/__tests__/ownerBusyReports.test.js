@@ -335,17 +335,6 @@ test('the live-report SQL projects diverged, so the re-stamp guard can work', ()
     'applyOwnerReport guards on ownerRow.diverged; the column has to be selected');
 });
 
-test('ownerDivergesFromReports is exactly the points constant, exclusive', () => {
-  const blended = cardResult({
-    calibration: { feedbackUsed: true, reportCount: 3, predictionDrift: 0 },
-  });
-  const d = ownerReports.OWNER_DIVERGENCE_POINTS;
-  assert.strictEqual(ownerReports.ownerDivergesFromReports(blended, 42 + d), false);
-  assert.strictEqual(ownerReports.ownerDivergesFromReports(blended, 42 + d + 1), true);
-  assert.strictEqual(ownerReports.ownerDivergesFromReports(cardResult(), 100), false,
-    'no reporters, no divergence — there is nothing to diverge from');
-});
-
 // ── The SQL and the constants cannot drift ──────────────────────────────────
 
 test('the read SQL enforces the same TTL, window and strike count as the constants', () => {

@@ -144,17 +144,6 @@ function liveOwnerReport(row, nowMs) {
   };
 }
 
-// Does a live owner reading disagree with what the 28-day blend said?
-function ownerDivergesFromReports(result, percent) {
-  const cal = result?.calibration;
-  if (!cal?.feedbackUsed) return false;
-  const engine = Number(result.rawEngineScore);
-  const drift = Number(cal.predictionDrift);
-  if (!Number.isFinite(engine) || !Number.isFinite(drift)) return false;
-  return Math.abs(percent - (engine + drift)) > OWNER_DIVERGENCE_POINTS;
-}
-
-// The check above is not that.
 function reportRowTime(row) {
   const raw = row?.created_at;
   if (raw instanceof Date) return raw.getTime();
@@ -308,7 +297,6 @@ module.exports = {
   OWNER_CAPACITY_SQL,
   liveOwnerReport,
   applyOwnerReport,
-  ownerDivergesFromReports,
   assertionWindow,
   contemporaneousReports,
   strikeableDivergence,

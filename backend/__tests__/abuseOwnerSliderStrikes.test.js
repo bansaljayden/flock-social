@@ -249,8 +249,6 @@ test('a busy night history did not predict is not a strike, because the 28-day b
   });
   await settle();
   assert.deepStrictEqual(stamps, [], 'a 28-day-old average is not somebody contradicting a live reading');
-  assert.strictEqual(ownerReports.ownerDivergesFromReports(payload({ reportCount: 3, consensus: 20 }), 95), true,
-    'the blend does disagree, and that is precedence talking, not accountability');
 });
 
 
