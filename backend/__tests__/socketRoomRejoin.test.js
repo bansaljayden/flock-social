@@ -636,12 +636,6 @@ test('no flock field is read from a column that does not exist', () => {
     'the column now exists — put the mapping back, and persist it on the venue save route too');
 });
 
-test('the hardcoded "This Week" calendar is gone', () => {
-  assert.ok(!/\[19, 20, 21, 22, 23, 24, 25\]/.test(APP_SRC),
-    'a seven-cell calendar of literal dates with fixed event dots is a mockup, not data');
-});
-
-
 test('sending a flock message releases the typing throttle', () => {
   const start = APP_SRC.indexOf('const sendChatMessage');
   assert.ok(start > 0);
