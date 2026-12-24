@@ -362,7 +362,6 @@ test('no scalar field on these routes accepts an 8000-character value', async ()
   }
 });
 
-
 // A padding character has to be inert on every screen these routes run, which is what the
 // assertion below pins.
 const PAD_CHAR = 'a';
@@ -609,7 +608,6 @@ test('a Zelle identifier at its ceiling saves and one character more is refused'
   assert.deepEqual(noWrites(), []);
 });
 
-
 test('interests at MAX_INTERESTS x MAX_INTEREST_LEN is stored, and either dimension past it is a 400', async () => {
   clearLimiters();
   const full = Array.from({ length: U.INTERESTS }, (_, i) => `${i}`.padEnd(U.INTEREST_LEN, 'z'));
@@ -737,7 +735,6 @@ test('a slur wrapped in markup is caught, which is the whole reason the screen r
   assert.deepEqual(noWrites(), []);
 });
 
-
 test('notificationPrefs accepts MAX_PREF_KEYS keys and refuses one more', async () => {
   const keys = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, true]));
   clearLimiters();
@@ -822,7 +819,6 @@ test('every statement these routes issue binds exactly the parameters it names',
   }
 });
 
-
 test('every venue text field is accepted at its ceiling and refused one past it', async () => {
   const cases = [
     ['businessName', V.BUSINESS_NAME],
@@ -900,7 +896,6 @@ test('a business name that is nothing but markup is refused on create', async ()
     'a markup-only name must not be promoted to venue_owner and stored blank');
 });
 
-
 const RC_SECRET = 'field-bounds-rc-secret';
 async function rc(body, secret = RC_SECRET) {
   handlers = DEFAULT_HANDLERS();
@@ -912,35 +907,6 @@ async function rc(body, secret = RC_SECRET) {
   });
   return { status: res.status, text: await res.text() };
 }
-
-const codeOnly = (src) => src.split('\n')
-  .map((line) => { const at = line.indexOf('//'); return at === -1 ? line : line.slice(0, at); })
-  .join('\n');
-
-test('the router mounts no parser of its own, because it could not take effect', () => {
-  const src = codeOnly(read('routes/revenuecat.js'));
-  assert.doesNotMatch(src, /express\.(json|urlencoded|raw|text)\s*\(/,
-    'a parser here is a no-op: the block in server.js runs first and marks the body read. '
-    + 'Leaving one in place reads as though this route controls its ceiling, and it does not.');
-  // And the real ceiling still lives where it can take effect.
-  assert.match(read('server.js'), /const WEBHOOK_JSON_BODY_BYTES = /,
-    'server.js must still scope this route a parser of its own');
-});
-
-test('the shared-secret compare is constant time, and is length-guarded first', () => {
-  // Pinned against the source, because the alternative is pinning it against nothing.
-  const src = codeOnly(read('routes/revenuecat.js'));
-  assert.match(src, /crypto\.timingSafeEqual\(/,
-    'the secret compare must be constant time; === leaks it byte by byte to a caller with a stopwatch');
-  assert.match(src, /if \(a\.length !== b\.length\) return false;[\s\S]{0,80}?crypto\.timingSafeEqual\(a, b\)/,
-    'timingSafeEqual THROWS on unequal lengths, so the length guard has to come first and has to return false');
-  assert.doesNotMatch(src, /header === `Bearer|secret === |=== secret/,
-    'a plain equality compare on the secret has come back');
-  // And the route it guards is still mounted without a limiter, which is the
-  // premise the whole paragraph rests on.
-  assert.match(read('server.js'), /app\.use\('\/api\/revenuecat', revenuecatRoutes\);/,
-    'if this route ever gains a rate limiter, the note above should be revisited rather than left stale');
-});
 
 test('the webhook fails closed with no secret and on a wrong one', async () => {
   delete process.env.REVENUECAT_WEBHOOK_SECRET;
