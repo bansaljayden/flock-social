@@ -2,11 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { NO_MODEL } = require('./helpers/trainedModel');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'paid-call-budgets-test-secret';
 // Captured at module load by badge / publicCrowd / venueSearch / crowd / ai.
@@ -27,7 +27,7 @@ test.after(() => pinnedClock.restore());
 const placesBudget = require('../utils/placesBudget');
 const {
   allowPlacesSearch, allowGlobalPlacesCall, placesBudgetStatus, __resetPlacesBudget,
-  GLOBAL_DAILY, PER_USER_HOURLY,
+  PER_USER_HOURLY,
 } = placesBudget;
 
 // Spend the whole day the way ~200 real accounts would.
@@ -151,7 +151,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- routers (required AFTER every stub above) ------------------------------
 const badgeRouter = require('../routes/badge');
@@ -172,15 +171,7 @@ app.use('/api/crowd', crowdRouter);
 app.use('/api/weather', weatherRouter);
 app.use('/api/ai', aiRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   __resetPlacesBudget();
@@ -198,7 +189,7 @@ test.beforeEach(() => {
 });
 
 async function get(pathname, opts) {
-  const res = await realFetch(`${base}${pathname}`, opts);
+  const res = await realFetch(`${api.base}${pathname}`, opts);
   const text = await res.text();
   let body = null;
   try { body = JSON.parse(text); } catch { body = text; }
@@ -212,7 +203,6 @@ async function post(pathname, payload) {
     body: JSON.stringify(payload),
   });
 }
-
 
 test('the venue badge charges the shared ceiling and stops when it is spent', async () => {
   handlers.push([/FROM venue_profiles/, () => ({ rows: [{ '?column?': 1 }], rowCount: 1 })]);
@@ -275,7 +265,6 @@ test('an unauthenticated surface and a logged-in user draw down one ledger', asy
   assert.strictEqual(placesBudgetStatus(1).globalUsed, afterBadge + 1,
     'both doors must count into the same daily total');
 });
-
 
 // Each alternatives test uses a place id of its own, and beforeEach clears the route's
 // module-level caches as well.
@@ -350,7 +339,6 @@ test('a caller with one unit left cannot start a two-call request', async () => 
   assert.strictEqual(googleCalls.length, 0);
   assert.strictEqual(placesBudgetStatus(7).globalUsed, before, 'a refused charge costs nothing');
 });
-
 
 test('GET /api/weather identifies its caller so the per-user ceiling applies', async () => {
   const res = await get('/api/weather?lat=39.74&lon=-104.98');
@@ -497,7 +485,6 @@ test('an id that cannot be a Google place id is refused before any charge or cal
   assert.strictEqual(placesBudgetStatus(7).globalUsed, 0);
 });
 
-
 function chatBody() {
   return { messages: [{ role: 'user', text: "what's the move tonight" }] };
 }
@@ -552,7 +539,6 @@ test('a transient 429 still gets its one retry', async () => {
   assert.strictEqual(res.status, 200);
   assert.strictEqual(sendCalls.length, 2);
 });
-
 
 const DENVER = {
   place_id: 'PLACE_A', types: ['bar'], rating: 4.4, price_level: 2,
@@ -633,7 +619,6 @@ test('venue coordinates reach the feature vector', { skip: NO_MODEL }, () => {
     'a New York November evening is not an equatorial one');
 });
 
-
 test('the feedback hour window wraps midnight instead of clamping at it', () => {
   // Friday 23:00 (day 5) — its neighbours are Friday 22:00 and SATURDAY 00:00.
   assert.deepStrictEqual(feedbackWindow(5, 23), [[5, 22], [5, 23], [6, 0]]);
@@ -691,7 +676,6 @@ test('a model with no climatology falls back rather than inventing a temperature
   // the same global fill prepare_features.add_climate_anomaly uses.
   assert.ok(Number.isFinite(mlInternals.climateNorm(-89, 7)));
 });
-
 
 test('a cold request reserves both units before the first call, and a warm search hands one back', async () => {
   const first = await get('/api/crowd/PLACE_ALT_REFUND_A/alternatives?localHour=20&localDay=5');

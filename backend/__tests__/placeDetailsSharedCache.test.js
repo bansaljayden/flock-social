@@ -3,8 +3,8 @@
 const test = require('node:test');
 if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'place-details-shared-cache-test-secret';
 // Captured at module load by the routers; the shared cache reads it per call.
@@ -116,7 +116,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- routers (required AFTER every stub above) ------------------------------
 const venueSearchRouter = require('../routes/venueSearch');
@@ -129,15 +128,7 @@ app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 app.use('/api/crowd', crowdRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   __resetPlacesBudget();
@@ -162,18 +153,13 @@ function deferred() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function get(path) {
-  const res = await fetch(`${base}${path}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body, text };
+  return api.call('GET', path);
 }
 
 let n = 0;
 const uniqueId = () => `ChIJshared_detail_${String(++n).padStart(4, '0')}`;
 
 const charged = () => placesBudgetStatus(7).globalUsed;
-
 
 test('the pair the client actually fires costs ONE Place Details call and ONE ledger unit', async () => {
   const placeId = uniqueId();
