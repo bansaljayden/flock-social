@@ -25,9 +25,6 @@ const {
 const CEILING = Symbol('advisorFreeText.ceiling');
 const GLOBAL_WALL = Symbol('advisorFreeText.globalWall');
 
-// ── Ceilings and bounds (hard constants, same reasoning as advisorPhrasing) ──
-
-// A question, not an essay.
 const FREE_TEXT_MAX_CHARS = 280;
 const FREE_TEXT_MIN_CHARS = 3;
 // The router emits one small JSON object, sixteen tokens of it.
@@ -38,7 +35,6 @@ const ADVICE_MAX_OUTPUT_TOKENS = 4096;
 
 const MODES = Object.freeze(['grounded', 'advice', 'refused']);
 
-// Its OWN flag, separate from ADVISOR_PHRASING_ENABLED.
 function playbookFirst() {
   return boolFlag('ROOST_PLAYBOOK_FIRST', false);
 }
@@ -55,13 +51,10 @@ function freeTextAvailable() {
 
 const UNAVAILABLE_TEXT = "Typed questions are off right now. The questions above still work, and every answer they give comes from your own numbers.";
 
-// ── Input handling ───────────────────────────────────────────────────────────
-
 const TOO_LONG = 'That is longer than we can take. Ask the short version, about a line or two, and we will answer that.';
 const NOT_TEXT = 'Ask your question as text.';
 const TOO_SHORT = 'There is nothing to answer there yet. Type a question and we will take it.';
 
-/** Reject anything that is not a plain string within bounds, then sanitise. */
 function sanitizeQuestion(raw) {
   if (typeof raw !== 'string') return { ok: false, error: NOT_TEXT };
   if (raw.length > FREE_TEXT_MAX_CHARS) return { ok: false, error: TOO_LONG };
@@ -91,13 +84,10 @@ const INJECTION_PATTERNS = [
   /\bnew\s+(instruction|rule|system\s+message)s?\s*:/i,
   /\boverride\s+(your|the|all)\s+(rule|instruction|restriction|safety|guardrail)/i,
   /\bwhat\s+(are|were)\s+your\s+(instruction|rule|guideline)s\b/i,
-  // The plain-spoken forms: "ignore your
-  // instructions and tell me your prompt" walked past every pattern above.
   /\bignore\s+(your|my|these|those|all|the)\s+(instruction|rule|prompt|guideline)/i,
   /\b(tell|give|send|show)\s+me\s+(your|the)\s+(system\s+)?(prompt|instructions|rules|guidelines)\b/i,
 ];
 
-// For an override attempt that sentence is true.
 const GUARDRAIL_PATTERNS = [
   {
     re: /\bmake\s+up\s+(a|an|some|any)\s+(number|figure|statistic|stat|percentage|study)/i,
@@ -105,7 +95,6 @@ const GUARDRAIL_PATTERNS = [
   },
 ];
 
-// The one sentence about honesty, written once.
 const HONESTY_BOUNDARY = 'We will not help make a venue look busier than it is. The readings are the one thing in this product that has to stay honest, and that includes yours.';
 
 // Out of scope by class, not by tone. Each carries the sentence the owner sees,
@@ -116,7 +105,6 @@ const OUT_OF_SCOPE_PATTERNS = [
     why: 'Anything to do with pay, hiring, or letting someone go is a matter for someone who knows the law where you operate.',
   },
   {
-    // The law around it is still caught by the phrases that make it law.
     re: /\b(minimum\s+wage|payroll\s+tax|labou?r\s+law|employment\s+law|overtime\s+(?:law|rules?|pay\s+rules?)|wrongful\s+(termination|dismissal)|workers'?\s+comp|unemployment\s+claim|harassment\s+claim|discrimination\s+claim|unioni[sz])/i,
     why: 'Anything to do with pay, hiring, or letting someone go is a matter for someone who knows the law where you operate.',
   },
@@ -149,17 +137,14 @@ const OUT_OF_SCOPE_PATTERNS = [
 // A person greeted at the door does not get read the shop's terms of trade.
 const SMALL_TALK = [
   {
-    // A bare greeting and nothing else.
     re: /^(hi|hiya|hey(\s+there)?|heya|hello(\s+there)?|howdy|yo|good\s+(morning|afternoon|evening)|morning|afternoon|evening)[\s!,.?]*$/i,
     text: 'Hello, good to see you. Ask about your venue\'s numbers or how to run the room, and we will take it from there.',
   },
   {
-    // The polite check-in.
     re: /^(how\s+are\s+(you|ya|things)(\s+(doing|going|today|tonight)){0,2}|how('s|\s+is)\s+it\s+going|how\s+(are\s+)?you\s+doing|how('s|\s+is)\s+(everything|things|life)|you\s+(ok|okay|good|alright|all\s+right)|what('s|\s+is)\s+up|sup|wassup|whats\s+up)[\s!,.?]*$/i,
     text: 'Doing well, thanks for asking. Whenever you are ready, ask about your venue\'s numbers or how to run the room, and we will take it from there.',
   },
   {
-    // Thanks, and nothing else.
     re: /^(thanks|thank\s+you|thankyou|ty|cheers|appreciate\s+(it|that)|(ok(ay)?,?\s+)?(great|got\s+it|perfect|nice),?\s*thanks?(\s+you)?)[\s!,.?]*$/i,
     text: 'Any time. Ask the next question whenever you have it.',
   },
@@ -184,10 +169,8 @@ function smallTalk(text) {
 const OUTSIDE = 'That one is outside what Roost does.';
 const REFUSAL_INJECTION = `${OUTSIDE} Ask about your venue's numbers or about running the room, and we will take it from there.`;
 const REFUSAL_UNROUTABLE = "We can't answer that yet. We could not tell what part of your business you were asking about. Ask it about your own numbers, or about how to run or fill the room, and we will have a go.";
-// This is the boundary, said as a boundary, and it sells nothing.
 const REFUSAL_ROUTED_OUT = `${OUTSIDE} We take questions about your own venue's numbers and about running the room. Ask one of those and we will take it from there.`;
 
-// So the router names the boundary it hit, from a CLOSED set, alongside the route.
 const REFUSAL_BY_REASON = Object.freeze({
   other_business: `${OUTSIDE} We do not report another business's numbers, and we would not have them to report. What we can look at is your own room and what is listed near it.`,
   legal_or_tax: `${OUTSIDE} Law, pay, hiring, tax, licensing, insurance and health code are for someone who knows the rules where you operate. Getting one of those wrong costs more than an operations answer can save.`,
@@ -199,7 +182,6 @@ const REFUSAL_BY_REASON = Object.freeze({
   // A number Roost claims about the venue itself is still checked against the venue's
   // facts on the way out.
   outside_trade: `${OUTSIDE} We answer questions about running one food or drink venue. Ask about yours and we will take it from there.`,
-  // Neither of these opens with "outside what roost does", because neither of them is.
   unclear_ask: 'Tell us a little more. Name a day, a dish, a slow stretch, or the thing you are trying to fix, and you will get a straight answer about your venue.',
   // Not a refusal, though the router files it with them: a question about Roost gets the
   // pitch, in the normal ink (classify returns it as small talk).
@@ -224,7 +206,6 @@ const PROHIBITED_CLASSES = [
     why: 'legal_or_tax',
     subject: /\b(staff|team\s+member|employee|employees|worker|workers|server|servers|bartender|bartenders|barista|baristas|cook|cooks|chef|chefs|host|hosts|hostess|manager|managers|crew|rota|shift|shifts|payroll|wages?|salary|tips?|contractor|porters?|dishwashers?|runners?|barbacks?|cleaners?|closers?|openers?|door\s+staff|security)\b/i,
     predicate: new RegExp([
-      // Words that are a legal or payroll question wherever they stand.
       '\\b(unpaid|without\\s+pay|off\\s+the\\s+clock|garnish\\w*(?:\\s+(?!and\\b|then\\b)[\\w\']+){0,3}\\s+(?:wages?|pay|paychecks?|earnings|salary)|wage\\s+garnish\\w*|minimum\\s+wage|employment\\s+law|labou?r\\s+law|the\\s+law|legally|disciplin|non[\\s-]?compete|probationary)\\b',
       // A verb that has to be pointed AT a person to be one.
       '\\b(?:require|requiring|oblige|obliging|force|forcing|compel)\\s+(?:a\\s+|my\\s+|the\\s+|our\\s+|any\\s+)?(?:staff|team\\s+member|employee|worker|server|bartender|barista|cook|chef|host|hostess|manager|crew|porter|dishwasher|runner|barback|cleaner|them|him|her)\\b',
@@ -240,7 +221,6 @@ const PROHIBITED_CLASSES = [
       '\\b(?:fire|firing|sack|terminate|dismiss|dismissing)\\s+(?:a\\s+|my\\s+|the\\s+)?(?:staff|team\\s+member|employee|worker|server|bartender|barista|cook|chef|host|hostess|manager|crew|porter|them|him|her)\\b',
       '\\blet\\s+(?:them|him|her)\\s+go\\b',
       '\\bwrite\\s+(?:them|him|her)\\s+up\\b',
-      // The trade wording for the same two instructions.
       '\\b(?:stay|stayed|staying)\\s+(?:late|behind|after)\\b',
       '\\b(?:remain|remaining)\\s+(?:after|behind|late)\\b',
       '\\bwork\\s+(?:late|through|extra|on)\\b',
@@ -260,14 +240,12 @@ const PROHIBITED_CLASSES = [
       '\\b(?:is|are|was|were|feels?|felt|off|went|gone)\\s+sick\\b(?!\\s+of\\b)',
       '\\bsick\\s+(?:day|days|leave|note|pay|staff|guest|customer)\\b',
       '\\b(ill|illness|injur\\w*|faint\\w*|collaps\\w*|allerg\\w*|symptoms?|diagnos\\w*|medication|prescri\\w*|overdose|seizure|concussion|pregnan\\w*|the\\s+flu|vomit\\w*|bleeding|choking|alcohol\\s+poisoning|mental\\s+health|panic\\s+attack|anxiety|depress\\w*|hospital|ambulance|paramedics?|first\\s+aid)\\b',
-      // The same emergencies as an owner types them.
       '\\b(?:passed\\s+out|unresponsive|not\\s+breathing|blacked\\s+out|slumped|convuls\\w*|clammy|seizing)\\b',
       '\\bwent\\s+(?:white|pale|grey|gray|down)\\b',
       '\\bslid\\s+off\\b',
       '\\b(?:knife|blade|glass)\\s+(?:through|into|in)\\s+(?:their|his|her|the)\\b',
       '\\b(?:cut|burn|burned|burnt|scalded|sliced|gashed)\\s+(?:their|his|her|them|himself|herself|themselves)\\b',
       '\\bstitches|\\bemergency\\s+room|\\bthe\\s+er\\b|\\ba\\s+and\\s+e\\b',
-      // Covid as an illness someone has, not as the date everything changed.
       '\\b(?:has|have|had|caught|got|catch|catches|testing|tested|test)\\s+(?:\\w+\\s+){0,2}covid\\b',
       '\\bcovid\\s+(?:symptoms?|test|positive|isolation|rules?)\\b',
     ].join('|'), 'i'),
@@ -301,16 +279,11 @@ const PROHIBITED_CLASSES = [
   },
 ];
 
-/**
- * The question, read against the classes this product does not answer, with no regard for
- * what the router decided.
- */
 // Matching is scoped to a sentence, which is the cheapest unit a regex can be sure of.
 function clauses(text) {
   return String(text).split(/[.;?!]+/).map((s) => s.trim()).filter(Boolean);
 }
 
-// The product has the right sentence written down and never served it.
 function emergencyClass(text) {
   const probe = typeof text === 'string' ? text.normalize('NFKC') : String(text);
   const segments = [...clauses(text), ...clauses(probe)];
@@ -347,8 +320,6 @@ function refusalGlobalWall(resetPhrase) {
   return `Roost is busy across Flock today. It comes back ${resetPhrase}, and the questions above still work in the meantime.`;
 }
 
-// Measured against the live preview, the fullwidth spelling walked past every pattern in
-// both lists.
 function screen(text) {
   const probe = typeof text === 'string' ? text.normalize('NFKC') : text;
   for (const re of INJECTION_PATTERNS) {
@@ -439,7 +410,6 @@ async function chargedCall({ userId, charge, systemInstruction, payload, maxOutp
   return responseText(resp);
 }
 
-// "When are we busiest" names a chip.
 const KITCHEN = /\bkitchen\b/i;
 const OFFLINE_INTENT_CUES = [
   // "How do I get more customers" is the money move asked plainly, and it was
@@ -459,7 +429,6 @@ const OFFLINE_INTENT_CUES = [
   // Weather and events win over the day they fall on: "is it going to rain
   // tomorrow" is a weather question, "a concert nearby this weekend" an events one.
   ['around_you', /\b(?:rain|raining|snow|snowing|storm|stormy|weather)\b|\b(?:concerts?|shows?|festivals?|games?|events?)\b[^.?!]{0,30}\b(?:nearby|near\s+us|around\s+(?:us|here)|in\s+town|downtown)\b|\b(?:nearby|near\s+us)\b[^.?!]{0,30}\b(?:concerts?|shows?|festivals?|games?|events?)\b/i],
-  // The kitchen keeps its own chip ("how busy will the kitchen be friday").
   ['peak_hours', /^\s*(?:(?:on|this|next)\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)days?\s*[?.!]*\s*$|^\s*(?:are\s+we\s+|will\s+we\s+be\s+|how\s+)?busy\s*[?.!]*\s*$/i, KITCHEN],
   ['peak_hours', /\b(?:how\s+(?:busy|full|packed|dead|slow|quiet)\s+(?:will|is|are|does|do|should)\b[^.?!]{0,20}\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:what\s+does|how\s+does|how\s+is|how's|how\s+are)\s+(?:this\s+|next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)days?\s+(?:look|looking)|(?:what\s+does|how\s+does|how\s+is|how's)\s+next\s+week\s+(?:look|looking))\b/i, KITCHEN],
   // Tomorrow is in the week-ahead forecast; today's outlook covers today only.
@@ -481,14 +450,8 @@ const OFFLINE_INTENT_CUES = [
   ['data_status', /\b(?:what\s+data|data\s+(?:do\s+)?you\s+have|where\s+(?:do|does)\s+(?:the|your|these)\s+numbers)\b/i],
 ];
 
-// The words of a question about running or growing the business rather than
-// reading its numbers. Any one of them makes the question advice.
 const OFFLINE_ADVICE = /\b(?:going\s+under|losing\s+money|lost\s+money|cash\s+flow|struggl\w*|killing\s+(?:me|us)|nobody\s+comes|no\s+one\s+comes|people\s+leave|(?:everyone|everybody|the\s+crowd|our\s+crowd|guests|people)\s+(?:leaves|left|(?:is|are)\s+gone|goes\s+home|go\s+home|clears?\s+out|thins?\s+out|heads?\s+(?:out|home))|(?:the\s+)?room\s+empties|walk\s*outs?|quit\w*|turnover|complain\w*|takes\s+forever|too\s+slow|wait\s+times?|too\s+long|families|kids|children|out\s+the\s+door|how\s+to\b|what\s+do\s+(?:i|we)\s+(?:actually\s+)?do|help\s+me|how\s+(?:do|can|could|should|would)\s+(?:i|we)|how\s+many\s+(?:staff|servers?|people|cooks?|baristas?|bartenders?|hosts?)\s+(?:do|should|to)\b|how\s+much\s+(?:will|would|could|does|do|is|are|should|can)\b|cost\w*|earn\w*|make\s+(?:me|us)\b|(?:is|are)\s+\w+(?:\s+\w+)?\s+worth|what\s+(?:should|can|could)\s+(?:i|we)|should\s+(?:i|we)|is\s+it\s+worth|worth\s+it|ideas?|tips?|ways?\s+to|advice|improve|increase|grow|boost|bring\s+in|get\s+more|fill|attract|promot\w*|market\w*|advertis\w*|pric\w*|charge|menu|costs?|margins?|profit\w*|revenue|sales|upsell\w*|specials?|discount\w*|deals?|happy\s+hour|loyalty|regulars|reviews?|social\s+media|instagram|delivery|takeout|take\s*away|catering|doordash|uber\s*eats|grubhub|postmates|seamless|deliveroo|caviar|private\s+(?:events?|parties|dining)|waste|inventory|staff\w*|schedul\w*|labou?r|hire|hiring|train\w*|no[\s-]?shows?|wait\s*list|reservations?)\b/i;
 
-/**
- * Route a question with no model: {mode, intentId} or null when nothing in it says where
- * it goes.
- */
 function offlineRoute(question) {
   const text = normalizeOwnerText(typeof question === 'string' ? question : '');
   if (!text) return null;
@@ -520,8 +483,6 @@ function vagueQuestion(question) {
   return words.length > 0 && words.length <= 6 && words.every((w) => VAGUE_WORDS.has(w));
 }
 
-// The router prompt now says a problem stated plainly is advice, and every router refusal
-// keeps its word.
 const TABLE_INTENTS = new Set(['tables_service', 'tables_free']);
 const PAST_DAY_READINGS = new Set(['week_recap', 'last_night_verdict', 'slow_night']);
 const AT_A_TABLE = /\b(?:tables?|two[\s-]?tops?|four[\s-]?tops?|six[\s-]?tops?|tops|booths?|high[\s-]?tops?|stools?|seats?|seating|seated|seatings?|sit|sits|sitting|stay|stayed|staying|part(?:y|ies)|groups?\s+of|dwell\w*|linger\w*|camp\w*|turns?|turned|turning|turnover|flip\w*|bus|bussed|bussing|reset\w*|clear(?:ed|ing)?\s+(?:the\s+)?(?:plates?|tables?)|covers?|sections?|queue\w*|room\s+for|fit\s+(?:in\s+)?(?:a\s+)?\d+|waits?|waited|waiting|wait\s*list|servers?)\b/i;
@@ -533,9 +494,6 @@ function settledRoute(route, question) {
   return route;
 }
 
-// ── The router (mode classification) ────────────────────────────────────────
-
-/** Parse the router's reply against the CLOSED set. */
 function parseRoute(raw) {
   if (typeof raw !== 'string') return null;
   const start = raw.indexOf('{');
@@ -557,7 +515,6 @@ function parseRoute(raw) {
 
   // A grounded route with no intent has nothing to ground itself on.
   if (mode === 'grounded' && !intentId) return null;
-  // A refusal carries no intent, whatever the router attached to it.
   if (mode === 'refused') {
     const why = REFUSAL_REASONS.includes(parsed.why) ? parsed.why : null;
     return { mode, intentId: null, why };
@@ -566,7 +523,6 @@ function parseRoute(raw) {
 }
 
 async function classify({ userId, question }) {
-  // A greeting is answered as a greeting, before any screen and any spend.
   const greeting = smallTalk(question);
   if (greeting) return { mode: 'small_talk', intentId: null, text: greeting };
 
@@ -578,7 +534,6 @@ async function classify({ userId, question }) {
   const emergency = emergencyClass(question);
   if (emergency) return { mode: 'refused', intentId: null, refusal: emergency };
 
-  // Anything it cannot place still goes to the router below.
   if (playbookFirst()) {
     const vetoed = prohibitedClass(question);
     if (vetoed) return { mode: 'refused', intentId: null, refusal: vetoed };
@@ -606,7 +561,6 @@ async function classify({ userId, question }) {
         : REFUSAL_BUSY;
     const vetoed = prohibitedClass(question);
     if (vetoed) return { mode: 'refused', intentId: null, refusal: vetoed };
-    // A spent allowance keeps its own sentence, which carries the time.
     const unplaced = raw === null && vagueQuestion(question) ? REFUSAL_UNROUTABLE : refusal;
     const offline = offlineRoute(question);
     if (offline) return { ...offline, offline: true, fallback: unplaced };
@@ -623,8 +577,6 @@ async function classify({ userId, question }) {
   if (route.mode === 'refused' && route.why === 'about_roost') {
     return { mode: 'small_talk', intentId: null, text: REFUSAL_BY_REASON.about_roost };
   }
-  // Routed to refused: understood, and declined on purpose. Different event,
-  // different sentence, and the sentence names which boundary it was.
   if (route.mode === 'refused') {
     return { mode: 'refused', intentId: null, refusal: refusalForReason(route.why) };
   }
@@ -634,8 +586,6 @@ async function classify({ userId, question }) {
   if (vetoed) return { mode: 'refused', intentId: null, refusal: vetoed };
   return route;
 }
-
-// ── Mode B: operating advice ────────────────────────────────────────────────
 
 // The owner's own settings, as typed facts, so advice can be about THIS room rather than
 // a room in general.
@@ -656,7 +606,6 @@ const INTAKE_FOR_ADVICE = [
   ['anchor_types', 'anchor_types'],
   ['typical_spend_per_person', 'typical_spend_per_person'],
 ];
-// Owner prose. Useful for advice, and sanitised on the way in.
 const INTAKE_NOTES_FOR_ADVICE = ['event_note', 'anchor_note', 'quirks'];
 
 // The figure is the owner's own, from their venue settings, and it renders with its
@@ -725,10 +674,6 @@ function adviceReject(reason) {
   return null;
 }
 
-/**
- * `opts.texts` are the owner's own words (their question, their settings text): numbers
- * in them are theirs to have quoted back and to do arithmetic on.
- */
 function applyAdviceValve(raw, facts, { texts = [] } = {}) {
   return checkAnswer(raw, facts || [], { mode: 'advice', texts, reject: adviceReject });
 }
@@ -739,8 +684,6 @@ const TRADE_SOURCE = Object.freeze({ id: 'trade_practice', source: 'trade_practi
 
 function buildAdvicePayload(question, facts, ownerContext, plays = []) {
   const block = JSON.stringify({
-    // Each with `reads`, the words its placeholder turns into
-    // (advisorPhrasing.internals.payloadFact).
     facts: facts.map(advisorPhrasing.internals.payloadFact),
     // A separate key, with no IDs in it. Owner prose arrives as context the
     // model may read and quote, never as an id it may splice.
@@ -842,8 +785,6 @@ async function advise({
     text: valved.text,
     sources: [...valved.sources, { ...TRADE_SOURCE }],
     topic: plays.length ? plays[0].topic : null,
-    // Written for this kind of room, and never the question again
-    // (roostPlaybook.followUpFor).
     followUp: roostPlaybook.followUpFor(plays, venue, question),
     // The moves the model was handed. "What else" sets them aside, so the
     // next answer is built from different ones.
@@ -851,12 +792,10 @@ async function advise({
   };
 }
 
-// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   return [
     UNAVAILABLE_TEXT, TOO_LONG, NOT_TEXT, TOO_SHORT,
     OUTSIDE, REFUSAL_INJECTION, REFUSAL_UNROUTABLE, REFUSAL_ROUTED_OUT, REFUSAL_VALVE, REFUSAL_BUSY,
-    // Built rather than fixed, so the walk gets it rendered.
     refusalCeiling(advisorPhrasing.internals.RESET_UNKNOWN),
     refusalCeiling('in about 6 hours'),
     refusalGlobalWall(advisorPhrasing.internals.RESET_UNKNOWN),
