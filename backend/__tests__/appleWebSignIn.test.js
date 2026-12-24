@@ -17,6 +17,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 
 const { pinClock } = require('./helpers/pinnedClock');
+const { listen } = require('./helpers/testServer');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 20, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
@@ -149,9 +150,7 @@ app.use('/api/auth', authRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.after(() => { pool.query = realQuery; pool.end().catch(() => {}); });
 
