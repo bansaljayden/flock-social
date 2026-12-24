@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serveSensors } = require('./helpers/toSensors');
 const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'sensor-ingest-test-secret';
@@ -86,33 +86,7 @@ app.set('io', io);
 app.use('/api/sensors', sensorRouter);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
-
-function call(path, { apiKey, body, method = 'POST' } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {};
-    if (payload !== undefined) {
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    if (apiKey !== undefined) headers['x-api-key'] = apiKey;
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path, method, headers }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, raw, headers: res.headers });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== undefined) req.write(payload);
-    req.end();
-  });
-}
+const call = serveSensors(app);
 
 // --- Fixtures -------------------------------------------------------------
 
@@ -211,7 +185,7 @@ test('no response ever echoes the presented API key back', async () => {
   reset();
   for (const key of [HASHED_KEY, 'not-a-real-key', 'retired-key']) {
     const res = await call('/api/sensors/data', { apiKey: key, body: reading() });
-    assert.ok(!res.raw.includes(key), `response leaked the key for ${key}`);
+    assert.ok(!res.text.includes(key), `response leaked the key for ${key}`);
   }
 });
 
@@ -487,7 +461,7 @@ test('a 429 says how long to wait, or the device falls back to its outage backof
   const second = await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading() });
 
   assert.strictEqual(second.status, 429);
-  assert.strictEqual(second.headers['retry-after'], '2');
+  assert.strictEqual(second.headers.get('retry-after'), '2');
   assert.strictEqual(second.body.retry_after_seconds, 2);
   // Seconds, and small enough that honouring it is cheaper than backing off.
   assert.ok(second.body.retry_after_seconds > 0 && second.body.retry_after_seconds <= 10);
@@ -548,7 +522,7 @@ test('an unverified claim on the venue is not its owner, and learns nothing abou
   const res = await call(`/api/sensors/${VENUE}/status`, { method: 'GET' });
   assert.strictEqual(res.status, 403);
   assert.strictEqual(res.body.devices, undefined);
-  assert.ok(!/sensor_001|last_seen_at/.test(res.raw), res.raw);
+  assert.ok(!/sensor_001|last_seen_at/.test(res.text), res.text);
   assert.ok(!queryLog.some((q) => /FROM sensor_devices/.test(q.sql)), 'the device read ran behind a refused gate');
   const gate = queryLog.find((q) => /FROM venue_profiles/.test(q.sql));
   assert.match(gate.sql, /AND verified = true/);
@@ -561,7 +535,7 @@ test('no API key in either form ever leaves through the status route', async () 
 
   // The stored digest is the verifier for a legacy plaintext row, so handing it
   // to a browser hands back the ability to post readings for this venue.
-  assert.ok(!/api_key|sha256:/.test(res.raw), res.raw);
+  assert.ok(!/api_key|sha256:/.test(res.text), res.text);
   const selects = queryLog.filter((q) => /FROM sensor_devices/.test(q.sql));
   for (const q of selects) {
     if (/^SELECT device_id, device_name/.test(q.sql)) assert.ok(!/api_key/.test(q.sql));
@@ -615,7 +589,7 @@ const ESTIMATE = { occupancy: 12, occupancy_low: 10, occupancy_high: 14, dwell_m
 test('an occupancy estimate is stored with the reading and broadcast as stored', async () => {
   reset();
   const res = await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading(ESTIMATE) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   assert.strictEqual(readings.length, 1);
   const r = readings[0];
   assert.deepStrictEqual(
@@ -628,7 +602,7 @@ test('an occupancy estimate is stored with the reading and broadcast as stored',
 test('a device on older firmware sends no estimate and its row stores null for all four, not a refusal', async () => {
   reset();
   const res = await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading() });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   const r = readings[0];
   assert.deepStrictEqual(
     [r.occupancy, r.occupancy_low, r.occupancy_high, r.dwell_minutes], [null, null, null, null]);
@@ -640,7 +614,7 @@ test('an explicit null for any part of the estimate is absent, not an error', as
     apiKey: HASHED_KEY,
     body: reading({ occupancy: 7, occupancy_low: null, occupancy_high: null, dwell_minutes: null }),
   });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   assert.strictEqual(readings[0].occupancy, 7);
   assert.strictEqual(readings[0].dwell_minutes, null);
 });
@@ -658,7 +632,7 @@ test('a band that contradicts its own estimate is dropped, the estimate kept, an
       apiKey: HASHED_KEY, body: reading({ occupancy: 12, dwell_minutes: 30, ...band }),
     });
     const label = JSON.stringify(band);
-    assert.strictEqual(res.status, 201, `${label}: ${res.raw}`);
+    assert.strictEqual(res.status, 201, `${label}: ${res.text}`);
     const r = readings[0];
     assert.strictEqual(r.occupancy, 12, label);
     assert.strictEqual(r.occupancy_low, null, label);
@@ -673,7 +647,7 @@ test('a band with no estimate to sit around is dropped, so the app never draws i
   const res = await call('/api/sensors/data', {
     apiKey: HASHED_KEY, body: reading({ occupancy_low: 3, occupancy_high: 9 }),
   });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   assert.deepStrictEqual([readings[0].occupancy_low, readings[0].occupancy_high], [null, null]);
 });
 
@@ -685,7 +659,7 @@ test('an out of range or non-integer estimate is refused and writes nothing', as
   ]) {
     reset();
     const res = await call('/api/sensors/data', { apiKey: HASHED_KEY, body: reading(extra) });
-    assert.strictEqual(res.status, 400, `${JSON.stringify(extra)} -> ${res.status} ${res.raw}`);
+    assert.strictEqual(res.status, 400, `${JSON.stringify(extra)} -> ${res.status} ${res.text}`);
     assert.strictEqual(readings.length, 0, `${JSON.stringify(extra)}: written anyway`);
   }
 });
@@ -697,7 +671,7 @@ test('an array-shaped estimate is refused like every other field, never coerced 
       const res = await call('/api/sensors/data', {
         apiKey: HASHED_KEY, body: reading({ ...ESTIMATE, [field]: v }),
       });
-      assert.strictEqual(res.status, 400, `${field}=${JSON.stringify(v)} -> ${res.status} ${res.raw}`);
+      assert.strictEqual(res.status, 400, `${field}=${JSON.stringify(v)} -> ${res.status} ${res.text}`);
       assert.strictEqual(readings.length, 0);
     }
   }
