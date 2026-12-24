@@ -1,8 +1,7 @@
 /** The two sheets and the two strips that replace the header "Features" drawer. */
 
 import React from 'react';
-import { act, render, fireEvent, within } from '@testing-library/react';
-import FlockProfileSheet from '../components/chat/sheets/FlockProfileSheet';
+import { act, render, fireEvent } from '@testing-library/react';
 import ComposerPlusSheet from '../components/chat/sheets/ComposerPlusSheet';
 import PinStrip from '../components/chat/sheets/PinStrip';
 import PinnedMessageBar from '../components/chat/sheets/PinnedMessageBar';
@@ -14,70 +13,20 @@ const SHEET_DIR = path.join(__dirname, '..', 'components', 'chat', 'sheets');
 const read = (f) => fs.readFileSync(path.join(SHEET_DIR, f), 'utf8');
 
 const CSS = read('sheets.css');
-const FILES = ['FlockProfileSheet.js', 'ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js', 'sheets.css'];
-
-const MEMBERS = [
-  { id: 1, name: 'Maya', color: '#2d5a87', presence: 'in_chat' },
-  { id: 2, name: 'Sam', color: '#F59E0B', presence: 'online' },
-  // No presence key at all: the server did not say, so nothing is drawn.
-  { id: 3, name: 'Ava', color: '#22C55E' },
-];
-
-const flockProps = (over = {}) => ({
-  open: true,
-  onClose: jest.fn(),
-  isDm: false,
-  title: 'Friday at Kome',
-  subtitle: 'Fri 7pm, still voting',
-  plan: { timeLabel: 'Fri 7:00 PM', venueLabel: 'Kome', statusLabel: 'Still voting' },
-  onOpenPlan: jest.fn(),
-  members: MEMBERS,
-  onOpenMember: jest.fn(),
-  onAddMembers: jest.fn(),
-  invited: [{ id: 9, name: 'Noor', pulseLabel: 'Free tonight' }],
-  pool: { line: 'Cash pool', valueLabel: '4 of 5 in' },
-  onOpenPool: jest.fn(),
-  bill: { line: 'The bill', valueLabel: '$84.50, 2 of 5 settled' },
-  onOpenBill: jest.fn(),
-  pins: [{ id: 'p1', preview: 'Venmo @maya $12' }],
-  onJumpToPin: jest.fn(),
-  onUnpinMessage: jest.fn(),
-  onSearchInChat: jest.fn(),
-  onOpenMedia: jest.fn(),
-  mediaCount: 12,
-  notificationsLabel: 'On',
-  onOpenNotifications: jest.fn(),
-  muted: false,
-  onToggleMute: jest.fn(),
-  onLeave: jest.fn(),
-  ...over,
-});
-
-const dmProps = (over = {}) => flockProps({
-  isDm: true,
-  title: 'Maya',
-  subtitle: null,
-  plan: null,
-  members: [MEMBERS[0]],
-  invited: [],
-  onAddMembers: undefined,
-  ...over,
-});
+const FILES = ['ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js', 'sheets.css'];
 
 const composerProps = (over = {}) => ({
   open: true,
   onClose: jest.fn(),
-  isDm: false,
+  DialogBehavior: FakeDialogBehavior,
   chatName: 'Friday at Kome',
   onPickPhoto: jest.fn(),
   onTakePhoto: jest.fn(),
   onSuggestPlace: jest.fn(),
   onOpenVote: jest.fn(),
   onShareLocation: jest.fn(),
-  onRequestCash: jest.fn(),
   onSplitBill: jest.fn(),
   onAskBirdie: jest.fn(),
-  onCheckIn: jest.fn(),
   ...over,
 });
 
@@ -106,113 +55,14 @@ function FakeDialogBehavior({ label }) {
   return <span ref={markerRef} hidden />;
 }
 
-const sectionsOf = (container) =>
-  Array.from(container.querySelectorAll('[data-chat-section]')).map((el) => el.getAttribute('data-chat-section'));
-
 const labelOf = (btn) => (btn.getAttribute('aria-label') || btn.textContent || '').trim();
 const buttonLabels = (container) => Array.from(container.querySelectorAll('button')).map(labelOf);
 
-describe('FlockProfileSheet section order', () => {
-  test('a flock sheet runs Plan, People, Money, Pins, Media and search, Settings', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps()} />);
-    expect(sectionsOf(container)).toEqual(['plan', 'people', 'money', 'pins', 'media', 'settings']);
-  });
-
-  test('the visible headings are in the same order as the section keys', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps()} />);
-    const headings = Array.from(container.querySelectorAll('.cs-group-label')).map((h) => h.textContent.trim());
-    // Invited is a sub-heading inside People, not a seventh section.
-    expect(headings).toEqual(['Plan', 'People', 'Invited', 'Money', 'Pins', 'Media and search', 'Settings']);
-  });
-
-  test('Add members is the first row of People, not a ninth member below the roster', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps()} />);
-    const people = container.querySelector('[data-chat-section="people"]');
-    const rows = Array.from(people.querySelectorAll('.cs-rows > button')).map(labelOf);
-    expect(rows[0]).toBe('Add members');
-    expect(rows).toContain('Maya, In the chat');
-  });
-
-  test('Invited sits inside the People section, not beside it', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps()} />);
-    const people = container.querySelector('[data-chat-section="people"]');
-    expect(people.querySelector('[data-chat-subsection="invited"]')).not.toBeNull();
-    expect(within(people).getByText('Noor')).toBeInTheDocument();
-    expect(within(people).getByText('Free tonight')).toBeInTheDocument();
-  });
-
-  test('nothing renders when the sheet is closed', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps({ open: false })} />);
-    expect(container.querySelectorAll('[data-chat-section]')).toHaveLength(0);
-  });
-});
-
-describe('the DM sheet and the flock sheet differ in the right rows', () => {
-  test('a DM has no Plan section, because a DM has no plan', () => {
-    const { container } = render(<FlockProfileSheet {...dmProps()} />);
-    expect(sectionsOf(container)).toEqual(['people', 'money', 'pins', 'media', 'settings']);
-    expect(container.querySelector('[data-chat-section="plan"]')).toBeNull();
-  });
-
-  test('Add members is a flock row and never a DM row', () => {
-    const flock = render(<FlockProfileSheet {...flockProps()} />);
-    expect(buttonLabels(flock.container)).toContain('Add members');
-    flock.unmount();
-
-    const dm = render(<FlockProfileSheet {...dmProps()} />);
-    expect(buttonLabels(dm.container)).not.toContain('Add members');
-  });
-
-  test('the exit row leaves a flock and deletes a conversation', () => {
-    const flock = render(<FlockProfileSheet {...flockProps()} />);
-    expect(buttonLabels(flock.container)).toContain('Leave this flock');
-    flock.unmount();
-
-    const dm = render(<FlockProfileSheet {...dmProps()} />);
-    const labels = buttonLabels(dm.container);
-    expect(labels).toContain('Delete this conversation');
-    expect(labels).not.toContain('Leave this flock');
-  });
-
-  test('the People heading is singular on a DM', () => {
-    const { container } = render(<FlockProfileSheet {...dmProps()} />);
-    const people = container.querySelector('[data-chat-section="people"]');
-    expect(people.querySelector('.cs-group-label').textContent.trim()).toBe('Person');
-  });
-
-  test('the "+" sheet votes in a flock and suggests in a DM', () => {
-    const flock = render(<ComposerPlusSheet {...composerProps()} />);
-    const flockLabels = buttonLabels(flock.container);
-    expect(flockLabels).toContain('Vote on a venue');
-    expect(flockLabels).toContain('Split the bill');
-    expect(flockLabels).not.toContain('Suggest a place');
-    expect(flockLabels).not.toContain('Request cash');
-    flock.unmount();
-
-    const dm = render(<ComposerPlusSheet {...composerProps({ isDm: true })} />);
-    const dmLabels = buttonLabels(dm.container);
-    expect(dmLabels).toContain('Suggest a place');
-    expect(dmLabels).toContain('Request cash');
-    expect(dmLabels).not.toContain('Vote on a venue');
-    expect(dmLabels).not.toContain('Split the bill');
-  });
-
-  test('the "+" sheet holds only things you send, on both surfaces', () => {
-    const send = ['Photo', 'Take a photo', 'Share location', 'Ask Birdie', 'Check in'];
-    const notSend = ['Search in chat', 'Add members', 'Mute this chat', 'Leave this flock', 'Notifications'];
-    for (const isDm of [false, true]) {
-      const { container, unmount } = render(<ComposerPlusSheet {...composerProps({ isDm })} />);
-      const labels = buttonLabels(container);
-      send.forEach((s) => expect(labels).toContain(s));
-      notSend.forEach((s) => expect(labels).not.toContain(s));
-      unmount();
-    }
-  });
-
+describe('the "+" sheet', () => {
   test('a tile with no handler is absent, not a dead button', () => {
-    const { container } = render(<ComposerPlusSheet {...composerProps({ onCheckIn: undefined, onAskBirdie: undefined })} />);
+    const { container } = render(<ComposerPlusSheet {...composerProps({ onSuggestPlace: undefined, onAskBirdie: undefined })} />);
     const labels = buttonLabels(container);
-    expect(labels).not.toContain('Check in');
+    expect(labels).not.toContain('Suggest a place');
     expect(labels).not.toContain('Ask Birdie');
     expect(labels).toContain('Photo');
     // And nothing is left disabled instead.
@@ -221,23 +71,16 @@ describe('the DM sheet and the flock sheet differ in the right rows', () => {
 });
 
 describe('the "+" sheet on a short phone', () => {
-  test('it can grow to just under the status bar, and the plan sheet keeps its own height', () => {
+  test('it can grow to just under the status bar', () => {
     const plus = render(<ComposerPlusSheet {...composerProps()} />);
     const sheet = plus.getByTestId('composer-plus-sheet');
-    expect(sheet).toHaveClass('cs-sheet', 'cs-sheet-fit');
     expect(sheet.getAttribute('style')).toContain('max-height: calc(100% - var(--safe-top) - 16px)');
-    plus.unmount();
-
-    const profile = render(<FlockProfileSheet {...flockProps()} />);
-    const plan = profile.getByRole('dialog');
-    expect(plan.className).toBe('cs-sheet');
-    expect(plan.getAttribute('style')).toContain('max-height: 86%');
   });
 
   test('past that height the tiles scroll under a header that stays, above the home indicator', () => {
-    expect(CSS).toMatch(/\.cs-sheet\.cs-sheet-fit\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*overflow:\s*hidden;/);
-    expect(CSS).toMatch(/\.cs-sheet-fit > \.cs-grabber,\s*\.cs-sheet-fit > \.cs-head\s*\{[^}]*flex-shrink:\s*0;/);
-    expect(CSS).toMatch(/\.cs-sheet-fit > \.cs-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
+    expect(CSS).toMatch(/\.cs-sheet\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*overflow:\s*hidden;/);
+    expect(CSS).toMatch(/\.cs-head\s*\{[^}]*flex-shrink:\s*0;/);
+    expect(CSS).toMatch(/\.cs-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
     // The inset stays in the sheet's own bottom padding, below the part that scrolls.
     expect(CSS).toMatch(/\.cs-sheet\s*\{[^}]*padding:\s*8px 0 calc\(12px \+ var\(--safe-bottom\)\);/);
   });
@@ -512,10 +355,7 @@ describe('PinnedMessageBar', () => {
 
 describe('accessibility floor', () => {
   const surfaces = () => [
-    ['flock profile sheet', render(<FlockProfileSheet {...flockProps()} />)],
-    ['DM profile sheet', render(<FlockProfileSheet {...dmProps()} />)],
-    ['flock "+" sheet', render(<ComposerPlusSheet {...composerProps()} />)],
-    ['DM "+" sheet', render(<ComposerPlusSheet {...composerProps({ isDm: true })} />)],
+    ['"+" sheet', render(<ComposerPlusSheet {...composerProps()} />)],
     ['pin strip', render(<PinStrip model={{ kind: 'venue', name: 'Kome' }} onChangePlace={jest.fn()} onUnpin={jest.fn()} onOpen={jest.fn()} />)],
     ['pinned message bar', render(
       <PinnedMessageBar
@@ -553,77 +393,6 @@ describe('accessibility floor', () => {
     }
   });
 
-  test('a sheet is a dialog and closes on Escape', () => {
-    const onClose = jest.fn();
-    const { getByRole, unmount } = render(<FlockProfileSheet {...flockProps({ onClose })} />);
-    const dialog = getByRole('dialog');
-    expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(dialog.getAttribute('aria-label')).toBe('About Friday at Kome');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  test('a dialog stacked above this sheet keeps its own Escape and its own Tab', () => {
-    // Report and Block open from a member row here and land at z-index 200, on top of
-    // this sheet.
-    const onClose = jest.fn();
-    const above = document.createElement('button');
-    document.body.appendChild(above);
-    const { unmount } = render(<FlockProfileSheet {...flockProps({ onClose })} />);
-
-    fireEvent.keyDown(above, { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
-    above.focus();
-    fireEvent.keyDown(above, { key: 'Tab' });
-    expect(document.activeElement).toBe(above);
-
-    // A key with no element behind it still belongs to the top-most trap.
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    unmount();
-    document.body.removeChild(above);
-  });
-
-  test('the injected DialogBehavior lands on the sheet, not on the backdrop', () => {
-    const { container, getByRole } = render(
-      <FlockProfileSheet {...flockProps({ DialogBehavior: FakeDialogBehavior })} />
-    );
-    const dialog = getByRole('dialog');
-    expect(dialog.className).toContain('cs-sheet');
-    expect(dialog.getAttribute('aria-label')).toBe('About Friday at Kome');
-    // The backdrop is a full-viewport overlay that dismisses on click. It is
-    // not the thing a screen reader should announce as the dialog.
-    const backdrop = container.querySelector('.cs-backdrop');
-    expect(backdrop.getAttribute('role')).toBeNull();
-    expect(backdrop.getAttribute('aria-modal')).toBeNull();
-  });
-
-  test('opening a sheet drops the keyboard on the injected path too', () => {
-    const field = document.createElement('input');
-    document.body.appendChild(field);
-    field.focus();
-
-    const { unmount } = render(
-      <ComposerPlusSheet {...composerProps({ DialogBehavior: FakeDialogBehavior })} />
-    );
-    // The helper App.js hands down traps focus and sets ARIA.
-    expect(document.activeElement).not.toBe(field);
-
-    unmount();
-    document.body.removeChild(field);
-  });
-
-  test('a member row carries the role in its accessible name, not only on screen', () => {
-    const withHost = [{ id: 1, name: 'Maya', color: '#2d5a87', presence: 'in_chat', roleLabel: 'Host' }];
-    const { getByRole, getByText } = render(<FlockProfileSheet {...flockProps({ members: withHost })} />);
-    expect(getByText('Host')).toBeInTheDocument();
-    // WCAG 2.5.3: the visible word has to be in the name, and an aria-label
-    // replaces the row's content rather than adding to it.
-    expect(getByRole('button', { name: 'Maya, Host, In the chat' })).toBeInTheDocument();
-  });
-
   test('opening a sheet drops the keyboard by blurring the message field', () => {
     const field = document.createElement('input');
     document.body.appendChild(field);
@@ -638,32 +407,13 @@ describe('accessibility floor', () => {
     document.body.removeChild(field);
   });
 
-  test('Tab is trapped inside the sheet', () => {
-    const { container, unmount } = render(<ComposerPlusSheet {...composerProps()} />);
-    const buttons = Array.from(container.querySelectorAll('button'));
-    const last = buttons[buttons.length - 1];
-    last.focus();
-    fireEvent.keyDown(window, { key: 'Tab' });
-    expect(container.contains(document.activeElement)).toBe(true);
-    unmount();
-  });
-
-  test('the mute row reports its state as a switch', () => {
-    const onToggleMute = jest.fn();
-    const { getByRole } = render(<FlockProfileSheet {...flockProps({ muted: true, onToggleMute })} />);
-    const sw = getByRole('switch', { name: /Mute this chat/ });
-    expect(sw.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(sw);
-    expect(onToggleMute).toHaveBeenCalledWith(false);
-  });
-
   test('no surface in this folder renders a text input, so the iOS 16px floor is not at risk', () => {
     for (const [, view] of surfaces()) {
       expect(view.container.querySelectorAll('input, textarea, select')).toHaveLength(0);
       view.unmount();
     }
     // And the source agrees, so a later edit cannot slip one in unnoticed.
-    ['FlockProfileSheet.js', 'ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js'].forEach((f) => {
+    ['ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js'].forEach((f) => {
       expect(read(f)).not.toMatch(/<input|<textarea|<select/);
     });
   });
@@ -678,47 +428,6 @@ describe('accessibility floor', () => {
 });
 
 describe('no fake states', () => {
-  test('the Money section is absent when there is neither a pool nor a bill', () => {
-    const { container } = render(<FlockProfileSheet {...flockProps({ pool: null, bill: null })} />);
-    expect(sectionsOf(container)).toEqual(['plan', 'people', 'pins', 'media', 'settings']);
-  });
-
-  test('a media count renders only when somebody counted', () => {
-    const counted = render(<FlockProfileSheet {...flockProps({ mediaCount: 12 })} />);
-    expect(counted.getByRole('button', { name: /Photos in this chat/ }).textContent).toContain('12');
-    counted.unmount();
-
-    const uncounted = render(<FlockProfileSheet {...flockProps({ mediaCount: null })} />);
-    const row = uncounted.getByRole('button', { name: /Photos in this chat/ });
-    expect(row.textContent.trim()).toBe('Photos in this chat');
-  });
-
-  test('a presence dot renders only for a presence the caller supplied', () => {
-    const { getByRole, container } = render(<FlockProfileSheet {...flockProps()} />);
-    expect(getByRole('button', { name: 'Maya, In the chat' })).toBeInTheDocument();
-    expect(getByRole('button', { name: 'Sam, Online' })).toBeInTheDocument();
-    // Ava has no presence key, so her row says nothing about where she is.
-    const ava = getByRole('button', { name: 'Ava' });
-    expect(ava.querySelector('.cs-presence')).toBeNull();
-    expect(container.querySelectorAll('.cs-dot')).toHaveLength(2);
-  });
-
-  test('an empty plan says what is missing instead of printing a blank', () => {
-    const { getByText } = render(<FlockProfileSheet {...flockProps({ plan: null })} />);
-    expect(getByText('No time set')).toBeInTheDocument();
-    expect(getByText('No place yet')).toBeInTheDocument();
-  });
-
-  test('an empty pin list offers the way to make one', () => {
-    const { getByText } = render(<FlockProfileSheet {...flockProps({ pins: [] })} />);
-    expect(getByText('Nothing pinned yet. Press and hold a message to pin it.')).toBeInTheDocument();
-  });
-
-  test('an unread notification status is left blank rather than guessed', () => {
-    const { getByRole } = render(<FlockProfileSheet {...flockProps({ notificationsLabel: null })} />);
-    expect(getByRole('button', { name: /Notifications/ }).textContent.trim()).toBe('Notifications');
-  });
-
   test('no em dashes anywhere in the folder', () => {
     FILES.forEach((f) => {
       const src = read(f);
@@ -727,12 +436,12 @@ describe('no fake states', () => {
     });
   });
 
-  test('every colour comes from a token, never a literal hex, except the two new ones', () => {
+  test('every colour comes from a token, never a literal hex, except the strip ground', () => {
     const declarations = CSS.split('\n').filter((l) => /#[0-9a-fA-F]{3,8}\b/.test(l));
     declarations.forEach((line) => {
-      expect(line).toMatch(/--chat-strip-bg|--chat-presence/);
+      expect(line).toMatch(/--chat-strip-bg/);
     });
-    ['FlockProfileSheet.js', 'ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js'].forEach((f) => {
+    ['ComposerPlusSheet.js', 'PinStrip.js', 'PinnedMessageBar.js'].forEach((f) => {
       expect(read(f)).not.toMatch(/#[0-9a-fA-F]{6}\b/);
     });
   });
@@ -740,10 +449,8 @@ describe('no fake states', () => {
   test('the new tokens are declared for both themes', () => {
     const light = CSS.slice(CSS.indexOf(':root {'), CSS.indexOf('[data-theme="dark"]'));
     const dark = CSS.slice(CSS.indexOf('[data-theme="dark"]'));
-    ['--chat-strip-bg', '--chat-presence'].forEach((t) => {
-      expect(light).toContain(`${t}:`);
-      expect(dark).toContain(`${t}:`);
-    });
+    expect(light).toContain('--chat-strip-bg:');
+    expect(dark).toContain('--chat-strip-bg:');
     // Measurements have no dark variant by design, so they appear once.
     ['--chat-strip-h', '--chat-pinbar-h', '--chat-row-min'].forEach((t) => {
       expect(light).toContain(`${t}:`);

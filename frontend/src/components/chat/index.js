@@ -42,7 +42,6 @@ export { default as WhoIsHereCard } from './cards/WhoIsHereCard';
 export { default as SystemRow, formatMoney, CardShell, MemberAvatar } from './cards/SystemRow';
 export { default as NudgeRow } from './cards/NudgeRow';
 
-export { default as FlockProfileSheet, useSheetDialog, ChatSheet } from './sheets/FlockProfileSheet';
 export { default as ComposerPlusSheet } from './sheets/ComposerPlusSheet';
 export { default as PinStrip } from './sheets/PinStrip';
 export { default as PinnedMessageBar } from './sheets/PinnedMessageBar';

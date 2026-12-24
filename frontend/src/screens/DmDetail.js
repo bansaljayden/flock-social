@@ -1168,7 +1168,6 @@ export default function DmDetail({
         <ComposerPlusSheet
           open={dmPlusOpen}
           onClose={() => setDmPlusOpen(false)}
-          isDm
           chatName={selectedDm.name}
           DialogBehavior={DialogBehavior}
           onPickPhoto={() => { setDmPlusOpen(false); dmGalleryInputRef.current?.click(); }}

@@ -1,8 +1,7 @@
-/* The two sheets and the two strips. */
+/* The "+" sheet and the two strips. */
 
 :root {
   --chat-strip-bg: #ffffff;
-  --chat-presence: #16a34a;
 
   /* Measurements. No dark variant exists for a height. */
   --chat-strip-h: 36px;
@@ -12,7 +11,6 @@
 
 [data-theme="dark"] {
   --chat-strip-bg: #16233a;
-  --chat-presence: #34d399;
 }
 
 /* ── the sheet shell ────────────────────────────────────────────────────── */
@@ -36,8 +34,10 @@
   background: var(--bg-card-solid);
   border-radius: 20px 20px 0 0;
   padding: 8px 0 calc(12px + var(--safe-bottom));
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  /* At its max-height the body scrolls and the header stays. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   outline: none;
   font-family: var(--font-body);
   animation: cs-rise 200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -50,6 +50,7 @@
   border-radius: 2px;
   background: var(--pill-bg);
   margin: 4px auto 10px;
+  flex-shrink: 0;
 }
 
 .cs-head {
@@ -57,6 +58,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 0 16px 12px;
+  flex-shrink: 0;
 }
 
 .cs-head-text {
@@ -75,13 +77,6 @@
   white-space: nowrap;
 }
 
-.cs-subtitle {
-  margin: 2px 0 0;
-  font-size: var(--t-meta);
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
 .cs-close {
   width: 32px;
   height: 32px;
@@ -98,301 +93,16 @@
 
 .cs-body {
   padding: 0 0 4px;
-}
-
-/* The "+" sheet: when its max-height is reached, the body scrolls and the header stays. */
-.cs-sheet.cs-sheet-fit {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.cs-sheet-fit > .cs-grabber,
-.cs-sheet-fit > .cs-head {
-  flex-shrink: 0;
-}
-
-.cs-sheet-fit > .cs-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* ── groups and rows ─────────────────────────────── */
-
-.cs-group {
-  margin: 0 0 18px;
-}
-
-.cs-group-label {
-  margin: 0 0 6px;
-  padding: 0 16px;
-  font-size: var(--t-label);
-  font-weight: 600;
-  color: var(--text-tertiary);
-}
-
-.cs-subgroup-label {
-  margin-top: 14px;
-}
-
-.cs-rows {
-  background: var(--bg-elevated);
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.cs-group-foot {
-  margin: 8px 0 0;
-  padding: 0 16px;
-  font-size: var(--t-meta);
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.cs-row {
-  box-sizing: border-box;
-  position: relative;
-  width: 100%;
-  min-height: var(--chat-row-min);
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: var(--t-body);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cs-row-static {
-  cursor: default;
-}
-
-.cs-row + .cs-row::before,
-.cs-row + .cs-row-split::before,
-.cs-row-split + .cs-row::before {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: var(--border-subtle);
-}
-
-.cs-row:active {
-  background: var(--bg-hover);
-}
-
-.cs-row-danger {
-  color: var(--accent-red-text);
-}
-
 .cs-row-icon {
   flex-shrink: 0;
   display: inline-flex;
   color: var(--text-tertiary);
-}
-
-.cs-row-danger .cs-row-icon {
-  color: var(--accent-red-text);
-}
-
-.cs-row-label {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.cs-clip {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
-}
-
-.cs-row-desc {
-  font-size: var(--t-meta);
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-/* Section S rule 2: the current value, inline, left of the chevron. */
-.cs-row-value {
-  flex-shrink: 0;
-  font-size: var(--t-meta);
-  font-weight: 500;
-  color: var(--text-secondary);
-  max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cs-row-chev {
-  flex-shrink: 0;
-  display: inline-flex;
-  color: var(--text-tertiary);
-}
-
-/* A row with a primary action and a second control at its end. */
-.cs-row-split {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: var(--chat-row-min);
-  padding: 0 6px 0 0;
-}
-
-.cs-row-main {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--chat-row-min);
-  padding: 10px 4px 10px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: var(--t-body);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cs-icon-btn {
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 16px;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* ── THE SWITCH ─────────────────────────────────────────────────────────── */
-
-.cs-switch {
-  flex-shrink: 0;
-  width: 42px;
-  height: 24px;
-  border-radius: 12px;
-  background: var(--toggle-off);
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  transition: background-color 150ms ease;
-}
-
-.cs-switch-on {
-  background: var(--text-primary);
-  justify-content: flex-end;
-}
-
-.cs-switch-knob {
-  width: 20px;
-  height: 20px;
-  border-radius: 10px;
-  background: var(--toggle-knob);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-/* ── the plan facts ─────────────────────────────────────────────────────── */
-
-.cs-facts {
-  padding: 12px 16px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cs-fact {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.cs-fact-key {
-  width: 54px;
-  flex-shrink: 0;
-  font-size: var(--t-meta);
-  font-weight: 600;
-  color: var(--text-tertiary);
-}
-
-.cs-fact-val {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--t-body);
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-/* ── PEOPLE ─────────────────────────────────────────────────────────────── */
-
-.cs-avatar {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border-radius: 15px;
-  border: 1.5px solid var(--border-default);
-  background: var(--icon-bg);
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cs-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cs-avatar-initial {
-  font-size: var(--t-meta);
-  font-weight: 700;
-  color: var(--text-secondary);
-}
-
-.cs-member {
-  padding-top: 7px;
-  padding-bottom: 7px;
-}
-
-.cs-presence {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--t-meta);
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.cs-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--text-tertiary);
-}
-
-.cs-dot-here {
-  background: var(--chat-presence);
 }
 
 /* ── THE "+" GRID ───────────────────────────────────────────────────────── */
@@ -445,14 +155,6 @@
   color: var(--text-secondary);
   text-align: center;
   line-height: 1.25;
-}
-
-.cs-empty {
-  margin: 0;
-  padding: 4px 16px 16px;
-  font-size: var(--t-body);
-  color: var(--text-secondary);
-  line-height: 1.45;
 }
 
 /* ── the pin strip ──────────────────────────────────────────────────────── */
@@ -717,8 +419,5 @@
   .cs-sheet,
   .cs-strip-menu {
     animation: none;
-  }
-  .cs-switch {
-    transition: none;
   }
 }
