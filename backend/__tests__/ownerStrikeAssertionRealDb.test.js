@@ -1,26 +1,16 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
 const path = require('node:path');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('ownerStrikeAssertionRealDb');
-const DB_NAME = 'flock_owner_strike_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('ownerStrikeAssertionRealDb');
 process.env.NODE_ENV = 'test';
 
 const MIN = 60e3;
 
-let pg;
 let pool;
-let dataDir;
 let ownerReports;
 let realQuery;
 // markDiverged is fire-and-forget; every write it starts is collected here so
@@ -29,13 +19,7 @@ let pending = [];
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-owner-strike-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'ownerStrikeAssertionRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   realQuery = pool.query.bind(pool);
   pool.query = (text, params) => {
     const p = realQuery(text, params);
@@ -47,9 +31,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (pool && realQuery) pool.query = realQuery;
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'ownerStrikeAssertionRealDb');
+  await db.stop(pool);
 });
 
 // A verified listing, with its own owner account, for each scenario: strikes

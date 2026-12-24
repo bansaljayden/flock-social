@@ -1,24 +1,15 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 const { CONTENT_TEXT_SQL } = require('../routes/admin').__test;
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('moderationProfileBio');
-let pg;
+const db = realDb('moderationProfileBio');
 let pool;
-let dataDir;
 
 // The excerpt as the queue asks for it: the expression, aliased, over users.
 const excerptFor = async (userId) => {
@@ -40,28 +31,17 @@ const makeUser = async ({ email, name, bio = null, interests = null }) => {
 };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-modbio-pg-' + process.pid);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'moderationProfileBio', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_modbio_test');
+  await db.open();
 
   pool = new Pool({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_modbio_test`,
+    connectionString: db.url,
   });
 
   const { migrate } = require('../db/migrate');
   await migrate(pool);
 });
 
-test.after(async () => {
-  if (pool) await pool.end().catch(() => {});
-  if (pg) await pg.stop().catch(() => {});
-  removeTempDir(dataDir, 'moderationProfileBio');
-});
+test.after(() => db.stop(pool));
 
 test('users.bio exists, so the comment that denied it cannot be restored', async () => {
   const { rows } = await pool.query(
