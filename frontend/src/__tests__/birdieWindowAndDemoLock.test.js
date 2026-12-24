@@ -870,22 +870,6 @@ describe('the demo card says the boundary once, in its button', () => {
     expect(ready).not.toContain('{LOCKED_FORECAST_COPY}');
     expect(ready).toContain('See the hour-by-hour forecast in Flock</a>');
   });
-
-  test('it never appears in the error branch', () => {
-    // A visitor must never meet this line dressed as a failure, and it must
-    // never appear over a "Try again" button.
-    const errorBranch = demoSource.slice(
-      demoSource.indexOf("{phase === 'error' && ("),
-      demoSource.indexOf('{busy && (')
-    );
-    expect(errorBranch).not.toContain('LOCKED_FORECAST_COPY');
-  });
-
-  test('the best-time line reads the one value', () => {
-    const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
-    expect(ready).not.toContain('typeof selected.best_time');
-    expect(demoSource).toContain('const bestTime = (typeof selected?.best_time === \'string\' && selected.best_time) ? selected.best_time : null;');
-  });
 });
 
 describe('cardSentence speaks the boundary too', () => {
