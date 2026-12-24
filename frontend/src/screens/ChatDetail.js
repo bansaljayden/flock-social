@@ -1393,7 +1393,6 @@ export default function ChatDetail({
           }));
         return (
           <PollCard
-            title="Where are we going?"
             options={options}
             votedCount={voterNames.size + guestVotes}
             memberCount={flock.memberCount ?? (flock.members || []).length}

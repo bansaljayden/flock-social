@@ -1,55 +1,23 @@
 // The venue vote, as a card in the chat.
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
 import VenueDealLine from '../../venue/VenueDealLine';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './cards.css';
-import { localeDate, localeTime } from '../../../lib/localeFormat';
-
-// Read once, so the footer and the rows cannot disagree about whether voting is open.
-const deadlineMs = (iso) => {
-  if (!iso) return null;
-  const at = typeof iso === 'number' ? iso : Date.parse(iso);
-  return Number.isFinite(at) ? at : null;
-};
-
-const formatDeadline = (at, nowMs) => {
-  if (at === null) return null;
-  if (at <= nowMs) return 'Voting closed';
-  const d = new Date(at);
-  const time = localeTime(d, 'en-US', { hour: 'numeric', minute: '2-digit' });
-  const sameDay = d.toDateString() === new Date(nowMs).toDateString();
-  return sameDay
-    ? `Closes ${time}`
-    : `Closes ${localeDate(d, 'en-US', { weekday: 'short' })} ${time}`;
-};
 
 const countOf = (o) => (Number.isFinite(Number(o?.voteCount)) ? Number(o.voteCount) : 0);
 
 export default function PollCard({
-  title,
   options,
   votedCount,
   memberCount,
-  deadlineAt = null,
   isHost = false,
   lockedName = null,
   onVote,
   onLock,
   onOpen,
 }) {
-  // A deadline is a moment, not a tick.
-  const [, closeTick] = useState(0);
-  useEffect(() => {
-    const at = deadlineMs(deadlineAt);
-    if (at === null) return undefined;
-    const ms = at - Date.now();
-    if (ms <= 0) return undefined;
-    const t = setTimeout(() => closeTick((n) => n + 1), ms);
-    return () => clearTimeout(t);
-  }, [deadlineAt]);
-
   const rows = Array.isArray(options) ? options : [];
 
   // A poll with nothing to vote on is not a poll.
@@ -75,12 +43,6 @@ export default function PollCard({
     ? `${votedCount} of ${memberCount} voted`
     : null;
 
-  // One read of the clock, two answers off it.
-  const nowMs = Date.now();
-  const closesAt = deadlineMs(deadlineAt);
-  const deadline = formatDeadline(closesAt, nowMs);
-  const closed = closesAt !== null && closesAt <= nowMs;
-
   const stop = (fn, arg) => (e) => {
     e.stopPropagation();
     if (typeof fn === 'function') fn(arg);
@@ -98,7 +60,7 @@ export default function PollCard({
           className="chat-truncate"
           style={{ fontSize: 'var(--t-body)', fontWeight: 700, color: 'var(--text-primary)', lineHeight: '20px' }}
         >
-          {locked ? `Locked: ${lockedName}` : (title || 'Where are we going?')}
+          {locked ? `Locked: ${lockedName}` : 'Where are we going?'}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -106,7 +68,7 @@ export default function PollCard({
             const count = countOf(o);
             const pct = Math.max(0, Math.min(100, Math.round((count / denominator) * 100)));
             const isLeader = !locked && topCount > 0 && count === topCount;
-            const canVote = !locked && !closed && typeof onVote === 'function';
+            const canVote = !locked && typeof onVote === 'function';
             const rating = typeof o.rating === 'number' && Number.isFinite(o.rating) ? o.rating : null;
 
             return (
@@ -234,14 +196,9 @@ export default function PollCard({
           })}
         </div>
 
-        {(footerCount || deadline) && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-            <span aria-live="polite" style={{ fontSize: 'var(--t-meta)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-              {footerCount}
-            </span>
-            <span style={{ fontSize: 'var(--t-meta)', fontWeight: 500, color: 'var(--text-tertiary)' }}>
-              {deadline}
-            </span>
+        {footerCount && (
+          <div aria-live="polite" style={{ fontSize: 'var(--t-meta)', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {footerCount}
           </div>
         )}
 

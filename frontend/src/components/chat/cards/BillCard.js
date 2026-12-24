@@ -29,13 +29,10 @@ export default function BillCard({
   viewerId,
   members,
   estimatedShare = null,
-  canPayOnline,
   pendingAction = null,
-  error = null,
   onSettle,
   onUndo,
   onCommit,
-  onRetry,
   onOpen,
   // The payer's "remind the people who owe me" (POST /api/billing/:id/remind).
   onRemind,
@@ -202,12 +199,7 @@ export default function BillCard({
         </span>
       );
   } else if (mine && typeof onSettle === 'function' && !payerless) {
-    // "Mark as paid" is the honest label when the parent has told us there is
-    // no payment route to hand off to: the payer has no Venmo, Cash App or
-    // Zelle handle on file, so the only thing a tap can do is record it.
-    const label = canPayOnline === false
-      ? 'Mark as paid'
-      : (settleFigure ? `Settle up ${settleFigure}` : 'Settle up');
+    const label = settleFigure ? `Settle up ${settleFigure}` : 'Settle up';
     footerRight = (
       <button
         type="button"
@@ -273,18 +265,6 @@ export default function BillCard({
               {footerLeft}
             </span>
             {footerRight}
-          </div>
-        )}
-
-        {/* An error says what happened and offers the way forward. */}
-        {error && (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-            <span style={{ fontSize: 'var(--t-meta)', fontWeight: 500, color: 'var(--accent-red-text)' }}>{error}</span>
-            {typeof onRetry === 'function' && (
-              <button type="button" className="hit44" onClick={stop(onRetry)} style={linkStyle}>
-                Try again
-              </button>
-            )}
           </div>
         )}
       </div>
