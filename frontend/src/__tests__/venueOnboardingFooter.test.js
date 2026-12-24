@@ -9,6 +9,7 @@ jest.mock('../services/api', () => ({
   checkVenueClaim: jest.fn(),
   createVenueProfile: jest.fn(),
   getVenueDetails: jest.fn(),
+  requestVenueVerification: jest.fn(() => Promise.resolve({ verification_status: 'pending' })),
   searchVenues: jest.fn(),
   userMessage: jest.requireActual('../services/api').userMessage,
 }));
@@ -162,6 +163,48 @@ describe('Launch Dashboard sends one create', () => {
     expect(utils.getByRole('button', { name: 'Launch Dashboard' }).disabled).toBe(false);
     expect(utils.spies.setShowVenueOnboarding).not.toHaveBeenCalled();
     quiet.mockRestore();
+  });
+});
+
+describe('finishing asks for the ownership check', () => {
+  it('after the claim is saved and before the dashboard opens', async () => {
+    let checked;
+    api.createVenueProfile.mockResolvedValueOnce({ role: 'owner' });
+    api.requestVenueVerification.mockImplementationOnce(() => new Promise((resolve) => { checked = resolve; }));
+    const utils = open({ initialStep: LAST_STEP });
+    fireEvent.click(utils.getByRole('button', { name: 'Launch Dashboard' }));
+    await waitFor(() => expect(api.requestVenueVerification).toHaveBeenCalledTimes(1));
+    expect(utils.spies.setCurrentScreen).not.toHaveBeenCalled();
+    await act(async () => { checked({ verification_status: 'verified' }); });
+    expect(utils.spies.setCurrentScreen).toHaveBeenCalledWith('venueDashboard');
+  });
+
+  it('is not asked for a claim that was refused, and a check that fails still opens the dashboard', async () => {
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    api.createVenueProfile.mockRejectedValueOnce(Object.assign(new Error('No.'), { status: 409 }));
+    const utils = open({ initialStep: LAST_STEP });
+    fireEvent.click(utils.getByRole('button', { name: 'Launch Dashboard' }));
+    await waitFor(() => expect(utils.getByRole('alert')).toBeTruthy());
+    expect(api.requestVenueVerification).not.toHaveBeenCalled();
+    api.createVenueProfile.mockResolvedValueOnce({ role: 'owner' });
+    api.requestVenueVerification.mockRejectedValueOnce(new Error('down'));
+    fireEvent.click(utils.getByRole('button', { name: 'Launch Dashboard' }));
+    await waitFor(() => expect(utils.spies.setCurrentScreen).toHaveBeenCalledWith('venueDashboard'));
+    quiet.mockRestore();
+  });
+
+  it('a check that never answers does not hold the owner there', async () => {
+    jest.useFakeTimers();
+    try {
+      api.createVenueProfile.mockResolvedValueOnce({ role: 'owner' });
+      api.requestVenueVerification.mockImplementationOnce(() => new Promise(() => {}));
+      const utils = open({ initialStep: LAST_STEP });
+      fireEvent.click(utils.getByRole('button', { name: 'Launch Dashboard' }));
+      await act(async () => {});
+      expect(utils.spies.setCurrentScreen).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(8000); });
+      expect(utils.spies.setCurrentScreen).toHaveBeenCalledWith('venueDashboard');
+    } finally { jest.useRealTimers(); }
   });
 });
 

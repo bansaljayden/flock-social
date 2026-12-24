@@ -4020,6 +4020,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         patchSessionUser({ email_verified: true });
         setVerifyPrompt(null);
         setVerifyNote('');
+        // Venue set-up's "Confirm your email first" line has been answered too.
+        setVenueOnboardingError('');
         showToast('Your email is confirmed.');
         return true;
       })();
