@@ -1,4 +1,3 @@
-// A fresh install, traced end to end on 2026-09-04. Source contracts.
 const fs = require('fs');
 const path = require('path');
 const { firstAuthScreen } = require('../components/auth/AuthOpening');

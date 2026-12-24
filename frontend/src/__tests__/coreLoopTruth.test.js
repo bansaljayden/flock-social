@@ -14,8 +14,6 @@ const flocks = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend',
 const aasa = fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'apple-app-site-association.js'), 'utf8');
 
 test('the vote row is not a button with a button inside it', () => {
-  // Build 43 of the demonstration recording found it by the same route, because Maestro
-  // reads the same tree.
   expect(chat).not.toMatch(/<div role="button" tabIndex=\{0\} aria-pressed=\{isMyVote\} key=\{v\.venue\}/);
   expect(chat).not.toMatch(/<button key=\{v\.venue\}/);
   expect(chat).toMatch(/<div key=\{v\.venue\} className="glass-btn glass-secondary"/);

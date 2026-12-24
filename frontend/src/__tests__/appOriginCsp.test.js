@@ -66,8 +66,6 @@ describe('app origin CSP (vercel.json)', () => {
   });
 
   it('keeps the directives that were already there and the ones that close the classic escapes', () => {
-    // frame-ancestors was the whole policy before. Losing it while adding the
-    // rest would be a straight downgrade for clickjacking.
     expect(directive('frame-ancestors')).toEqual(["'self'"]);
     expect(directive('object-src')).toEqual(["'none'"]);
     expect(directive('base-uri')).toEqual(["'none'"]);
