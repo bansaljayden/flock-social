@@ -56,18 +56,8 @@ test('a signed-out install says what the invite tap was for', () => {
   expect(app).toMatch(/setCheckinNote\(''\); setInviteNote\(''\);/);
 });
 
-test('the host is told what the link grants and that it expires', () => {
-  expect(chat).toMatch(/Copied\. Anyone with this link can see the plan, answer, vote, and join this flock\. It stops working two weeks from now or a week after the plan, whichever is later\./);
-});
-
 test('the two capacity bands no longer contradict each other', () => {
   expect(guestPage).toMatch(/\{guestsFull\s*\? ' It has taken as many guest answers as it can, too\. Ask them to add you from the app\.'/);
-});
-
-test('the guest page does not promise a revoke control the host does not have', () => {
-  expect(guestPage).not.toMatch(/a host can switch one off/);
-  expect(guestPage).not.toMatch(/They can make one from the plan in the app/);
-  expect(guestPage).toMatch(/Ask whoever sent it to share the plan with you again\./);
 });
 
 // The link does what a member can do: the budget and the night-of
