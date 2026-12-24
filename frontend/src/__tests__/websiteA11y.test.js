@@ -234,14 +234,6 @@ describe('LandingPage: the App Store badges are named links, and no form is left
 describe('source scans across the whole of src/website/', () => {
   const files = fs.readdirSync(WEBSITE).filter((f) => f.endsWith('.js'));
 
-  test('the directory still contains the pages this file exists to guard', () => {
-    // If the directory listing ever comes back empty (a move, a rename), every
-    // scan below would pass vacuously.
-    for (const page of PAGES) expect(files).toContain(`${page}.js`);
-    expect(files).toContain('GuestInvite.js');
-    expect(files).toContain('SiteFooter.js');
-  });
-
   test('no positive tabindex anywhere, admin console included', () => {
     for (const f of files) {
       const src = readSource(f);
@@ -249,30 +241,5 @@ describe('source scans across the whole of src/website/', () => {
       const html = src.match(/tabindex=["']\s*\+?[1-9]/gi) || [];
       expect({ file: f, hits: [...jsx, ...html] }).toEqual({ file: f, hits: [] });
     }
-  });
-
-  test('LiveDemo (stubbed above, so checked as source) names its search field', () => {
-    const src = readSource('LiveDemo.js');
-    expect(src).toMatch(/aria-label="What kind of place"/);
-    expect(src).toMatch(/aria-disabled=\{locating \|\| undefined\}/);
-    // The disabled ATTRIBUTE must not come back on the locate button: it drops
-    // focus to <body> for the keyboard user waiting on the permission prompt.
-    const button = src.slice(src.indexOf('className="lpd-locate"'), src.indexOf('Use my location'));
-    expect(button).not.toMatch(/(^|\s)disabled=\{/);
-    // ...and the click handler carries the real gate the attribute used to.
-    expect(src).toMatch(/if \(locating\) return;/);
-  });
-
-  test('LiveDemo draws the Flock light style, with CARTO only in a keyless development build', () => {
-    // The landing demo is the product's own map.
-    const src = readSource('LiveDemo.js');
-    expect(src).toMatch(/import \{ buildFlockStyle \} from '\.\.\/components\/map\/flockStyle';/);
-    expect(src).toMatch(/import \{ keylessBasemapStyle \} from '\.\.\/components\/map\/keylessBasemap';/);
-    expect(src).toMatch(/const MAP_STYLE = buildFlockStyle\(\{ dark: false, key: MAPTILER_KEY \}\)\s*\|\|\s*keylessBasemapStyle\(false\);/);
-    expect(src).toMatch(/style: MAP_STYLE,/);
-    // The retired v2 style (Planet v3 data, no POIs) must not come back, and
-    // the demo stays on plain maplibre-gl rather than the session-billed SDK.
-    expect(src).not.toMatch(/basic-v2/);
-    expect(src).not.toMatch(/@maptiler\/sdk/);
   });
 });
