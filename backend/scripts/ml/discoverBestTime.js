@@ -307,11 +307,8 @@ async function insertForecastData(dbVenue, venue, city) {
             besttime_epoch = NULL,
             events_observed = EXCLUDED.events_observed,
             events_unavailable_reason = EXCLUDED.events_unavailable_reason,
-            -- All seven, explicitly, on the insert AND here. Their SQL defaults
-            -- are false/false/0/0, so a row that omits them asserts a measured
-            -- "no event nearby" next to an honest "nothing was measured" —
-            -- the fabricated negative migration 045 and
-            -- repairFabricatedEventAbsence.js exist to end.
+            -- All seven, on the insert and here: their SQL defaults are
+            -- false/false/0/0, which claims "no event nearby" was measured.
             event_nearby   = EXCLUDED.event_nearby,
             has_nearby_event = EXCLUDED.has_nearby_event,
             total_nearby_events = EXCLUDED.total_nearby_events,

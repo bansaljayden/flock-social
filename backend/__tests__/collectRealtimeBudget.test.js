@@ -156,8 +156,6 @@ test('every enrichment column is written, including the one the comment miscount
 // The event channel asked a different question than the corpus answers.
 const eventSvc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'eventService.js'), 'utf8');
 const weekly = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collectWeekly.js'), 'utf8');
-const repair = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'repairFabricatedEventAbsence.js'), 'utf8');
-
 const enrich = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'enrichWithEvents.js'), 'utf8');
 
 test('the WEEKLY insert names all seven enrichment columns too', () => {
@@ -241,14 +239,6 @@ test('the weekly upsert refreshes every column it inserts', () => {
   for (const col of ['event_nearby', 'has_nearby_event', 'total_nearby_events', 'total_nearby_attendance']) {
     assert.match(weekly, new RegExp(col + String.raw`\s*= EXCLUDED\.` + col), col + ' is refreshed');
   }
-});
-
-test('the repair script can see its own miss', () => {
-  // It NULLed six columns and verified six, so it left the seventh asserting a
-  // measurement on 136,920 rows and then printed "Remaining: 0 (expected 0)".
-  assert.match(repair, /nearest_event_attendance = NULL,/);
-  assert.strictEqual((repair.match(/OR nearest_event_attendance IS NOT NULL/g) || []).length, 2);
-  assert.match(repair, /left the SEVEN enrichment columns/);
 });
 
 // It minted a pseudo google_place_id (`bt_<besttime_venue_id>`) and upserted on it.

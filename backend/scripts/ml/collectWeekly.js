@@ -571,22 +571,12 @@ async function collectWeekly() {
                besttime_epoch         = EXCLUDED.besttime_epoch,
                events_observed        = EXCLUDED.events_observed,
                events_unavailable_reason = EXCLUDED.events_unavailable_reason,
-               -- The four event columns the INSERT above names. They were
-               -- missing here, so the invariant three lines up ("every
-               -- non-key column of the INSERT must appear below") was stated
-               -- and broken: a re-collection flipped events_observed to the
-               -- new honest value while the SQL defaults false/false/0/0
-               -- survived beside it, recreating the exact pairing migration
-               -- 045 exists to end and silently undoing
-               -- repairFabricatedEventAbsence on any weekly row it touched.
+               -- All seven event columns: one left out keeps its old value
+               -- beside a reset events_observed.
                event_nearby           = EXCLUDED.event_nearby,
                has_nearby_event       = EXCLUDED.has_nearby_event,
                total_nearby_events    = EXCLUDED.total_nearby_events,
                total_nearby_attendance = EXCLUDED.total_nearby_attendance,
-               -- ...and the three that were missing from the list above as
-               -- well, which is the other half of the same defect: a refreshed
-               -- weekly row kept whatever enrichment had been written to it
-               -- while events_observed beside it was reset to the honest false.
                nearest_event_attendance = EXCLUDED.nearest_event_attendance,
                nearest_event_distance_km = EXCLUDED.nearest_event_distance_km,
                nearest_event_type     = EXCLUDED.nearest_event_type,
