@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const { envKeeper } = require('./helpers/toCapture');
 const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
@@ -187,18 +188,7 @@ const ON = {
   REVENUECAT_WEBHOOK_SECRET: 'rc-webhook-' + 'x'.repeat(24),
   STRIPE_WEBHOOK_SECRET: 'stripe-webhook-' + 'x'.repeat(24),
 };
-const saved = {};
-function setEnv(vars) {
-  for (const [k, v] of Object.entries(vars)) {
-    if (!(k in saved)) saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
-function resetEnv() {
-  for (const [k, v] of Object.entries(saved)) {
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
+const { setEnv, resetEnv } = envKeeper();
 
 const billing = require('../services/proBilling');
 const proRoutes = require('../routes/pro');
@@ -225,7 +215,6 @@ test.beforeEach(() => {
   billing.__test.resetStripe();
 });
 test.afterEach(() => resetEnv());
-test.after(() => { global.fetch = realFetch; });
 
 test('with nothing configured, checkout is off and says so without naming internals', async () => {
   setEnv(Object.fromEntries(Object.keys(ON).map((k) => [k, undefined])));
