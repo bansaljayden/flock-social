@@ -9,5 +9,3 @@ export function useStableFn(fn) {
   React.useLayoutEffect(() => { ref.current = fn; });
   return React.useCallback((...args) => ref.current(...args), []);
 }
-
-export default useStableFn;

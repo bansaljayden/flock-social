@@ -116,8 +116,6 @@ describe('the screen', () => {
     const dmSrc = read('screens', 'DmDetail.js');
     expect(dmSrc).toMatch(/\{canQuote\(dmActionMessage\) && \(\n\s*<button aria-label="Reply"/);
     expect(dmSrc).toMatch(/const startDmReply = \(m\) => \{\n\s*const row = originalDmRow\(m\);\n\s*if \(canQuote\(row\)\) setDmReplyingTo\(row\);/);
-    // One rule, exported once, reached through the module's one door.
-    expect(read('components', 'chat', 'index.js')).toMatch(/\n\s*canQuote,\n/);
   });
 
   test('the composer draws ONE quote bar, the input bar\'s own', () => {

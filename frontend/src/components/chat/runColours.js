@@ -24,5 +24,3 @@ export const runColourFor = (senderId) => {
   for (let i = 0; i < s.length; i += 1) sum += s.charCodeAt(i);
   return RUN_COLOURS[sum % RUN_COLOURS.length];
 };
-
-export default runColourFor;
