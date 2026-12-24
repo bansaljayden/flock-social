@@ -1,96 +1,22 @@
 /* The back half of the core loop, driven through the screen. */
 'use strict';
 
-const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, expectToast, failOnPageErrors, randomTag } = require('./helpers');
+const { test, expect } = require('@playwright/test');
+const {
+  randomTag, withDb, phoneContext, signUpConfirmed, createFlockWith, IN_CHAT,
+  expectToast, failOnPageErrors,
+} = require('./helpers');
 
-const WEB_BASE = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-
-const PHONE = { ...devices['iPhone 13'], baseURL: WEB_BASE, permissions: [] };
-
-// Everything these specs ASSERT on is driven through the UI.
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`;
-
-async function withDb(fn) {
-  const client = new Client({ connectionString: DB_URL });
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.end();
-  }
-}
-
-async function verifyByHand(email) {
-  const rows = await withDb((c) => c.query(
-    'UPDATE users SET email_verified = TRUE, verified_email = email WHERE email = $1 RETURNING id',
-    [email],
-  ).then((r) => r.rows));
-  if (!rows[0]) throw new Error(`verifyByHand matched no account for ${email}`);
-  return rows[0].id;
-}
-
-const PASSWORD = 'E2eTesting!2026';
 const FLOCK_NAME = 'Vote Night';
-
-/** Sign up through the real screens, confirm, then sign in. */
-async function signUpVerified(page, name) {
-  const email = newEmail('venue');
-  await page.goto('/app');
-  await page.getByRole('button', { name: /create an account/i }).click();
-  await page.getByRole('textbox', { name: /^name$/i }).fill(name);
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
-  if (await dob.count()) await dob.fill(adultDob());
-  await page.getByRole('button', { name: /^create account$/i }).click();
-
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 25_000 });
-  const id = await verifyByHand(email);
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('button', { name: /^start a flock$/i })).toBeVisible({ timeout: 40_000 });
-  return { email, id, name };
-}
 
 /** A phone, signed in, with the network pinned to the local API. */
 async function newSignedInPhone(browser, name, errors) {
-  const context = await browser.newContext(PHONE);
+  const context = await phoneContext(browser);
   const page = await context.newPage();
   failOnPageErrors(page, errors);
-  const offences = pinToLocalApi(page);
-  const account = await signUpVerified(page, name);
-  return { context, page, account, offences };
+  const account = await signUpConfirmed(page, 'venue', name);
+  return { context, page, account, offences: account.offences };
 }
-
-/** Create a flock through the create screen, inviting the named people. */
-async function createFlock(page, inviteeNames, { budget = false } = {}) {
-  await page.getByRole('button', { name: /^start a flock$/i }).click();
-  await page.getByRole('textbox', { name: /what's the plan/i }).fill(FLOCK_NAME);
-  if (budget) await page.getByRole('switch', { name: 'Group budget' }).click();
-  for (const who of inviteeNames) {
-    await page.getByRole('textbox', { name: /search people by name/i }).fill(who);
-    await expect(page.getByRole('button', { name: new RegExp(who) }).first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: new RegExp(who) }).first().click();
-  }
-  await page.getByRole('button', { name: /create flock/i }).click();
-  // Creating ends on the guest-link share step; "Not now" goes quietly past it
-  // into the flock chat.
-  await expect(page.getByRole('heading', { name: `${FLOCK_NAME} is made.`, exact: true }))
-    .toBeVisible({ timeout: 40_000 });
-  await page.getByRole('button', { name: /^not now$/i }).click();
-  await expect(IN_CHAT(page)).toBeVisible({ timeout: 40_000 });
-}
-
-const IN_CHAT = (page) => page.getByRole('button', { name: 'More to send' });
 
 /** Accept the invite from where the product actually puts it, the Messages tab. */
 async function acceptInvite(page) {
@@ -166,7 +92,6 @@ function tag() {
   return randomTag(5);
 }
 
-
 test('Discover explains a refused location instead of pretending to know where you are', async ({ browser }) => {
   test.setTimeout(150_000);
   const errors = [];
@@ -193,7 +118,7 @@ test('Discover explains a refused location instead of pretending to know where y
 test('with Location services off, Discover says so and nothing asks the device anyway', async ({ browser }) => {
   test.setTimeout(150_000);
   const errors = [];
-  const context = await browser.newContext(PHONE);
+  const context = await phoneContext(browser);
 
   // Record every geolocation ask before any app code runs.
   await context.addInitScript(() => {
@@ -208,7 +133,7 @@ test('with Location services off, Discover says so and nothing asks the device a
 
   const page = await context.newPage();
   failOnPageErrors(page, errors);
-  await signUpVerified(page, 'Wren Switch');
+  await signUpConfirmed(page, 'venue', 'Wren Switch');
 
   await page.getByRole('button', { name: 'You', exact: true }).click();
   const toggle = page.getByRole('switch', { name: 'Location services' });
@@ -285,7 +210,6 @@ test('a venue search that fails says so in words a person can act on, and invent
   await me.context.close();
 });
 
-
 test('the last route to a venue is not a blank panel', async ({ browser }) => {
   test.setTimeout(300_000);
   const errors = [];
@@ -294,7 +218,7 @@ test('the last route to a venue is not a blank panel', async ({ browser }) => {
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`]);
   await openVotePanel(alpha.page);
 
   // Nothing to vote on, which is honest and correct with search down.
@@ -319,7 +243,6 @@ test('the last route to a venue is not a blank panel', async ({ browser }) => {
   for (const p of [alpha, bravo, charlie]) await p.context.close();
 });
 
-
 test('a vote can be cast, moved and taken back, and every surface agrees', async ({ browser }) => {
   test.setTimeout(420_000);
   const errors = [];
@@ -328,7 +251,7 @@ test('a vote can be cast, moved and taken back, and every surface agrees', async
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`]);
   await acceptInvite(bravo.page);
   await acceptInvite(charlie.page);
   await seedVenuesOnLatestFlock(`Charlie ${t}`);
@@ -421,7 +344,7 @@ test('a place a guest finds on Discover is suggested with their vote, and one th
   const alpha = await newSignedInPhone(browser, `Alpha ${t}`, errors);
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`]);
   await acceptInvite(bravo.page);
   const plan = () => withDb(async (c) => {
     const { rows: [flock] } = await c.query('SELECT id, venue_name, venue_id FROM flocks WHERE creator_id = $1 ORDER BY id DESC LIMIT 1', [alpha.account.id]);
@@ -459,7 +382,6 @@ test('a place a guest finds on Discover is suggested with their vote, and one th
   }
 });
 
-
 test('the home screen stops asking for a vote once you have cast one', async ({ browser }) => {
   test.setTimeout(360_000);
   const errors = [];
@@ -468,7 +390,7 @@ test('the home screen stops asking for a vote once you have cast one', async ({ 
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`]);
   await acceptInvite(bravo.page);
   await acceptInvite(charlie.page);
   await seedVenuesOnLatestFlock(`Charlie ${t}`);
@@ -492,7 +414,6 @@ test('the home screen stops asking for a vote once you have cast one', async ({ 
   expect(errors).toEqual([]);
   for (const p of [alpha, bravo, charlie]) await p.context.close();
 });
-
 
 /* The three amounts are chosen so the published number equals none of them. */
 const AMOUNT_ALPHA = 413.37;
@@ -544,7 +465,7 @@ test('the group budget is one band everyone shares, and nobody else ever sees yo
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`], { budget: true });
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`], { budget: true });
   await acceptInvite(bravo.page);
   await acceptInvite(charlie.page);
 
@@ -603,7 +524,7 @@ test('someone who just accepted an invite can set the budget they were invited t
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`], { budget: true });
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`], { budget: true });
   await acceptInvite(bravo.page);
   await openFlock(bravo.page);
 
@@ -619,7 +540,6 @@ test('someone who just accepted an invite can set the budget they were invited t
   for (const p of [alpha, bravo, charlie]) await p.context.close();
 });
 
-
 test('only the host can lock the plan in, and locking it changes what everyone sees', async ({ browser }) => {
   test.setTimeout(420_000);
   const errors = [];
@@ -628,7 +548,7 @@ test('only the host can lock the plan in, and locking it changes what everyone s
   const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
   const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
 
-  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await createFlockWith(alpha.page, FLOCK_NAME, [`Bravo ${t}`, `Charlie ${t}`]);
   await acceptInvite(bravo.page);
   await acceptInvite(charlie.page);
   await seedVenuesOnLatestFlock(`Charlie ${t}`);

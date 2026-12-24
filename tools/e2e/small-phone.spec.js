@@ -2,13 +2,8 @@
    without one or run off the side of the screen, and no screen may be able to slide sideways. */
 'use strict';
 
-const path = require('path');
-const { createRequire } = require('module');
 const { test, expect } = require('@playwright/test');
-const { signUp, failOnPageErrors, newEmail, randomTag } = require('./helpers');
-
-const { Client } = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'))('pg');
-const PG_URL = `postgresql://postgres:postgres@127.0.0.1:${process.env.E2E_PG_PORT || 59610}/flock_e2e`;
+const { newEmail, randomTag, withDb, signUp, failOnPageErrors } = require('./helpers');
 
 const TAILS = {
   'long names': ' Featherstonehaughsworth and the Riverside Supper Club',
@@ -17,10 +12,8 @@ const TAILS = {
 
 /** A friend, a plan they share, an invitation and a message, every name with the same long end. */
 async function seed(email, tail) {
-  const client = new Client({ connectionString: PG_URL });
-  await client.connect();
-  const one = async (sql, values) => (await client.query(sql, values)).rows[0].id;
-  try {
+  await withDb(async (client) => {
+    const one = async (sql, values) => (await client.query(sql, values)).rows[0].id;
     const me = await one('UPDATE users SET email_verified = TRUE, verified_email = email, name = name || $2 WHERE LOWER(email) = LOWER($1) RETURNING id', [email, tail]);
     const friend = await one('INSERT INTO users (email, name, email_verified) VALUES ($1, $2, TRUE) RETURNING id', [newEmail('small'), `Bea${tail}`]);
     await client.query("INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted')", [friend, me]);
@@ -37,9 +30,7 @@ async function seed(email, tail) {
     await join(theirs, me, 'invited');
     await client.query('INSERT INTO messages (flock_id, sender_id, message_text) VALUES ($1, $2, $3)', [mine, friend, `https://example.com/${'menu'.repeat(20)}`]);
     await client.query('INSERT INTO direct_messages (sender_id, receiver_id, message_text) VALUES ($1, $2, $3)', [friend, me, `Look: https://example.com/${'table'.repeat(20)}`]);
-  } finally {
-    await client.end();
-  }
+  });
 }
 
 /** Read in the page: every line of text and every hint that does not fit. */

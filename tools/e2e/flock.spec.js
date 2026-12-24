@@ -2,130 +2,12 @@
 'use strict';
 
 const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, expectToast, pinToLocalApi, failOnPageErrors, randomTag } = require('./helpers');
-
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-
-// pg the way stack.js resolves backend dependencies.
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-
-/**
- * Every door into a flock is behind `requireVerified`: POST /api/flocks, and /:id/join,
- * /:id/invite, /:id/invite-link, plus POST /api/guest/:token/join.
- */
-async function confirmEmail(email) {
-  const client = new Client({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
-    ssl: false,
-  });
-  await client.connect();
-  try {
-    const r = await client.query(
-      'UPDATE users SET email_verified = TRUE, verified_email = email WHERE LOWER(email) = LOWER($1) RETURNING id',
-      [email]
-    );
-    if (r.rowCount !== 1) throw new Error(`no account to confirm for ${email}`);
-    return r.rows[0].id;
-  } finally {
-    await client.end();
-  }
-}
-
-/** A phone context matching the project config, for the SECOND person. */
-function phoneContext(browser) {
-  return browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
-}
-
-/** A whole person: fresh context, fresh account, confirmed, standing on Nest. */
-async function newPerson(browser, tag, firstName) {
-  const context = await phoneContext(browser);
-  const page = await context.newPage();
-  const errors = [];
-  failOnPageErrors(page, errors);
-  const offences = pinToLocalApi(page);
-
-  const email = newEmail(tag);
-  const surname = `Q${randomTag(5)}`;
-  const name = `${firstName} ${surname}`;
-
-  await page.goto('/app');
-  await page.getByRole('button', { name: /create an account/i }).click();
-  await page.getByRole('textbox', { name: /^name$/i }).fill(name);
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill('E2eTesting!2026');
-  const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
-  if (await dob.count()) await dob.fill(adultDob());
-  await page.getByRole('button', { name: /^create account$/i }).click();
-
-  // A password signup does not land in the app. It lands on "Confirm your
-  // email", which is correct and is why confirmEmail exists.
-  await expect(page.getByRole('heading', { name: /confirm your email/i }))
-    .toBeVisible({ timeout: 30_000 });
-  const id = await confirmEmail(email);
-
-  // Then back through the real sign-in screen, the way somebody who just
-  // clicked the link in their inbox comes back.
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('heading', { name: /welcome back|plan the night/i })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill('E2eTesting!2026');
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-
-  // Landed when the home greeting names them.
-  await expect(page.getByRole('heading', { name: new RegExp(`hey, ${firstName}`, 'i') }))
-    .toBeVisible({ timeout: 30_000 });
-
-  return { context, page, email, name, firstName, surname, id, errors, offences };
-}
-
-/** Type into one of the app's debounced fields. */
-async function typeInto(locator, value) {
-  await locator.fill(value);
-  await expect(locator).toHaveValue(value);
-  await locator.page().waitForTimeout(250);
-}
-
-// Match the label as a prefix, for every tab, so the same thing on any other tab is a
-// passing test and not a hang.
-const tabName = (label) => new RegExp(`^${label}(,|$)`);
-
-/** Go to one of the five tabs. */
-async function goTab(page, label) {
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  for (let i = 0; i < 3; i += 1) {
-    if (await nav.isVisible().catch(() => false)) break;
-    const back = page.getByRole('button', { name: /^back/i }).first();
-    if (!(await back.count())) break;
-    await back.click();
-  }
-  await expect(nav, `no bottom tab bar to reach "${label}" from, after backing out`).toBeVisible();
-  await nav.getByRole('button', { name: tabName(label) }).click();
-}
-
-/** Assert the page is inside THIS flock's chat. */
-async function expectInFlockChat(page, name, timeout = 25_000) {
-  await expect(page.getByRole('button', { name: 'Open the plan' }))
-    .toContainText(name, { timeout });
-}
-
-/** Create a flock from the home screen with nothing but a name. */
-async function createFlockNamed(page, name) {
-  await goTab(page, 'Nest');
-  await page.getByRole('button', { name: /start a flock/i }).first().click();
-  await expect(page.getByRole('heading', { name: /start a flock/i })).toBeVisible();
-  await typeInto(page.getByLabel(/what.s the plan/i), name);
-  await page.getByRole('button', { name: /create flock/i }).click();
-  await expect(page.getByRole('heading', { name: `${name} is made.`, exact: true }))
-    .toBeVisible({ timeout: 25_000 });
-  // Not now is the quiet way past it and lands in the flock's own chat, which
-  // is where every caller of this helper expects to be.
-  await page.getByRole('button', { name: /^not now$/i }).click();
-  await expectInFlockChat(page, name);
-}
+const { test, expect } = require('@playwright/test');
+const {
+  WEB, newEmail, randomTag, adultDob, confirmEmail, phoneContext, newPerson, goTab, typeInto,
+  createFlockNamed, expectInFlockChat, expectToast, pinToLocalApi,
+  failOnPageErrors,
+} = require('./helpers');
 
 /** Open the flock chat's invite sheet. */
 async function openInviteSheet(page) {
@@ -187,7 +69,6 @@ async function copyInviteLink(page) {
   expect(m, 'the invite sheet printed a link').not.toBeNull();
   return m[0].trim();
 }
-
 
 test('a flock can be made with nothing but a name', async ({ browser }) => {
   const host = await newPerson(browser, 'flock-min', 'Ada');
@@ -461,7 +342,6 @@ test('a plan for one friend arrives in their messages, and the form is done with
   await mate.context.close();
 });
 
-
 test('Add Friends asks about notifications once a request is waiting, and only then', async ({ browser }) => {
   test.slow();
   const host = await newPerson(browser, 'notifask-host', 'Ada');
@@ -555,7 +435,6 @@ test('two strangers become friends and an invite from the friends list arrives',
   await host.context.close();
   await mate.context.close();
 });
-
 
 test('accepting puts the guest on the roster and the headcount agrees everywhere', async ({ browser }) => {
   test.slow();
@@ -730,7 +609,6 @@ test('the Invite button on a flock detail screen opens the invite sheet', async 
   await host.context.close();
 });
 
-
 test('a stranger who is not signed in can open the share link and answer', async ({ browser }) => {
   test.slow();
   const host = await newPerson(browser, 'link-host', 'Ada');
@@ -861,7 +739,6 @@ test('the share link opened by a different signed-in account puts them in the fl
   await host.context.close();
   await other.context.close();
 });
-
 
 /** New message, search, tap the person: the thread with them, empty. */
 async function openNewMessageTo(page, person) {

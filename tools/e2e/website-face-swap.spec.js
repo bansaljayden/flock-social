@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 
 test.use({ browserName: 'chromium' });
 
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
+const { WEB } = require('./helpers');
 const FACE_FILE = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2(\?.*)?$/;
 const ROUTES = ['/', '/tap', '/about', '/ai', '/flux', '/how-it-works', '/research', '/papers/owl'];
 const DEVICES = [360, 375, 384, 390, 393, 402, 412, 414, 428, 430, 440, 744, 768, 800, 810, 820, 834, 1024, 1080, 1180, 1194, 1280, 1366, 1440];

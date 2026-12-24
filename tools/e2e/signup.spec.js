@@ -2,15 +2,7 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors } = require('./helpers');
-
-const PASSWORD = 'E2eTesting!2026';
-
-/** A client address of this test's own, so one test's lockout is one test's. */
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.18.${r()}.${r()}`;
-}
+const { PASSWORD, newEmail, adultDob, clientIp, pinToLocalApi, failOnPageErrors } = require('./helpers');
 
 /** Land on the signup form the way a new person does: from the sign-in screen. */
 async function openSignupForm(page) {
@@ -51,7 +43,6 @@ const normalise = (s) => s.replace(/\s+/g, ' ').trim();
 // Written as an escape on purpose, so this file does not itself contain the
 // character it is here to keep out of the product.
 const EM_DASH = '\u2014';
-
 
 test('a good signup lands somewhere that names the address and says what to do next', async ({ page }) => {
   const errors = [];
@@ -144,7 +135,6 @@ test('a throwaway mailbox is refused, and the refusal says what to use instead',
   expect(errors).toEqual([]);
 });
 
-
 test('a plainly under 13 date is refused, and the refusal teaches no age', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
@@ -215,7 +205,6 @@ test('typing an older date straight after being refused does not get in', async 
   expect(errors).toEqual([]);
 });
 
-
 test('the confirm screen claim about the email matches what the server actually did', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
@@ -240,7 +229,6 @@ test('the confirm screen claim about the email matches what the server actually 
 
   expect(errors).toEqual([]);
 });
-
 
 test('nothing on the way in spins forever or flashes an error before the data lands', async ({ page }) => {
   const errors = [];
@@ -378,7 +366,6 @@ test('the two things the first screen offers cannot be done yet, and the app say
 
   expect(errors).toEqual([]);
 });
-
 
 async function openEditProfile(page) {
   await page.getByRole('button', { name: 'You', exact: true }).click();

@@ -2,7 +2,7 @@
    the account. */
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { signUp } = require('./helpers');
+const { signUp, intoTheApp } = require('./helpers');
 
 const settingsPatches = (page) => {
   const sent = [];
@@ -11,18 +11,6 @@ const settingsPatches = (page) => {
   });
   return sent;
 };
-
-// Past the confirm-your-email screen a brand new account lands on, to the tab bar.
-async function intoTheApp(page) {
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  for (let i = 0; i < 6 && !(await nav.isVisible().catch(() => false)); i += 1) {
-    const out = page.getByRole('button', { name: /^(not now|skip|continue for now, confirm later)$/i }).first();
-    if (await out.count()) await out.click().catch(() => {});
-    await page.waitForTimeout(1500);
-  }
-  await expect(nav).toBeVisible({ timeout: 30_000 });
-  return nav;
-}
 
 async function addInterest(page, nav, name) {
   await nav.getByRole('button', { name: /^you/i }).click();
