@@ -354,7 +354,7 @@ describe('one forecast, wired once', () => {
 
 describe('the sheet keeps its own read, and the map card keeps its own', () => {
   // After: one of each, and the read stays up.
-  const effect = APP_SRC.slice(APP_SRC.indexOf('// Fetch crowd data when activeVenue changes (map pin tapped)'), APP_SRC.indexOf('// Sensor: fetch + subscribe when active venue changes'));
+  const effect = APP_SRC.slice(APP_SRC.indexOf('// Fetch crowd data when activeVenue changes (map pin tapped)'), APP_SRC.indexOf('const sensorRereadRef = useRef('));
   const open = APP_SRC.slice(APP_SRC.indexOf('const openVenueDetail = useCallback'), APP_SRC.indexOf('const handleVenueQueryChange'));
 
   test('the sheet takes no part of the map card\'s crowd state', () => {

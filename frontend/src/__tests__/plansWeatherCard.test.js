@@ -243,7 +243,7 @@ describe('the Plans screen draws only what the reading carries', () => {
 
 describe('the Plans reading has one writer, the Plans weather effect', () => {
   const from = APP_SRC.indexOf('const weatherFetchedRef = useRef(0);');
-  const to = APP_SRC.indexOf('// Search result cache', from);
+  const to = APP_SRC.indexOf('const searchCacheRef = useRef(', from);
   const effect = APP_SRC.slice(from, to);
   const count = (src, needle) => src.split(needle).length - 1;
 

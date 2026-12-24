@@ -450,7 +450,7 @@ describe('while the full results list is open, the list follows the box', () => 
 
 describe('the wiring', () => {
   test('pins follow a search only through commitSearchPins, which frames them in the same render', () => {
-    const search = APP.slice(APP.indexOf('const doVenueSearch = useCallback('), APP.indexOf('// Open the full venue details modal'));
+    const search = APP.slice(APP.indexOf('const doVenueSearch = useCallback('), APP.indexOf('const venueDetailSeqRef = useRef('));
     expect(search).not.toMatch(/setAllVenues\(/);
     const commit = APP.slice(APP.indexOf('const commitSearchPins = useCallback('), APP.indexOf('const doVenueSearch = useCallback('));
     expect(commit).toMatch(/setAllVenues\(venues\.length > 0 \? venuesToMapPins\(venues\) : \[\]\);/);
@@ -477,9 +477,9 @@ describe('the wiring', () => {
   test('every way the pins change says which words they answer', () => {
     const commit = APP.slice(APP.indexOf('const commitSearchPins = useCallback('), APP.indexOf('const doVenueSearch = useCallback('));
     expect(commit).toMatch(/setPinsFor\(forQuery\);/);
-    const search = APP.slice(APP.indexOf('const doVenueSearch = useCallback('), APP.indexOf('// Open the full venue details modal'));
+    const search = APP.slice(APP.indexOf('const doVenueSearch = useCallback('), APP.indexOf('const venueDetailSeqRef = useRef('));
     expect(search.match(/commitSearchPins\([^)]*, null, q\.trim\(\)\)/g)).toHaveLength(3);
-    const results = APP.slice(APP.indexOf('const commitVenueResults = useCallback('), APP.indexOf('// Invite user search with debounce'));
+    const results = APP.slice(APP.indexOf('const commitVenueResults = useCallback('), APP.indexOf('const inviteTimerRef = useRef('));
     expect(results).toMatch(/commitSearchPins\(venueResults, focus, venueResultsFor\);/);
     // The places around a point answer no words.
     const near = APP.slice(APP.indexOf('const browseVenuesAt = useCallback('), APP.indexOf('const loadVenuesAtLocationRef = useRef('));

@@ -135,7 +135,7 @@ describe('people already in the flock are not offered again', () => {
 
 
 describe('the success toast', () => {
-  const send = region(APP, 'const handleSendFlockInvites = useCallback', '// Accept a flock invite');
+  const send = region(APP, 'const handleSendFlockInvites = useCallback', 'const [acceptingInviteId, setAcceptingInviteId]');
 
   test('reads the response rather than the length of the local selection', () => {
     expect(send).toContain('const res = await inviteToFlock(');
@@ -155,7 +155,7 @@ describe('the success toast', () => {
 
 
 describe('a stranger who signs up from a texted invite', () => {
-  const boot = region(APP, 'redeemPendingInvite()', '// ── Past flocks');
+  const boot = region(APP, 'redeemPendingInvite()', 'const [pastFlocks, setPastFlocks]');
 
   test('the unverified refusal is told to the person, not swallowed', () => {
     expect(boot).toContain('invite.needsEmailVerification');

@@ -219,7 +219,7 @@ const dmWire = (id, over = {}) => ({ id, sender_id: ME, receiver_id: 5, sender_n
 
 describe("an own message with no bubble is this account's other device, and it is shown", () => {
   test('the flock echo handler appends it through the history mapper instead of dropping it', () => {
-    const handler = between(appSource, 'const unsub = onNewMessage((msg) => {', '// ── RECEIPTS ARRIVING');
+    const handler = between(appSource, 'const unsub = onNewMessage((msg) => {', 'const departedSeatsRef = useRef(');
     // Through the history mapper, minus a quote of somebody blocked (15).
     expect(handler).toMatch(/if \(at === -1\) \{[\s\S]*?updated\.push\(withoutBlockedQuote\(mapFlockRow\(msg, authUser\?\.id\), blockedIdsRef\.current\)\);/);
     expect(handler).not.toMatch(/if \(staleIdx === -1\) return prev;/);
@@ -305,7 +305,7 @@ describe('a history read only settles a send that could really be it', () => {
   });
 
   test('the reload store is rewritten by the same rule', () => {
-    const loader = between(appSource, 'const loadFlockMessages = useCallback', '// The DM twin of loadFlockMessages');
+    const loader = between(appSource, 'const loadFlockMessages = useCallback', 'const loadDmMessages = useCallback');
     expect(loader).toMatch(/const landed = landedSends\(stored, msgs, onScreen\);/);
     expect(loader).toMatch(/const failed = stored\.filter\(fm => !landed\.has\(fm\)\);/);
     expect(loader).not.toMatch(/filter\(fm => !msgs\.some\(h => sameSend\(/);
@@ -672,7 +672,7 @@ describe('a history read older than an unsend, a takedown or a block', () => {
   });
 
   test('both history readers note where they started and drop what came after', () => {
-    const flockLoader = between(appSource, 'const loadFlockMessages = useCallback', '// The DM twin of loadFlockMessages');
+    const flockLoader = between(appSource, 'const loadFlockMessages = useCallback', 'const loadDmMessages = useCallback');
     expect(flockLoader).toMatch(/const since = retractionsRef\.current\.seq;/);
     expect(flockLoader).toMatch(/retractedSince\(retractionsRef\.current\.log, since, 'flock'\)/);
     expect(flockLoader).toMatch(/mergeHistory\(localWithFailed, msgs, \{ keepOlder, drop, held, reach \}\)/);
@@ -706,7 +706,7 @@ describe('a history read older than an unsend, a takedown or a block', () => {
   });
 
   test('a live row from somebody blocked, or one already retracted, is not appended', () => {
-    const flock = between(appSource, 'const unsub = onNewMessage((msg) => {', '// ── RECEIPTS ARRIVING');
+    const flock = between(appSource, 'const unsub = onNewMessage((msg) => {', 'const departedSeatsRef = useRef(');
     expect(flock).toMatch(/if \(blockedIdsRef\.current\.has\(String\(msg\.sender_id\)\)\) return;/);
     expect(flock).toMatch(/e\.kind === 'flock' && String\(e\.messageId\) === String\(msg\.id\)/);
     const dm = between(appSource, 'const unsub = onNewDm((msg) => {', 'const previewText = messagePreview(mapped);');
@@ -836,11 +836,11 @@ describe('a typing name that is not refreshed comes off the screen', () => {
   });
 
   test('both listeners set an expiry on every typing event and both typists refresh', () => {
-    const flock = between(appSource, 'const typingUsersRef = useRef({});', '// --- Live location sharing ---');
+    const flock = between(appSource, 'const typingUsersRef = useRef({});', 'const shareAskRef = useRef(');
     expect(flock).toMatch(/expiry\[data\.userId\] = setTimeout\(\(\) => forget\(data\.userId\), TYPING_EXPIRE_MS\);/);
     expect(flock).toMatch(/if \(typingActiveRef\.current\) startTyping\(selectedFlockId\);/);
     expect(flock).toMatch(/\}, TYPING_REFRESH_MS\);/);
-    const dm = between(appSource, '  // DM typing indicators', '// DM input change with typing indicator');
+    const dm = between(appSource, 'const setDmTyping = (on, name) => {', 'const handleDmInputChange = useCallback');
     expect(dm).toMatch(/expiry = setTimeout\(clear, TYPING_EXPIRE_MS\);/);
     expect(dm).toMatch(/if \(dmTypingActiveRef\.current\) dmStartTyping\(selectedDmId\);/);
   });
@@ -2273,7 +2273,7 @@ describe('the chat flags belong to the conversation on screen', () => {
   });
 
   test('the DM loader holds its flags the same way', () => {
-    const dm = between(appSource, 'const loadDmMessages = useCallback', '/* The Try again behind a failed history read');
+    const dm = between(appSource, 'const loadDmMessages = useCallback', 'const reloadFlockMessages = useCallback(');
     expect(dm).toMatch(/if \(spin\) \{ historyReadSeqRef\.current\['spinner:dm'\] = spin; setDmMessagesLoading\(true\); \}/);
     expect(dm).toMatch(/if \(historyReadSeqRef\.current\['last:dm'\] === `dm:\$\{userId\}`\) \{\s*setDmMessagesError\(/);
     expect(dm).toMatch(/\.finally\(\(\) => \{ if \(spin && historyReadSeqRef\.current\['spinner:dm'\] === spin\) setDmMessagesLoading\(false\); \}\);/);

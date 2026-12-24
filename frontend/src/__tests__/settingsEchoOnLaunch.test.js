@@ -659,7 +659,7 @@ describe('location answers and storage at quota', () => {
     const guards = (APP_SRC.match(/if \(ask !== locationAskRef\.current\) return;\s*const \{ latitude, longitude \} = pos\.coords;\s*setLocationLoading\(false\);\s*if \(!locationEnabledRef\.current\) return;/g) || []).length;
     expect(guards).toBe(2);
     // Switching off clears the spinner a stale answer no longer clears.
-    expect(APP_SRC).toMatch(/\} else \{\s*\/\/[^\n]*\n[^\n]*\n\s*setLocationLoading\(false\);\s*setUserLocation\(null\);/);
+    expect(APP_SRC).toMatch(/\} else \{\s*(?:\/\/[^\n]*\s*)*setLocationLoading\(false\);\s*setUserLocation\(null\);/);
   });
 
   test('a synced toggle cannot be stopped before the queue by a storage write that throws', () => {

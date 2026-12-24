@@ -17,7 +17,7 @@ describe('a covered card clears its own pin', () => {
   });
 
   test('the venue detail path writes it too', () => {
-    const open = APP.slice(APP.indexOf('const openVenueDetail = useCallback('), APP.indexOf('// Pan map to venue location once we have coordinates'));
+    const open = APP.slice(APP.indexOf('const openVenueDetail = useCallback('), APP.indexOf('if (panMap && venue && window.__flockPanToVenue)'));
     expect(open).toMatch(/\} else if \(crowd && crowd\.forecastAccess\?\.locked === true\) \{[\s\S]*?forecastLockedAtRef\.current = lockedAt;\s*setCrowdPredictions\(prev => \(\{ \.\.\.prev, \[placeId\]: lockedCrowdPrediction\(placeId, lockedAt\) \}\)\);/);
   });
 });

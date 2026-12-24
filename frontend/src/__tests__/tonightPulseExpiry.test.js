@@ -167,7 +167,7 @@ describe('the Nest shows what friends see', () => {
   });
 
   test('a return to the app and a socket reconnect re-read both pulses', () => {
-    const effect = APP.slice(APP.indexOf('// Availability pulse: load my current'), APP.indexOf('// Flock ordering & pinning'));
+    const effect = APP.slice(APP.indexOf('// Availability pulse: load my current'), APP.indexOf('const [pinnedFlockIds, setPinnedFlockIds]'));
     expect(effect).toContain("document.addEventListener('visibilitychange', onVisible);");
     expect(effect).toContain("document.removeEventListener('visibilitychange', onVisible);");
     expect(effect).toMatch(/refreshMyPulse\(\);\s*refreshFriendsPulses\(\);\s*\};/);

@@ -226,7 +226,7 @@ describe('App.js', () => {
     // An answer either way takes down the dashboard's shapes the cold start
     // held up in place of the Nest; it moves nobody (skeletonScreens.test.js).
     expect(saved).toMatch(/setCurrentScreen\('venueDashboard'\); \}\s*\}\)\s*(?:\/\/[^\n]*\s*)?\.finally\(\(\) => setVenueBootHold\(false\)\);/);
-    const login = APP.slice(APP.indexOf('// If user came from venue login'), APP.indexOf('}, [venueLoginFlag]);'));
+    const login = APP.slice(APP.indexOf('if (venueLoginFlag) {'), APP.indexOf('}, [venueLoginFlag]);'));
     expect(login.indexOf(GUARD)).toBeGreaterThan(-1);
     expect(login.indexOf(GUARD)).toBeLessThan(login.indexOf("setCurrentScreen('venueDashboard');"));
     expect(login).toMatch(/\.catch\(\(err\) => \{\s*if \(launchChoseScreenRef\.current \|\| gen !== venueRouteGenRef\.current\) return;[\s\S]{0,400}?if \(venueReadSaysNone\(err, authUser\?\.role\)\) setShowVenueOnboarding\(true\);/);

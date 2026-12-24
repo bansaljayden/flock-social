@@ -557,7 +557,7 @@ describe('every overlay that covers the app manages focus', () => {
 describe('DialogBehavior hands focus back to something that can take it', () => {
   const dialog = code.slice(
     code.indexOf('const FOCUSABLE_SELECTOR'),
-    code.indexOf('SOS LOCATION TIMING'),
+    code.indexOf('const SOS_FIRST_FIX_MS'),
   );
 
   it('the slice under test is the helper and not an empty string', () => {
