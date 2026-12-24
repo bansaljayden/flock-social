@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'flock-list-named-test-secret';
 
@@ -33,24 +34,7 @@ app.use(express.json());
 app.use('/api/flocks', require('../routes/flocks'));
 const server = http.createServer(app);
 
-function get(urlPath) {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ agent: false,
-      host: '127.0.0.1', port: server.address().port, path: urlPath, method: 'GET',
-      headers: { Authorization: `Bearer ${TOKEN}` },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => (raw += c));
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
+const get = (path) => jsonRequest('GET', `http://127.0.0.1:${server.address().port}${path}`, undefined, { token: TOKEN });
 
 test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
 test.after(() => new Promise((resolve) => server.close(resolve)));
