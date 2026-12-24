@@ -192,9 +192,7 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
 
 module.exports = {
   captureOwnerReportContext,
-  readEvents,
   localClock,
-  SERVE_JOIN_WINDOW_HOURS,
   INSERT_CONTEXT_SQL,
   SERVED_LOOKUP_SQL,
 };
