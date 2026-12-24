@@ -5,45 +5,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { TRAINER, pythonSuite } = require('./helpers/toPython');
 
 const ML_DIR = path.join(__dirname, '..', 'scripts', 'ml');
 const TRAIN_DIR = path.join(ML_DIR, 'train');
 const read = (name) => fs.readFileSync(path.join(TRAIN_DIR, name), 'utf8');
 
-const PY_TRAIN = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy, sklearn, xgboost'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
-// spawnSync blocks the event loop, so the test's own timeout cannot fire while
-// it runs: the child gets its own, and the test a minute more to report it.
-const RUN_MS = 600000;
-
 test('test_live_mask_copies.py passes: off is unchanged, on appends the copies, the trainer tells them apart',
-  { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available', timeout: RUN_MS + 60000 },
-  (t) => {
-    const env = { ...process.env };
-    for (const k of ['FLOCK_LIVE_MASK_COPIES', 'FLOCK_LIVE_FEATURES', 'FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS',
-      'FLOCK_HYPERPARAM_SEARCH', 'FLOCK_EARLY_STOPPING_ROUNDS', 'FLOCK_TRAIN_DEVICE', 'FLOCK_TRAIN_THREADS',
-      'FLOCK_PREP_STREAM', 'FLOCK_PREP_STREAM_MIN_ROWS', 'FLOCK_FINAL_REFIT', 'FLOCK_WEEKLY_ANCHOR_WEIGHT',
-      'FLOCK_RUN_LENGTH_WEIGHTS']) delete env[k];
-    const r = spawnSync(PY_TRAIN, ['test_live_mask_copies.py'], {
-      cwd: TRAIN_DIR, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024, timeout: RUN_MS,
-    });
-    const stdout = r.stdout || '';
-    assert.equal(r.status, 0, [
-      `status ${r.status}, signal ${r.signal}${r.error ? `, error ${r.error.message}` : ''}`,
-      stdout, (r.stderr || '').slice(-4000)].join('\n'));
-    for (const line of stdout.match(/^SKIP .*$/gm) || []) t.diagnostic(line);
-    const summary = stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 19, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_live_mask_copies.py', { modules: TRAINER, atLeast: 19 }));
 
 test('the switch is a recorded policy, off by default, with no bypass in the trainer', () => {
   const prepare = read('prepare_features.py');

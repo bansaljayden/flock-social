@@ -2,29 +2,11 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('path');
-const { spawnSync } = require('child_process');
+const { TRAINER, pythonSuite } = require('./helpers/toPython');
 const { NO_MODEL } = require('./helpers/trainedModel');
 
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-
-const PY_TRAIN = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy, sklearn, xgboost'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
 test('test_realtime_flag.py passes: the carried flag is read, the feature is gone and refused',
-  { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
-    const r = spawnSync(PY_TRAIN, ['test_realtime_flag.py'], { cwd: TRAIN_DIR, encoding: 'utf8' });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 7, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_realtime_flag.py', { modules: TRAINER, atLeast: 7 }));
 
 test('an artifact without is_realtime in feature_names builds a vector without it', { skip: NO_MODEL }, () => {
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-realtime-flag';
