@@ -1,15 +1,13 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const express = require('express');
-const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
-const pool = require('../config/database');
+const { call, stubPool: stubAccounts } = require('./helpers/toSafety');
+const { captureConsole } = require('./helpers/toCapture');
 const emailService = require('../services/emailService');
 const blocks = require('../utils/blocks');
 
@@ -29,55 +27,7 @@ function userRow(id) {
   return { id, email: `u${id}@example.com`, name: `User ${id}`, role: 'user', is_banned: false, token_version: 0 };
 }
 
-async function call(router, method, urlPath, body, { userId = 7, io = null } = {}) {
-  const app = express();
-  app.use(express.json());
-  if (io) app.set('io', io);
-  app.use('/api', router);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const token = jwt.sign({ userId, tv: 0 }, process.env.JWT_SECRET);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-}
-
-function stubPool(handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  const answer = async (sql, params) => {
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) {
-      return { rows: [userRow(Number(params[0]))] };
-    }
-    return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-  };
-  pool.query = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    return answer(sql, params);
-  };
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      calls.push({ text: sql, params });
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        return { rows: [], rowCount: 0 };
-      }
-      return answer(sql, params);
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
+const stubPool = (handler) => stubAccounts(handler, userRow);
 
 const ran = (calls, fragment) => calls.filter((c) => c.text.includes(fragment));
 
@@ -100,15 +50,6 @@ function stubSender(behaviour) {
     return behaviour(opts);
   };
   return { attempts, restore: () => { emailService.sendEmail = real; } };
-}
-
-function captureConsole() {
-  const real = { error: console.error, warn: console.warn, log: console.log };
-  const lines = [];
-  console.error = (...a) => lines.push(a.join(' '));
-  console.warn = (...a) => lines.push(a.join(' '));
-  console.log = (...a) => lines.push(a.join(' '));
-  return { lines, restore: () => Object.assign(console, real) };
 }
 
 // Migration reader: what the database actually holds after every file has run.
@@ -164,7 +105,6 @@ function inlineCheck(table, column) {
   }
   return found;
 }
-
 
 test('parity: every content_type the route accepts is allowed by the effective CHECK', () => {
   const eff = effectiveCheck('content_reports_content_type_check');
@@ -259,7 +199,6 @@ test('every reportable type with content behind it has a visibility branch in th
   assert.ok(!MODERATION_SRC.includes("content_type === 'profile'"),
     "a profile report has no content row; it is gated on reported_user_id instead");
 });
-
 
 test('self-report: naming yourself is refused, files nothing and pages nobody', async () => {
   const alerts = stubModeratorAlerts();
@@ -357,7 +296,6 @@ test('self-report and self-block give the same answer to the same question', () 
   assert.match(MODERATION_SRC, /You cannot block yourself/);
   assert.match(MODERATION_SRC, /You cannot report yourself/);
 });
-
 
 test('block: the 30s cached decision is dropped for the pair, whichever way it was keyed', async () => {
   // The cache is what live location and typing consult, so a block that does not evict it
@@ -702,7 +640,6 @@ test('rate limit: the contact-write throttle is not on the alert', () => {
   assert.ok(!alertHandler.includes('shareCooldowns.set'));
 });
 
-
 test('contacts: the phone field has to look like a phone number', () => {
   for (const bad of ['<script>alert(1)</script>', 'call me maybe', 'mum@example.com', '+1 555 ext. 42', '++', '---']) {
     const r = S.readContactFields({ name: 'Mum', phone: bad, email: 'mum@example.com' });
@@ -823,7 +760,6 @@ test('contacts: email stays mandatory, because it is the only channel there is',
     assert.ok(S.readContactFields({ name: 'Mum', phone: '5550100', email: bad }).error, bad);
   }
 });
-
 
 test('an unblock is announced to both sides, the way a block is', async () => {
   const emits = [];
