@@ -1,45 +1,58 @@
-/**
- * The four people searches (invite, connect, Add Friends, New Message) each debounce a
- * call to searchUsers.
- */
+/** The four people searches (invite, connect, Add Friends, New Message) share one debounced search. */
 const fs = require('fs');
 const path = require('path');
+const { act, renderHook } = require('@testing-library/react');
+
+jest.mock('../services/api', () => ({ searchUsers: jest.fn(), userMessage: (err, fallback) => fallback }));
+const { searchUsers } = require('../services/api');
+const usePeopleSearch = require('../hooks/usePeopleSearch').default;
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
-const HANDLERS = [
-  { name: 'handleInviteSearch', seq: 'inviteSeqRef', busy: 'setInviteSearching' },
-  { name: 'handleConnectSearch', seq: 'connectSeqRef', busy: 'setConnectSearching' },
-  { name: 'handleAddFriendsSearch', seq: 'addFriendsSeqRef', busy: 'setAddFriendsSearching' },
-  { name: 'handleDmSearch', seq: 'dmModalSeqRef', busy: 'setDmModalSearching' },
-];
-
-function body(name) {
-  const start = APP.indexOf(`const ${name} = useCallback((val) => {`);
-  expect(start).toBeGreaterThan(-1);
-  return APP.slice(start, APP.indexOf('}, []);', start));
+function open() {
+  const box = {};
+  const answers = [];
+  searchUsers.mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+  const set = ['text', 'results', 'error', 'searching'].map((k) => (v) => { box[k] = v; });
+  const { result } = renderHook(() => usePeopleSearch(...set));
+  const type = (text) => act(() => { result.current(text); jest.advanceTimersByTime(400); });
+  return { box, answers, type };
 }
 
-describe.each(HANDLERS)('$name', ({ name, seq, busy }) => {
-  test('emptying the box clears the spinner', () => {
-    const b = body(name);
-    const empty = /if \(val\.trim\(\)\.length < 1\) \{([^}]*)\}/.exec(b);
-    expect(empty).not.toBeNull();
-    expect(empty[1]).toContain(`${busy}(false);`);
-  });
+beforeEach(() => { jest.useFakeTimers(); searchUsers.mockReset(); });
+afterEach(() => { jest.useRealTimers(); });
 
-  test('every keystroke, the clearing ones included, starts a new sequence', () => {
-    const b = body(name);
-    const bump = b.indexOf(`const mine = ++${seq}.current;`);
-    const empty = b.indexOf('if (val.trim().length < 1)');
-    expect(bump).toBeGreaterThan(-1);
-    expect(bump).toBeLessThan(empty);
-  });
+test('all four boxes use it, each with its own state', () => {
+  expect(APP).toContain('const handleInviteSearch = usePeopleSearch(setInviteSearch, setInviteResults, setInviteSearchError, setInviteSearching);');
+  expect(APP).toContain('const handleConnectSearch = usePeopleSearch(setConnectSearch, setConnectResults, setConnectSearchError, setConnectSearching);');
+  expect(APP).toContain('const handleAddFriendsSearch = usePeopleSearch(setAddFriendsSearch, setAddFriendsResults, setAddFriendsError, setAddFriendsSearching);');
+  expect(APP).toContain('const handleDmSearch = usePeopleSearch(setDmSearchText, setDmModalResults, setDmSearchError, setDmModalSearching);');
+});
 
-  test('an overtaken answer, error or spinner change is dropped', () => {
-    const b = body(name);
-    const guards = b.split(`if (mine !== ${seq}.current) return;`).length - 1;
-    expect(guards).toBe(2); // after the await, and at the top of the catch
-    expect(b).toContain(`finally { if (mine === ${seq}.current) ${busy}(false); }`);
-  });
+test('emptying the box clears the spinner, and the answer still out is dropped', async () => {
+  const { box, answers, type } = open();
+  type('ava');
+  expect(box.searching).toBe(true);
+  type('');
+  expect(box).toEqual({ text: '', results: [], error: '', searching: false });
+  await act(async () => { answers[0].resolve({ users: [{ id: 1 }] }); });
+  expect(box.results).toEqual([]);
+});
+
+test('an overtaken answer or error changes nothing', async () => {
+  const { box, answers, type } = open();
+  type('a');
+  type('av');
+  type('ava');
+  await act(async () => { answers[0].resolve({ users: [{ id: 1 }] }); answers[1].reject(new Error('down')); });
+  expect(box).toEqual({ text: 'ava', error: '', searching: true });
+  await act(async () => { answers[2].resolve({ users: [{ id: 3 }] }); });
+  expect(box).toEqual({ text: 'ava', results: [{ id: 3 }], error: '', searching: false });
+});
+
+test('a failed search shows the error, not "No users found"', async () => {
+  const { box, answers, type } = open();
+  type('ava');
+  await act(async () => { answers[0].reject(new Error('down')); });
+  expect(box).toEqual({ text: 'ava', results: [], error: 'Search is not responding. Try again in a moment.', searching: false });
 });

@@ -98,20 +98,8 @@ describe('A9 / A10: the Discover location controls answer the tap', () => {
 });
 
 // A11 ------------------------------------------------------------------------
+// The search itself is run in peopleSearchSequence.test.js.
 describe('A11: a failed people search shows the error, not "No users found"', () => {
-  const HANDLERS = ['handleInviteSearch', 'handleConnectSearch', 'handleAddFriendsSearch', 'handleDmSearch'];
-  const SETTERS = ['setInviteSearchError', 'setConnectSearchError', 'setAddFriendsError', 'setDmSearchError'];
-
-  it('all four search handlers catch the error and record it', () => {
-    SETTERS.forEach((setter) => {
-      // Set from the error, not to a constant: the venueLoadError pattern.
-      expect(APP).toMatch(new RegExp(`${setter}\\(userMessage\\(err, 'Search is not responding\\. Try again in a moment\\.'\\)\\)`));
-    });
-    // And each handler still swallows the results to empty, so the two states
-    // (empty vs errored) are distinct rather than one masking the other.
-    HANDLERS.forEach((h) => expect(APP).toContain(`const ${h} = useCallback`));
-  });
-
   it('the create screen and App.js render the invite and connect errors and gate the empty states behind them', () => {
     expect(CREATE).toContain('{inviteSearchError}');
     expect(EXPLORE).toContain('{connectSearchError}');

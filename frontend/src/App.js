@@ -4,9 +4,10 @@ import { useTheme } from './context/ThemeContext';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import useKeyboardInset from './hooks/useKeyboardInset';
 import useLeaveOnNextTap from './hooks/useLeaveOnNextTap';
+import usePeopleSearch from './hooks/usePeopleSearch';
 import useScrollBoxKeyboard from './hooks/useScrollBoxKeyboard';
 import useSheetDrag from './hooks/useSheetDrag';
-import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getNightsNear, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
+import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getNightsNear, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
 import { contactsAvailable, contactsPermissionState, syncContacts } from './services/contacts';
 import { cancelFriendRequest, removeFriend, getFriendshipStatus, getFriendByCode } from './services/api';
 import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendingFriendCode, forgetFriendCode, shareFriendCode } from './lib/friendCode';
@@ -3900,60 +3901,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     commitSearchPins(venueResults, focus, venueResultsFor);
   }, [venueResults, venueResultsFor, commitSearchPins, requestMapFit]);
 
-  const inviteTimerRef = useRef(null);
-  const inviteSeqRef = useRef(0);
-  const handleInviteSearch = useCallback((val) => {
-    setInviteSearch(val);
-    if (inviteTimerRef.current) clearTimeout(inviteTimerRef.current);
-    const mine = ++inviteSeqRef.current;
-    if (val.trim().length < 1) { setInviteResults([]); setInviteSearchError(''); setInviteSearching(false); return; }
-    setInviteSearching(true);
-    setInviteSearchError('');
-    inviteTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await searchUsers(val.trim());
-        if (mine !== inviteSeqRef.current) return;
-        setInviteResults(data.users || []);
-        setInviteSearchError('');
-      } catch (err) {
-        if (mine !== inviteSeqRef.current) return;
-        // A failure is not "nobody by that name".
-        setInviteResults([]);
-        setInviteSearchError(userMessage(err, 'Search is not responding. Try again in a moment.'));
-      }
-      finally { if (mine === inviteSeqRef.current) setInviteSearching(false); }
-    }, 400);
-  }, []);
-
   const loadSuggestedUsers = useCallback(async () => {
     try {
       const data = await getSuggestedUsers();
       setSuggestedUsers(data.users || []);
     } catch { /* ignore */ }
-  }, []);
-
-  const connectTimerRef = useRef(null);
-  const connectSeqRef = useRef(0);
-  const handleConnectSearch = useCallback((val) => {
-    setConnectSearch(val);
-    if (connectTimerRef.current) clearTimeout(connectTimerRef.current);
-    const mine = ++connectSeqRef.current;
-    if (val.trim().length < 1) { setConnectResults([]); setConnectSearchError(''); setConnectSearching(false); return; }
-    setConnectSearching(true);
-    setConnectSearchError('');
-    connectTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await searchUsers(val.trim());
-        if (mine !== connectSeqRef.current) return;
-        setConnectResults(data.users || []);
-        setConnectSearchError('');
-      } catch (err) {
-        if (mine !== connectSeqRef.current) return;
-        setConnectResults([]);
-        setConnectSearchError(userMessage(err, 'Search is not responding. Try again in a moment.'));
-      }
-      finally { if (mine === connectSeqRef.current) setConnectSearching(false); }
-    }, 400);
   }, []);
 
   const [addFriendsTab, setAddFriendsTab] = useState('username');
@@ -3973,6 +3925,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [addFriendsResults, setAddFriendsResults] = useState([]);
   const [addFriendsSearching, setAddFriendsSearching] = useState(false);
   const [addFriendsError, setAddFriendsError] = useState('');
+  const handleAddFriendsSearch = usePeopleSearch(setAddFriendsSearch, setAddFriendsResults, setAddFriendsError, setAddFriendsSearching);
   // Kept on the device so the QR shows offline. What the QR carries is the server's choice
   // (friendQrText).
   const cachedFriendCode = useMemo(() => {
@@ -4106,30 +4059,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       friendRequestBusyRef.current.delete(busyKey);
     }
   }, [showToast, needsEmailVerification, applyRelationship, settleFromServer]);
-
-  const addFriendsTimerRef = useRef(null);
-  const addFriendsSeqRef = useRef(0);
-  const handleAddFriendsSearch = useCallback((val) => {
-    setAddFriendsSearch(val);
-    if (addFriendsTimerRef.current) clearTimeout(addFriendsTimerRef.current);
-    const mine = ++addFriendsSeqRef.current;
-    if (val.trim().length < 1) { setAddFriendsResults([]); setAddFriendsError(''); setAddFriendsSearching(false); return; }
-    setAddFriendsSearching(true);
-    setAddFriendsError('');
-    addFriendsTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await searchUsers(val.trim());
-        if (mine !== addFriendsSeqRef.current) return;
-        setAddFriendsResults(data.users || []);
-        setAddFriendsError('');
-      } catch (err) {
-        if (mine !== addFriendsSeqRef.current) return;
-        setAddFriendsResults([]);
-        setAddFriendsError(userMessage(err, 'Search is not responding. Try again in a moment.'));
-      }
-      finally { if (mine === addFriendsSeqRef.current) setAddFriendsSearching(false); }
-    }, 400);
-  }, []);
 
   const myFriendCodeRef = useRef(myFriendCode);
   myFriendCodeRef.current = myFriendCode;
@@ -5787,6 +5716,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [inviteResults, setInviteResults] = useState([]);
   const [inviteSearching, setInviteSearching] = useState(false);
   const [inviteSearchError, setInviteSearchError] = useState('');
+  const handleInviteSearch = usePeopleSearch(setInviteSearch, setInviteResults, setInviteSearchError, setInviteSearching);
   const [suggestedUsers, setSuggestedUsers] = useState([]);
   const [flockCashPool, setFlockCashPool] = useState(false);
   const [flockBudgetContext, setFlockBudgetContext] = useState('dinner');
@@ -6086,6 +6016,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [connectResults, setConnectResults] = useState([]);
   const [connectSearching, setConnectSearching] = useState(false);
   const [connectSearchError, setConnectSearchError] = useState('');
+  const handleConnectSearch = usePeopleSearch(setConnectSearch, setConnectResults, setConnectSearchError, setConnectSearching);
   const [friendStatuses, setFriendStatuses] = useState({}); // { [userId]: 'pending' | 'incoming' | 'accepted' | 'none' }, see applyRelationship
   // For the handlers declared above this line, which cannot list it as a dependency.
   const friendStatusesRef = useRef(friendStatuses);
@@ -11179,30 +11110,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [dmModalResults, setDmModalResults] = useState([]);
   const [dmModalSearching, setDmModalSearching] = useState(false);
   const [dmSearchError, setDmSearchError] = useState('');
-  const dmModalTimerRef = useRef(null);
-
-  const dmModalSeqRef = useRef(0);
-  const handleDmSearch = useCallback((val) => {
-    setDmSearchText(val);
-    if (dmModalTimerRef.current) clearTimeout(dmModalTimerRef.current);
-    const mine = ++dmModalSeqRef.current;
-    if (val.trim().length < 1) { setDmModalResults([]); setDmSearchError(''); setDmModalSearching(false); return; }
-    setDmModalSearching(true);
-    setDmSearchError('');
-    dmModalTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await searchUsers(val.trim());
-        if (mine !== dmModalSeqRef.current) return;
-        setDmModalResults(data.users || []);
-        setDmSearchError('');
-      } catch (err) {
-        if (mine !== dmModalSeqRef.current) return;
-        setDmModalResults([]);
-        setDmSearchError(userMessage(err, 'Search is not responding. Try again in a moment.'));
-      }
-      finally { if (mine === dmModalSeqRef.current) setDmModalSearching(false); }
-    }, 400);
-  }, []);
+  const handleDmSearch = usePeopleSearch(setDmSearchText, setDmModalResults, setDmSearchError, setDmModalSearching);
 
   // The code that inviteFromSearch sends.
   useEffect(() => {
