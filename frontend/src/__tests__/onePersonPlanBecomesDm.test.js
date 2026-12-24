@@ -759,6 +759,18 @@ describe('whether the form is as it was at the tap (formUntouched)', () => {
     const noted = line.slice(line.indexOf('{') + 1, line.lastIndexOf('}')).split(',').map((s) => s.trim()).filter(Boolean);
     expect(noted.sort()).toEqual([...PLAN_FORM_FIELDS].sort());
   });
+
+  test('and what clears the form is what a made flock clears, the day and hour included', () => {
+    const clear = hookCall('  const clearPlanForm = useCallback(');
+    const lines = CREATE_SRC.split('\n');
+    const flockPath = lines.find((l) => l.includes("setFlockName(''); setFlockFriends([]);"));
+    const flockTimes = lines.find((l) => l.includes("setFlockDate('Tonight'); setFlockTime('9 PM');"));
+    expect(flockPath).toBeTruthy();
+    expect(flockTimes).toBeTruthy();
+    const calls = (src) => [...src.matchAll(/\b(set[A-Z]\w+\([^)]*\))/g)].map((m) => m[1]).sort();
+    expect(calls(clear)).toEqual(calls(`${flockPath}\n${flockTimes}`));
+    expect(calls(clear)).toEqual(expect.arrayContaining(["setFlockDate('Tonight')", "setFlockTime('9 PM')"]));
+  });
 });
 
 describe('after the tap, each time the threads change (advancePlanHandOffs)', () => {
@@ -986,6 +998,12 @@ describe('the rest, wired (App.js)', () => {
       if (i > 0) expect(at).toBeGreaterThan(removals[i - 1]);
     });
     expect(APP.slice(removals[3] - 400, removals[3])).toMatch(/onReported=\{\(ev\) => \{/);
+  });
+
+  test('it runs on the threads and on nothing that can go stale: no block list is asked', () => {
+    const effect = hookCall(ADVANCE);
+    expect(effect).toMatch(/\}, \[directMessages, transmitDm, clearPlanForm\]\);$/);
+    expect(effect).not.toMatch(/dmBlocked/);
   });
 
   test('showing the create screen marks the form as the person\'s, and it is read before the threads are', () => {
