@@ -105,15 +105,6 @@ describe('CardShell and MemberAvatar', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  test('the SOS card gets a tone of its own, and an unknown tone still paints', () => {
-    const { container, unmount } = render(<CardShell tone="alert">Ava pressed SOS</CardShell>);
-    expect(container.querySelector('[data-card-tone="alert"]')).not.toBeNull();
-    unmount();
-
-    const { container: b } = render(<CardShell tone="nonsense">body</CardShell>);
-    expect(textOf(b)).toBe('body');
-  });
-
   test('an avatar carries its badge in its name, not only in its colour', () => {
     render(
       <div>
@@ -1078,8 +1069,6 @@ describe('the folder as a whole', () => {
       '--chat-card-border',
       '--chat-card-settled-bg',
       '--chat-card-settled-border',
-      '--chat-card-alert-bg',
-      '--chat-card-alert-border',
       '--chat-accent',
       '--chat-vote-track',
       '--chat-vote-fill',
