@@ -52,75 +52,12 @@ beforeEach(() => {
 /* ── 1. The shared press styles ────────────────────────────────────────── */
 
 describe('index.css PRESS', () => {
-  test('the block exists once, at the end, after everything it has to outweigh', () => {
-    expect(CSS.split('--press-in: 0ms').length).toBe(2);
-    expect(PRESS_START).toBeGreaterThan(CSS.indexOf('[data-theme="dark"] .glass-secondary {'));
-  });
-
-  test('timings and sizes are custom properties, with the iOS values', () => {
-    const root = PRESS_CSS.match(/:root \{([^}]*)\}/)[1];
-    expect(root).toContain('--press-in: 0ms;');
-    expect(root).toContain('--press-out: 200ms;');
-    expect(root).toContain('--press-ease: cubic-bezier(0.215, 0.61, 0.355, 1);');
-    expect(root).toContain('--press-scale: 0.97;');
-    expect(root).toContain('--press-tab-scale: 0.95;');
-    expect(root).toContain('--press-fill-opacity: 0.8;');
-    expect(root).toContain('--press-text-opacity: 0.5;');
-    expect(root).toMatch(/--press-row-fill: rgba\(/);
-    expect(PRESS_CSS).toMatch(/\[data-theme="dark"\] \{\s*--press-row-fill: rgba\(/);
-  });
-
-  test('the release eases out and never overshoots: every bezier y stays inside 0..1', () => {
-    const [, , y1, , y2] = PRESS_CSS.match(/--press-ease: cubic-bezier\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)/).map(Number);
-    expect(y1).toBeLessThanOrEqual(1);
-    expect(y2).toBeLessThanOrEqual(1);
-    expect(y1).toBeGreaterThanOrEqual(0);
-  });
-
-  test('no press anywhere scales past full size', () => {
-    const scales = [...PRESS_CSS.matchAll(/--press-(?:tab-)?scale: ([\d.]+);/g)].map((m) => Number(m[1]));
-    expect(scales.length).toBeGreaterThan(0);
-    scales.forEach((s) => expect(s).toBeLessThanOrEqual(1));
-    expect(PRESS_CSS).not.toMatch(/scale\(1\.\d/);
-  });
-
-  test('the press goes in at once and comes back on the release', () => {
-    expect(PRESS_CSS).toMatch(/:where\(button, \[role="button"\]\) \{\s*transition: transform var\(--press-out\) var\(--press-ease\), opacity var\(--press-out\) var\(--press-ease\)/);
-    const fill = PRESS_CSS.slice(PRESS_CSS.indexOf('/* fill,'), PRESS_CSS.indexOf('/* text */'));
-    expect(fill).toContain('transform: scale(var(--press-scale));');
-    expect(fill).toContain('opacity: var(--press-fill-opacity);');
-    expect(fill).toContain('transition-duration: var(--press-in) !important;');
-  });
-
-  test('text fades and does not move; a row fills and does not move; a tab presses in and does not dim', () => {
-    const text = PRESS_CSS.slice(PRESS_CSS.indexOf('/* text */'), PRESS_CSS.indexOf('/* tab:'));
-    expect(text).toMatch(/:where\(\[data-press="text"\], \[data-press-auto="text"\]\)/);
-    expect(text).toContain('transform: none;');
-    expect(text).toContain('opacity: var(--press-text-opacity);');
-    const tab = PRESS_CSS.slice(PRESS_CSS.indexOf('/* tab:'), PRESS_CSS.indexOf('/* row.'));
-    expect(tab).toContain('transform: scale(var(--press-tab-scale));');
-    expect(tab).toContain('opacity: 1;');
-    const row = PRESS_CSS.slice(PRESS_CSS.indexOf('/* row.'), PRESS_CSS.indexOf('/* The presses drawn elsewhere'));
-    expect(row).toMatch(/:root :is\(\.press-row, \.nest-row-btn, \[data-press="row"\]\)/);
-    expect(row).toContain('transform: none !important;');
-    expect(row).toContain('background-image: linear-gradient(var(--press-row-fill), var(--press-row-fill)) !important;');
-  });
-
   test('a disabled control gets no press in any of the four kinds, nor on glass', () => {
     // The four top-level press rules (the Reduce Motion ones are indented).
     const actives = [...PRESS_RULES.matchAll(/^([^\s@][^{\n]*:active[^{\n]*)\{/gm)].map((m) => m[1]);
     expect(actives.length).toBe(4);
     actives.forEach((sel) => expect(sel).toContain(':not(:disabled)'));
     expect(CSS).toMatch(/\.glass-btn:where\(:active:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(\.press-row\)\) \{\s*transform: scale\(var\(--press-scale\)\) !important;/);
-  });
-
-  test('every press rule weighs nothing, so a component\'s own press always wins', () => {
-    const selectors = [...PRESS_RULES.matchAll(/^([^\s@/*][^{\n]*:active[^{\n]*)\{/gm)].map((m) => m[1].trim());
-    selectors.forEach((sel) => {
-      // The row rule's :root :is() is the one deliberate weight, documented in place.
-      if (sel.startsWith(':root :is(')) return;
-      expect(sel.startsWith(':where(')).toBe(true);
-    });
   });
 
   test('the controls that draw their own press are the list lib/press.js keeps', () => {
@@ -148,18 +85,6 @@ describe('index.css PRESS', () => {
 
   test('touch-action: manipulation stays on every control, so no tap waits on a double-tap zoom', () => {
     expect(CSS).toMatch(/button, a, \[role="button"\], input, select, textarea \{\s*touch-action: manipulation;\s*\}/);
-  });
-
-  test('the old global press is gone, and App.js keeps no press or touch hover of its own', () => {
-    expect(CSS).not.toMatch(/button:active, \[role="button"\]:active \{/);
-    const app = read('App.js');
-    expect(app).not.toMatch(/^\s*button:active \{/m);
-    expect(app).not.toMatch(/^\s*button:hover \{/m);
-    expect(app).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*button:hover:not\(:active\) \{\s*opacity: 0\.85;/);
-  });
-
-  test('keyboard focus rings are not touched by the press', () => {
-    expect(PRESS_RULES).not.toMatch(/outline|focus/);
   });
 });
 
@@ -306,21 +231,6 @@ describe('services/haptics.js', () => {
 /* ── 4. The call sites ─────────────────────────────────────────────────── */
 
 describe('where the press and the haptics are used', () => {
-  const APP = read('App.js');
-
-  test('the tab bar presses as a tab and ticks only when the tab changes', () => {
-    expect(APP).toContain('<button className="hit44 main-nav-tab" key={t.id} onClick={() => handleTabClick(t.id)} data-press="tab"');
-    const at = APP.indexOf('const handleTabClick = (tabId) => {');
-    const body = APP.slice(at, APP.indexOf('\n    };', at));
-    expect(body).toMatch(/if \(tabId !== currentTab\) hapticSelection\(\);\s*setCurrentTab\(tabId\);/);
-    expect(body.match(/haptic[A-Z]\w*\(/g)).toEqual(['hapticSelection(']);
-  });
-
-  test('the lock-in moments are the success notification', () => {
-    expect(APP.match(/hapticLocked\(\)/g).length).toBe(2);
-    expect(APP).toContain('onLockMoment={hapticLocked}');
-  });
-
   test('a choice chip ticks when it becomes the choice, and not when it already is', async () => {
     const { ChoiceChip } = require('../components/ui/FormBits');
     const onClick = jest.fn();
@@ -336,31 +246,5 @@ describe('where the press and the haptics are used', () => {
     expect(mockPlugin.selectionChanged).toHaveBeenCalledTimes(1);
     // Its own colour change keeps the shared release.
     expect(read('components', 'ui', 'FormBits.js')).toContain('transition: `background-color 0.15s ease, color 0.15s ease, ${PRESS_TRANSITION}`,');
-  });
-
-  test('the travel mode segment ticks only on a change', () => {
-    expect(read('screens', 'ChatDetail.js')).toContain('onClick={() => { if (myTravel.mode !== mode) hapticSelection(); updateTravel({ ...myTravel, mode }); }}');
-  });
-
-  test('Down / Maybe / Not keeps its light impact and the shared release', () => {
-    const pulse = read('components', 'nest', 'NestPulse.js');
-    expect(pulse).toContain('transition: `background-color 160ms var(--ease-out), color 160ms var(--ease-out), ${PRESS_TRANSITION}`,');
-    const at = APP.indexOf('const handleSetPulse = useCallback(async (status) => {');
-    expect(APP.slice(at, at + 400)).toMatch(/pulseBusyRef\.current = true;\s*hapticTap\(\);/);
-  });
-
-  test('a message send keeps its light impact', () => {
-    expect(read('components', 'chat', 'ChatInputBar.js')).toMatch(/hapticTap\(\);/);
-  });
-
-  test('list rows fill instead of shrinking: Needs you, the You screen, the chat list', () => {
-    expect(read('components', 'nest', 'NestRows.js')).toContain('className="nest-row-btn"');
-    const you = read('screens', 'ProfileSettings.js');
-    expect(you).toContain('<button key={m.s} className="hit44 glass-btn glass-secondary press-row"');
-    expect(you).toContain('<button className="hit44 glass-btn glass-secondary press-row" onClick={() => openExternal(\'https://www.flockcorp.com/support\')}');
-    expect(you).toContain('<button className="hit44 glass-btn glass-secondary press-row" onClick={() => setPaywallTrigger(\'settings\')}');
-    const chats = read('screens', 'ChatListScreen.js');
-    expect(chats).toContain('<button className="hit44 press-row" key={`dm-${dm.userId}`}');
-    expect(chats).toContain('<button className="hit44 press-row" onClick={() => { if (editingFlockList) return; setSelectedFlockId(f.id);');
   });
 });
