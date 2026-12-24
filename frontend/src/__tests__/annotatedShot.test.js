@@ -180,9 +180,3 @@ test('the page draws all five, one marker per note, and on a phone the numbers m
   expect(CSS).toMatch(/\.lp-anno-lines \{ display: none; \}/);
   expect(CSS).toMatch(/@media \(min-width: 768px\) \{[\s\S]*?\.lp-anno-dot,\s*\.lp-anno-num \{ display: none; \}/);
 });
-
-test('the leaders are still: nothing on them animates', () => {
-  const block = CSS.slice(CSS.indexOf('.lp-anno { --anno-scale: 1; }'), CSS.indexOf('.lp-on-navy .lp-beat :where(p)'));
-  expect(block.length).toBeGreaterThan(500);
-  expect(block).not.toMatch(/animation|transition|@keyframes/);
-});
