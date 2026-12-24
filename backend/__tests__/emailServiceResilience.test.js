@@ -2,6 +2,8 @@
 // throws" contract line.
 const test = require('node:test');
 const assert = require('node:assert');
+const withEnv = require('./helpers/withEnv');
+const captureConsole = require('./helpers/captureConsole');
 
 // --- helpers (same pattern as safetyPathAudit.test.js) ---------------------
 
@@ -55,42 +57,11 @@ function stubBrokenResendModule() {
   };
 }
 
-function captureConsole() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return {
-    text: () => lines.join('\n'),
-    restore() { console.log = real.log; console.warn = real.warn; console.error = real.error; },
-  };
-}
-
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
-
 const emailService = require('../services/emailService');
 
 // PUBLIC_WEB_URL / PUBLIC_API_URL unset for these tests, so the pinned
 // production bases are what gets exercised.
 const CLEAN_ENV = { PUBLIC_WEB_URL: undefined, PUBLIC_API_URL: undefined };
-
 
 test('contract: a provider outage mid-batch settles every send, rejects none', async () => {
   const r = stubResend({ throws: 'socket hang up' });
@@ -209,7 +180,6 @@ test('contract: the templated senders inherit the settle contract on every failu
   }
 });
 
-
 test('missing key: every sender degrades to a logged skip and the provider is never consulted', async () => {
   const r = stubResend();
   const cap = captureConsole();
@@ -231,7 +201,6 @@ test('missing key: every sender degrades to a logged skip and the provider is ne
     });
   } finally { cap.restore(); r.restore(); emailService.resetClient(); }
 });
-
 
 test('no retries: five failing sends are exactly five provider calls, not more', async () => {
   // utils/upstream.js: "NEVER retry a paid call after a timeout".
@@ -260,7 +229,6 @@ test('deadline: every send carries an abort signal so an outage cannot park the 
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
-
 
 test('headers: a caller\'s extra headers reach the provider, and a CRLF in one does not', async () => {
   const r = stubResend();
@@ -298,7 +266,6 @@ test('headers: a caller\'s extra headers reach the provider, and a CRLF in one d
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
-
 
 const HOSTILE_NAME = '<img src=x onerror=alert(1)>';
 
@@ -369,7 +336,6 @@ test('injection: an unrecognised oauth provider value cannot reach the body', as
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
-
 
 async function renderAllTemplates() {
   const r = stubResend();
