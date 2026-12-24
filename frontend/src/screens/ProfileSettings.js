@@ -1276,62 +1276,16 @@ export default function ProfileSettings({
           <div style={{ marginTop: '20px' }}>
             <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>Legal</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-start' }}>
-              <button
-                className="hit44 glass-btn glass-secondary" onClick={() => openExternal('https://www.flockcorp.com/terms')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 'var(--r-sm)',
-                  border: `1px solid ${colors.creamDark}`,
-                  backgroundColor: 'var(--bg-card-solid)',
-                  color: colors.navy,
-                  fontSize: 'var(--t-meta)',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                {Icons.fileText(colors.navy, 14)} Terms of service
-              </button>
-              <button
-                className="hit44 glass-btn glass-secondary" onClick={() => openExternal('https://www.flockcorp.com/privacy')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 'var(--r-sm)',
-                  border: `1px solid ${colors.creamDark}`,
-                  backgroundColor: 'var(--bg-card-solid)',
-                  color: colors.navy,
-                  fontSize: 'var(--t-meta)',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                {Icons.shield(colors.navy, 14)} Privacy policy
-              </button>
-              {/* The guidelines are the same document the sign-in screen
-                  links, reachable from inside the app too. */}
-              <button
-                className="hit44 glass-btn glass-secondary" onClick={() => openExternal('https://www.flockcorp.com/guidelines')}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 'var(--r-sm)',
-                  border: `1px solid ${colors.creamDark}`,
-                  backgroundColor: 'var(--bg-card-solid)',
-                  color: colors.navy,
-                  fontSize: 'var(--t-meta)',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                {Icons.users ? Icons.users(colors.navy, 14) : Icons.shield(colors.navy, 14)} Community guidelines
-              </button>
+              {[['Terms of service', 'terms', Icons.fileText], ['Privacy policy', 'privacy', Icons.shield], ['Community guidelines', 'guidelines', Icons.users]].map(([label, page, icon]) => (
+                <button
+                  key={page}
+                  className="hit44 glass-btn glass-secondary"
+                  onClick={() => openExternal(`https://www.flockcorp.com/${page}`)}
+                  style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {icon(colors.navy, 14)} {label}
+                </button>
+              ))}
             </div>
             <VersionLine />
           </div>

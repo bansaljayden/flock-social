@@ -607,8 +607,8 @@ describe('the legal pages', () => {
 
   test('the app\'s own legal links already open the published text', () => {
     const settings = read('screens', 'ProfileSettings.js');
-    expect(settings).toContain("openExternal('https://www.flockcorp.com/terms')");
-    expect(settings).toContain("openExternal('https://www.flockcorp.com/privacy')");
+    expect(settings).toMatch(/\['Terms of service', 'terms', [\s\S]{0,40}\['Privacy policy', 'privacy', /);
+    expect(settings).toContain('openExternal(`https://www.flockcorp.com/${page}`)');
   });
 });
 
