@@ -145,6 +145,24 @@ test('one button makes the account and opens the dashboard', async () => {
   expect(localStorage.getItem('flockToken')).toBe(session(9));
 });
 
+test('back from the app it goes on to it again, and does not stay on the button it left', async () => {
+  openAt(`#${TOKEN}`);
+  render(<ClaimVenuePage />);
+  await screen.findByText('Test Lanes, Allentown, PA');
+  fill();
+  send();
+  await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+  expect(screen.getByRole('button', { name: 'Setting up…' })).toBeDisabled();
+
+  answers.invite = () => json(200, { ...LANES, state: 'account' });
+  answers.me = () => json(200, { user: { id: 9, email: LANES.email, role: 'venue_owner' } });
+  const shown = new Event('pageshow');
+  Object.defineProperty(shown, 'persisted', { value: true });
+  act(() => { window.dispatchEvent(shown); });
+  await waitFor(() => expect(assigned).toEqual(['/app?venue=true', '/app?venue=true']));
+  expect(accepts()).toEqual([{ token: TOKEN }]);
+});
+
 test('each thing missing is named and sends nothing', async () => {
   openAt(`#${TOKEN}`);
   render(<ClaimVenuePage />);
@@ -259,6 +277,22 @@ describe('an address that has an account already', () => {
     await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
     expect(document.querySelector('input')).toBeNull();
     expect(accepts()).toEqual([{ token: TOKEN }]);
+  });
+
+  test.each([
+    ['testlanes@gmail.com', 'test.lanes+flock@googlemail.com', true],
+    ['test.lanes@gmail.com', 'testlanes@gmail.com', true],
+    ['test.lanes@example.com', 'testlanes@example.com', false],
+    ['info+venue@testlanes.com', 'info@testlanes.com', false],
+  ])('an account at %s is the one a link for %s was made for: %s', async (account, mailed, same) => {
+    localStorage.setItem('flockToken', session(9));
+    answers.invite = () => json(200, { ...LANES, email: mailed, state: 'account' });
+    answers.me = () => json(200, { user: { id: 9, email: account, role: 'user' } });
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    if (same) await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+    else expect(await screen.findByText(`${mailed} already has a Flock account.`)).toBeInTheDocument();
+    expect(accepts()).toEqual(same ? [{ token: TOKEN }] : []);
   });
 
   test('is asked to sign in when somebody else is signed in here', async () => {
