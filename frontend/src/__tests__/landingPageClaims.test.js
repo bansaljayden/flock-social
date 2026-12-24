@@ -326,9 +326,6 @@ describe('structural fingerprint', () => {
       expect(all.length).toBeGreaterThan(0);
       return all[all.length - 1][1].replace(/\s+/g, ' ').trim();
     };
-    // The hero left this list on 2026-10-21: its words now sit alone in the
-    // top-left corner with the screens running full width under them.
-    expect(CSS).toMatch(/\.lp-hero-in \{ display: block; \}/);
     const safety = grid('lp-safety');
     const venues = grid('lp-venues-in');
     const beats = grid('lp-beat-row');

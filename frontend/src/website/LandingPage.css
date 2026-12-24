@@ -77,12 +77,10 @@
   --navy-soft: #13243a;
   --paper: #f9f8f4;
   --paper-2: #efede6;
-  /* --paper at no opacity: where the hero's fade into the paper band starts
-     (.lp-hero::after), so the blend runs through paper, not grey. */
+  /* --paper at no opacity, where the hero's fade starts, so the blend does not run through grey. */
   --paper-clear: rgba(249, 248, 244, 0);
   --ink: #16283d;
   --ink-2: #33475e;
-  /* Was #6b7a8c: 3.75:1 on --paper, 3.37:1 on --paper-2. */
   --ink-3: #586473;
   --cream: #f4efe3;
   --cream-2: #c8c3b2;
@@ -94,8 +92,7 @@
   --rule: rgba(22, 40, 61, 0.12);
   --rule-cream: rgba(244, 239, 227, 0.16);
 
-  /* The page ran at nine sizes between 13 and 17px, half a pixel apart, which reads as
-     accident; every running line now takes one of these three. */
+  /* Every running line takes one of these three. */
   --fs-body: 17px;
   --fs-note: 15px;
   --fs-cap: 13.5px;
@@ -106,8 +103,6 @@
 
   --plate: #fdfcf9;
 
-  /* Nine opaque literals lived outside this block; a page with a locked palette that then
-     freestyles a ninth colour in a hover rule is how cohesion goes. */
   --cream-hi: #fffaf0;   /* the cream button, hovered */
   --ink-hover: #22394f;  /* the navy button, hovered */
   --pin-ground: #1e293b; /* a venue pin with no photograph behind it */
@@ -121,9 +116,7 @@
   --mail-alert-ink: #991b1b;
   --mail-button: #dc2626;
   --mail-button-ink: #ffffff;
-  --badge-ink: #000;     /* the crowd badge. Black is not a base colour here, it
-                            is the only ink that clears 4.5 to 1 on ALL FOUR
-                            crowd grounds — see .lpd-pin-badge for the numbers */
+  --badge-ink: #000;     /* the only ink that clears 4.5:1 on all four crowd grounds */
 
   /* Translucent cream, which is how every control on a navy ground is filled or edged. */
   --field-fill: rgba(244, 239, 227, 0.07);
@@ -185,15 +178,11 @@
 }
 .lp-skip:focus-visible,
 .lp-skip:focus { transform: none; }
-/* This is the FIRST thing a keyboard user ever focuses on the site, so it is the one ring
-   that must not be marginal. */
 .lp a.lp-skip:focus-visible,
 .lp a.lp-skip:focus {
   outline: 3px solid var(--navy);
   outline-offset: -6px;
 }
-/* scroll-margin keeps the landing point clear of the sticky bar; tabindex="-1" is set in
-   the markup. */
 #lp-main { scroll-margin-top: 76px; }
 #lp-main:focus { outline: none; }
 
@@ -211,27 +200,21 @@
   line-height: 1.04;
   margin: 0;
   text-wrap: balance;
-  /* Display type at 34-72px has exactly one break opportunity inside a word: none. */
   overflow-wrap: anywhere;
   min-width: 0;
 }
-/* Weight 600, not 700: the serif brackets add their own mass. */
 .lp h1, .lp h2 {
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: -0.005em;
 }
-/* Fluid ramps solved for their endpoints rather than eyeballed with vw, so the h1:h2
-   ratio holds across the range instead of collapsing to 1.1 on desktop. */
 .lp h1 {
   font-family: var(--font-display-144);
   font-size: clamp(34px, 1.33rem + 3.96vw, 72px);
   font-variation-settings: 'opsz' 144;
-  text-wrap: balance;
 }
 .lp h2 { font-size: clamp(27px, 1.35rem + 1.87vw, 46px); }
 .lp h3 { font-size: clamp(18px, 2vw, 21px); font-weight: 700; letter-spacing: -0.015em; }
-/* :where(), and it is not cosmetic. */
 .lp :where(p) { margin: 0; text-wrap: pretty; }
 /* Keeps a closing phrase off its own line when the wrap algorithms won't. */
 .lp-keep {
@@ -265,7 +248,6 @@
   /* Above the menu panel (60) so the wordmark and the corner block stay put
      while the panel is open. */
   z-index: 70;
-  /* Solid, the top edge of the page. */
   background: var(--navy);
   padding-top: var(--device-top, 0px);
   padding-right: var(--lp-scrollbar, 0px);
@@ -317,7 +299,6 @@
 }
 .lp-brand svg { display: block; }
 
-/* The menu button stays beside them at every width (see its rule below). */
 .lp-nav-links { display: none; }
 @media (min-width: 1200px) {
   .lp-nav-links {
@@ -380,7 +361,6 @@
 }
 .lp-menu-btn.is-open .lp-menu-bar:nth-child(1) { translate: 0 4px; rotate: 45deg; }
 .lp-menu-btn.is-open .lp-menu-bar:nth-child(2) { translate: 0 -4px; rotate: -45deg; }
-/* At every width, including beside the inline links from 1200px. */
 
 .lp-menu {
   position: fixed;
@@ -416,8 +396,6 @@
   flex-direction: column;
   align-items: flex-start;
 }
-/* Ruled rows, same language as the page's lists. Large display type does the
-   work; no icons, no numbering. */
 .lp-menu-link {
   width: 100%;
   font-family: var(--font-display);
@@ -433,7 +411,6 @@
 .lp-menu-link:hover { color: var(--steel-lift); }
 .lp-menu-cta { margin-top: clamp(24px, 4vw, 36px); }
 
-/* Every transform and transition on this page's chrome, in one place. */
 @media (prefers-reduced-motion: reduce) {
   .lp-menu,
   .lp-menu.is-open { transition: none; transform: none; }
@@ -521,15 +498,12 @@
 .lp main *,
 .lp footer * { scroll-margin-top: 76px; }
 
-/* Root-level horizontal clipping, and this page needs it more than a normal web page
-   does. */
 html:has(.lp),
 html:has(.lp) body { overflow-x: clip; }
 
 /* Anchor jumps from the menu land below the sticky bar, not under it. */
 .lp-sec { padding: clamp(56px, 8vw, 96px) 0; scroll-margin-top: 76px; }
 .lp-cta, #try { scroll-margin-top: 76px; }
-/* Cream keeps the tighter measure above; navy opens up by about a third. */
 .lp-sec-navy {
   background: var(--navy);
   color: var(--cream-2);
@@ -542,8 +516,6 @@ html:has(.lp) body { overflow-x: clip; }
 /* ============ hero ============ */
 
 .lp-hero {
-  /* Flat navy. A soft glow at the top of a dark hero is the stock generated
-     hero, and nothing in a printed field guide glows. */
   background: var(--navy);
   /* Tight at the top so the words sit up in the corner; the reel under them
      carries its own air, room for a lifted screen. */
@@ -552,8 +524,6 @@ html:has(.lp) body { overflow-x: clip; }
   overflow: hidden;
 }
 
-/* The headline spans the full measure; the supporting copy and the phone hang under it. */
-.lp-hero-in { display: block; }
 /* em, not ch: ch changes width when the headline font swaps in. */
 .lp-hero-copy h1 {
   margin-bottom: 22px;
@@ -580,11 +550,7 @@ html:has(.lp) body { overflow-x: clip; }
   gap: 14px 16px;
   margin-top: 0;
 }
-/* Now on the App Store wears Flock's second accent (src/index.css): a blush pill under the navy
-   that goes on it, 9.63:1, as the
-   app's Locked in is. Blush is only ever a fill or a mark on the navy here:
-   on the paper it is 1.30:1. fit-content keeps it the width of its words on
-   a line of its own. */
+/* Flock's second accent: only ever a fill or a mark on the navy, since on the paper it is 1.30:1. */
 .lp-hero-store-note { margin: 0; line-height: 1.35; }
 .lp-hero-store-note strong {
   display: block;
@@ -596,9 +562,6 @@ html:has(.lp) body { overflow-x: clip; }
   font-size: 15px;
   font-weight: 600;
 }
-/* The code on GitHub: a link, underlined, in the lead's own --cream-2. */
-/* 6px: the link's own 10px of padding makes the rest of the gap, and it
-   reads as part of the row above it. */
 .lp-hero-code { display: flex; flex-wrap: wrap; column-gap: clamp(12px, 3vw, 24px); margin-top: 6px; }
 .lp-hero-code a {
   display: inline-block;
@@ -810,7 +773,6 @@ html:has(.lp) body { overflow-x: clip; }
 .lp-reel-arrow:focus-visible { outline: 2px solid var(--steel-lift); outline-offset: 2px; }
 @keyframes lp-reel { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: no-preference) {
-  /* 52 s a loop, a touch quicker than the first 70. */
   .lp-reel-track { animation: lp-reel 52s linear infinite; }
 }
 /* "Reduce motion": nothing drifts and nothing lifts. The strip scrolls
@@ -841,8 +803,6 @@ html:has(.lp) body { overflow-x: clip; }
   margin: 0 auto;
   border-radius: 30px;
   border: 1px solid rgba(22, 40, 61, 0.14);
-  /* No drop shadow. A device floating on a soft shadow is the stock mockup
-     frame; the plate sits on the page like a printed one. */
   background: var(--paper);
 }
 /* The home screen leads the reel (HeroReel.js), the same whole card as the rest, drawn
@@ -949,7 +909,6 @@ html:has(.lp) body { overflow-x: clip; }
   font-size: 0.85em;
 }
 
-/* The only section on the page built this way. */
 .lp-safety {
   display: grid;
   gap: clamp(28px, 4vw, 44px) clamp(32px, 5vw, 64px);
@@ -1018,7 +977,6 @@ html:has(.lp) body { overflow-x: clip; }
 
 /* ============ pricing ============ */
 
-/* A rate sheet, not a row of cards. */
 .lp-plans {
   display: grid;
   gap: clamp(40px, 5vw, 64px);
@@ -1029,11 +987,9 @@ html:has(.lp) body { overflow-x: clip; }
   align-items: start;
 }
 @media (min-width: 900px) {
-  /* This section's headline is "Free for your friend group", so the Free card is the
-     subject and reads wider; the venue card is the aside it actually is. */
+  /* Free is the subject and reads wider. */
   .lp-plans { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
-  /* With Flock Pro on sale there are three cards, and the two-column rule
-     above left "For venues" alone on a second row. Free still reads widest. */
+  /* Three cards while Flock Pro is on sale. */
   .lp-plans.lp-plans-3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); }
 }
 .lp-plan {
@@ -1094,7 +1050,6 @@ html:has(.lp) body { overflow-x: clip; }
 /* Apple's badge first, at 52px, so 13px of clear space: 26px above it and 22px under it. */
 .lp-get-lead { margin-top: 16px; }
 .lp-get-store { margin-top: 26px; }
-/* The words keep a 40rem measure. */
 .lp-cta-in.lp-get-in { max-width: 1160px; }
 .lp-get-in > div:first-child { max-width: 40rem; }
 /* nowrap on the link, so "Create your account" is never split across lines. */
@@ -1103,8 +1058,6 @@ html:has(.lp) body { overflow-x: clip; }
 .lp-get-web a { color: var(--cream); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .lp-get-web a:hover { color: var(--cream-hi); }
 
-/* A printed plate: a hairline edge on the navy, no shadow, and nothing moves; with a
-   mouse, a hover lightens the edge. */
 .lp-listing { margin: clamp(36px, 6vw, 44px) 0 0; max-width: 613px; }
 .lp-listing-link { display: block; border-radius: 15px; }
 .lp-listing picture { display: block; }
@@ -1120,7 +1073,6 @@ html:has(.lp) body { overflow-x: clip; }
 }
 @media (min-width: 1100px) {
   .lp-cta-in.lp-get-in {
-    max-width: 1160px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 33rem);
     column-gap: clamp(48px, 6vw, 88px);
@@ -1236,6 +1188,7 @@ html:has(.lp) body { overflow-x: clip; }
   color: var(--mail-gray);
 }
 .lp-mail-small { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--mail-gray); }
+
 /* ============ cta band ============ */
 
 .lp-cta {
@@ -1245,12 +1198,7 @@ html:has(.lp) body { overflow-x: clip; }
 .lp-cta-in { max-width: 720px; }
 .lp-cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 
-/* ============ motion ============ */
-
-/* No scroll-triggered entrance animation, on purpose. */
-
 /* ============ live demo (#try) ============ */
-/* A working slice of Discover: real map, real pins, real model output. */
 
 /* The holder the demo mounts into. */
 .lpd-hold { margin-top: 34px; min-height: clamp(696px, calc(550px + 16.5vw), 750px); }
@@ -1262,8 +1210,6 @@ html:has(.lp) body { overflow-x: clip; }
 
 .lpd-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .lpd-input {
-  /* At full row width a cream-filled field is the loudest thing in a navy section, and it
-     is a search box, not the headline. */
   flex: 1 1 230px; min-width: 0; max-width: 360px;
   /* iOS zooms the whole viewport when a focused control computes under 16px, and in the
      Capacitor shell it does not zoom back out. */
@@ -1282,8 +1228,6 @@ html:has(.lp) body { overflow-x: clip; }
   color: var(--steel); background: none; border: 1px solid var(--rule); border-radius: 12px; cursor: pointer;
 }
 .lpd-locate:hover { border-color: var(--steel); }
-/* LiveDemo drops its opacity to 0.6 inline while locating; cursor and pointer-events are
-   the other two channels, because opacity alone is not a state, it is a tint. */
 .lpd-locate:active { border-color: var(--steel); transform: translateY(1px); }
 .lpd-locate[disabled],
 .lpd-locate[aria-disabled='true'] { cursor: progress; pointer-events: none; }
@@ -1344,8 +1288,6 @@ html:has(.lp) body { overflow-x: clip; }
 .lpd-card-title h3 { font-size: 19px; line-height: 1.15; margin: 0; color: var(--ink); }
 .lpd-label { margin: 4px 0 0; font-size: 13px; font-weight: 700; }
 .lpd-addr { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
-/* The star sits on the text baseline rather than beside it as a foreign
-   object. Colour is inherited, so it stays on the --ink-3 contrast token. */
 .lpd-rating { display: inline-flex; align-items: center; gap: 3px; vertical-align: -2px; }
 
 .lpd-best { margin: 16px 0 0; font-size: 14px; color: var(--ink-2); }
@@ -1356,10 +1298,7 @@ html:has(.lp) body { overflow-x: clip; }
   height: 110px; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--rule);
 }
 .lpd-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
-/* Cutting it is the right trade anyway: the chart is evidence, and evidence that slides
-   into place reads as an animation about itself. */
 .lpd-bar { width: 100%; max-width: 18px; border-radius: 4px 4px 2px 2px; }
-/* Nine is below any readable floor and this is the only axis on the page. */
 .lpd-bar-hour { font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lpd-bar-col:nth-child(even) .lpd-bar-hour { visibility: hidden; }
 /* The two columns beside the best hour (LiveDemo.js), whose labels would
@@ -1384,7 +1323,6 @@ html:has(.lp) body { overflow-x: clip; }
 
 .lpd-empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--ink-3); font-size: 14px; padding: 20px; }
 
-/* skeleton — layout is here, data is coming */
 .lpd-skel { padding-top: 4px; }
 .lpd-skel-dial { width: 104px; height: 104px; border-radius: 50%; }
 .lpd-skel-line { height: 14px; border-radius: 7px; margin-top: 14px; }
@@ -1414,7 +1352,7 @@ html:has(.lp) body { overflow-x: clip; }
   .lpd-card { border-left: none; border-top: 1px solid var(--rule); min-height: 0; }
 }
 
-/* the demo on navy Only the chrome around the stage changes. */
+/* The demo on navy: only the chrome around the stage changes. */
 .lp-sec-navy .lpd-stage {
   border-color: rgba(244, 239, 227, 0.14);
 }
@@ -1423,8 +1361,6 @@ html:has(.lp) body { overflow-x: clip; }
   border-color: var(--field-edge);
   color: var(--cream);
 }
-/* 4.90:1 on this fill, so it already passed; left on --cream-3 because this
-   field sits on flat --navy rather than the CTA gradient's lighter stop. */
 .lp-sec-navy .lpd-input::placeholder { color: var(--cream-3); }
 .lp-sec-navy .lpd-input:focus {
   border-color: var(--steel-lift);
@@ -1437,7 +1373,7 @@ html:has(.lp) body { overflow-x: clip; }
 .lp-sec-navy .lpd-controls .lp-btn-navy { background: var(--cream); color: var(--navy); }
 .lp-sec-navy .lpd-controls .lp-btn-navy:hover { background: var(--cream-hi); }
 
-/* ============ 2026-10-21: the live head, one Friday plan, venues ============ */
+/* ============ the live head, one Friday plan, venues ============ */
 
 /* The demo's heading, above the demo it introduces: one column at a reading measure. */
 .lp-live-head { max-width: 40rem; }
@@ -1474,8 +1410,7 @@ html:has(.lp) body { overflow-x: clip; }
 /* .is-flip puts the words on the right while they stay first in the markup, so a phone
    still reads words, then picture. */
 @media (min-width: 960px) {
-  /* Now the words start on one of two lines at every desktop width: the content edge, or
-     the right track's edge. */
+  /* The words start on one of two lines: the content edge, or the right track's edge. */
   .lp-beat-row {
     --beat-gap: clamp(40px, 5vw, 72px);
     --beat-pic: 526px;
@@ -1744,7 +1679,6 @@ html:has(.lp) body { overflow-x: clip; }
 
 /* ============ motion: arrival, menu, links ============ */
 
-/* Four kinds of movement, and what each one is NOT. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.lp) { scroll-behavior: smooth; }
 
