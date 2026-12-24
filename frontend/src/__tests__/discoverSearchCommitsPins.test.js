@@ -479,7 +479,7 @@ describe('the wiring', () => {
     expect(commit).toMatch(/setPinsFor\(forQuery\);/);
     const search = APP.slice(APP.indexOf('const doVenueSearch = useCallback('), APP.indexOf('const venueDetailSeqRef = useRef('));
     expect(search.match(/commitSearchPins\([^)]*, null, q\.trim\(\)\)/g)).toHaveLength(3);
-    const results = APP.slice(APP.indexOf('const commitVenueResults = useCallback('), APP.indexOf('const inviteTimerRef = useRef('));
+    const results = APP.slice(APP.indexOf('const commitVenueResults = useCallback('), APP.indexOf('const loadSuggestedUsers = useCallback('));
     expect(results).toMatch(/commitSearchPins\(venueResults, focus, venueResultsFor\);/);
     // The places around a point answer no words.
     const near = APP.slice(APP.indexOf('const browseVenuesAt = useCallback('), APP.indexOf('const loadVenuesAtLocationRef = useRef('));
