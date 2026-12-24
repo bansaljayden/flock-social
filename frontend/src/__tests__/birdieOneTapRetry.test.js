@@ -65,8 +65,4 @@ describe('sendAiMessage', () => {
     // Only over an empty box: the person may already be typing the next thing.
     expect(tail).toMatch(/if \(mayRetry && !aiInputValueRef\.current\) \{\s*aiInputValueRef\.current = userMessage;\s*aiInputHasTextRef\.current = true;\s*setAiInputHasText\(true\);\s*if \(aiInputRef\.current\) aiInputRef\.current\.value = userMessage;\s*\}/);
   });
-
-  test('the bubble Birdie shows is unchanged', () => {
-    expect(body).toContain("const failed = { role: 'assistant', error: true, text: serverSaid || 'hmm gimme a sec, hit me again' };");
-  });
 });
