@@ -1,7 +1,7 @@
 // Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
-import { hourChoicesWith } from '../lib/planTime';
+import { hourChoicesWith, hourGoneAt } from '../lib/planTime';
 import { EVENING_HOURS, hoursForVenue } from '../lib/planHours';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
@@ -24,11 +24,6 @@ const dayKeyLabel = (key) => {
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
 };
 const longWhen = (at) => at.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const atHourOf = (label, day) => {
-  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(String(label || ''));
-  const hour = m ? (parseInt(m[1], 10) % 12) + (/pm/i.test(m[3]) ? 12 : 0) : 21;
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, m && m[2] ? Number(m[2]) : 0, 0, 0);
-};
 
 // A new plan's link, asked for again when the connection drops the answer.
 async function mintInviteLink(flockId, waits = [1500, 5000]) {
@@ -162,7 +157,7 @@ export default function CreateScreen({
       return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', back); };
     }, []);
     const nowAt = new Date();
-    const hourGone = (t) => atHourOf(t, nowAt) <= nowAt;
+    const hourGone = (t) => hourGoneAt(t, nowAt);
     const kindHours = hoursForVenue(selectedVenueForCreate);
     const tonightLeft = kindHours.choices.filter((t) => !hourGone(t));
     // A time picked from the clock rather than from a chip.

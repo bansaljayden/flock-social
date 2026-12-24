@@ -1,6 +1,6 @@
 // Changing a plan's HOUR must not move its DAY.
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
-const { hourChoicesWith, timeChoiceOf, timeOfChoice } = require('../lib/planTime');
+const { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } = require('../lib/planTime');
 const fs = require('fs');
 const path = require('path');
 
@@ -25,7 +25,7 @@ test('the helpers behave', () => {
   const block = src.slice(start, endOfChip);
   // The lifted source formats dates through lib/localeFormat and reads times through
   // lib/planTime, which the module imports.
-  const api = new Function('localeTime', 'localeDate', 'localeDateTime', 'timeOfChoice', 'timeChoiceOf', 'hourChoicesWith', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, dayAfterHourPick, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime, timeOfChoice, timeChoiceOf, hourChoicesWith);
+  const api = new Function('localeTime', 'localeDate', 'localeDateTime', 'timeOfChoice', 'timeChoiceOf', 'hourChoicesWith', 'nightOf', 'onNightOf', `${block}; return { isDateKey, dateKeyOf, resolveEditTime, dayChipLabel, dayChipFor, dayAfterHourPick, timeOfChoice, timeChoiceOf, hourChoicesWith };`)(localeTime, localeDate, localeDateTime, timeOfChoice, timeChoiceOf, hourChoicesWith, nightOf, onNightOf);
   expect(api.isDateKey('2026-09-12')).toBe(true);
   expect(api.isDateKey('Tonight')).toBe(false);
   const d = api.resolveEditTime(() => { throw new Error('not called'); }, '2026-09-12', '10 PM');
@@ -75,7 +75,7 @@ test('the helpers behave', () => {
   const at520 = new Date(2026, 8, 3, 17, 20, 0);
   const WORDS = ['Tonight', 'Tomorrow'];
   expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 11, 30), '11:30 AM', at520)).toBe('Tomorrow');
-  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 0, 30), '12:30 AM', at520)).toBe('Tomorrow');
+  expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 0, 30), '12:30 AM', at520)).toBe('Tonight');
   expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 4, 19, 0), '7 PM', new Date(2026, 8, 3, 20, 0, 0))).toBe('Tomorrow');
   expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 3, 21, 0), '9 PM', at520)).toBe('Tonight');
   expect(api.dayChipFor(real, WORDS, new Date(2026, 8, 3, 17, 45), '5:45 PM', at520)).toBe('Tonight');
@@ -106,9 +106,9 @@ test('the editor opens on the plan\'s own time and offers it as a chip', () => {
   expect(src).not.toMatch(/FLOCK_HOUR_CHOICES\.includes\(label\) \? label : '9 PM'/);
   expect(src).toMatch(/const ownTimeChoice = flock\.eventTime && !isNaN\(new Date\(flock\.eventTime\)\.getTime\(\)\) \? timeChoiceOf\(new Date\(flock\.eventTime\)\) : null;/);
   expect(src).toMatch(/\{hourChoicesWith\(hourChoicesWith\(FLOCK_HOUR_CHOICES, ownTimeChoice\), timeEditHour\)\.map\(t => \(/);
-  expect(src).toContain("import { hourChoicesWith, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
+  expect(src).toContain("import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';");
   // The day chip is found with the same resolver the save uses.
-  expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEventTime\(d, '11 PM', dawn\), when\)\s+&& sameLocalDay\(resolveEditTime\(resolveEventTime, d, hourLabel, now\), when\)\)/);
+  expect(src).toMatch(/dayChoices\.find\(\(d\) => sameLocalDay\(resolveEventTime\(d, '11 PM', dawn\), night\)\s+&& sameLocalDay\(nightOf\(resolveEditTime\(resolveEventTime, d, hourLabel, now\)\), night\)\)/);
   // Every hour picked in the sheet goes through the one handler.
   expect(src).toContain('const next = editDayAfterHour(resolveEventTime, { day: timeEditDay, moved: timeDayMovedRef.current }, t);');
   expect(src).not.toMatch(/onClick=\{\(\) => setTimeEditHour\(t\)\}|onPick=\{setTimeEditHour\}/);
@@ -118,18 +118,25 @@ test('with the app\'s own days, a plan for tomorrow keeps its day through any ho
   const { resolveEventTime } = require('../lib/planTime');
   const start = src.indexOf('const DATE_KEY_RE');
   const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
-  const api = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { resolveEditTime, dayChipFor };`)(localeDate, timeOfChoice, timeChoiceOf);
+  const api = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', 'nightOf', 'onNightOf', `${block}; return { resolveEditTime, dayChipFor };`)(localeDate, timeOfChoice, timeChoiceOf, nightOf, onNightOf);
   const DAYS = ['Tonight', 'Tomorrow', 'This Weekend', 'Next Week'];
   const day = (d) => [d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()];
   // Tuesday Dec 22, 5:20 PM: plans for Wednesday morning, and for half past midnight.
   const tuesday = new Date(2026, 11, 22, 17, 20, 0);
-  for (const [when, label] of [[new Date(2026, 11, 23, 11, 30), '11:30 AM'], [new Date(2026, 11, 23, 0, 30), '12:30 AM'], [new Date(2026, 11, 23, 9, 0), '9 AM']]) {
+  for (const [when, label] of [[new Date(2026, 11, 23, 11, 30), '11:30 AM'], [new Date(2026, 11, 23, 9, 0), '9 AM']]) {
     const chip = api.dayChipFor(resolveEventTime, DAYS, when, label, tuesday);
     expect(chip).toBe('Tomorrow');
     expect(day(api.resolveEditTime(resolveEventTime, chip, '5:45 PM', tuesday))).toEqual([11, 23, 17, 45]);
     expect(day(api.resolveEditTime(resolveEventTime, chip, '8 PM', tuesday))).toEqual([11, 23, 20, 0]);
   }
   expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 22, 21, 0), '9 PM', tuesday)).toBe('Tonight');
+  // Half past midnight is still that night's, and an evening hour picked next stays on it.
+  expect(api.dayChipFor(resolveEventTime, DAYS, new Date(2026, 11, 23, 0, 30), '12:30 AM', tuesday)).toBe('Tonight');
+  expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '5:45 PM', tuesday))).toEqual([11, 22, 17, 45]);
+  // New Year's Eve at midnight, opened on its own day and saved as it was.
+  const midnight = new Date(2027, 0, 1, 0, 0);
+  expect(api.dayChipFor(resolveEventTime, DAYS, midnight, '12 AM', tuesday)).toBe('2026-12-31');
+  expect(api.resolveEditTime(resolveEventTime, '2026-12-31', '12 AM', tuesday)).toEqual(midnight);
   // Ten past midnight: tonight's half past twelve is twenty minutes off, and five past has gone.
   const pastMidnight = new Date(2026, 11, 23, 0, 10, 0);
   expect(day(api.resolveEditTime(resolveEventTime, 'Tonight', '12:30 AM', pastMidnight))).toEqual([11, 23, 0, 30]);
@@ -150,7 +157,7 @@ test('a day a gone hour moved comes back when the hour picked next is still ahea
   const { resolveEventTime } = require('../lib/planTime');
   const start = src.indexOf('const DATE_KEY_RE');
   const block = src.slice(start, src.indexOf('};', src.indexOf('const dayChipFor')) + 2);
-  const { editDayAfterHour } = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', `${block}; return { editDayAfterHour };`)(localeDate, timeOfChoice, timeChoiceOf);
+  const { editDayAfterHour } = new Function('localeDate', 'timeOfChoice', 'timeChoiceOf', 'nightOf', 'onNightOf', `${block}; return { editDayAfterHour };`)(localeDate, timeOfChoice, timeChoiceOf, nightOf, onNightOf);
   // Tuesday Dec 22, 6:10 PM, on a plan for tonight: the hour wheel passes 6 on its way to 6:30.
   const at610 = new Date(2026, 11, 22, 18, 10, 0);
   const passed = editDayAfterHour(resolveEventTime, { day: 'Tonight', moved: false }, '6 PM', at610);

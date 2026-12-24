@@ -13,6 +13,8 @@ const KIND_OF = [
   ['bowling', 'Bowling', 'bowling', /bowl/i],
   ['skating', 'Skating', 'skating', /skat/i],
   ['games', 'Games', 'game nights', /\bgames?\b(?! show)|pinball|laser tag|arcade/i],
+  ['climbing', 'Climbing and jumping', 'climbing', /climb|\bjump\b/i],
+  ['dancing', 'Dancing', 'dancing', /danc|salsa/i],
 ];
 const OTHER = ['other', 'Other'];
 

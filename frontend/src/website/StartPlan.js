@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
-import { choiceOfClock, hourChoicesWith, resolveEventTime, timeOfChoice } from '../lib/planTime';
+import { choiceOfClock, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
@@ -62,10 +62,6 @@ const dayLabel = (key) => {
 };
 const whenLabel = (at) => at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-const hourGoneAt = (label, now) => {
-  const { h, min } = timeOfChoice(label);
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) <= now;
-};
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
 // chips never say tonight for tomorrow. A picked date that has come round is tonight.
 const settleWhen = (picked, hour, hours, now = new Date()) => {
@@ -496,7 +492,7 @@ export default function StartPlan() {
             <span className="gi-field">
               <span className="gi-label gi-when-head">
                 <label htmlFor="sp-where">Where</label>
-                {where ? null : dateKeyOf(at) === NEW_YEARS_EVE
+                {where ? null : dateKeyOf(nightOf(at)) === NEW_YEARS_EVE
                   ? <a className="hit44" href="/new-years-eve">New Year&apos;s Eve near you</a>
                   : <a className="hit44" href="/tonight">Trivia nights near you</a>}
               </span>
