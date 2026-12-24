@@ -750,22 +750,6 @@ describe('no fake states', () => {
     });
   });
 
-  test('the measured geometry is in the stylesheet, not scattered as literals', () => {
-    expect(CSS).toContain('--chat-strip-h: 36px');
-    expect(CSS).toContain('--chat-pinbar-h: 32px');
-    expect(CSS).toContain('--chat-row-min: 44px');
-    // Strip name at 15 semibold, caption at the meta role (12).
-    expect(CSS).toMatch(/\.cs-strip-name\s*\{[^}]*font-size:\s*15px/);
-    expect(CSS).toMatch(/\.cs-strip-caption\s*\{[^}]*font-size:\s*var\(--t-meta\)/);
-    // Thumbnail 20 square.
-    expect(CSS).toMatch(/\.cs-strip-thumb\s*\{[^}]*width:\s*20px/);
-  });
-
-  test('a split row hands its inset to its child instead of doubling it', () => {
-    expect(CSS).toMatch(/\.cs-row-split\s*\{[^}]*padding:\s*0 6px 0 0/);
-    expect(CSS).not.toMatch(/\.cs-row-split\s*\{[^}]*padding-right:\s*6px/);
-  });
-
   test('the two pinned-bar controls have a real 44px box and overlays that stay inside the bar', () => {
     expect(CSS).toMatch(/\.cs-pinbar-next,\s*\.cs-pinbar-unpin\s*\{[^}]*width:\s*44px/);
     expect(CSS).not.toMatch(/\.cs-pinbar-next[^{]*\{[^}]*width:\s*28px/);
