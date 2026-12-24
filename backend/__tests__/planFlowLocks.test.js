@@ -728,7 +728,7 @@ test('a lock-in waits for a vote already being written, so the vote lands before
     await hold.client.query('SELECT id FROM venue_votes WHERE id = $1 FOR UPDATE', [avaOld]);
     avaVote = call('POST', `/api/flocks/${flockId}/vote`, { token: ava.token, body: { venue_name: 'Ava New' } });
     await waitForWaiter('Ava\'s switch', (w) => /DELETE FROM venue_votes/.test(w.query));
-    lockIn = socketFor(host).fire('select_venue', { flockId, venue_name: 'Old Pick' });
+    lockIn = call('PUT', `/api/flocks/${flockId}`, { token: host.token, body: { venue_name: 'Old Pick', status: 'confirmed' } });
     assert.equal(await finishedOrQueued(lockIn, (w) => /UPDATE flocks/.test(w.query)), 'queued',
       'the lock-in went ahead of a vote already being written');
   } finally {

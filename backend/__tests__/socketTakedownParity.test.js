@@ -283,39 +283,6 @@ test('flock_members_invited does not hand the inviter name to someone who blocke
     'the payload carries invitedBy.name — the REST twin has filtered this since the takedown audit');
 });
 
-test('venue_selected does not hand the creator name to someone who blocked them', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/SELECT creator_id(, venue_name)? FROM flocks/, [{ creator_id: 1, venue_name: "Joe's Bar" }]],
-    [/UPDATE flocks/, []],
-    [INVISIBLE_IDS, [{ id: 9 }]],
-  ];
-
-  await fire(socket, 'select_venue', { flockId: 42, venue_name: "Joe's Bar" });
-
-  const selected = io.emitted.find((e) => e.event === 'venue_selected');
-  assert.ok(selected);
-  assert.strictEqual(selected.room, 'flock:42');
-  assert.deepStrictEqual(selected.excepted, ['user:9'],
-    'selected_by names the creator; flock_updated, the same kind of event, is already filtered on the REST side');
-});
-
-test('an unreadable block list drops the venue announcement rather than leaking it', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/SELECT creator_id(, venue_name)? FROM flocks/, [{ creator_id: 1, venue_name: "Joe's Bar" }]],
-    [/UPDATE flocks/, []],
-    [/FROM user_blocks/, () => Promise.reject(new Error('connection terminated'))],
-  ];
-
-  await fire(socket, 'select_venue', { flockId: 42, venue_name: "Joe's Bar" });
-
-  assert.strictEqual(io.emitted.filter((e) => e.event === 'venue_selected').length, 0);
-  // The venue is still confirmed in the database. What a blocked member loses
-  // is the live toast, not the plan — the next REST read supplies it.
-  assert.strictEqual(ran(/UPDATE flocks/).length, 1);
-});
-
 test('no identity-bearing broadcast on this file reaches a flock room unfiltered', () => {
   // A grep, because the assertions above only cover the handlers they drive.
   const offenders = HANDLERS_SRC.split('\n')

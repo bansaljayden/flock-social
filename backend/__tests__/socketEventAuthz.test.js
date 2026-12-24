@@ -490,35 +490,6 @@ test('update_location refuses coordinates that are not coordinates', async () =>
   } finally { restore(); }
 });
 
-// --- 6. select_venue: creator-only, pinned ----------------------------------
-
-test('select_venue refuses everyone but the creator and block-filters the announcement', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  const restore = mockPool([
-    [/SELECT creator_id(, venue_name)? FROM flocks WHERE id = \$1/, [{ creator_id: 900, venue_name: null }]],
-    [/UPDATE flocks/, [], 1],
-    [INVISIBLE, [{ id: 905 }]],
-  ], calls);
-  try {
-    const io = fakeIo();
-    const member = fakeSocket('notcreator', { id: 901, name: 'Member' }, io);
-    registerHandlers(io, member);
-    await fire(member, 'select_venue', { flockId: 4306, venue_name: 'Bar' });
-    assert.deepStrictEqual(errorsOf(member), ['Only the flock creator can select a venue']);
-    assert.ok(!calls.some((c) => /UPDATE flocks/.test(c.text)), 'no write for a non-creator');
-
-    const creator = fakeSocket('creator', { id: 900, name: 'Creator' }, io);
-    registerHandlers(io, creator);
-    await fire(creator, 'select_venue', { flockId: 4306, venue_name: 'Bar' });
-    assert.ok(calls.some((c) => /UPDATE flocks/.test(c.text)));
-    const announced = io.emitted.find((e) => e.event === 'venue_selected');
-    assert.strictEqual(announced.room, 'flock:4306');
-    assert.deepStrictEqual(announced.excluded, ['user:905'],
-      'a member who blocked the creator must not get the toast naming them');
-  } finally { restore(); }
-});
-
 test('vote_venue uses the REST closure reasons for completed and cancelled flocks', async () => {
   __resetRateLimiters();
   let status = 'completed';
@@ -636,48 +607,6 @@ test('vote_venue: a write that lands nothing on a plan the re-read still calls o
     assert.strictEqual(io.emitted.filter((e) => e.event === 'new_vote').length, 0,
       'a vote that was not recorded must not be announced');
   } finally { pool.connect = realConnect; restore(); }
-});
-
-test('select_venue rejects a malformed place id before reading or writing the flock', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  const restore = mockPool([], calls);
-  try {
-    const s = fakeSocket('badplace', { id: 900, name: 'Creator' });
-    registerHandlers(fakeIo(), s);
-
-    await fire(s, 'select_venue', { flockId: 4306, venue_name: 'Bar', venue_id: 'abc' });
-
-    assert.deepStrictEqual(errorsOf(s), ['Invalid venue id']);
-    assert.deepStrictEqual(calls, [], 'an invalid venue id must be refused before any query');
-  } finally { restore(); }
-});
-
-test('select_venue cannot reopen a completed or cancelled flock', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  const restore = mockPool([
-    [/SELECT creator_id(, venue_name)? FROM flocks WHERE id = \$1/, [{ creator_id: 900, venue_name: null }]],
-    [/UPDATE flocks/, [], 0],
-  ], calls);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('closed', { id: 900, name: 'Creator' }, io);
-    registerHandlers(io, s);
-
-    await fire(s, 'select_venue', {
-      flockId: 4306,
-      venue_name: 'Bar',
-      venue_id: 'ChIJvenue123456',
-    });
-
-    const update = calls.find((c) => /UPDATE flocks/.test(c.text));
-    assert.ok(update, 'the creator check must still reach the guarded update');
-    assert.match(update.text, /WHERE id = \$4 AND status NOT IN \('completed', 'cancelled'\)/);
-    assert.deepStrictEqual(errorsOf(s), ['This plan is finished and cannot be reopened']);
-    assert.strictEqual(io.emitted.some((e) => e.event === 'venue_selected'), false,
-      'a rejected update must not announce a venue selection');
-  } finally { restore(); }
 });
 
 // --- 7. DMs: blocks and relationships hold at the socket layer --------------

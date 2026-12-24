@@ -5,7 +5,7 @@ const { stripHtml } = require('../utils/sanitize');
 // documents the function as the thing call sites are supposed to use, and it is
 // the only one that can tell the two refusals apart: an image refused for being
 // ANIMATED is a policy decision ("try a still photo"), not a safety verdict.
-const { moderateText, moderateChatText, moderateVenueText, TEXT_REJECTED_MESSAGE, VENUE_REJECTED_MESSAGE: VENUE_TEXT_REJECTED_MESSAGE, moderateImage, imageRejectionMessage } = require('../utils/moderation');
+const { moderateChatText, moderateVenueText, TEXT_REJECTED_MESSAGE, VENUE_REJECTED_MESSAGE: VENUE_TEXT_REJECTED_MESSAGE, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { sanitizeVenueData, safeVenuePhotoUrl } = require('../utils/venuePayload');
 // EXIF/XMP/IPTC removal for the bytes that actually get stored.
 const { stripDataUrlMetadata } = require('../utils/imageMetadata');
@@ -18,7 +18,6 @@ const {
 const { collectVoteRows, tailorVotes, voteDealsFor, votingClosedReason, VOTE_WRITE_LOCK_SQL, notifyHostVotesIn } = require('../routes/venues');
 const { recordVenueOption } = require('../utils/venueOptions');
 const { isPlaceIdShaped, isKnownVenue } = require('../utils/places');
-const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
 const {
   hasDmRelationship,
   hasDmRelationshipCached,
@@ -2380,140 +2379,6 @@ function registerHandlers(io, socket) {
     const upToId = asId(data?.upToId);
     if (flockId === null || upToId === null) return;
     await markFlockOpened(io, flockId, user.id, user.name, upToId);
-  });
-
-  // --- Venue confirmed by creator ---
-
-  socket.on('select_venue', async (data) => {
-    try {
-      if (!allowEvent(socket, 'select_venue', 10, 10_000)) return;
-      const flockId = asId(data?.flockId); // see vote_venue
-      if (flockId === null) return;
-      // These went straight from the wire into the flock row and the
-      // broadcast. Clamp and screen them like every other venue text field.
-      const venue_name = stripHtml(typeof data.venue_name === 'string' ? data.venue_name.trim() : '').slice(0, 255);
-      const venue_address = typeof data.venue_address === 'string'
-        ? stripHtml(data.venue_address.trim()).slice(0, 512) || null
-        : null;
-      const venue_id = typeof data.venue_id === 'string'
-        ? data.venue_id.trim().slice(0, 255) || null
-        : null;
-
-      if (!venue_name) {
-        socket.emit('error', { message: 'Venue name is required' });
-        return;
-      }
-      if (venue_id !== null && !isPlaceIdShaped(venue_id)) {
-        socket.emit('error', { message: 'Invalid venue id' });
-        return;
-      }
-      if (!moderateText(venue_name).allowed || (venue_address && !moderateText(venue_address).allowed)) {
-        socket.emit('error', { message: TEXT_REJECTED_MESSAGE });
-        return;
-      }
-
-      // Only the flock creator can confirm a venue
-      // venue_name rides along with the creator check so the system row below
-      // can tell a real change from a re-confirmation. The creator tapping the
-      // same venue twice, or a client retrying, would otherwise post "Maya set
-      // the venue: Kome" again underneath the identical line.
-      const flock = await pool.query('SELECT creator_id, venue_name FROM flocks WHERE id = $1', [flockId]);
-      if (flock.rows.length === 0 || flock.rows[0].creator_id !== user.id) {
-        socket.emit('error', { message: 'Only the flock creator can select a venue' });
-        return;
-      }
-
-      // confirmed_at is stamped on the move into confirmed only and keeps its first value, as in
-      // PUT /api/flocks/:id.
-      // This event carries a name, an address and a place id and nothing else. A different venue
-      // (by place id when both sides have one, by name otherwise) clears the old one's coordinates,
-      // rating and photo, and the same venue keeps them. Each parameter is cast the same way
-      // wherever it appears (42P08).
-      const updated = await pool.query(
-        `UPDATE flocks
-         SET venue_name = $1::text,
-             venue_address = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                                  THEN $2::text ELSE COALESCE($2::text, venue_address) END,
-             venue_id = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                             THEN $3::text ELSE COALESCE($3::text, venue_id) END,
-             venue_latitude = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                                   THEN NULL ELSE venue_latitude END,
-             venue_longitude = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                                    THEN NULL ELSE venue_longitude END,
-             venue_rating = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                                 THEN NULL ELSE venue_rating END,
-             venue_photo_url = CASE WHEN CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id ELSE $1::text IS DISTINCT FROM venue_name END
-                                    THEN NULL ELSE venue_photo_url END,
-             status = 'confirmed',
-             confirmed_at = CASE WHEN status IS DISTINCT FROM 'confirmed' THEN COALESCE(confirmed_at, NOW()) ELSE confirmed_at END,
-             updated_at = NOW()
-         WHERE id = $4 AND status NOT IN ('completed', 'cancelled')
-         RETURNING venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url`,
-        [venue_name, venue_address, venue_id, flockId]
-      );
-      if (updated.rowCount === 0) {
-        socket.emit('error', {
-          message: 'This plan is finished and cannot be reopened',
-          code: 'FLOCK_CLOSED',
-        });
-        return;
-      }
-
-      // `selected_by` carries the creator's name, and this was the
-      // last identity-bearing broadcast on the file that reached the room
-      // unfiltered. flock_invite_responded is filtered here, and routes/flocks.js
-      // block-filters flock_updated, which is the same thing (a plan state
-      // change that names who made it). A member who blocked the flock creator
-      // was still told, by name, the moment that creator confirmed the venue.
-      let selectInvisible;
-      try {
-        selectInvisible = await getInvisibleUserIds(user.id);
-      } catch (_) {
-        return;
-      }
-      const stored = updated.rows[0] || {};
-      const storedOr = (key, sent) => (Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : sent);
-      broadcastExcluding(io.to(`flock:${flockId}`), selectInvisible, 'venue_selected', {
-        flockId,
-        venue_name,
-        venue_address: storedOr('venue_address', venue_address),
-        venue_id: storedOr('venue_id', venue_id),
-        venue_latitude: storedOr('venue_latitude', null),
-        venue_longitude: storedOr('venue_longitude', null),
-        venue_rating: storedOr('venue_rating', null),
-        venue_photo_url: storedOr('venue_photo_url', null),
-        selected_by: { userId: user.id, name: user.name },
-      });
-
-      // Everything above this point tells the room the CURRENT state: the flocks row is
-      // updated, the header repaints, a toast fires.
-      if (flock.rows[0].venue_name !== venue_name) {
-        const systemRow = await writeSystemMessage(flockId, user.id, SYSTEM_KINDS.VENUE_SET, venue_name);
-        // Null means the write failed and logged.
-        if (systemRow) {
-          try {
-            systemRow.sender_name = user.name;
-            systemRow.reactions = [];
-            // Fanned out on the SAME rule as an ordinary message: per member, through the
-            // invisible set already computed above, never to the room.
-            const memberRows = await pool.query(
-              "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
-              [flockId]
-            );
-            const hiddenFromActor = new Set(selectInvisible);
-            for (const m of memberRows.rows) {
-              if (hiddenFromActor.has(m.user_id)) continue;
-              io.to(`user:${m.user_id}`).emit('new_message', systemRow);
-            }
-          } catch (fanErr) {
-            console.error('venue_set system row fan-out error:', fanErr.message);
-          }
-        }
-      }
-    } catch (err) {
-      console.error('select_venue error:', err);
-      socket.emit('error', { message: 'Failed to select venue' });
-    }
   });
 
   // --- Cleanup on disconnect ---

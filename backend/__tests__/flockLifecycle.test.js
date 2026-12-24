@@ -141,40 +141,6 @@ test('a plan confirmed before the column existed is not stamped with today, and 
   }
 });
 
-test('picking the venue over the socket confirms the plan and stamps it once', async () => {
-  const { registerHandlers, __resetRateLimiters } = require('../sockets/handlers');
-  __resetRateLimiters();
-  const noop = () => {};
-  const room = () => ({ except() { return this; }, emit: noop });
-  const handlers = new Map();
-  const socket = {
-    id: 'lifecycle-socket', user: { id: alice.id, name: alice.name }, rooms: new Set(), handshake: null,
-    on(event, handler) { handlers.set(event, handler); }, join: noop, leave: noop, emit: noop, to: room, disconnect: noop,
-  };
-  const io = { sockets: { sockets: new Map(), adapter: { rooms: new Map() } }, to: room };
-  registerHandlers(io, socket);
-
-  const { rows } = await pool.query(
-    `INSERT INTO flocks (name, creator_id, status) VALUES ('Picked Over The Socket', $1, 'planning') RETURNING id`,
-    [alice.id]
-  );
-  const id = rows[0].id;
-  const row = async () => (await pool.query('SELECT status, venue_name, confirmed_at FROM flocks WHERE id = $1', [id])).rows[0];
-  try {
-    await handlers.get('select_venue')({ flockId: id, venue_name: 'Kome' });
-    const first = await row();
-    assert.equal(first.status, 'confirmed');
-    assert.ok(first.confirmed_at instanceof Date, 'the socket confirm left no moment behind');
-    await pool.query(`UPDATE flocks SET confirmed_at = confirmed_at - INTERVAL '2 hours' WHERE id = $1`, [id]);
-    const moved = (await row()).confirmed_at;
-    await handlers.get('select_venue')({ flockId: id, venue_name: 'Bar Two' });
-    const after = await row();
-    assert.equal(after.venue_name, 'Bar Two', 'the second pick did land');
-    assert.equal(after.confirmed_at.getTime(), moved.getTime(), 'changing the venue of a confirmed plan is not a new confirmation');
-  } finally {
-    await pool.query('DELETE FROM flocks WHERE id = $1', [id]);
-  }
-});
 
 test('the sweep completes a confirmed flock whose night is over', async () => {
   const moved = await runFlockCompletionSweep();

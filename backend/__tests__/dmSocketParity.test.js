@@ -833,25 +833,7 @@ test('a flood is refused before it costs a database query', async () => {
   assert.strictEqual(calls.length, 0, 'the pair ceiling is checked before the block and row lookups');
 });
 
-test('socket-originated flock events carry the integer id the client matches on', async () => {
-  const { io, socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/SELECT creator_id(, venue_name)? FROM flocks/, [{ creator_id: 1, venue_name: "Joe's Bar" }]],
-    [/UPDATE flocks/, []],
-    // venue_selected names who confirmed, so the broadcast is now
-    // block-filtered like every other identity-bearing flock event.
-    [/FROM user_blocks/, []],
-  ];
 
-  // App.js matches with `f.id !== data.flockId` against the integer id the REST API gave
-  // it, and routes/venues.js sends `parseInt(...)` for the same event names.
-  await fire(socket, 'select_venue', { flockId: '42', venue_name: "Joe's Bar" });
-
-  const selected = io.emitted.find((e) => e.event === 'venue_selected');
-  assert.ok(selected);
-  assert.strictEqual(selected.payload.flockId, 42);
-  assert.strictEqual(selected.room, 'flock:42', 'and the room name is unchanged');
-});
 
 test('vote_venue tallies group by venue_name alone, so one venue is one row', async () => {
   const { socket } = connect({ id: 1, name: 'Ava' });
