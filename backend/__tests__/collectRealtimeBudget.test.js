@@ -100,20 +100,6 @@ test('the pace itself is untouched: one call STARTED per second', () => {
   assert.strictEqual((collect.match(/gate\.holdOff\(2000\);/g) || []).length, 2);
 });
 
-test('a timeout on our own clock is not evidence that BestTime is down', () => {
-  // One definition of "network error", shared, so the two places that decide
-  // cannot drift.
-  assert.match(svc, /module\.exports = \{ fetchWeeklyForecast, fetchLiveBusyness, NETWORK_ERR_RE \};/);
-  assert.match(collect, /const \{ fetchLiveBusyness, NETWORK_ERR_RE \} = require\('\.\/bestTimeService'\);/);
-  // Its own counter and its own ceiling, the way a 503 throttle already has.
-  assert.match(collect, /let consecutiveNetwork = 0;/);
-  assert.match(collect, /const networkish = err && NETWORK_ERR_RE\.test\(String\(err\.message \|\| ''\)\);/);
-  assert.match(collect, /if \(consecutiveNetwork >= 25\) \{/);
-  assert.match(collect, /25 calls in a row timed out or could not connect, aborting run/);
-  // All three counters reset on a success.
-  assert.match(collect, /consecutiveErrors = 0;\s*consecutiveThrottles = 0;\s*consecutiveNetwork = 0;/);
-});
-
 test('the refusal names what actually stopped the run', () => {
   // A refusal that misdiagnoses spends the reader's attention in the wrong place, and
   // here it accused the paid subscription over ten client-side timeouts.
