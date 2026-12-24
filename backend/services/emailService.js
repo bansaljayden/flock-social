@@ -299,30 +299,15 @@ function pageEmailAlarmKind(kind, extra, address) {
 }
 
 // What an ops surface can read to answer "is email working right now".
-const health = {
-  day: null,
-  attempted: 0,
-  sent: 0,
-  failed: 0,
-  skipped: 0,
-  suppressed: 0,
-  capped: 0,
-  consecutiveFailures: 0,
-  lastSentAt: null,
-  lastFailureAt: null,
-  lastError: null,
+const DAY_COUNTS = { attempted: 0, sent: 0, failed: 0, skipped: 0, suppressed: 0, capped: 0 };
+const NO_HISTORY = {
+  day: null, ...DAY_COUNTS, consecutiveFailures: 0, lastSentAt: null, lastFailureAt: null, lastError: null,
 };
+const health = { ...NO_HISTORY };
 
 function rollHealthDay() {
   const day = utcDay();
-  if (health.day === day) return;
-  health.day = day;
-  health.attempted = 0;
-  health.sent = 0;
-  health.failed = 0;
-  health.skipped = 0;
-  health.suppressed = 0;
-  health.capped = 0;
+  if (health.day !== day) Object.assign(health, DAY_COUNTS, { day });
 }
 
 function emailHealthStatus() {
@@ -339,17 +324,7 @@ function emailHealthStatus() {
 function resetEmailHealth() {
   alarmSaid.clear();
   alarmPaged.clear();
-  health.day = null;
-  health.attempted = 0;
-  health.sent = 0;
-  health.failed = 0;
-  health.skipped = 0;
-  health.suppressed = 0;
-  health.capped = 0;
-  health.consecutiveFailures = 0;
-  health.lastSentAt = null;
-  health.lastFailureAt = null;
-  health.lastError = null;
+  Object.assign(health, NO_HISTORY);
 }
 
 // Every caller has a throttle of its own. This bounds a loop that spans two of them, or a caller
@@ -602,6 +577,24 @@ function ttlNumber(value, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+const emailPage = (heading, ...blocks) => `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
+        <div style="text-align: center; margin-bottom: 32px;">
+          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
+        </div>
+        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">${heading}</h1>
+${blocks.map((b) => `        ${b}\n`).join('')}      </div>
+    `;
+const paragraph = (html, size = 16) => `<p style="font-size: ${size}px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
+          ${html}
+        </p>`;
+const button = (href, label) => `<p style="margin: 0 0 24px;">
+          <a href="${href}" style="display: inline-block; background: #0d2847; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 10px; font-size: 16px; font-weight: 600;">${label}</a>
+        </p>`;
+const linkNote = (safeLink, expires) => paragraph(`This link works once and expires in ${expires}. If the button does nothing, paste this into your browser:<br />
+          <span style="word-break: break-all; color: #2b6cb0;">${safeLink}</span>`, 14);
+const SIGN_OFF = '<p style="font-size: 14px; color: #a0aec0;">The Flock Team</p>';
+
 async function sendVerificationEmail({ to, name, link, hours }) {
   if (!isMailableLink(link)) {
     console.error('[email] refusing to mail a verification link that is not a public https URL, to', maskAddress(to));
@@ -627,28 +620,12 @@ async function sendVerificationEmail({ to, name, link, hours }) {
       '',
       'The Flock Team',
     ].join('\n'),
-    html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
-        </div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">Confirm your email</h1>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Hi ${safeName}, someone created a Flock account with this address. Confirm it and the account is yours.
-        </p>
-        <p style="margin: 0 0 24px;">
-          <a href="${safeLink}" style="display: inline-block; background: #0d2847; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 10px; font-size: 16px; font-weight: 600;">Confirm my email</a>
-        </p>
-        <p style="font-size: 14px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          This link works once and expires in ${safeHours} hours. If the button does nothing, paste this into your browser:<br />
-          <span style="word-break: break-all; color: #2b6cb0;">${safeLink}</span>
-        </p>
-        <p style="font-size: 14px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          If you did not sign up, ignore this. Without a confirmation the account cannot add friends, join plans, or store payment handles, and it will stay that way.
-        </p>
-        <p style="font-size: 14px; color: #a0aec0;">The Flock Team</p>
-      </div>
-    `,
+    html: emailPage('Confirm your email',
+      paragraph(`Hi ${safeName}, someone created a Flock account with this address. Confirm it and the account is yours.`),
+      button(safeLink, 'Confirm my email'),
+      linkNote(safeLink, `${safeHours} hours`),
+      paragraph('If you did not sign up, ignore this. Without a confirmation the account cannot add friends, join plans, or store payment handles, and it will stay that way.', 14),
+      SIGN_OFF),
   });
 }
 
@@ -677,28 +654,12 @@ async function sendPasswordResetEmail({ to, name, link, minutes }) {
       '',
       'The Flock Team',
     ].join('\n'),
-    html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
-        </div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">Reset your password</h1>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Hi ${safeName}, someone asked to reset the password on the Flock account for this address. Set a new one here.
-        </p>
-        <p style="margin: 0 0 24px;">
-          <a href="${safeLink}" style="display: inline-block; background: #0d2847; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 10px; font-size: 16px; font-weight: 600;">Set a new password</a>
-        </p>
-        <p style="font-size: 14px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          This link works once and expires in ${safeMinutes} minutes. If the button does nothing, paste this into your browser:<br />
-          <span style="word-break: break-all; color: #2b6cb0;">${safeLink}</span>
-        </p>
-        <p style="font-size: 14px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          If you did not ask for this, you can ignore it. Your password has not changed, and nobody can change it without this link. Setting a new password signs the account out everywhere.
-        </p>
-        <p style="font-size: 14px; color: #a0aec0;">The Flock Team</p>
-      </div>
-    `,
+    html: emailPage('Reset your password',
+      paragraph(`Hi ${safeName}, someone asked to reset the password on the Flock account for this address. Set a new one here.`),
+      button(safeLink, 'Set a new password'),
+      linkNote(safeLink, `${safeMinutes} minutes`),
+      paragraph('If you did not ask for this, you can ignore it. Your password has not changed, and nobody can change it without this link. Setting a new password signs the account out everywhere.', 14),
+      SIGN_OFF),
   });
 }
 
@@ -721,24 +682,11 @@ async function sendPasswordResetOAuthEmail({ to, name, provider }) {
       '',
       'The Flock Team',
     ].join('\n'),
-    html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
-        </div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">There is no password to reset</h1>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Hi ${safeName}, someone asked to reset a Flock password for this address. This account signs in with ${safeProvider}, so it has never had a password. Open Flock and tap Continue with ${safeProvider}.
-        </p>
-        <p style="margin: 0 0 24px;">
-          <a href="${baseWebUrl()}/app" style="display: inline-block; background: #0d2847; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 10px; font-size: 16px; font-weight: 600;">Open Flock</a>
-        </p>
-        <p style="font-size: 14px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Nothing about the account has changed. If this was not you, you can ignore it.
-        </p>
-        <p style="font-size: 14px; color: #a0aec0;">The Flock Team</p>
-      </div>
-    `,
+    html: emailPage('There is no password to reset',
+      paragraph(`Hi ${safeName}, someone asked to reset a Flock password for this address. This account signs in with ${safeProvider}, so it has never had a password. Open Flock and tap Continue with ${safeProvider}.`),
+      button(`${baseWebUrl()}/app`, 'Open Flock'),
+      paragraph('Nothing about the account has changed. If this was not you, you can ignore it.', 14),
+      SIGN_OFF),
   });
 }
 
@@ -746,45 +694,41 @@ async function sendPasswordResetOAuthEmail({ to, name, provider }) {
 // only the recipient, and sendEmail refuses one that could carry markup (isMailableAddress).
 const SENDER_POSTAL = 'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055';
 
-function unsubscribeUrl(address) {
-  const token = mintUnsubscribeToken(address);
-  if (!token) return null;
-  return `${baseApiUrl()}/api/unsubscribe?token=${encodeURIComponent(token)}`;
+function stopUrl(path) {
+  return (address) => {
+    const token = mintUnsubscribeToken(address);
+    return token ? `${baseApiUrl()}/api/unsubscribe${path}?token=${encodeURIComponent(token)}` : null;
+  };
 }
+const unsubscribeUrl = stopUrl('');
+// The share-my-location email (routes/safety.js).
+const locationShareStopUrl = stopUrl('/location-share');
+// The email that stands in for a notification (services/noDeviceEmail.js).
+const activityStopUrl = stopUrl('/activity');
 
-// The stop link in the share-my-location email (routes/safety.js).
-function locationShareStopUrl(address) {
-  const token = mintUnsubscribeToken(address);
-  if (!token) return null;
-  return `${baseApiUrl()}/api/unsubscribe/location-share?token=${encodeURIComponent(token)}`;
-}
-
-// The stop link in the email that stands in for a notification
-// (services/noDeviceEmail.js).
-function activityStopUrl(address) {
-  const token = mintUnsubscribeToken(address);
-  if (!token) return null;
-  return `${baseApiUrl()}/api/unsubscribe/activity?token=${encodeURIComponent(token)}`;
+function waitlistOptOut(to) {
+  const url = unsubscribeUrl(typeof to === 'string' ? to.trim() : '');
+  if (!url) {
+    const reply = 'Reply to this message and we will take you off the list.';
+    return { html: reply, text: reply };
+  }
+  return {
+    html: `<a href="${escapeHtml(url)}" style="color: #a0aec0;">Stop these emails</a>.`,
+    text: `Stop these emails: ${url}`,
+    headers: {
+      'List-Unsubscribe': `<${url}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
 }
 
 async function sendWaitlistConfirmation({ to }) {
-  const optOut = unsubscribeUrl(typeof to === 'string' ? to.trim() : '');
-  const optOutHtml = optOut
-    ? `<a href="${escapeHtml(optOut)}" style="color: #a0aec0;">Stop these emails</a>.`
-    : 'Reply to this message and we will take you off the list.';
-  const optOutText = optOut
-    ? `Stop these emails: ${optOut}`
-    : 'Reply to this message and we will take you off the list.';
+  const optOut = waitlistOptOut(to);
   return sendEmail({
     to,
     category: 'marketing',
     subject: "You're on the Flock waitlist",
-    ...(optOut ? {
-      headers: {
-        'List-Unsubscribe': `<${optOut}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      },
-    } : {}),
+    headers: optOut.headers,
     text: [
       "You're on the list.",
       '',
@@ -795,27 +739,16 @@ async function sendWaitlistConfirmation({ to }) {
       'The Flock Team',
       '',
       `You are getting this because this address was entered on the Flock waitlist at ${baseWebUrl()}.`,
-      optOutText,
+      optOut.text,
       SENDER_POSTAL,
     ].join('\n'),
-    html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
-        </div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">You're on the list.</h1>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Thanks for signing up for early access to Flock. We're building the app that replaces the broken group chat planning process with something that actually works.
-        </p>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          We'll let you know as soon as it's ready.
-        </p>
-        <p style="font-size: 14px; color: #a0aec0;">The Flock Team</p>
-        <p style="font-size: 13px; color: #a0aec0; margin-top: 32px; line-height: 1.6;">
-          You are getting this because this address was entered on the Flock waitlist. ${optOutHtml}<br />${escapeHtml(SENDER_POSTAL)}
-        </p>
-      </div>
-    `,
+    html: emailPage("You're on the list.",
+      paragraph("Thanks for signing up for early access to Flock. We're building the app that replaces the broken group chat planning process with something that actually works."),
+      paragraph("We'll let you know as soon as it's ready."),
+      SIGN_OFF,
+      `<p style="font-size: 13px; color: #a0aec0; margin-top: 32px; line-height: 1.6;">
+          You are getting this because this address was entered on the Flock waitlist. ${optOut.html}<br />${escapeHtml(SENDER_POSTAL)}
+        </p>`),
   });
 }
 
@@ -827,23 +760,12 @@ function waitlistLaunchUrl() {
 
 async function sendWaitlistLaunchEmail({ to }) {
   const getUrl = waitlistLaunchUrl();
-  const optOut = unsubscribeUrl(typeof to === 'string' ? to.trim() : '');
-  const optOutHtml = optOut
-    ? `<a href="${escapeHtml(optOut)}" style="color: #a0aec0;">Stop these emails</a>.`
-    : 'Reply to this message and we will take you off the list.';
-  const optOutText = optOut
-    ? `Stop these emails: ${optOut}`
-    : 'Reply to this message and we will take you off the list.';
+  const optOut = waitlistOptOut(to);
   return sendEmail({
     to,
     category: 'marketing',
     subject: 'Flock is on the App Store',
-    ...(optOut ? {
-      headers: {
-        'List-Unsubscribe': `<${optOut}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      },
-    } : {}),
+    headers: optOut.headers,
     text: [
       "You're off the waitlist.",
       '',
@@ -854,27 +776,18 @@ async function sendWaitlistLaunchEmail({ to }) {
       'The Flock Team',
       '',
       `You are getting this because this address joined the Flock waitlist at ${baseWebUrl()}.`,
-      optOutText,
+      optOut.text,
       SENDER_POSTAL,
     ].join('\n'),
-    html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-          <img src="${baseWebUrl()}/flock-logo.png" alt="Flock" width="64" height="64" style="border-radius: 16px;" />
-        </div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #0d2847; margin-bottom: 16px;">You're off the waitlist.</h1>
-        <p style="font-size: 16px; color: #4a5568; line-height: 1.6; margin-bottom: 24px;">
-          Flock is on the App Store now, free on iPhone. Start a flock, vote on where to go, and see how busy places are before you leave. Thanks for signing up early.
-        </p>
-        <div style="text-align: center; margin-bottom: 32px;">
+    html: emailPage("You're off the waitlist.",
+      paragraph('Flock is on the App Store now, free on iPhone. Start a flock, vote on where to go, and see how busy places are before you leave. Thanks for signing up early.'),
+      `<div style="text-align: center; margin-bottom: 32px;">
           <a href="${escapeHtml(getUrl)}" style="display: inline-block; background: #0d2847; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; padding: 14px 28px; border-radius: 12px;">Get Flock on the App Store</a>
-        </div>
-        <p style="font-size: 14px; color: #718096; line-height: 1.6;">The Flock Team</p>
-        <p style="font-size: 12px; color: #a0aec0; line-height: 1.6; margin-top: 32px;">
-          You are getting this because this address joined the Flock waitlist at ${baseWebUrl()}. ${optOutHtml}<br />${escapeHtml(SENDER_POSTAL)}
-        </p>
-      </div>
-    `,
+        </div>`,
+      '<p style="font-size: 14px; color: #718096; line-height: 1.6;">The Flock Team</p>',
+      `<p style="font-size: 12px; color: #a0aec0; line-height: 1.6; margin-top: 32px;">
+          You are getting this because this address joined the Flock waitlist at ${baseWebUrl()}. ${optOut.html}<br />${escapeHtml(SENDER_POSTAL)}
+        </p>`),
   });
 }
 

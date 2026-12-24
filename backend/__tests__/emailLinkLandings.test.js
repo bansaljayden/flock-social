@@ -11,9 +11,9 @@ test('the "no password to reset" mail opens the app, not the landing page', () =
   const start = src.indexOf('There is no password to reset');
   assert.ok(start > -1);
   const block = src.slice(start, start + 4000);
-  assert.match(block, /href="\$\{baseWebUrl\(\)\}\/app"[^>]*>Open Flock<\/a>/);
+  assert.match(block, /button\(`\$\{baseWebUrl\(\)\}\/app`, 'Open Flock'\)/);
   // and the plain-text half carries the same destination
-  assert.match(block, /`\$\{baseWebUrl\(\)\}\/app`,/);
+  assert.match(block, /^\s*`\$\{baseWebUrl\(\)\}\/app`,/m);
 });
 
 test('the venue digest links the dashboard its pointer line names', () => {
