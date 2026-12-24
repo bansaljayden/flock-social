@@ -2872,6 +2872,28 @@ async function captureSite(dbUrl, seeded) {
   if (failures.length) process.exitCode = 1;
 }
 
+// Every frame at 260 px, six to a row, named over it.
+async function contactSheet(sharp, frames, ratio, file) {
+  if (!frames.length) return;
+  const w = 260;
+  const h = Math.round(w * ratio);
+  const cols = 6;
+  const pad = 14;
+  const label = 26;
+  const rows = Math.ceil(frames.length / cols);
+  const tiles = [];
+  for (const [i, { name, raw }] of frames.entries()) {
+    const left = pad + (i % cols) * (w + pad);
+    const top = pad + Math.floor(i / cols) * (h + label + pad);
+    tiles.push({ input: await sharp(raw).resize(w).png().toBuffer(), left, top: top + label });
+    const text = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${label}"><text x="0" y="18" font-family="Arial, sans-serif" font-size="15" fill="#e8ecf2">${name}</text></svg>`);
+    tiles.push({ input: text, left, top });
+  }
+  await sharp({
+    create: { width: pad + cols * (w + pad), height: pad + rows * (h + label + pad), channels: 3, background: '#1b1f27' },
+  }).composite(tiles).png().toFile(path.join(OUT_DIR, file));
+}
+
 async function exportSite(sharp, frames, report) {
   const written = [];
   const put = async (file, buf, extra) => {
@@ -2909,30 +2931,10 @@ async function exportSite(sharp, frames, report) {
   const files = new Map(earlier(`site-manifest${SUFFIX}.json`, []).map((f) => [f.file, f]));
   for (const f of written) files.set(f.file, f);
   fs.writeFileSync(path.join(OUT_DIR, `site-manifest${SUFFIX}.json`), JSON.stringify([...files.values()].sort((a, b) => a.file.localeCompare(b.file)), null, 2));
-  // The contact sheet: every frame at 260 px, six to a row, named over it.
   const master = (id) => path.join(OUT_DIR, 'masters', `${id}-dark${SUFFIX}@2x.png`);
   for (const shot of SITE_SHOTS) if (!frames.has(shot.id) && fs.existsSync(master(shot.id))) frames.set(shot.id, fs.readFileSync(master(shot.id)));
   const shots = SITE_SHOTS.filter((s) => frames.has(s.id));
-  if (shots.length) {
-    const w = 260;
-    const h = Math.round(w * 1688 / 780);
-    const cols = 6;
-    const rows = Math.ceil(shots.length / cols);
-    const pad = 14;
-    const label = 26;
-    const tiles = [];
-    for (const [i, shot] of shots.entries()) {
-      const x = pad + (i % cols) * (w + pad);
-      const y = pad + Math.floor(i / cols) * (h + label + pad);
-      tiles.push({ input: await sharp(frames.get(shot.id)).resize(w).png().toBuffer(), left: x, top: y + label });
-      const text = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${label}"><text x="0" y="18" font-family="Arial, sans-serif" font-size="15" fill="#e8ecf2">${shot.id}-dark${SUFFIX}</text></svg>`);
-      tiles.push({ input: text, left: x, top: y });
-    }
-    const sheet = await sharp({
-      create: { width: pad + cols * (w + pad), height: pad + rows * (h + label + pad), channels: 3, background: '#1b1f27' },
-    }).composite(tiles).png().toBuffer();
-    fs.writeFileSync(path.join(OUT_DIR, `contact${SUFFIX}.png`), sheet);
-  }
+  await contactSheet(sharp, shots.map((shot) => ({ name: `${shot.id}-dark${SUFFIX}`, raw: frames.get(shot.id) })), 1688 / 780, `contact${SUFFIX}.png`);
   log(`site story: ${written.length} file(s) written to ${OUT_DIR} (audit${SUFFIX}.json, anchors${SUFFIX}.json, contact${SUFFIX}.png beside them)`);
 }
 
@@ -2957,26 +2959,7 @@ async function exportSiteMasters(sharp, frames, report, size, modes) {
   }, null, 2));
   fs.writeFileSync(path.join(OUT_DIR, `anchors-${W}x${H}.json`), JSON.stringify(report.anchors, null, 2));
   fs.writeFileSync(path.join(OUT_DIR, `manifest-${W}x${H}.json`), JSON.stringify(kept, null, 2));
-  if (kept.length) {
-    const w = 260;
-    const h = Math.round(w * H / W);
-    const cols = 6;
-    const pad = 14;
-    const label = 26;
-    const rows = Math.ceil(kept.length / cols);
-    const tiles = [];
-    for (const [i, k] of kept.entries()) {
-      const x = pad + (i % cols) * (w + pad);
-      const y = pad + Math.floor(i / cols) * (h + label + pad);
-      tiles.push({ input: await sharp(frames.get(siteKey(k.id, k.mode))).resize(w).png().toBuffer(), left: x, top: y + label });
-      const text = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${label}"><text x="0" y="18" font-family="Arial, sans-serif" font-size="15" fill="#e8ecf2">${k.id}-${k.mode}</text></svg>`);
-      tiles.push({ input: text, left: x, top: y });
-    }
-    const sheet = await sharp({
-      create: { width: pad + cols * (w + pad), height: pad + rows * (h + label + pad), channels: 3, background: '#1b1f27' },
-    }).composite(tiles).png().toBuffer();
-    fs.writeFileSync(path.join(OUT_DIR, `contact-${W}x${H}.png`), sheet);
-  }
+  await contactSheet(sharp, kept.map((k) => ({ name: `${k.id}-${k.mode}`, raw: frames.get(siteKey(k.id, k.mode)) })), H / W, `contact-${W}x${H}.png`);
   log(`site story at ${W}x${H}: ${kept.length} master(s) written to ${OUT_DIR}`);
 }
 
