@@ -1,6 +1,5 @@
 // The weekly nights and one-date events read off venues' own pages (data/weeklyNights.json,
 // data/listedDays.json): on a place's card, near a person, and in the account of a venue that joins.
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');

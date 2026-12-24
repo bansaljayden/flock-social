@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-label-quarantine-sql';
 
