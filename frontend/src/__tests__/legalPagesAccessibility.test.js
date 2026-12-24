@@ -132,7 +132,6 @@ function tokens(css, marker) {
 const LIGHT = tokens(PP_CSS, '.pp {');
 const DARK = tokens(PP_CSS, '@media (prefers-color-scheme: dark)');
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('contrast, computed from the shipped tokens', () => {
   // Every ink token on this stylesheet lands on one of exactly two grounds: the page
   // (--pp-paper) or a recessed panel (--pp-paper-2: .pp-summary, .pp-contact).
@@ -210,7 +209,6 @@ describe('contrast, computed from the shipped tokens', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the ratio comments in the stylesheet are true', () => {
   // Every ratio comment is now re-derived from the hex beside it.
   const RATIO = /(--pp-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\s*;[ \t]*\/\*[^*]*?([\d.]+)\s*\/\s*([\d.]+)\s*\*\//g;
@@ -257,7 +255,6 @@ describe('the ratio comments in the stylesheet are true', () => {
   }
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the entrance animation cannot ship the page blank', () => {
   test('pp-settle never touches opacity', () => {
     const frames = [...PP_CSS.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)].map((m) => m[1]);
@@ -331,7 +328,6 @@ function accessibleName(el, root) {
   return visibleText(el);
 }
 
-// ───────────────────────────────────────────────────────────────────────────
 describe.each(PAGES)('%s: document structure', (name) => {
   const mount = () => render(React.createElement(load(name)));
 
@@ -432,7 +428,6 @@ describe.each(PAGES)('%s: document structure', (name) => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('PrivacyPolicy: the contents rail and skipping past it', () => {
   const PrivacyPolicy = load('PrivacyPolicy');
   const mount = () => render(React.createElement(PrivacyPolicy));
@@ -575,7 +570,6 @@ describe('PrivacyPolicy: the contents rail and skipping past it', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the flat documents: Terms, Guidelines, Delete account', () => {
   test('the flat pages centre their one column instead of hugging the left edge', () => {
     // /pro, About, Support and these three have no .pp-shell.
@@ -603,7 +597,6 @@ describe('the flat documents: Terms, Guidelines, Delete account', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('CommunityGuidelines: the reporting instructions survive being read aloud', () => {
   test('the ⋯ menu is named, and named the same thing the app names it', () => {
     const { container, unmount } = render(React.createElement(load('CommunityGuidelines')));
@@ -647,7 +640,6 @@ describe('CommunityGuidelines: the reporting instructions survive being read alo
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('DeleteAccount: the destructive page', () => {
   const mount = () => render(React.createElement(load('DeleteAccount')));
 

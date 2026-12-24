@@ -57,7 +57,6 @@ afterEach(() => {
   jest.dontMock('../website/competitions');
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('competitions.js keeps to its rules', () => {
   test('every entry names its organizer, who entered it and a status, and nothing about what went in', () => {
     expect(COMPETITIONS.length).toBeGreaterThan(0);
@@ -213,7 +212,6 @@ describe('competitions.js keeps to its rules', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('/about shows the competitions', () => {
   test('one row per entry in the Competitions ledger, in the order of competitions.js', () => {
     const { container, unmount } = render(React.createElement(AboutPage));
@@ -277,7 +275,6 @@ describe('/about shows the competitions', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('Honors appear only when there is one', () => {
   test('the live page matches HONORS: a section exactly when it has an entry', () => {
     const { container, unmount } = render(React.createElement(AboutPage));

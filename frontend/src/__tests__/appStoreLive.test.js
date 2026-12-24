@@ -56,7 +56,6 @@ afterEach(() => {
   global.fetch = realFetch;
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe("Apple's badge, and only Apple's", () => {
   test('the file is the badge Apple serves, unmodified', () => {
     const bytes = fs.readFileSync(BADGE_FILE).toString('latin1').replace(/\r\n/g, '\n');
@@ -106,7 +105,6 @@ describe("Apple's badge, and only Apple's", () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('the home page', () => {
   test('the hero carries the badge and its pill, outside the part that moves', () => {
     const { container } = render(React.createElement(LandingPage));
@@ -115,8 +113,6 @@ describe('the home page', () => {
     expect(row.closest('.lp-hero-copy')).toBeNull();
     expect(row.querySelector('a.lp-appstore').getAttribute('href')).toBe(LISTING);
     const note = row.querySelector('.lp-hero-store-note');
-    // The release date that sat under the pill went with the page's fine
-    // print on 2026-11-28; /about keeps the day as a milestone.
     expect(flat(note.textContent)).toBe('Now on the App Store');
     expect(note.querySelector('time')).toBeNull();
   });
@@ -133,7 +129,6 @@ describe('the home page', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('/about', () => {
   // The milestones became a timeline of stages dated by month;
   // the App Store dot is still the one set apart.
@@ -164,7 +159,6 @@ describe('/about', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('/how-it-works', () => {
   test('its closing band offers the App Store first, then the web', () => {
     const { container } = render(React.createElement(HowItWorksPage));
@@ -176,7 +170,6 @@ describe('/how-it-works', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('/tap', () => {
   test('the badge closes the stack, says nothing is missing, and records the tap', async () => {
     const { container } = render(React.createElement(TapPage));
@@ -320,7 +313,6 @@ describe('the picture of the listing', () => {
   });
 });
 
-// ───────────────────────────────────────────────────────────────────────────
 describe('nothing public says the app is not out', () => {
   const STALE = /in App Store review|now in review|with Apple for review|not on the App Store yet|cannot be downloaded|once it is out|the moment the iPhone app is out|is on TestFlight|TestFlight, not|Join the waitlist|leave your email/i;
 
