@@ -6,30 +6,23 @@ const { suppress } = require('../services/emailSuppression');
 const { maskAddress } = require('../services/emailService');
 const receiptInbox = require('../services/receiptInbox');
 
-// A Resend signing secret is `whsec_` followed by the standard base64 of 24 random bytes,
-// and Svix issues none shorter.
+// `whsec_`, then the base64 of 24 random bytes.
 const MIN_SECRET_BYTES = 24;
-// Standard base64, padded or not, which is what that decoder takes: its
-// alphabet, then at most two '=' and only at the end.
+// Padded or not.
 const STANDARD_BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-// A generated 24-byte key has about 23 different byte values, and the chance it has fewer
-// than 12 is about 1 in 400 trillion.
+// A random 24-byte key has about 23 different bytes.
 const MIN_DISTINCT_SECRET_BYTES = 12;
 const SECRET_NOT_SET = 'is not set';
-// Svix's own recommendation. Five minutes bounds a replay without breaking a
-// webhook that queued behind a slow deploy.
+// Svix's own recommendation.
 const TIMESTAMP_TOLERANCE_SECONDS = 5 * 60;
 
-// What RESEND_WEBHOOK_SECRET holds: { key } when it is a usable signing secret, otherwise
-// { key: null, problem } saying what is wrong with it.
+// { key }, or { key: null, problem }.
 function webhookSecret() {
   const raw = process.env.RESEND_WEBHOOK_SECRET;
-  // Whitespace is never key material, and Node's decoder always skipped it, so removing
-  // it cannot change a key that works today.
+  // Never key material, and Node's decoder skips it.
   const compact = typeof raw === 'string' ? raw.replace(/\s+/g, '') : '';
   if (!compact) return { key: null, problem: SECRET_NOT_SET };
-  // Quotes around the value and a full stop after it, the two marks a value pasted out of
-  // a message or a .env file most often carries.
+  // What a value pasted from a message or a .env file most often carries.
   const unwrapped = compact.replace(/^(['"])(.+)\1$/, '$2').replace(/\.+$/, '');
   const value = unwrapped.startsWith('whsec_') ? unwrapped.slice('whsec_'.length) : unwrapped;
   const fitsGroups = value.endsWith('=') ? value.length % 4 === 0 : value.length % 4 !== 1;
@@ -57,8 +50,7 @@ function webhookSecret() {
   return { key, problem: null };
 }
 
-// An unusable value is named once per process: at boot in production (the end of this
-// file), otherwise on the first event it refuses.
+// Once per process: at boot in production, else on the first event it refuses.
 let warnedAboutSecret = false;
 function warnAboutUnusableSecret(problem) {
   if (warnedAboutSecret) return;
@@ -77,9 +69,7 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
-// Returns true when at least one signature in the header matches. The header
-// carries a space-separated list of `v1,<base64>` so a secret rotation can
-// double-sign; the whole list is walked rather than only the first.
+// The header can list several, so a secret can rotate; all are checked.
 function signatureMatches(header, key, id, timestamp, rawBody) {
   if (typeof header !== 'string' || !header.trim()) return false;
   const expected = crypto
@@ -107,8 +97,7 @@ function isPermanentBounce(data) {
   return typeof type === 'string' && type.toLowerCase() === 'permanent';
 }
 
-// `to` is an array on Resend's payloads. Every address on a bounced message
-// bounced, so every one of them is suppressed.
+// Every address on a bounced message bounced.
 function recipientsOf(data) {
   if (!data) return [];
   const raw = Array.isArray(data.to) ? data.to : [data.to];
@@ -136,15 +125,13 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Stale signature' });
   }
 
-  // Resend only posts application/json, and the raw-body parser reads nothing else. Anything
-  // else is the caller's mistake: a 500 would count as a server fault and could set off the
-  // server_errors alert. req.is() also answers null for a request with no body.
+  // The caller's mistake, so not a 500, which would count as a fault. req.is() is null with no
+  // body.
   if (!req.is('application/json')) {
     return res.status(415).json({ error: 'Expected an application/json body' });
   }
 
-  // A JSON body with no raw bytes beside it is the mount bug: server.js has put this
-  // route behind a parser that does not keep them, or behind none.
+  // No raw bytes: server.js has put this route behind the wrong parser.
   const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : null;
   if (rawBody === null) {
     console.error('[emailWebhook] a JSON request arrived with no raw body. The route is mounted without its raw-body parser in server.js.');
@@ -178,13 +165,10 @@ router.post('/', async (req, res) => {
       detail = bounce && typeof bounce.subType === 'string' ? `permanent bounce: ${bounce.subType}` : 'permanent bounce';
     }
 
-    // Everything else (delivered, opened, soft bounce, delivery_delayed) is acknowledged
-    // and dropped.
+    // Delivered, opened, soft bounce and the like.
     if (!reason) return res.status(200).json({ ok: true });
 
-    // A 200 stops Resend retrying, so it is given only once the row is written: a hard bounce
-    // acknowledged during a database blip would leave a dead address mailable for good. A 500 asks
-    // for the event again, and a duplicate suppression is a no-op.
+    // A 200 stops the retries, so only once the row is written. A second suppression does nothing.
     let allWritten = true;
     for (const address of recipientsOf(data)) {
       const ok = await suppress(address, reason, detail);
@@ -220,8 +204,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 module.exports = router;
-// The money hub's setup step reads the secret through this, so the step and the route
-// judge it the same way: whether it is usable and, if not, what is wrong with it.
+// So the money hub's setup step judges the secret as the route does.
 module.exports.secretStatus = () => {
   const { key, problem } = webhookSecret();
   return { usable: !!key, notSet: problem === SECRET_NOT_SET, problem };
