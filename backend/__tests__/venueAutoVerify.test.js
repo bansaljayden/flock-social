@@ -1003,6 +1003,11 @@ test('server.js starts the sweep about two minutes after boot, repeats it every 
   assert.match(shutdown, /^\s*if \(venueClaimSweepInterval\) clearInterval\(venueClaimSweepInterval\);$/m);
   assert.match(shutdown, /^\s*if \(venueClaimSweepKickoff\) clearTimeout\(venueClaimSweepKickoff\);$/m);
 
+  assert.match(boot, /^\s*venueClaimAskInterval = setInterval\(requestForgottenClaims, CLAIM_SWEEP_INTERVAL_MS\);$/m);
+  assert.match(boot, /^\s*venueClaimAskKickoff = setTimeout\(requestForgottenClaims, CLAIM_SWEEP_KICKOFF_MS \+ 10 \* 1000\);$/m);
+  assert.match(shutdown, /^\s*if \(venueClaimAskInterval\) clearInterval\(venueClaimAskInterval\);$/m);
+  assert.match(shutdown, /^\s*if \(venueClaimAskKickoff\) clearTimeout\(venueClaimAskKickoff\);$/m);
+
   assert.strictEqual(CLAIM_SWEEP_INTERVAL_MS, 6 * 60 * 60 * 1000);
   assert.ok(CLAIM_SWEEP_KICKOFF_MS >= 110 * 1000 && CLAIM_SWEEP_KICKOFF_MS <= 150 * 1000, 'about two minutes');
 

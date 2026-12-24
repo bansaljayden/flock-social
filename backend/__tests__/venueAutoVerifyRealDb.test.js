@@ -42,7 +42,7 @@ const placesBudget = require('../utils/placesBudget');
 const venueProfileRoutes = require('../routes/venueProfile');
 const adminRoutes = require('../routes/admin');
 const venueClaimDecision = require('../services/venueClaimDecision');
-const { autoVerifyClaim, notifyVerifiedAutomatically, sweepPendingClaims } = venueClaimDecision;
+const { autoVerifyClaim, notifyVerifiedAutomatically, requestForgottenClaims, sweepPendingClaims } = venueClaimDecision;
 const { migrate } = require('../db/migrate');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'ops', 'verifyVenueClaim.js');
@@ -779,6 +779,66 @@ test('a claim that cannot verify itself costs the sweep no lookup and no place i
     assert.deepStrictEqual(await state(c.id), { verified: false, requested: true, google_place_id: c.place });
     assert.deepStrictEqual(await audits(c.id), []);
   }
+});
+
+// A claim whose owner finished set-up `minutes` ago and never asked to be verified.
+async function unasked(name, { minutes = 60, domain = 'heronbar.com', site = 'https://www.heronbar.com/', over = {} } = {}) {
+  const who = await owner(domain, over);
+  const room = await claim(who, site, name);
+  await testPool.query("UPDATE venue_profiles SET created_at = NOW() - $2 * INTERVAL '1 minute', updated_at = NOW() - $2 * INTERVAL '1 minute' WHERE id = $1", [room.id, minutes]);
+  return { ...room, who, name };
+}
+// Claims other tests left behind are put out of reach.
+async function nobodyUnasked() {
+  await noneWaiting();
+  await testPool.query('UPDATE venue_profiles SET updated_at = NOW() WHERE verified = false');
+}
+
+test('an owner who never asked is asked for once: verified when the site matches, else the operator hears', async () => {
+  await nobodyUnasked();
+  const own = await unasked('Own Site');
+  const gmail = await unasked('Mailbox Owner', { domain: 'gmail.com' });
+
+  assert.deepStrictEqual(await requestForgottenClaims(), { asked: 2, verified: 1 });
+  assert.deepStrictEqual(await state(own.id), { verified: true, requested: false, google_place_id: own.place });
+  assert.deepStrictEqual(await state(gmail.id), { verified: false, requested: true, google_place_id: gmail.place });
+  assert.deepStrictEqual(told(), [...noticesFor(own), 'social@flockcorp.com: Venue verification requested: Mailbox Owner'].sort());
+  const note = sent.find((m) => m.subject === 'Venue verification requested: Mailbox Owner');
+  assert.match(note.text, /^Mailbox Owner finished venue set-up on Flock and is waiting to be verified\./);
+
+  assert.deepStrictEqual(await requestForgottenClaims(), { asked: 0, verified: 0 });
+  assert.strictEqual(sent.length, 3, 'a second run told somebody again');
+});
+
+test('nobody is asked for who is mid set-up, unconfirmed, banned, without a listing, turned down, or on a place somebody holds', async () => {
+  await nobodyUnasked();
+  await unasked('Mid Set-up', { minutes: 5 });
+  await unasked('Unconfirmed', { over: { confirmed: false, proved: null, link: null } });
+  await unasked('Banned', { over: { banned: true } });
+  const unlisted = await unasked('No Listing');
+  await testPool.query('UPDATE venue_profiles SET google_place_id = NULL WHERE id = $1', [unlisted.id]);
+  const refused = await unasked('Turned Down');
+  await testPool.query(
+    `INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id, reason)
+     VALUES ($1, $2, 'venue_unverified', 'venue_profile', $3, 'no')`,
+    [admin, refused.who.id, refused.id]
+  );
+  const held = await unasked('Held');
+  const holder = await unasked('Holder', { minutes: 5 });
+  await testPool.query('UPDATE venue_profiles SET google_place_id = $2, verified = true WHERE id = $1', [holder.id, held.place]);
+
+  assert.deepStrictEqual(await requestForgottenClaims(), { asked: 0, verified: 0 });
+  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual(lookups, []);
+});
+
+test('a run asks for ten at most, the oldest first', async () => {
+  await nobodyUnasked();
+  const rooms = [];
+  for (let i = 1; i <= 12; i += 1) rooms.push(await unasked(`Room ${i}`, { domain: 'gmail.com' }));
+  assert.deepStrictEqual(await requestForgottenClaims(), { asked: 10, verified: 0 });
+  assert.deepStrictEqual((await Promise.all(rooms.map((r) => state(r.id)))).map((s) => s.requested), rooms.map((_, i) => i < 10));
+  assert.deepStrictEqual(await requestForgottenClaims(), { asked: 2, verified: 0 });
 });
 
 test('claims that never verify do not keep the sweep from a claim behind them', async () => {

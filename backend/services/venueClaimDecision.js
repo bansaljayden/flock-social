@@ -432,6 +432,82 @@ async function notifyVerifiedAutomatically(claim, auto) {
   ]);
 }
 
+// A log line always, and an email when RESEND_API_KEY is set.
+async function notifyVerificationRequested(profile, lead = 'asked to be verified on Flock.') {
+  const name = ownerWords(profile.business_name, 200) || 'A venue';
+  console.log(
+    `[venue-verification] profile #${profile.id} (${name}) requested verification. `
+    + `Place ${profile.google_place_id}, owner ${emailService.maskAddress(profile.owner_email)}. `
+    + 'Queue: GET /api/admin/venues/unverified. Decide: PUT /api/admin/venues/'
+    + `${profile.id}/verify with googlePlaceId ${profile.google_place_id}.`
+  );
+
+  // The page with the Verify button, so the decision is one tap from a phone.
+  const board = `${emailService.baseWebUrl()}/admin/moderation`;
+  const next = `Check that this account runs the listing, then verify it on ${board}, signed in to the app as the admin account. By hand it is PUT /api/admin/venues/${profile.id}/verify with the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
+
+  const result = await sendClaimNotice(profile, name, {
+    subject: `Venue verification requested: ${name}`,
+    lead: `${name} ${lead}`,
+    board,
+    link: 'Open the venue claims',
+    next,
+  });
+  if (!result.sent) {
+    console.error(
+      `[venue-verification] profile #${profile.id}: the operator email did not go out `
+      + `(${result.error || result.reason || 'skipped'}). The log line above is the only `
+      + 'record that this claim is waiting.'
+    );
+  }
+}
+
+// Claims whose owner finished set-up and never asked: an owner confirmed and not banned, a listing
+// nobody else holds, no person's no on record, and nothing changed for a quarter of an hour, so an
+// owner still in the middle of it is left alone. The write is what makes each one asked once.
+const ASK_FOR_THEM_SQL = `UPDATE venue_profiles p
+   SET verification_requested_at = NOW()
+  FROM users u
+ WHERE u.id = p.user_id
+   AND p.verified = false AND p.verification_requested_at IS NULL
+   AND p.id IN (
+     SELECT q.id
+       FROM venue_profiles q
+       JOIN users o ON o.id = q.user_id
+      WHERE q.verified = false AND q.verification_requested_at IS NULL AND q.google_place_id IS NOT NULL
+        AND COALESCE(q.updated_at, q.created_at) < NOW() - INTERVAL '15 minutes'
+        AND o.email_verified = true AND o.is_banned IS NOT TRUE
+        AND NOT EXISTS (SELECT 1 FROM venue_profiles held
+                         WHERE held.google_place_id = q.google_place_id AND held.verified = true)
+        AND ${noPersonsNoSql('q.id')}
+      ORDER BY q.id ASC
+      LIMIT $1)
+RETURNING p.id, p.user_id, p.google_place_id, p.business_name, p.location,
+          u.email AS owner_email, u.email_verified AS owner_email_verified, u.is_banned AS owner_banned`;
+
+// Asks for the owners who never pressed the button. Each claim then goes the way a pressed one
+// does: verified at once when it can be, else the operator's email. Resolves to { asked, verified }.
+// Never rejects.
+async function requestForgottenClaims({ limit = 10 } = {}) {
+  const tally = { asked: 0, verified: 0 };
+  try {
+    const { rows } = await pool.query(ASK_FOR_THEM_SQL, [limit]);
+    for (const claim of rows) {
+      tally.asked += 1;
+      const auto = await autoVerifyClaim(claim, claim.user_id);
+      if (auto) {
+        tally.verified += 1;
+        await notifyVerifiedAutomatically(claim, auto);
+      } else {
+        await notifyVerificationRequested(claim, 'finished venue set-up on Flock and is waiting to be verified.');
+      }
+    }
+  } catch (err) {
+    console.error(`[venue-verification] asking for claims nobody asked about failed (${err?.message}).`);
+  }
+  return tally;
+}
+
 const CLAIM_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 // Boot staggers its sweeps; this one starts five seconds after the money watch's 120 s.
 const CLAIM_SWEEP_KICKOFF_MS = 125 * 1000;
@@ -492,6 +568,8 @@ module.exports = {
   emailDomain,
   autoVerifyClaim,
   notifyVerifiedAutomatically,
+  notifyVerificationRequested,
+  requestForgottenClaims,
   sweepPendingClaims,
   CLAIM_SWEEP_INTERVAL_MS,
   CLAIM_SWEEP_KICKOFF_MS,
