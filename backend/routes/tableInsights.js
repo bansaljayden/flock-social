@@ -6,11 +6,11 @@
 // through. The forecast is owner side only and has no public twin: the Flock
 // app's table summary (counts and minutes) never carries it.
 const express = require('express');
-const { param, query, validationResult } = require('express-validator');
+const { param, query } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { checkVenueTier } = require('../services/venueEntitlements');
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 const tableInsights = require('../services/tableInsights');
 
 const router = express.Router();
@@ -18,11 +18,7 @@ const router = express.Router();
 const NOT_THE_OWNER = { error: 'Table monitoring is for the verified owner of this venue.' };
 
 async function ownerMay(req, res) {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    res.status(400).json({ error: errors.array()[0].msg });
-    return false;
-  }
+  if (rejectInvalid(req, res)) return false;
   const owns = await pool.query(
     'SELECT 1 FROM venue_profiles WHERE user_id = $1 AND google_place_id = $2 AND verified = true LIMIT 1',
     [req.user.id, req.params.placeId]
