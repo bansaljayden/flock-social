@@ -7,21 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
 // Synchronous, before the requires below: the database every module sees.
 // None of them loads backend/.env when required.
-const PG_PORT = pickEmbeddedPgPort('importFilterCache');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_import_cache_test`;
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('importFilterCache');
 
-const { migrate } = require('../db/migrate');
 const H = require('../scripts/ml/harvestVenueFilter');
 const I = require('../scripts/ml/train/importFilterCache');
 const exporter = require('../scripts/ml/train/export_training_data');
@@ -472,27 +463,18 @@ const keptOf = (result, id) => result.kept.filter((k) => k.venue.venueId === id)
 const reasons = (c) => c.reasons.map((r) => r.reason).sort();
 
 // Postgres, for the --offline harvest and the parity proof.
-let pg;
 let pool;
 let roPool;
-let dataDir;
 
 test.before(async () => {
   await buildFixture();
-  dataDir = path.join(os.tmpdir(), `flock-import-cache-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'importFilterCache', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_import_cache_test');
-  pool = new Pool({ connectionString: CONN });
-  await migrate(pool);
-  roPool = new Pool({ connectionString: CONN, options: '-c default_transaction_read_only=on' });
+  pool = await db.start();
+  roPool = new Pool({ connectionString: process.env.DATABASE_URL, options: '-c default_transaction_read_only=on' });
 });
 
 test.after(async () => {
   await roPool?.end().catch(() => {});
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'importFilterCache');
+  await db.stop();
   for (const d of tmpRoots) {
     try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left for the OS */ }
   }

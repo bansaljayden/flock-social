@@ -7,17 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('harvestedIsolation');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_harvested_test`;
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('harvestedIsolation');
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-harvested-isolation';
 // Set so the dotenv the ML scripts run at require cannot load a real key into
 // this process; nothing here calls the vendor.
@@ -26,21 +18,17 @@ process.env.BESTTIME_API_KEY_PUBLIC = 'not-a-real-key';
 delete process.env.TICKETMASTER_API_KEY;
 delete process.env.ML_SHIP_GATE_OVERRIDE;
 
-const { migrate } = require('../db/migrate');
 const harvester = require('../scripts/ml/harvestVenueFilter');
 const exporter = require('../scripts/ml/train/export_training_data');
 const ownerExport = require('../scripts/ml/train/ownerLabelExport');
 const demand = require('../scripts/ml/addDemandVenues');
 const { refreshCollectedBaselines } = require('../scripts/ml/buildBaselines');
-const predictorPool = require('../config/database');
 const mlPredictor = require('../services/mlPredictor');
 
 const I = mlPredictor._internals;
 
-let pg;
 let pool;
 let roPool;
-let dataDir;
 const outDirs = [];
 
 // Ordinary venues around one Center City block (one neighbour box), one far
@@ -125,24 +113,16 @@ async function servedToOrdinary() {
 let before;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-harvested-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'harvestedIsolation', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_harvested_test');
-  pool = new Pool({ connectionString: CONN });
-  await migrate(pool);
-  roPool = new Pool({ connectionString: CONN, options: '-c default_transaction_read_only=on' });
+  pool = await db.start();
+  roPool = new Pool({ connectionString: process.env.DATABASE_URL, options: '-c default_transaction_read_only=on' });
   for (const v of ORDINARY) await addVenue(v, { harvested: false });
   const r = await refreshCollectedBaselines(pool);
   assert.equal(r.ok, true);
 });
 
 test.after(async () => {
-  await predictorPool.end().catch(() => {});
   await roPool?.end().catch(() => {});
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'harvestedIsolation');
+  await db.stop();
   for (const d of outDirs) {
     try {
       if (d) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
