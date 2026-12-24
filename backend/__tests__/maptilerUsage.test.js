@@ -3,6 +3,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const { capturingLogs, fakeFetch } = require('./helpers/toCapture');
 const mtu = require('../services/maptilerUsage');
 
 const TOKEN = ['mt', 'service', 'test', 'fixture', '0123456789'].join('_');
@@ -31,32 +32,7 @@ function timeline({ since = '2026-10-07', datasets, legend } = {}) {
   };
 }
 
-function fakeFetch(answer) {
-  const calls = [];
-  const fn = async (url, init) => {
-    calls.push({ url: String(url), init });
-    return typeof answer === 'function' ? answer(url, init) : answer;
-  };
-  fn.calls = calls;
-  return fn;
-}
 const okJson = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-
-async function capturingLogs(fn) {
-  const saved = { error: console.error, warn: console.warn, log: console.log };
-  const lines = [];
-  const grab = (...args) => lines.push(args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : String(a))).join(' '));
-  console.error = grab;
-  console.warn = grab;
-  console.log = grab;
-  try {
-    return { result: await fn(), lines: lines.join('\n') };
-  } finally {
-    console.error = saved.error;
-    console.warn = saved.warn;
-    console.log = saved.log;
-  }
-}
 
 const savedToken = process.env.MAPTILER_SERVICE_TOKEN;
 test.beforeEach(() => {
