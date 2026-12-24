@@ -125,7 +125,7 @@ function retryDelay(res, attempt) {
 }
 
 function makeClient({ fetchImpl, token, sleep }) {
-  const request = jsonClient({ fetchImpl, base: API_BASE, headers: { 'x-auth-token': token }, sleep, describe, retryDelay });
+  const request = jsonClient({ fetchImpl, base: API_BASE, headers: () => ({ 'x-auth-token': token }), sleep, describe, retryDelay });
   return {
     get: (p) => request('GET', p),
     post: (p, b) => request('POST', p, b),
