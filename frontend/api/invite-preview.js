@@ -314,6 +314,21 @@ function readToken(req) {
   return TOKEN_RE.test(trimmed) ? trimmed : '';
 }
 
+// The backend's JSON answer, or null for anything but a 200.
+async function askApi(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const upstream = await fetch(API_BASE + path, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'FlockInvitePreview/1.0 (+https://www.flockcorp.com)' },
+    });
+    return upstream.status === 200 ? await upstream.json() : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // path is 'i', or 'w' for the link of a plan started on the website.
 async function serve(req, res, path) {
   let token = '';
@@ -326,38 +341,9 @@ async function serve(req, res, path) {
       return;
     }
 
-    if (typeof fetch !== 'function') {
-      sendGeneric(res, token, path);
-      return;
-    }
+    const payload = await askApi('/api/guest/' + encodeURIComponent(token));
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-
-    let payload = null;
-    try {
-      // The token is proven /^[A-Za-z0-9]{8,64}$/ above, so there is nothing here that
-      // could alter the path.
-      const upstream = await fetch(API_BASE + '/api/guest/' + encodeURIComponent(token), {
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'FlockInvitePreview/1.0 (+https://www.flockcorp.com)',
-        },
-      });
-      // 400 malformed, 404 revoked or unknown, 429 rate limited, 5xx down.
-      // Every one of them is a generic preview, never an error page.
-      if (upstream.status !== 200) {
-        sendGeneric(res, token, path);
-        return;
-      }
-      payload = await upstream.json();
-    } finally {
-      clearTimeout(timer);
-    }
-
-    // A 200 whose body is not the documented shape is treated exactly like a failed
-    // fetch.
+    // Revoked, rate limited, down or not the documented shape: a generic preview, never an error page.
     if (!payload || typeof payload !== 'object'
       || !payload.flock || typeof payload.flock !== 'object') {
       sendGeneric(res, token, path);
@@ -380,20 +366,11 @@ async function serve(req, res, path) {
 
 // The verified venue's name, or '' when there is none or the read fails.
 async function venueNameOf(place) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
-    const upstream = await fetch(API_BASE + '/api/venues/public-name/' + encodeURIComponent(place), {
-      signal: controller.signal,
-      headers: { Accept: 'application/json', 'User-Agent': 'FlockInvitePreview/1.0 (+https://www.flockcorp.com)' },
-    });
-    if (upstream.status !== 200) return '';
-    const body = await upstream.json();
+    const body = await askApi('/api/venues/public-name/' + encodeURIComponent(place));
     return clean(body && body.name, 55);
   } catch (err) {
     return '';
-  } finally {
-    clearTimeout(timer);
   }
 }
 
