@@ -1,31 +1,18 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('venueDealsParity');
-const DB_NAME = 'flock_venue_deals_parity_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const testDb = realDb('venueDealsParity');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-venue-deals-parity';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 delete process.env.VENUE_BILLING_ENABLED;
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let signUserToken;
 let venueDeals;
@@ -36,13 +23,7 @@ const sent = [];
 const fakeIo = { to: (room) => ({ emit: (event, payload) => sent.push({ room, event, payload }) }) };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venue-deals-parity-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueDealsParity', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await testDb.start();
   ({ signUserToken } = require('../middleware/auth'));
   venueDeals = require('../utils/venueDeals');
   const app = express();
@@ -55,19 +36,11 @@ test.before(async () => {
   app.use('/api/venues', require('../routes/venueSearch'));
   // The DM routes, mounted where server.js mounts them (/api/dm/...).
   app.use('/api', require('../routes/messages'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await testDb.serve(app);
   await seed();
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueDealsParity');
-});
+test.after(() => testDb.stop(pool));
 
 // Ages on the real clock, because the routes read them on it.
 const YEAR = new Date().getUTCFullYear();
@@ -105,14 +78,7 @@ async function deal(author, place, title, { slot = null, days = null, minutesAgo
 }
 
 async function call(method, url, who, body) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) { /* empty body */ }
-  return { status: res.status, body: json };
+  return testDb.call(method, url, body, { Authorization: `Bearer ${who.token}` });
 }
 
 const PLACE = {
@@ -220,7 +186,6 @@ test('the batch is one deals statement for every place and one birthday read for
   assert.match(seen[1], /^SELECT id, date_of_birth FROM users WHERE id = ANY\(\$1::int\[\]\)$/);
 });
 
-
 let flockId;
 async function voteFixture() {
   if (flockId) return flockId;
@@ -307,7 +272,6 @@ test('a vote: the voter\'s answer and every member\'s new_vote carry that member
   assert.ok(!('deal' in brunchFor(viewers.noDob)), 'an account with no date of birth was sent the drink deal');
 });
 
-
 test('a browser with the plan\'s link, and a venue\'s QR code, show the deal somebody of no known age is shown', async () => {
   const id = await voteFixture();
   const token = 'dealsOnTheLink'.repeat(2);
@@ -350,7 +314,6 @@ test('a browser with the plan\'s link, and a venue\'s QR code, show the deal som
   await pool.query("DELETE FROM flock_venue_options WHERE flock_id = $1 AND venue_name <> 'Taqueria'", [id]);
   await pool.query('DELETE FROM guest_rsvps WHERE flock_id = $1', [id]);
 });
-
 
 // Ada (30) and Tess (19 or 20) in a direct message, friends, Ada's vote on the
 // taqueria and Tess's on the brunch spot. Set afresh on every call.
