@@ -1,8 +1,6 @@
-// What the admin console's Overview says about the payload GET /api/admin/money returns,
-// worked out without drawing anything.
+// What the admin console's Overview says about GET /api/admin/money, worked out without drawing.
 
-// Cents to dollars, or null when there is no number to print. The minus sign
-// is the typographic one, so a loss lines up with a gain in a column.
+// Null when there is no number to print. The typographic minus lines a loss up with a gain.
 export function hubMoney(cents, { sign = false } = {}) {
   if (!Number.isFinite(cents)) return null;
   const text = (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,10 +11,9 @@ export function hubMoney(cents, { sign = false } = {}) {
 export const hubCount = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US') : null);
 export const hubPlural = (n, one, many) => `${hubCount(n)} ${n === 1 ? one : many}`;
 export const hubTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null);
-// A stretch of minutes in the unit a person would say it in.
 export const hubAgo = (min) => (min < 60 ? hubPlural(min, 'minute', 'minutes') : min < 48 * 60 ? hubPlural(Math.round(min / 60), 'hour', 'hours') : hubPlural(Math.round(min / 1440), 'day', 'days'));
 
-// A YYYY-MM-DD date read as that calendar day wherever the browser is.
+// That calendar day wherever the browser is.
 export function hubDay(ymd) {
   if (typeof ymd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
   const [y, m, d] = ymd.split('-').map(Number);
@@ -26,21 +23,18 @@ export function hubDay(ymd) {
   return date.toLocaleDateString('en-US', opts);
 }
 
-// A list of words as a person says it: "a", "a and b", "a, b and c".
 export function hubAnd(words) {
   if (words.length <= 1) return words.join('');
   return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
-// The spending limit in whole dollars when it is whole ($20, not $20.00), as
-// it is set on MapTiler's account page.
+// $20, not $20.00, as it is set on MapTiler's account page.
 export function hubCapMoney(cap) {
   if (!cap || !Number.isFinite(cap.cents)) return 'account';
   return cap.cents % 100 === 0 ? `$${(cap.cents / 100).toLocaleString('en-US')}` : hubMoney(cap.cents);
 }
 
-// The cards the attention list at the top can send the owner to, by the id each one
-// carries.
+// The cards the attention list can send the owner to, by id.
 export const HUB_CARD = {
   steps: { id: 'hub-steps', link: 'Go to the steps' },
   revenue: { id: 'hub-revenue', link: 'Go to Revenue' },
@@ -55,7 +49,6 @@ export const HUB_CARD = {
   people: { id: 'hub-people', link: 'Go to People' },
 };
 
-// Why a figure is empty, in the codes backend/services/moneyHub.js buildNet sends.
 export const HUB_GAP_SOURCE = {
   stripe: 'Stripe',
   stripe_partial: 'a full Stripe read',
@@ -78,8 +71,7 @@ export const HUB_GAP_WORDS = {
   app_store_unpriced: 'the App Store is not in it, because some live App Store subscriptions carry no dollar price in RevenueCat',
   expenses: 'the expense list could not be read',
 };
-// The gaps that are the App Store's alone. This month's revenue and the net
-// carry Stripe without it and say so; they never wait on one of these.
+// The App Store's gaps alone: revenue and the net carry Stripe without it and say so.
 export const HUB_APP_STORE_GAPS = ['app_store', 'app_store_partial', 'app_store_unpriced'];
 export const hubGaps = (list) => (Array.isArray(list) ? list : []);
 export const hubNeeds = (gaps) => `Needs ${[...new Set(gaps.map((g) => HUB_GAP_SOURCE[g] || g))].join(' and ')}`;
@@ -89,8 +81,7 @@ export function hubGapSentence(gaps) {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
-// The sentences behind the month's figures and the break-evens, worked out once from the
-// payload for the tiles and the card under them.
+// Worked out once for the tiles and the card under them.
 export function hubSummaryWords(h) {
   const n = h.net || {};
   const be = n.breakEven || {};
@@ -104,8 +95,7 @@ export function hubSummaryWords(h) {
   const appGap = revenueMissing.find((g) => HUB_APP_STORE_GAPS.includes(g));
   const taxGap = revenueMissing.includes('stripe_tax') || revenueMissing.includes('stripe_tax_refunded');
   let revenueNote;
-  // The short line on the tile, under the figure: which sources it holds, or
-  // why there is no figure.
+  // Which sources the figure holds, or why there is none.
   let revenueSub;
   if (n.revenueThisMonthCents === null || n.revenueThisMonthCents === undefined) {
     revenueNote = revenueWithheld
@@ -120,20 +110,16 @@ export function hubSummaryWords(h) {
     revenueNote = `Stripe, after refunds, disputes and fees. ${hubGapSentence([appGap])}`;
     revenueSub = 'Stripe only, after fees';
   } else {
-    // Apple's cut is an assumption: the standard rate, because the hub cannot see the
-    // Small Business Program or how long each subscriber has stayed.
+    // The standard rate: the hub cannot see the Small Business Program or how long a subscriber has
+    // stayed.
     revenueNote = `Stripe after refunds, disputes and fees, plus App Store charges after Apple's ${n.appleCommissionPct}%, an estimate: Apple takes ${n.appleSmallBusinessPct || 15}% under the Small Business Program and from a subscriber's second year.${n.appStoreFrom === 'current_pro_accounts' ? ' The App Store part counts current Pro accounts only: a subscriber who deleted their account is not in it.' : ''}`;
     revenueSub = 'Stripe and the App Store, after fees';
   }
-  // A figure that is null is waiting for a source; the App Store alone never
-  // empties the net, which carries Stripe and says so.
+  // The App Store alone never empties the net.
   const netNeeds = hubNeeds(netMissing.filter((g) => !HUB_APP_STORE_GAPS.includes(g)));
   const needed = (b) => (b && Number.isFinite(b.needed) ? hubCount(b.needed) : 'Not reachable');
-  // The Roost tile said "Not reachable venues" when break-even could not be
-  // reached, and "1 venues" at one.
   const venuesNeeded = (b) => (b && Number.isFinite(b.needed) ? hubPlural(b.needed, 'venue', 'venues') : 'Not reachable');
-  // The App Store price is Apple's, read through RevenueCat, and can differ
-  // from the web price, so it is named on its own.
+  // Apple's price can differ from the web price, so it is named on its own.
   const appPriceWords = (b) => (b ? `${hubMoney(b.priceCents)} a month in the App Store, ${b.source === 'app_store'
     ? 'the price RevenueCat reports'
     : b.source === 'app_store_charge'
@@ -149,8 +135,7 @@ export function hubSummaryWords(h) {
   const payingWords = (count, missing) => (Number.isFinite(count)
     ? hubCount(count)
     : `not known, waiting on ${[...new Set(hubGaps(missing).map((g) => HUB_GAP_SOURCE[g] || g))].join(' and ') || 'a read'}`);
-  // Where the burn goes once the bills set to end have ended (moneyHub.js), worked out on the server
-  // from the same lines.
+  // Once the bills set to end have ended (moneyHub.js).
   const after = h.costs && h.costs.afterEnding;
   const moves = Number.isFinite(n.burnCents) && after && Number.isFinite(after.burnCents) && after.changeCents;
   const endingWords = moves
@@ -158,7 +143,6 @@ export function hubSummaryWords(h) {
       ? `on ${hubDay(after.by)}, when ${after.label} ends`
       : `by ${hubDay(after.by)}, once the ${after.bills === 1 ? 'bill set to end has' : `${hubCount(after.bills)} bills set to end have`} ended`}.`
     : '';
-  // The same move, short enough for the tile.
   const endingSub = moves
     ? `${after.changeCents < 0 ? 'Falls' : 'Rises'} to ${hubMoney(after.burnCents)} ${after.bills === 1 && after.label ? 'on' : 'by'} ${hubDay(after.by)}`
     : null;
@@ -170,7 +154,6 @@ export function hubSummaryWords(h) {
   };
 }
 
-// What each of the Overview's tiles says, and what the admin tool prints for the month.
 export function hubMonthTiles(h) {
   const w = hubSummaryWords(h);
   const { n, costsMissing } = w;
@@ -205,16 +188,13 @@ export function hubMonthTiles(h) {
   ];
 }
 
-// A receipt's amount in dollars, or in its own currency when it is not USD.
-// The hub and Needs you both say it.
+// Dollars, or its own currency when it is not USD.
 export function hubReceiptAmount(r) {
   if (!Number.isFinite(r.amountCents)) return null;
   if (!r.currency || r.currency === 'USD') return hubMoney(r.amountCents);
   return `${(r.amountCents / 100).toFixed(2)} ${r.currency}`;
 }
 
-// Every live problem the payload already carries, in one list straight under the month's
-// tiles.
 export const HUB_SEVERITY = { bad: 0, warn: 1 };
 
 export function hubAttention(h) {
@@ -226,7 +206,6 @@ export function hubAttention(h) {
   const rc = revenue.revenuecat || {};
   const flags = revenue.flags || {};
 
-  // The collector, from the Health card's own read.
   const c = h.health && h.health.collector;
   if (c && c.status === 'error') {
     add({ key: 'collector', tone: 'warn', label: 'Crowd collector', value: 'Not read', note: c.reason || "The collector's rows could not be read.", card: HUB_CARD.health });
@@ -244,8 +223,7 @@ export function hubAttention(h) {
     });
   }
 
-  // BestTime's key endpoint. Not connected is the API server without the key,
-  // which changes nothing but the Crowd data card.
+  // Not connected is only the API server without the key.
   const b = h.crowdData && h.crowdData.besttime;
   if (b && b.status === 'error') {
     add({ key: 'besttime', tone: 'warn', label: 'BestTime', value: 'Not read', note: b.reason || 'BestTime did not answer.', card: HUB_CARD.crowd });
@@ -266,8 +244,7 @@ export function hubAttention(h) {
     add({ key: 'prices', tone: 'bad', label: 'Price disagreements', value: hubCount(p.mismatches), note: "A store's price, the RevenueCat offering and what the code states do not all agree.", card: HUB_CARD.prices });
   }
 
-  // Stripe. A key that did not answer, or answered for only some lists, left
-  // disputes and failed renewals unchecked, and the list says so.
+  // A key that answered for only some lists left disputes and failed renewals unchecked.
   if (s.status === 'error') {
     add({ key: 'stripe', tone: 'warn', label: 'Stripe', value: 'Not read', note: `${s.reason || 'Stripe did not answer.'} Disputes, failed renewals and prices were not checked.`, card: HUB_CARD.revenue });
   }
@@ -321,7 +298,6 @@ export function hubAttention(h) {
     }
   }
 
-  // RevenueCat, and the Pro accounts it finds nothing live for.
   const rcSubs = rc.subscribers;
   if (rc.status === 'error' || (rc.status === 'ok' && rcSubs && rcSubs.status !== 'ok')) {
     const why = rc.status === 'error' ? rc.reason : rcSubs.reason;
@@ -330,8 +306,7 @@ export function hubAttention(h) {
     add({ key: 'pro-nothing-live', tone: 'warn', label: 'Pro accounts with nothing live', value: hubCount(rcSubs.premiumWithNothingLive), note: 'Pro in the database while RevenueCat shows no live subscription for them.', card: HUB_CARD.revenue });
   }
 
-  // The model loads on the first forecast after a deploy, so a quiet morning
-  // after one reads as not loaded until somebody asks for a forecast.
+  // The model loads on the first forecast after a deploy.
   const v = h.model && h.model.version;
   if (v && v.loaded === false) {
     add({
@@ -423,7 +398,6 @@ export function hubAttention(h) {
   if (ps && ps.stale > 0) {
     add({ key: 'price-sheet', tone: 'warn', label: 'Prices to re-check', value: hubCount(ps.stale), note: `Due for a check against a receipt or a pricing page: ${ps.rows.filter((r) => r.stale).map((r) => r.label).join('; ')}.`, card: HUB_CARD.priceSheet });
   }
-  // MapTiler (moneyHub.js).
   const mtu = costs.maptilerUsage;
   if (mtu && mtu.status === 'failed') {
     add({ key: 'maptiler', tone: 'warn', label: 'MapTiler usage', value: 'Not read', note: `${mtu.reason || 'MapTiler did not answer.'} The Flex allowances and the spending limit were not checked.`, card: HUB_CARD.costs });
@@ -447,7 +421,7 @@ export function hubAttention(h) {
       add({
         key: 'maptiler-near',
         tone: 'warn',
-        // 80% and up warns; a pace or a reading past 100% says so in the label.
+        // 80% and up warns; past 100% the label says so.
         label: top >= 100 ? 'MapTiler past its allowance' : 'MapTiler near its allowance',
         value: `${top}%`,
         note: `${near.map((x) => `${x.label.charAt(0).toUpperCase()}${x.label.slice(1)} ${hubCount(x.used)} of ${hubCount(x.included)}${Number.isFinite(x.projected) ? `, on pace for ${hubCount(x.projected)}` : ''}`).join('; ')}. Past the allowance, extra use bills automatically up to the ${capMoney} spending limit, where every Flock map stops until ${until}.`,
@@ -455,7 +429,6 @@ export function hubAttention(h) {
       });
     }
   }
-  // Resend (moneyHub.js).
   const rsu = costs.resendUsage;
   if (rsu && rsu.status === 'failed') {
     add({ key: 'resend', tone: 'warn', label: 'Email usage', value: 'Not read', note: `${rsu.reason || 'Resend did not answer.'} The daily and monthly email caps were not checked.`, card: HUB_CARD.costs });
