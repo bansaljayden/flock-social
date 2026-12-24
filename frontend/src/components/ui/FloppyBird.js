@@ -36,7 +36,7 @@ function writeBest(v) {
   try { window.localStorage.setItem(BEST_KEY, String(v)); } catch { /* fine */ }
 }
 
-export default function FloppyBird({ className }) {
+export default function FloppyBird() {
   const [open, setOpen] = React.useState(false);
   const [score, setScore] = React.useState(0);
   const [best, setBest] = React.useState(0);
@@ -222,7 +222,7 @@ export default function FloppyBird({ className }) {
 
   if (!open) {
     return (
-      <div className={className}>
+      <div>
         {/* The button's rules live in the same sheet as the game's, and the
             sheet has to be on the page for the button to look like one. */}
         <style>{FLOPPY_CSS}</style>
@@ -234,7 +234,7 @@ export default function FloppyBird({ className }) {
   }
 
   return (
-    <div className={className}>
+    <div>
       <style>{FLOPPY_CSS}</style>
       <div className="floppy-wrap">
         <canvas

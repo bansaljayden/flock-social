@@ -293,10 +293,10 @@ const HUB_CSS = `
 `;
 
 // A status word on its tone's wash, for a card's header or a row's value.
-function HubChip({ tone = 'muted', children, icon = null }) {
+function HubChip({ tone = 'muted', children }) {
   return (
     <span className="hub-chip" style={{ color: HUB_TONE[tone] || 'var(--text-secondary)', backgroundColor: HUB_TONE_BG[tone] || 'var(--bg-tertiary)' }}>
-      {icon}{children}
+      {children}
     </span>
   );
 }
@@ -307,9 +307,9 @@ const hubChevron = () => <span className="hub-chev">{Icons.chevronRight('current
 
 // A card: a heading, and a chip or two on the right that answer the card's question
 // before anything inside it is read.
-function HubCard({ id, title, chips = null, children, style, className = '' }) {
+function HubCard({ id, title, chips = null, children }) {
   return (
-    <section id={id} data-hub-card="" className={`hub-card ${className}`.trim()} style={style}>
+    <section id={id} data-hub-card="" className="hub-card">
       {(title || chips) && (
         <div className="hub-card-head">
           <div style={{ minWidth: 0 }}>

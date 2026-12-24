@@ -12,7 +12,6 @@ export default function Face({
   ring = 'var(--bg-card-solid)',
   bg = 'var(--face-bg)',
   ink = 'var(--text-primary)',
-  overlap = 8,
 }) {
   const px = FACE_SIZES.includes(size) ? size : 28;
   const stacked = index > 0;
@@ -33,7 +32,7 @@ export default function Face({
         fontSize: px >= 32 ? 'var(--t-label)' : 'var(--t-meta)',
         fontWeight: '600',
         lineHeight: 1,
-        marginLeft: stacked ? `-${overlap}px` : 0,
+        marginLeft: stacked ? '-8px' : 0,
         boxShadow: stacked || index === 0 ? `0 0 0 2px ${ring}` : 'none',
         position: 'relative',
       }}
