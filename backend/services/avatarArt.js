@@ -83,7 +83,6 @@ function canonicalAvatarUrl(url, apiBase) {
 
 module.exports = {
   STYLES,
-  AVATAR_PATH,
   isAvatarStyle,
   isAvatarSeed,
   renderAvatarSvg,
