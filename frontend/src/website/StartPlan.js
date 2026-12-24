@@ -10,7 +10,7 @@ import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { publicVenue } from '../lib/publicVenue';
-import { NEW_YEARS_EVE } from './tonightNow';
+import { NEW_YEARS_EVE, clockThere, momentThere } from './tonightNow';
 import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
 
@@ -64,29 +64,37 @@ const whenLabel = (at) => at.toLocaleString('en-US', { weekday: 'short', month: 
 
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
 // chips never say tonight for tomorrow. A picked date that has come round is tonight.
-const settleWhen = (picked, hour, hours, now = new Date()) => {
+const settleWhen = (picked, hour, hours, now) => {
   const day = DATE_KEY_RE.test(picked) && picked <= dateKeyOf(now) ? 'Tonight' : picked;
   if (day !== 'Tonight' || !hourGoneAt(hour, now)) return { day, hour };
   const left = hours.filter((t) => !hourGoneAt(t, now));
   return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
-// What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31, or a weekly night as
-// /start?plan=Trivia&on=tue&at=19:00&where=The Copper Finch. More than one `where` goes to a vote.
-// The public lists put the same after a # (startHref in tonightList.js).
+// What the link here filled in: /start#plan=New Year's Eve&on=2026-12-31, or a weekly night as
+// /start#plan=Trivia&on=tue&at=19:00&where=The Copper Finch. More than one `where` goes to a vote.
+// After a ? it reads the same, as in /nye and links already sent. `open` says the places keep
+// earlier hours than a night out.
 // A day a plan cannot be on any more fills in nothing, so an old link opens the empty form.
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const NOTHING_FILLED = { title: '', day: '', hour: '', places: [] };
+const OPEN = new Map([['day', DAYTIME_HOURS], ['afternoon', AFTERNOON_HOURS]]);
+const NOTHING_FILLED = { title: '', day: '', hour: '', hours: EVENING_HOURS, places: [] };
 // The next such day: today until the night's own hour has gone.
 const nextWeekday = (n, hour, now) => {
   const ahead = (n - now.getDay() + 7) % 7;
   return dateKeyOf(daysOn(now, ahead === 0 && hour && hourGoneAt(hour, now) ? 7 : ahead));
 };
-const filledIn = (now = new Date()) => {
+const filledIn = (now) => {
   try {
     const q = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`);
     const places = q.getAll('where').map((place) => place.trim().slice(0, PLACE_MAX)).filter(Boolean).slice(0, PLACES_MAX);
-    const filled = { title: (q.get('plan') || '').trim().slice(0, TITLE_MAX), day: '', hour: choiceOfClock(q.get('at')) || '', places };
+    const filled = {
+      title: (q.get('plan') || '').trim().slice(0, TITLE_MAX),
+      day: '',
+      hour: choiceOfClock(q.get('at')) || '',
+      hours: OPEN.get(q.get('open')) || EVENING_HOURS,
+      places,
+    };
     const on = (q.get('on') || '').toLowerCase();
     if (!on) return filled;
     const weekday = on.length >= 3 ? WEEKDAYS.findIndex((d) => d.startsWith(on)) : -1;
@@ -94,8 +102,10 @@ const filledIn = (now = new Date()) => {
     const m = DATE_KEY_RE.exec(on);
     const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === on;
     if (!real || on < dateKeyOf(now) || on > dateKeyOf(daysOn(now, START_DAYS_AHEAD))) return NOTHING_FILLED;
-    // On the day itself an hour already gone gives way to the next one, never to tomorrow.
-    return { ...filled, day: on, hour: on === dateKeyOf(now) && filled.hour && hourGoneAt(filled.hour, now) ? '' : filled.hour };
+    // On the day itself an hour already gone gives way to the next one, and after the last to midnight,
+    // never to tomorrow.
+    if (on !== dateKeyOf(now) || (filled.hour && !hourGoneAt(filled.hour, now))) return { ...filled, day: on };
+    return { ...filled, day: on, hour: filled.hours.choices.every((t) => hourGoneAt(t, now)) ? '12 AM' : '' };
   } catch {
     return NOTHING_FILLED;
   }
@@ -105,9 +115,9 @@ const filledIn = (now = new Date()) => {
 // out of sight for a while, and the lists the Where row leads to come back by a link of their own.
 const DRAFT_KEY = 'flock_start_draft';
 const linkOpened = () => `${window.location.search}${window.location.hash}`;
-const keepDraft = (draft) => {
+const keepDraft = (draft, now) => {
   try {
-    if (draft) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ from: linkOpened(), on: dateKeyOf(new Date()), ...draft }));
+    if (draft) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ from: linkOpened(), on: dateKeyOf(now), ...draft }));
     else window.sessionStorage.removeItem(DRAFT_KEY);
   } catch { /* the page itself still holds it until a reload */ }
 };
@@ -120,6 +130,7 @@ const keptDraft = (now) => {
       && (FLOCK_DAY_CHOICES.includes(kept.day) || DATE_KEY_RE.test(kept.day));
     return {
       from: kept.from,
+      venue: kept.venue,
       name: text(kept.name, NAME_MAX),
       title: text(kept.title, TITLE_MAX),
       places: Array.isArray(kept.places) ? kept.places.map((p) => text(p, PLACE_MAX) || '').slice(0, PLACES_MAX) : undefined,
@@ -129,29 +140,6 @@ const keptDraft = (now) => {
     return {};
   }
 };
-// The form as it opens. The same page again is as it was left. A link that has come since brings its
-// own day and places, and the plan keeps the name the person gave it. `own` is what they changed.
-const formAsLeft = (now = new Date()) => {
-  const link = filledIn(now);
-  const draft = keptDraft(now);
-  const same = draft.from === linkOpened();
-  const own = {
-    title: draft.title !== undefined && (same || draft.title !== ''),
-    when: draft.day !== undefined && (same || !(link.day || link.hour)),
-    places: draft.places !== undefined && (same || link.places.length === 0),
-  };
-  return {
-    own,
-    name: draft.name || '',
-    title: own.title ? draft.title : link.title,
-    day: own.when ? draft.day : link.day,
-    hour: own.when ? draft.hour : link.hour,
-    places: own.places ? draft.places : link.places,
-  };
-};
-
-// December 31 as a day of its own while it is close. On the day itself it is tonight.
-const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
 
 // A place this tab kept on a venue's /plan/ page. One an account already took is the app's.
 const keptPlace = () => {
@@ -162,6 +150,37 @@ const keptPlace = () => {
     return null;
   }
 };
+
+// The form as it opens. The same page again is as it was left. A link that has come since brings its
+// own day and places, and a venue's page opened since its venue, and the plan keeps the name the
+// person gave it. `own` is what they changed.
+const formAsLeft = (now) => {
+  const link = filledIn(now);
+  const draft = keptDraft(now);
+  const same = draft.from === linkOpened();
+  const venue = keptPlace();
+  const own = {
+    title: draft.title !== undefined && (same || draft.title !== ''),
+    when: draft.day !== undefined && (same || !(link.day || link.hour)),
+    places: draft.places !== undefined && (!venue || venue.id === draft.venue) && (same || link.places.length === 0),
+  };
+  return {
+    own,
+    name: draft.name || '',
+    title: own.title ? draft.title : link.title,
+    day: own.when ? draft.day : link.day,
+    hour: own.when ? draft.hour : link.hour,
+    hours: link.hours,
+    places: own.places ? draft.places : link.places,
+  };
+};
+
+// December 31 as a day of its own while it is close. On the day itself it is tonight.
+const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
+
+// A link off our own lists names a day and an hour where its places are, which is not every browser's.
+const clockHere = () => new Date();
+const clockOfLink = () => (/[?#&]zone=ET(?:&|$)/.test(linkOpened()) && Math.abs(clockThere() - clockHere()) > 60000 ? clockThere : clockHere);
 
 // Any later day, from the browser's own date picker. It reads as the picked day once there is one.
 // Not every phone's picker stops at min and max, so a day outside them is said and not dropped.
@@ -191,11 +210,13 @@ function AnotherDay({ value, min, max, onPick, onOutside }) {
 }
 
 export default function StartPlan() {
-  const [filled] = useState(formAsLeft);
+  const [clock] = useState(() => clockOfLink());
+  const elsewhere = clock === clockThere;
+  const [filled] = useState(() => formAsLeft(clock()));
   const own = useRef(filled.own);
   const [title, setTitle] = useState(filled.title);
-  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', filled.hour || EVENING_HOURS.first, EVENING_HOURS.choices));
-  const [hours, setHours] = useState(EVENING_HOURS.choices);
+  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', filled.hour || filled.hours.first, filled.hours.choices, clock()));
+  const [hours, setHours] = useState(filled.hours.choices);
   const daytime = hours === DAYTIME_HOURS.choices;
   const afternoon = hours === AFTERNOON_HOURS.choices;
   // A day or an hour the person picked, or an hour the link did, is never moved by the venue's answer.
@@ -250,13 +271,16 @@ export default function StartPlan() {
       if (!venue || controller.signal.aborted) return;
       setPlaceName(venue.name);
       setWhere((typed) => typed || venue.name);
+      // The hours of a plan for somewhere else are not this venue's.
+      const places = filled.places.filter(Boolean);
+      if (places.length > 0 && !places.some((place) => samePlace(place, venue.name))) return;
       if (!venue.daytime && !venue.afternoon) return;
       const kind = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
       setHours(kind.choices);
-      if (!pickedWhen.current) setWhen(settleWhen(filled.day || 'Tonight', kind.first, kind.choices));
+      if (!pickedWhen.current) setWhen(settleWhen(filled.day || 'Tonight', kind.first, kind.choices, clock()));
     });
     return () => controller.abort();
-  }, [kept, filled]);
+  }, [kept, filled, clock]);
 
   // Read again each half minute, so an hour that has just gone by stops showing as tonight's.
   const [, setTick] = useState(0);
@@ -264,14 +288,14 @@ export default function StartPlan() {
     const timer = setInterval(() => {
       setTick((n) => n + 1);
       setWhen((w) => {
-        const next = settleWhen(w.day, w.hour, hours);
+        const next = settleWhen(w.day, w.hour, hours, clock());
         return next.day === w.day && next.hour === w.hour ? w : next;
       });
     }, 30000);
     return () => clearInterval(timer);
-  }, [hours]);
+  }, [hours, clock]);
 
-  const now = new Date();
+  const now = clock();
   const hourGone = (label) => hourGoneAt(label, now);
   const tonightLeft = hours.filter((t) => !hourGone(t));
   const todayKey = dateKeyOf(now);
@@ -283,13 +307,13 @@ export default function StartPlan() {
     pickedWhen.current = true;
     own.current.when = true;
     setDayProblem('');
-    setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours));
+    setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours, clock()));
   };
   const pickHour = (t) => {
     pickedWhen.current = true;
     own.current.when = true;
     setDayProblem('');
-    setWhen(settleWhen(day, t, hours));
+    setWhen(settleWhen(day, t, hours, clock()));
   };
 
   const at = resolveEventTime(day, hour, now);
@@ -312,7 +336,7 @@ export default function StartPlan() {
       body: {
         name: name.trim(),
         title: title.trim(),
-        eventTime: when.toISOString(),
+        eventTime: (elsewhere ? momentThere(when) : when).toISOString(),
         ...(places.length > 0 ? { venue: places[0] } : {}),
         ...(places.length > 1 ? { otherPlaces: places.slice(1) } : {}),
       },
@@ -340,8 +364,9 @@ export default function StartPlan() {
       ...(mine.title ? { title } : {}),
       ...(mine.when ? { day, hour } : {}),
       ...(mine.places ? { places: [where, ...others.map((o) => o.value)] } : {}),
-    });
-  }, [name, title, day, hour, where, others, shownAs]);
+      ...(kept ? { venue: kept.id } : {}),
+    }, clock());
+  }, [name, title, day, hour, where, others, shownAs, kept, clock]);
 
   useEffect(() => {
     if (linkHere && copyRef.current) copyRef.current.focus();
@@ -403,7 +428,7 @@ export default function StartPlan() {
       return;
     }
     // The time sent is the time the readout shows: both are read off the clock again at the tap.
-    const tapped = new Date();
+    const tapped = clock();
     const when = settleWhen(day, hour, hours, tapped);
     if (when.day !== day || when.hour !== hour) setWhen(when);
     setTick((n) => n + 1);
@@ -533,7 +558,7 @@ export default function StartPlan() {
             <div className="gi-when" role="group" aria-labelledby="sp-when">
               <div className="gi-label gi-when-head" id="sp-when">
                 <span>When</span>
-                <span className="gi-when-at">{whenLabel(at)}</span>
+                <span className="gi-when-at">{`${whenLabel(at)}${elsewhere ? ' ET' : ''}`}</span>
               </div>
               <div className="gi-chips">
                 {FLOCK_DAY_CHOICES.map((d) => (

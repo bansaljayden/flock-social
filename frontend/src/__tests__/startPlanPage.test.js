@@ -889,6 +889,18 @@ describe('a link that fills the form in', () => {
     expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 21, 0)));
   });
 
+  test('and once every hour of it has gone, to the midnight that ends it', () => {
+    for (const search of [`${EVE}&at=21:00`, EVE]) {
+      jest.useFakeTimers('modern');
+      jest.setSystemTime(new Date(2026, 11, 31, 23, 40));
+      open(search);
+      expect([pressed('Tonight'), pressed('12 AM')]).toEqual(['true', 'true']);
+      expect(readout()).toBe(readoutOf(new Date(2027, 0, 1, 0, 0)));
+      cleanup();
+      jest.useRealTimers();
+    }
+  });
+
   test('several places go in as the ones a vote is between', async () => {
     at(2026, 11, 26);
     open(`${EVE}&at=20:30&where=Kome&where=+&where=Bolete&where=${'y'.repeat(90)}&where=Tulum&where=The+Bookstore`);
@@ -992,6 +1004,70 @@ describe('a link that fills the form in', () => {
     jest.useRealTimers();
     await from('?plan=Latte+art&on=2026-12-29&at=16:30');
     expect(pressed('4:30 PM')).toBe('true');
+  });
+
+  describe('a night off one of the lists, on a browser in another time zone', () => {
+    const { clockThere } = require('../website/tonightNow');
+    const HOUR = 60 * 60 * 1000;
+    // The clocks where the places are read this many hours ahead of the browser's own.
+    const ahead = (hours) => jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation((moment) => {
+      const d = new Date(moment.getTime() + hours * HOUR);
+      return Object.entries({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds() })
+        .map(([type, value]) => ({ type, value: String(value) }));
+    });
+    const openThere = async (hash) => {
+      window.location.hash = hash;
+      open('');
+      fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+      send();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      const there = clockThere(new Date(sent[0].eventTime));
+      return [there.getDate(), there.getHours(), there.getMinutes()];
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    test('is at the hour it is there, and the form says which clock that is', async () => {
+      ahead(1);
+      at(2026, 11, 26);
+      expect(await openThere('#plan=Laser+tag&on=sun&at=18:00&zone=ET&where=Kome')).toEqual([27, 18, 0]);
+      expect(sent[0].eventTime).toBe(new Date(2026, 11, 27, 17, 0).toISOString());
+      expect(readout()).toBe(`${readoutOf(new Date(2026, 11, 27, 18, 0))} ET`);
+    });
+
+    test('is tonight while it is still that night there', async () => {
+      ahead(-5);
+      // Two in the morning of the 31st here is nine in the evening of the 30th there.
+      at(2026, 11, 31, 2);
+      expect(await openThere('#plan=Trivia&on=wed&at=21:30&zone=ET&where=Kome')).toEqual([30, 21, 30]);
+      expect(pressed('Tonight')).toBe('true');
+    });
+
+    test('a link of any other kind keeps the clock of the browser', async () => {
+      ahead(1);
+      at(2026, 11, 26);
+      await openThere('#plan=Laser+tag&on=sun&at=18:00&where=Kome');
+      expect(sent[0].eventTime).toBe(new Date(2026, 11, 27, 18, 0).toISOString());
+      expect(readout()).toBe(readoutOf(new Date(2026, 11, 27, 18, 0)));
+    });
+
+    test('and with one clock in both places nothing says so', async () => {
+      ahead(0);
+      at(2026, 11, 26);
+      await openThere('#plan=Laser+tag&on=sun&at=18:00&zone=ET&where=Kome');
+      expect(sent[0].eventTime).toBe(new Date(2026, 11, 27, 18, 0).toISOString());
+      expect(readout()).toBe(readoutOf(new Date(2026, 11, 27, 18, 0)));
+    });
+  });
+
+  test.each([
+    ['day', '11 AM', 'Coffee Saturday'],
+    ['afternoon', '6 PM', 'Birthday Saturday'],
+    ['constructor', '9 PM', 'Dinner Friday'],
+  ])('a link to places open by %s starts at %s', (hours, first, hint) => {
+    at(2026, 11, 26, 8);
+    open(`?where=Kome&open=${hours}`);
+    expect(pressed(first)).toBe('true');
+    expect(screen.getByLabelText('What is the plan?').getAttribute('placeholder')).toBe(hint);
   });
 
   test('what a public list filled in comes after a #, and reads the same', () => {
@@ -1128,6 +1204,45 @@ describe('a form the phone dropped, or left for one of the lists', () => {
     open('#plan=Skating&where=Rink+One&where=Rink+Two');
     expect(['What is the plan?', 'Where'].map((label) => box(label).value)).toEqual(['Skate night', '']);
     expect(screen.queryByLabelText('Place 2')).toBeNull();
+  });
+
+  test("a venue's page opened since brings its venue, and a place typed over that one stays", async () => {
+    const visit = async (placeId, name) => {
+      if (placeId) keepPlanPlace(placeId);
+      serve([() => reply(201, made())], name);
+      const page = render(React.createElement(StartPlan));
+      await act(async () => {});
+      return page;
+    };
+    const first = open();
+    fill({ title: 'Maya turns 17', where: 'Kome' });
+    first.unmount();
+    const second = await visit(PLACE, 'Juniper Beans');
+    expect(['What is the plan?', 'Where', 'Your first name'].map((label) => box(label).value)).toEqual(['Maya turns 17', 'Juniper Beans', 'Sam']);
+    expect([pressed('Tomorrow'), pressed('8 PM')]).toEqual(['true', 'true']);
+    type('Where', 'Bolete');
+    second.unmount();
+    const third = await visit(null, 'Juniper Beans');
+    expect(box('Where').value).toBe('Bolete');
+    third.unmount();
+    await visit(`ChIJ${'q'.repeat(23)}`, 'Marlowe Books');
+    expect(box('Where').value).toBe('Marlowe Books');
+  });
+
+  test("a cafe's page opened earlier leaves the hours of a plan for somewhere else alone", async () => {
+    const visit = async (hash) => {
+      at(24);
+      keepPlanPlace(PLACE);
+      serve([() => reply(201, made())], 'Juniper Beans', { daytime: true });
+      window.location.hash = hash;
+      render(React.createElement(StartPlan));
+      await act(async () => {});
+    };
+    await visit('#plan=Bowling&where=B+Social');
+    expect([pressed('Tonight'), pressed('9 PM')]).toEqual(['true', 'true']);
+    cleanup();
+    await visit('#where=juniper++beans');
+    expect([pressed('Today'), pressed('1 PM')]).toEqual(['true', 'true']);
   });
 
   test('a day later the words are there and the day is a new one', () => {
