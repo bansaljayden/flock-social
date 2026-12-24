@@ -1,15 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const express = require('express');
-const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'sos-stand-down-coverage-secret';
 
-const pool = require('../config/database');
+const { ME, call: request, stubPool, stubMail } = require('./helpers/toSafety');
 const pushHelper = require('../services/pushHelper');
-const emailService = require('../services/emailService');
 
 // routes/safety.js takes pushAlways when it loads, so this goes first.
 const pushes = [];
@@ -21,66 +17,10 @@ pushHelper.pushAlways = async (userId, title, body, data) => {
 const safetyRoutes = require('../routes/safety');
 const S = safetyRoutes.__test;
 
-const ME = { id: 7, email: 'me@example.com', name: 'Ava', role: 'user', is_banned: false, token_version: 0 };
-
 const emitted = [];
 const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
 
-async function call(method, urlPath, body) {
-  const app = express();
-  app.use(express.json());
-  app.set('io', io);
-  app.use('/api', safetyRoutes);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const token = jwt.sign({ userId: ME.id, tv: 0 }, process.env.JWT_SECRET);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-}
-
-function stubPool(handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  const run = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) return { rows: [ME] };
-    return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-  };
-  pool.query = run;
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        calls.push({ text: sql, params });
-        return { rows: [], rowCount: 0 };
-      }
-      return run(text, params);
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
-
-function stubMail(result = { sent: true, id: 't' }) {
-  const real = emailService.sendEmail;
-  const mails = [];
-  emailService.sendEmail = async (msg) => {
-    mails.push(msg);
-    return typeof result === 'function' ? result(msg) : result;
-  };
-  return { mails, restore: () => { emailService.sendEmail = real; } };
-}
+const call = (method, urlPath, body) => request(safetyRoutes, method, urlPath, body, { io });
 
 const claimed = (calls) => calls.some((c) => c.text.includes('INSERT INTO emergency_alerts'));
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -120,7 +60,6 @@ function alertFixtures({ last = lastAlert(), target = null, contacts = [MUM], me
     return null;
   };
 }
-
 
 test('a follow-up that names a withdrawn alert is refused: nothing claimed, mailed or rung', async () => {
   resetLegs();
@@ -287,7 +226,6 @@ test('a tag that is not a plausible id is ignored, so it can never cost a delive
   }
 });
 
-
 test('a follow-up reads only the addresses that were on the list when the first alert went out', async () => {
   resetLegs();
   const mail = stubMail();
@@ -342,7 +280,6 @@ test('with nobody left from the first alert, the follow-up says so rather than "
     assert.strictEqual(mail.mails.length, 0);
   } finally { mail.restore(); restore(); }
 });
-
 
 const row = (over) => ({
   id: 1,
@@ -558,7 +495,6 @@ test('nothing to stand down still marks the alert, and a refused press marks not
   } finally { over.restore(); mail.restore(); S.resetCancels(); }
 });
 
-
 test('a flock leg whose alert was stood down during the email fan-out tells nobody', async () => {
   resetLegs();
   const { calls, restore } = stubPool(async (sql) => {
@@ -593,7 +529,6 @@ test('a flock leg whose alert is still standing rings as before', async () => {
     assert.deepStrictEqual(pushes.map((p) => p.userId), [21]);
   } finally { restore(); }
 });
-
 
 test('share location: a send that was attempted and failed is counted, not dropped', async () => {
   // Two provider failures and one success used to come back as "Location
