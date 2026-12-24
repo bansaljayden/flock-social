@@ -1,12 +1,11 @@
 import React from 'react';
 
-/** Floppy bird — the thing to do while an error page is on screen. */
+/** The thing to do while an error page is on screen. */
 
 const W = 300;
 const H = 200;
 
-// Physics, in pixels and pixels-per-second. Tuned so a round lasts long enough
-// to be worth starting and short enough to retry without thinking about it.
+// Pixels and pixels-per-second.
 const GRAVITY = 900;
 const FLAP_V = -290;
 const MAX_FALL = 420;
@@ -22,8 +21,7 @@ const PIPE_EVERY = 1.55; // seconds
 const BEST_KEY = 'flock.floppy.best';
 
 function readBest() {
-  // localStorage throws in private windows and in some embedded webviews, and
-  // this runs on the crash net, so it must not be the thing that crashes.
+  // localStorage throws in private windows, and this runs on the crash net.
   try {
     const v = parseInt(window.localStorage.getItem(BEST_KEY) || '0', 10);
     return Number.isFinite(v) && v > 0 ? v : 0;
@@ -49,7 +47,7 @@ export default function FloppyBird() {
 
   React.useEffect(() => { setBest(readBest()); }, []);
 
-  // Load the two frames once the game is opened, not on every error page view.
+  // Load the two frames once the game is opened.
   React.useEffect(() => {
     if (!open) return undefined;
     let alive = true;
@@ -91,7 +89,6 @@ export default function FloppyBird() {
     setPhase((p) => (p === 'ready' ? 'flying' : p));
   }, [reset]);
 
-  // The loop. One rAF, torn down on close and on unmount.
   React.useEffect(() => {
     if (!open) return undefined;
     reset();
@@ -111,7 +108,7 @@ export default function FloppyBird() {
       if (!running) return;
       const s = stateRef.current;
       if (!s) return;
-      // Clamp dt so a backgrounded tab does not teleport the bird into a pipe.
+      // So a backgrounded tab does not teleport the bird into a pipe.
       const dt = last ? Math.min((t - last) / 1000, 0.05) : 0;
       last = t;
 
@@ -132,7 +129,7 @@ export default function FloppyBird() {
         for (const p of s.pipes) p.x -= SCROLL * dt;
         s.pipes = s.pipes.filter((p) => p.x + PIPE_W > -2);
 
-        // Score when the bird's centre clears the pipe's trailing edge.
+        // When the bird's centre clears the pipe's trailing edge.
         for (const p of s.pipes) {
           if (!p.scored && p.x + PIPE_W < BIRD_X) {
             p.scored = true;
@@ -141,7 +138,6 @@ export default function FloppyBird() {
           }
         }
 
-        // Collisions: floor, ceiling, and either pipe body.
         if (s.y + BIRD_R >= H || s.y - BIRD_R <= 0) s.dead = true;
         for (const p of s.pipes) {
           const inX = BIRD_X + BIRD_R > p.x && BIRD_X - BIRD_R < p.x + PIPE_W;
@@ -160,7 +156,6 @@ export default function FloppyBird() {
         }
       }
 
-      // ---- draw ----
       const dark = window.matchMedia
         && window.matchMedia('(prefers-color-scheme: dark)').matches;
       ctx.clearRect(0, 0, W, H);
@@ -173,7 +168,6 @@ export default function FloppyBird() {
         ctx.fillRect(p.x, p.top + GAP, PIPE_W, H - p.top - GAP);
       }
 
-      // Ground line, so falling reads as landing rather than vanishing.
       ctx.fillStyle = dark ? '#1d293d' : '#d6d0be';
       ctx.fillRect(0, H - 3, W, 3);
 
@@ -183,7 +177,6 @@ export default function FloppyBird() {
       if (img) {
         ctx.save();
         ctx.translate(BIRD_X, s.y);
-        // Tilt with velocity, bounded so it never reads as spinning.
         ctx.rotate(Math.max(-0.5, Math.min(0.9, s.v / 520)));
         ctx.drawImage(img, -size / 2, -size / 2, size, size);
         ctx.restore();
@@ -204,8 +197,7 @@ export default function FloppyBird() {
     };
   }, [open, reset]);
 
-  // Space and Enter fly, but only while the game is open, and never while the
-  // person is typing into something else on the page.
+  // Only while the game is open, and never while the person is typing elsewhere.
   React.useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -223,8 +215,7 @@ export default function FloppyBird() {
   if (!open) {
     return (
       <div>
-        {/* The button's rules live in the same sheet as the game's, and the
-            sheet has to be on the page for the button to look like one. */}
+        {/* The button's rules live in this sheet too. */}
         <style>{FLOPPY_CSS}</style>
         <button type="button" className="floppy-open" onClick={() => setOpen(true)}>
           Waiting? Fly the bird
