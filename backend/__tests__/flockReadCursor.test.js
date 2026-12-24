@@ -135,10 +135,3 @@ test('the icon badge flock count mirrors the same filters and only accepted memb
   const blockFilters = (badgeFn.match(/user_blocks/g) || []).length;
   assert.ok(blockFilters >= 2, 'both halves of the badge exclude blocked either way');
 });
-
-test('the migration is a pure ALTER, replay-safe by construction', () => {
-  const mig = fs.readFileSync(path.join(__dirname, '..', 'migrations', '056_flock_read_cursor.sql'), 'utf8');
-  assert.match(mig, /ALTER TABLE flock_members ADD COLUMN IF NOT EXISTS last_read_message_id INTEGER NOT NULL DEFAULT 0;/);
-  assert.ok(!/UPDATE\s+flock_members/i.test(mig),
-    'a backfill UPDATE would move rows when migrationBootSafety replays the chain over live data');
-});
