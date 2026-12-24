@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { signInByHeader, serveSensors, loggedLines } = require('./helpers/toSensors');
 const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'sensor-camera-looks-test-secret';
@@ -82,13 +82,7 @@ pool.query = (sql, params = []) => {
   return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 140)}`));
 };
 
-const authMod = require('../middleware/auth');
-authMod.authenticate = (req, res, next) => {
-  const id = Number(req.headers['x-test-user']);
-  if (!id) return res.status(401).json({ error: 'Authentication required' });
-  req.user = { id, name: 'Owner', role: 'user' };
-  return next();
-};
+signInByHeader();
 
 const sensorRouter = require('../routes/sensors');
 const sensorCameraLooks = require('../services/sensorCameraLooks');
@@ -99,34 +93,8 @@ const app = express();
 app.use(express.json());
 app.set('io', io);
 app.use('/api/sensors', sensorRouter);
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
 
-function call(path, { apiKey, body, method = 'POST', user } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {};
-    if (payload !== undefined) {
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    if (apiKey !== undefined) headers['x-api-key'] = apiKey;
-    if (user !== undefined) headers['x-test-user'] = String(user);
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path, method, headers }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== undefined) req.write(payload);
-    req.end();
-  });
-}
+const call = serveSensors(app);
 
 const KEY = 'd'.repeat(64);
 const VENUE = 'ChIJcameraLooks000001';
@@ -150,16 +118,6 @@ function reset() {
 const reading = (extra = {}) => ({ ir_beam_count: 9, thermal_headcount: 17, noise_db: 66.5, ...extra });
 const settle = () => sensorCameraLooks._settled();
 const recent = (msAgo = 60000) => new Date(Date.now() - msAgo).toISOString();
-
-async function capturingLogs(fn) {
-  const lines = [];
-  const realWarn = console.warn;
-  const realError = console.error;
-  console.warn = (...a) => lines.push(a.join(' '));
-  console.error = (...a) => lines.push(a.join(' '));
-  try { await fn(); } finally { console.warn = realWarn; console.error = realError; }
-  return lines;
-}
 
 // --- The parse --------------------------------------------------------------
 
@@ -252,7 +210,7 @@ test('an oversized or malformed field is refused alone: the reading is still a 2
   reset();
   const one = { at: recent(), look: 'table', table: 2, result: 'clear' };
   let res;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ camera_looks: Array(51).fill(one) }) });
     await settle();
   });
@@ -264,7 +222,7 @@ test('an oversized or malformed field is refused alone: the reading is still a 2
 
   for (const value of ['nope', { a: 1 }, 7, true]) {
     devices[0].last_seen_at = Date.now() - 60000;
-    const r = await capturingLogs(async () => {
+    const r = await loggedLines(async () => {
       const out = await call('/api/sensors/data', { apiKey: KEY, body: reading({ camera_looks: value }) });
       assert.equal(out.status, 201, `camera_looks ${JSON.stringify(value)} refused the reading`);
     });
@@ -277,7 +235,7 @@ test('an oversized or malformed field is refused alone: the reading is still a 2
 
 test('bad entries are dropped and the good ones beside them stored', async () => {
   reset();
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     const res = await call('/api/sensors/data', {
       apiKey: KEY,
       body: reading({ camera_looks: [
@@ -309,7 +267,7 @@ test('a failed write is logged and changes nothing the device was told', async (
   reset();
   insertFails = true;
   let res;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ camera_looks: [{ at: null, look: 'room', result: 'failed' }] }) });
     await settle();
   });
