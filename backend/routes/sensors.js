@@ -3,8 +3,7 @@ const crypto = require('crypto');
 const { body, param, query, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
-// Shape before content — see validators/shape.js. Nothing a sensor sends is
-// ever legitimately structured.
+// Nothing a sensor sends is ever structured.
 const { scalarOnly, rejectInvalid } = require('../validators/shape');
 // Table monitoring: the `tables` string a reading may carry, and what is done with it.
 const {
@@ -18,21 +17,17 @@ const { checkVenueTier } = require('../services/venueEntitlements');
 
 const router = express.Router();
 
-// The Pi is untrusted hardware: it sits in a bar, on someone else's wifi, and anyone who
-// walks off with it owns its API key.
+// The Pi is untrusted: it sits in a bar, and anyone who walks off with it has its API key.
 
-// One IR beam break per ~500ms is the physical ceiling of the hardware, so even a 60s
-// interval cannot honestly produce more than ~120.
+// One beam break per 500 ms at most, so 60 s is about 120.
 const MAX_IR_PER_READING = 10000;
 // A doorway sensor sees a doorway, not a stadium.
 const MAX_THERMAL = 1000;
 // 140 dB is a jet engine at 30m. The client clamps to the same ceiling.
 const MAX_NOISE_DB = 140;
-// The occupancy estimate (people inside now, and the plausible range around it) is worked
-// out on the device from the doorway in/out count and the thermal count.
+// Worked out on the device, from the doorway count and the thermal count.
 const MAX_OCCUPANCY = 5000;
-// Typical stay, from Little's law on the device. A day is the ceiling; the
-// device sends null, not 0, when too few people arrived to say.
+// A day at most. The device sends null, not 0, when too few people arrived to say.
 const MIN_DWELL_MINUTES = 1;
 const MAX_DWELL_MINUTES = 1440;
 // How far back a device may backfill after an outage.
@@ -41,8 +36,7 @@ const MAX_BACKFILL_HOURS = 48;
 const MAX_CLOCK_SKEW_MS = 2 * 60 * 1000;
 // A reading older than this is a backfill (buffer flush), not a live push.
 const BACKFILL_THRESHOLD_MS = 60 * 1000;
-// How recent a row must be to be served as the venue's live occupancy by GET
-// /:placeId/current.
+// How old a row GET /:placeId/current will serve.
 const CURRENT_READING_MAX_AGE_MINUTES = 15;
 const CURRENT_READING_MAX_AGE_MS = CURRENT_READING_MAX_AGE_MINUTES * 60 * 1000;
 // Minimum spacing between accepted rows from one device that could move the live figure.
@@ -50,12 +44,10 @@ const MIN_LIVE_GAP_SECONDS = 2;
 // A key longer than this is not one of ours; don't hand it to the database.
 const MAX_API_KEY_LENGTH = 512;
 
-// A presented key that even LOOKS like a stored digest is never compared as a literal —
-// see the note in findDeviceByApiKey.
+// Never compared as a literal, or a stolen digest would work as a key.
 const DIGEST_FORM = /^sha256:/i;
 
-// The whole ingest is one statement, because every statement is a network round trip and
-// the database is not on this machine.
+// One statement, because each is a round trip to another machine.
 const INGEST_SQL = `
   WITH device AS (
     SELECT id, device_id, venue_place_id, is_active
@@ -117,8 +109,6 @@ const INGEST_SQL = `
          (SELECT MAX(t.updated_at) FROM sensor_table_states t WHERE t.sensor_device_id = d.device_id) AS tables_updated_at
     FROM device d`;
 
-// What the statement is told when this request must not write: nothing but the
-// key. The guard interval is still a real interval so $8 always binds cleanly.
 const NO_FILING = null;
 
 function ingestParams(digest, legacy, filing) {
@@ -148,15 +138,13 @@ function ingestParams(digest, legacy, filing) {
   ];
 }
 
-// Every other field is judged exactly as before.
 function setTablesAside(result) {
   const all = result.array();
   const errors = all.filter((e) => !(e.location === 'body' && e.path === 'tables'));
   return { errors, tablesRefused: errors.length !== all.length };
 }
 
-// An absent optional field is null, never undefined: node-postgres binds both
-// as NULL, but the parameter array is what the tests pin.
+// Null, never undefined: tests pin the parameters.
 const intOrNull = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 
 /** The occupancy estimate as it will be stored. */
@@ -171,14 +159,10 @@ function occupancyEstimate(b) {
   return { occupancy, occupancyLow: low, occupancyHigh: high, dwellMinutes: intOrNull(b.dwell_minutes) };
 }
 
-/**
- * Look up a sensor device by presented API key, and, when the handler passes a `filing`,
- * file that reading in the same statement (see INGEST_SQL above).
- */
+// With a `filing`, stores that reading in the same statement.
 async function findDeviceByApiKey(apiKey, filing = NO_FILING) {
   const digest = 'sha256:' + crypto.createHash('sha256').update(apiKey, 'utf8').digest('hex');
-  // Same parameter twice when the legacy branch is withdrawn, so the statement
-  // keeps one shape and one plan — a bad key still costs what a good one costs.
+  // The same parameter twice, so a bad key costs what a good one does.
   const legacy = DIGEST_FORM.test(apiKey) ? digest : apiKey;
   const result = await pool.query(INGEST_SQL, ingestParams(digest, legacy, filing));
   return result.rows[0] || null;
@@ -194,8 +178,7 @@ function broadcastReading(req, device, body, filing, recordedAt) {
       ir_beam_count: body.ir_beam_count,
       thermal_headcount: body.thermal_headcount,
       noise_db: body.noise_db,
-      // What was STORED, not what was sent: a band dropped as out of order
-      // must not reach the venue card through the live push either.
+      // What was stored: a dropped band must not reach the venue card either.
       occupancy: filing.occupancy,
       occupancy_low: filing.occupancyLow,
       occupancy_high: filing.occupancyHigh,
@@ -207,13 +190,11 @@ function broadcastReading(req, device, body, filing, recordedAt) {
   }
 }
 
-/** Resolve the timestamp a reading should be filed under. */
 function resolveRecordedAt(raw, nowMs) {
   if (raw === undefined || raw === null || raw === '') {
     return { ok: true, recordedAt: null, clientSupplied: false };
   }
-  // This is the time-forgery guard, so it settles its own input rather than trusting the
-  // chain in front of it to have done so.
+  // The guard against a forged time, so it checks its own input.
   if (typeof raw !== 'string') {
     return { ok: false, reason: 'recorded_at is not a usable timestamp' };
   }
@@ -230,9 +211,7 @@ function resolveRecordedAt(raw, nowMs) {
   return { ok: true, recordedAt: new Date(parsed), clientSupplied: true };
 }
 
-// POST /api/sensors/data: a Pi pushes a reading, with an x-api-key header and no JWT. Scalars only,
-// on every field: a one-element array passes these validators and would reach an INTEGER or DECIMAL
-// column as a 500, on the route a Pi keeps retrying.
+// From a Pi, with an x-api-key header. Scalars only: `[5]` would be a 500, and a Pi keeps retrying.
 router.post('/data',
   scalarOnly(body('ir_beam_count'), 'ir_beam_count').isInt({ min: 0, max: MAX_IR_PER_READING })
     .withMessage(`ir_beam_count must be an integer 0-${MAX_IR_PER_READING}`),
@@ -240,15 +219,13 @@ router.post('/data',
     .withMessage(`thermal_headcount must be 0-${MAX_THERMAL}`),
   scalarOnly(body('noise_db'), 'noise_db').isFloat({ min: 0, max: MAX_NOISE_DB })
     .withMessage(`noise_db must be 0-${MAX_NOISE_DB}`),
-  // A device with no clock must never be refused; that is the whole reason the field is
-  // optional.
+  // Optional, so a device with no clock is never refused.
   scalarOnly(body('recorded_at').optional({ nullable: true, checkFalsy: true }), 'recorded_at').isISO8601()
     .withMessage('recorded_at must be an ISO 8601 timestamp'),
   body('device_id').optional({ nullable: true }).isString().isLength({ min: 1, max: 100 })
     .withMessage('device_id must be 1-100 characters'),
   scalarOnly(body('dry_run').optional({ nullable: true }), 'dry_run').isBoolean().withMessage('dry_run must be a boolean'),
-  // The occupancy estimate: optional and nullable, because older firmware sends none of
-  // it and newer firmware sends null for what it cannot yet say.
+  // Older firmware sends none of it; newer sends null for what it cannot say yet.
   scalarOnly(body('occupancy').optional({ nullable: true }), 'occupancy').isInt({ min: 0, max: MAX_OCCUPANCY })
     .withMessage(`occupancy must be an integer 0-${MAX_OCCUPANCY}`),
   scalarOnly(body('occupancy_low').optional({ nullable: true }), 'occupancy_low').isInt({ min: 0, max: MAX_OCCUPANCY })
@@ -272,37 +249,31 @@ router.post('/data',
         return res.status(401).json({ error: 'Invalid API key' });
       }
 
-      // None of it is REPORTED yet: the order in which refusals are answered is unchanged
-      // and starts after the statement, with authentication.
+      // Reported after authentication, below.
       const { errors, tablesRefused } = setTablesAside(validationResult(req));
       const claimedDeviceId = req.body.device_id;
-      // Parsed only once the rest of the body has passed: a body that is about
-      // to be refused stores nothing, tables included.
+      // Only once the rest has passed: a refused body stores nothing.
       const tableField = errors.length === 0
         ? readTables(req.body.tables, tablesRefused)
         : { tables: null, ignored: null };
-      // The camera's looks, the same way: parsed only for a body that passed,
-      // and a bad list or entry is dropped, never a 400.
+      // The same way; a bad entry is dropped, never a 400.
       const lookField = errors.length === 0
         ? sensorCameraLooks.readCameraLooks(req.body.camera_looks, Date.now())
         : { looks: null, ignored: null };
 
-      // The key, the activation and the device_id are still checked, so this still
-      // answers the only question the installer is asking.
+      // The key, the activation and the device_id are still checked.
       const dryRun = req.body.dry_run === true || req.body.dry_run === 'true'
         || req.body.dry_run === 1 || req.body.dry_run === '1';
 
       const nowMs = Date.now();
-      // Only a body that passed validation is resolved: this is the
-      // time-forgery guard and it is only ever handed a settled shape.
+      // Only a body that passed.
       const stamp = errors.length === 0 ? resolveRecordedAt(req.body.recorded_at, nowMs) : null;
 
-      // isBackfill: do subscribers hear about it (60 seconds)? affectsLiveFigure: will
-      // GET /:placeId/current serve it (15 minutes)?
+      // isBackfill: too old to tell subscribers (60 s). affectsLiveFigure: GET /:placeId/current
+      // will serve it (15 minutes).
       let filing = NO_FILING;
       if (errors.length === 0 && !dryRun && stamp.ok
-          // A device_id that is present but not a string can never be this
-          // device's own, so it is refused below and must not write.
+          // Not this device's own, so it must not write.
           && (!claimedDeviceId || typeof claimedDeviceId === 'string')) {
         const { recordedAt, clientSupplied } = stamp;
         filing = {
@@ -321,8 +292,7 @@ router.post('/data',
         };
       }
 
-      // Authenticate before reporting validation errors, so an unauthenticated caller
-      // cannot use this endpoint to probe what shape a reading takes.
+      // Before the validation errors, so nobody without a key learns what a reading looks like.
       const device = await findDeviceByApiKey(apiKey, filing);
       if (!device) return res.status(401).json({ error: 'Invalid API key' });
       if (!device.is_active) return res.status(403).json({ error: 'Device deactivated' });
@@ -330,8 +300,7 @@ router.post('/data',
       if (errors.length > 0) return res.status(400).json({ error: errors[0].msg });
 
       if (req.body.device_id && req.body.device_id !== device.device_id) {
-        // Strip control characters before logging an attacker-supplied string:
-        // a newline in here would let the caller forge extra log lines.
+        // Or a newline would forge a log line.
         const claimed = String(req.body.device_id).replace(/[^\x20-\x7e]/g, '?').slice(0, 100);
         console.error(
           `Sensor device_id mismatch: key belongs to ${device.device_id}, payload claimed ${claimed}`
@@ -345,15 +314,13 @@ router.post('/data',
 
       if (!stamp.ok) return res.status(400).json({ error: stamp.reason });
 
-      // Every refusal above wrote nothing: each one is also a reason `filing` stayed
-      // empty or `writer` matched no row.
+      // Everything refused above wrote nothing.
       if (device.duplicate_of) {
         return res.status(201).json({ success: true, recorded_at: device.duplicate_of, duplicate: true });
       }
 
       if (!device.recorded_at) {
-        // Nothing was written and it was not a duplicate, which only the flood
-        // guard can cause, and only on a row the app would show as current.
+        // Only the flood guard does this, and only to a live row.
         if (!filing.affectsLiveFigure) {
           throw new Error('sensor ingest wrote nothing for an unthrottled reading');
         }
@@ -371,11 +338,8 @@ router.post('/data',
       // Only a live reading is "what is happening now".
       if (!filing.isBackfill) broadcastReading(req, device, req.body, filing, device.recorded_at);
 
-      // The live floor, for the venue's owner, in the same window as the live figure
-      // (affectsLiveFigure): an older reading is history. Not awaited, and never throws. Nothing of
-      // it reaches the public broadcast above, because anyone can join venue:{placeId}. A reading
-      // with no tables string counts as silence, and enough silence forgets the unit's rows
-      // (SILENCE in sensorTables.js); a string that was sent and ignored does not.
+      // The owner's live floor. Never public: anybody can join venue:{placeId}. No tables string
+      // counts as silence, and enough silence forgets the unit (sensorTables.js).
       if (filing.affectsLiveFigure) {
         if (filing.tables) applyTableReading(device, filing.tables, device.recorded_at);
         else if (!tableField.ignored) applySilentReading(device, device.recorded_at);
@@ -389,8 +353,7 @@ router.post('/data',
         }
       }
 
-      // The camera's looks, for any reading newly stored (backfill included: a look is
-      // history wherever it lands).
+      // Backfill too: a look is history wherever it lands.
       if (lookField.looks) sensorCameraLooks.storeCameraLooks(device, lookField.looks);
       if (lookField.ignored) {
         try {
@@ -429,8 +392,7 @@ router.get('/:placeId/current',
         [placeId, CURRENT_READING_MAX_AGE_MINUTES]
       );
 
-      // COUNT(DISTINCT user_id): one account checking in repeatedly must not
-      // inflate the public "check-ins in the last hour" occupancy signal.
+      // DISTINCT, so one account cannot raise the count.
       const checkins = await pool.query(
         `SELECT COUNT(DISTINCT user_id)::int AS count
          FROM venue_checkins
@@ -449,8 +411,7 @@ router.get('/:placeId/current',
   }
 );
 
-// AVG skips NULLs, so an hour in which only some readings carried an estimate averages
-// those, and an hour with none reads NULL (the app then charts thermal for it).
+// AVG skips NULLs, so an hour with no estimate is NULL and the app charts thermal.
 router.get('/:placeId/history',
   authenticate,
   param('placeId').isString().isLength({ min: 1, max: 255 }).withMessage('placeId required'),
@@ -509,8 +470,7 @@ router.get('/:placeId/status',
 
       const { placeId } = req.params;
 
-      // venue_profiles.user_id is UNIQUE (migration 001), so this is one row at most and
-      // it is the caller's own claim on this place_id.
+      // At most one row, and the caller's own.
       const owns = await pool.query(
         'SELECT 1 FROM venue_profiles WHERE user_id = $1 AND google_place_id = $2 AND verified = true LIMIT 1',
         [req.user.id, placeId]
@@ -533,8 +493,7 @@ router.get('/:placeId/status',
 
       res.json({
         devices: devices.rows,
-        // The window the app's own occupancy card uses, so a client never has
-        // to hardcode a second copy of it and watch the two drift apart.
+        // So the client needs no second copy.
         online_within_minutes: CURRENT_READING_MAX_AGE_MINUTES,
       });
     } catch (err) {
@@ -546,8 +505,7 @@ router.get('/:placeId/status',
 
 // None of them returns anything about a person.
 
-// The /status gate, shared by both table routes: is the caller's claim on this place a
-// VERIFIED one.
+// The claim must be verified.
 async function isVerifiedOwner(callerId, placeId) {
   const owns = await pool.query(
     'SELECT 1 FROM venue_profiles WHERE user_id = $1 AND google_place_id = $2 AND verified = true LIMIT 1',
@@ -558,8 +516,7 @@ async function isVerifiedOwner(callerId, placeId) {
 
 const NOT_THE_OWNER = { error: 'Table monitoring is for the verified owner of this venue.' };
 
-// The Tables tab is a Roost feature, and a gate that lives only in the dashboard is one
-// any client can walk past, so these routes ask too.
+// The Tables tab is a Roost feature, so these routes ask too.
 const HAS_TABLES_SQL = `SELECT 1 FROM sensor_table_states WHERE venue_place_id = $1 LIMIT 1`;
 
 // Resolves to null when the caller may read tables, or to the 403 body.
@@ -590,7 +547,6 @@ async function ownerMayReadTables(req, res) {
 // Every owner table route names its place the same way.
 const placeIdParam = () => param('placeId').isString().isLength({ min: 1, max: 255 }).withMessage('placeId required');
 
-// GET /api/sensors/:placeId/tables: what each table is doing now.
 router.get('/:placeId/tables',
   authenticate,
   placeIdParam(),
@@ -605,11 +561,9 @@ router.get('/:placeId/tables',
   }
 );
 
-// { hours: [{ hour, occupied, total }], timeZone }, oldest first, one row per hour that has a
-// reading with tables: occupied is the average count of tables with a party (one decimal), total
-// the tables watched. Hours are absolute instants, folded by the browser on timeZone, the venue's
-// IANA zone, or null when the server does not know it. Readings with no tables are left out, not
-// counted as an empty floor.
+// { hours: [{ hour, occupied, total }], timeZone }, oldest first. occupied is an average. Hours are
+// instants, folded by the browser on the venue's zone. Readings with no tables are left out, not
+// counted as empty.
 const TABLE_HOURS_SQL = `
   SELECT hour,
          ROUND(SUM(occupied), 1) AS occupied,
@@ -655,8 +609,7 @@ router.get('/:placeId/tables/hours',
   }
 );
 
-// GET /api/sensors/:placeId/tables/camera-looks?day=YYYY-MM-DD: how often the table
-// camera looked on one day, today unless asked.
+// ?day=YYYY-MM-DD, today unless asked.
 router.get('/:placeId/tables/camera-looks',
   authenticate,
   placeIdParam(),
@@ -675,14 +628,9 @@ router.get('/:placeId/tables/camera-looks',
   }
 );
 
-// { days, seatings, turn_minutes: { median, by_hour: [{ dow, hour, median, seatings }] },
-// waited_share, clear_minutes_median, full_hours: [{ dow, hour, share }], timeZone }.
-// A turn is a party's time at a table, a clear the time from its leaving to the table cleared, and
-// waited_share the share whose party waited past the unit's limit. full_hours are the hours of the
-// week with every table in use in at least half the readings (services/tableHistory.js has the
-// minimums). dow is 0 to 6 from Sunday, on timeZone, or on UTC when that is null.
-// Every median and the share are null under twenty closed seatings, so the dashboard says "not yet
-// known".
+// A turn is a party's time at a table, a clear the time from its leaving to the table cleared,
+// waited_share the share that waited past the unit's limit. dow is 0 to 6 from Sunday. Every figure
+// is null under twenty closed seatings (services/tableHistory.js).
 router.get('/:placeId/tables/stats',
   authenticate,
   placeIdParam(),
@@ -700,13 +648,9 @@ router.get('/:placeId/tables/stats',
   }
 );
 
-// { updated_at, stale, by_party: [{ party, open_now, minutes, table }] } for parties of 2, 4, 6 and
-// 8, over the units heard from inside the stale window. A table fits when its seats (the unit's
-// count, else the largest party seen there) are enough; with neither it fits up to four, and above
-// that nobody knows.
-// open_now is true with that table's number when a free table is known to fit, null when one might,
-// and false otherwise, with the minutes until the soonest likely_free_at, or null when there is no
-// history yet.
+// { updated_at, stale, by_party: [{ party, open_now, minutes, table }] } for 2, 4, 6 and 8. With no
+// known seat count a table fits up to four. open_now is null when a free table only might fit;
+// minutes is null with no history.
 router.get('/:placeId/tables/waits',
   authenticate,
   placeIdParam(),
@@ -721,8 +665,7 @@ router.get('/:placeId/tables/waits',
   }
 );
 
-// GET /api/sensors/:placeId/tables/incoming: the plans coming to the venue, each with the
-// table that best fits it.
+// Plans on the way, each with the table that fits best.
 router.get('/:placeId/tables/incoming',
   authenticate,
   placeIdParam(),
@@ -737,11 +680,8 @@ router.get('/:placeId/tables/incoming',
   }
 );
 
-// { show_in_app, alerts }: whether the venue's tables show in the Flock app
-// (venue_profiles.tables_in_app, migration 131) and whether its owner is pushed when a table waits
-// or needs clearing (notification_prefs key `tables`). Both default to true. Not behind the plan
-// gate, so a free venue can still hide its tables. The verified owner only, decided by the
-// statement itself.
+// Whether tables show in the app (tables_in_app, migration 131) and whether the owner is pushed.
+// Both default to true. Not behind the plan gate, so a free venue can still hide its tables.
 router.get('/:placeId/tables/settings',
   authenticate,
   placeIdParam(),
@@ -788,13 +728,8 @@ router.put('/:placeId/tables/settings',
   }
 );
 
-// Any signed-in user. { open, total, party, fits_now, wait_minutes, busy_hours: [{ dow, hour }],
-// timeZone, updated_at, stale }. fits_now is null when tables are free but none is known to seat
-// the party; wait_minutes is null unless fits_now is false and there is history; timeZone is null
-// when the hours are UTC.
-// Never a table number, a table's state or a unit id: which table a party is at is the owner's
-// business. No fresh floor (24 hours) and a venue that turned this off answer the same 404, so the
-// two cannot be told apart.
+// For any signed-in user, so never a table number, a table's state or a unit id. fits_now is null
+// when nobody knows. No fresh floor and a venue that turned this off answer the same 404.
 const NO_TABLE_DATA = { error: 'No table data for this venue.' };
 
 const partyQuery = () => scalarOnly(query('party').optional({ nullable: true }), 'party')
