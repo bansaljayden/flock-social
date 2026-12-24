@@ -700,13 +700,9 @@ function namedWeekday(question) {
   return asked && asked.weekday ? asked.weekday : null;
 }
 
-// MAIN'S DAY READER, KEPT WHOLE, for a question
-// whose day words roostDayReader is not sure of (dayConfidence), which is
-// answered exactly as main answers it (routes/advisor.js answerFor): the
-// weekday a question asks about, capitalised the way the forecast writes it,
-// or null. "How do I fill Thursdays" names Thursday. With 2 days named it is
-// the last: "Saturdays are packed, how do I fill Tuesdays" asks about
-// Tuesday, and the first one named is the setup.
+// The day reader for a question whose day words roostDayReader is not sure of
+// (dayConfidence, routes/advisor.js answerFor). With 2 days named it is the last:
+// "Saturdays are packed, how do I fill Tuesdays" asks about Tuesday.
 const NAMED_DAY = /\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b/g;
 function mainNamedWeekday(question) {
   const all = [...normalizeOwnerText(String(question || '')).matchAll(NAMED_DAY)];
@@ -720,51 +716,22 @@ const {
   KIND_FORECAST, isKindForecast, unownDays, isBesideWeek,
 } = require('./kindForecast');
 
-// Main's lead for advice on a question its reader names the day of
-// (mainNamedWeekday above), kept whole beside groundedLead below.
-function mainGroundedLead(intentId, facts, question = '') {
-  const days = (Array.isArray(facts) ? facts : []).filter((f) => f && f.value
-    && typeof f.value.weekday === 'string' && Number.isFinite(Number(f.value.peakScore)));
-  if (!days.length) return null;
-  const kind = days.some(isKindForecast);
-  const open = (s) => (kind ? `In ${KIND_FORECAST}, ${s}` : s);
-  const your = kind ? 'the' : 'your';
-  const named = mainNamedWeekday(question);
-  if (named) {
-    const day = days.find((f) => f.value.weekday === named);
-    if (!day) return null;
-    const quietest = days.reduce((a, b) => (Number(b.value.peakScore) < Number(a.value.peakScore) ? b : a));
-    const markedLowest = /LOWEST projected day in the week/.test(String(day.note || ''));
-    if (markedLowest || (days.length >= 6 && quietest === day)) {
-      return { text: open(`${named} projects as ${your} quietest day this week.`), fact: day };
-    }
-    const hour = Number(day.value.peakHour);
-    const when = Number.isInteger(hour) && hour >= 0 && hour < 24 ? ` around ${clockHour(hour)}` : '';
-    const night = day.value.afterMidnight === true ? ' night' : '';
-    return { text: open(`${named}${night} projects busiest${when}, at ${Number(day.value.peakScore)} on our 0 to 100 index.`), fact: day };
-  }
-  if (intentId === 'money_move') {
-    if (days.some((f) => /projects level/.test(String(f.note || '')))) return null;
-    const low = days.reduce((a, b) => (Number(b.value.peakScore) < Number(a.value.peakScore) ? b : a));
-    return { text: open(`${low.value.weekday} projects as ${your} quietest day this week.`), fact: low };
-  }
-  if (intentId === 'quiet_nights') {
-    return { text: open(`${days[0].value.weekday} projects as ${your} quietest day this week.`), fact: days[0] };
-  }
-  if (intentId === 'peak_hours') {
-    const top = days.reduce((a, b) => (Number(b.value.peakScore) > Number(a.value.peakScore) ? b : a));
-    return { text: open(`${top.value.weekday} projects as ${your} busiest day this week.`), fact: top };
-  }
-  return null;
+const lowestDay = (days) => days.reduce((a, b) => (Number(b.value.peakScore) < Number(a.value.peakScore) ? b : a));
+function peakWhen(f) {
+  const hour = Number(f.value.peakHour);
+  return Number.isInteger(hour) && hour >= 0 && hour < 24 ? ` around ${clockHour(hour)}` : '';
 }
+// A peak in the small hours is that day's night (advisorFacts.nightTailHours).
+const nightOf = (f) => (f.value.afterMidnight === true ? ' night' : '');
 
-function groundedLead(intentId, facts, question = '', askedFor = undefined) {
+// `main`: the day comes from mainNamedWeekday, and any day held may lead.
+function groundedLead(intentId, facts, question = '', askedFor = undefined, main = false) {
   // A day past the week ahead has no line here.
   if (askedFor === null) return null;
   const peaks = (Array.isArray(facts) ? facts : []).filter((f) => f && f.value
     && typeof f.value.weekday === 'string' && Number.isFinite(Number(f.value.peakScore)));
   if (!peaks.length) return null;
-  const days = peaks.filter((f) => !isBesideWeek(f));
+  const days = main ? peaks : peaks.filter((f) => !isBesideWeek(f));
   const kind = peaks.some(isKindForecast);
   const open = (s) => (kind ? `In ${KIND_FORECAST}, ${s}` : s);
   const your = kind ? 'the' : 'your';
@@ -775,41 +742,30 @@ function groundedLead(intentId, facts, question = '', askedFor = undefined) {
       if (f && !said.includes(f)) said.push(f);
     }
     if (said.length < 2) return said.length ? groundedLead(intentId, facts, question, said[0].value.weekday) : null;
-    const at = (f, i) => {
-      const hour = Number(f.value.peakHour);
-      const when = Number.isInteger(hour) && hour >= 0 && hour < 24 ? ` around ${clockHour(hour)}` : '';
-      const night = f.value.afterMidnight === true ? ' night' : '';
-      return `${f.value.weekday}${night}${i ? '' : ' projects busiest'}${when}, at ${Number(f.value.peakScore)}${i ? '' : ' on our 0 to 100 index'}`;
-    };
+    const at = (f, i) => `${f.value.weekday}${nightOf(f)}${i ? '' : ' projects busiest'}${peakWhen(f)}, at ${Number(f.value.peakScore)}${i ? '' : ' on our 0 to 100 index'}`;
     const parts = said.map(at);
     const list = `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
     return { text: open(`${list}.`), fact: said[0], facts: said };
   }
-  const named = askedFor !== undefined ? askedFor : namedWeekday(question);
+  const readDay = main ? mainNamedWeekday : namedWeekday;
+  const named = askedFor !== undefined ? askedFor : readDay(question);
   if (named) {
     const day = peaks.find((f) => f.value.weekday === named);
     if (!day) return null;
     // Named and the quietest of a real week: that is the stronger sentence.
-    const quietest = days.length
-      ? days.reduce((a, b) => (Number(b.value.peakScore) < Number(a.value.peakScore) ? b : a))
-      : null;
     // Only from a whole week, or from the quiet-days plan's own marking of the
     // week's lowest day; 3 days of a weekend cannot say "quietest this week".
     const markedLowest = /LOWEST projected day in the week/.test(String(day.note || ''));
-    if (!isBesideWeek(day) && (markedLowest || (days.length >= 6 && quietest === day))) {
+    if ((main || !isBesideWeek(day)) && (markedLowest || (days.length >= 6 && lowestDay(days) === day))) {
       return { text: open(`${named} projects as ${your} quietest day this week.`), fact: day };
     }
-    const hour = Number(day.value.peakHour);
-    const when = Number.isInteger(hour) && hour >= 0 && hour < 24 ? ` around ${clockHour(hour)}` : '';
-    // A peak in the small hours is that day's night (advisorFacts.nightTailHours).
-    const night = day.value.afterMidnight === true ? ' night' : '';
-    return { text: open(`${named}${night} projects busiest${when}, at ${Number(day.value.peakScore)} on our 0 to 100 index.`), fact: day };
+    return { text: open(`${named}${nightOf(day)} projects busiest${peakWhen(day)}, at ${Number(day.value.peakScore)} on our 0 to 100 index.`), fact: day };
   }
-  if (days.length < 2) return null;
+  if (!main && days.length < 2) return null;
   if (intentId === 'money_move') {
     // A level week has no quiet day to name (the plan's note says so).
     if (days.some((f) => /projects level/.test(String(f.note || '')))) return null;
-    const low = days.reduce((a, b) => (Number(b.value.peakScore) < Number(a.value.peakScore) ? b : a));
+    const low = lowestDay(days);
     return { text: open(`${low.value.weekday} projects as ${your} quietest day this week.`), fact: low };
   }
   if (intentId === 'quiet_nights') {
@@ -898,6 +854,15 @@ function calculatorAnswer(book, { question, ctx, venue, intentId, exclude = [] }
   };
 }
 
+function spendSource(ctx) {
+  const at = ctx && ctx.profile && ctx.profile.updated_at;
+  return {
+    id: 'intake_typical_spend_per_person',
+    source: 'intake',
+    asOf: at ? `owner-set ${String(at).slice(0, 10)}` : 'owner-set',
+  };
+}
+
 /** Answer one money question from the playbook, with no model call. */
 function answerFrom(book, {
   question, intentId = null, ctx = null, groundedFacts = [], exclude = [], askedFor = undefined, dayReading = null,
@@ -906,14 +871,7 @@ function answerFrom(book, {
   const calc = calculatorAnswer(book, { question: normalizeOwnerText(String(question || '')), ctx, venue, intentId, exclude });
   if (calc) {
     const sources = [{ ...PLAYBOOK_SOURCE }];
-    if (calc.spendUsed) {
-      const p = (ctx && ctx.profile) || {};
-      sources.push({
-        id: 'intake_typical_spend_per_person',
-        source: 'intake',
-        asOf: p.updated_at ? `owner-set ${String(p.updated_at).slice(0, 10)}` : 'owner-set',
-      });
-    }
+    if (calc.spendUsed) sources.push(spendSource(ctx));
     return {
       mode: 'advice',
       text: advisorAnswer.assemble({ structured: true, answer: [calc.lead], points: calc.points.slice(0, advisorAnswer.MAX_POINTS) }),
@@ -934,11 +892,8 @@ function answerFrom(book, {
   const second = runnerUp ? runnerUp.t : null;
   const picks = second ? [first, second] : [first];
   const spend = spendOf(ctx);
-  // A question whose day words roostDayReader is not sure of leads as main
-  // led (mainGroundedLead, routes/advisor.js answerFor).
-  const lead = dayReading === 'main'
-    ? mainGroundedLead(intentId, groundedFacts, question)
-    : groundedLead(intentId, groundedFacts, question, askedFor);
+  const main = dayReading === 'main';
+  const lead = groundedLead(intentId, groundedFacts, question, main ? undefined : askedFor, main);
   const quiet = lead && lead.facts
     ? lead.facts.reduce((a, f) => (Number(f.value.peakScore) < Number(a.value.peakScore) ? f : a))
     : (lead && lead.fact);
@@ -956,14 +911,7 @@ function answerFrom(book, {
   }
 
   const sources = [{ ...PLAYBOOK_SOURCE }];
-  if (money) {
-    const p = ctx.profile || {};
-    sources.push({
-      id: 'intake_typical_spend_per_person',
-      source: 'intake',
-      asOf: p.updated_at ? `owner-set ${String(p.updated_at).slice(0, 10)}` : 'owner-set',
-    });
-  }
+  if (money) sources.push(spendSource(ctx));
   if (lead) sources.push(...(lead.facts || [lead.fact]).map(factSource));
 
   return {
