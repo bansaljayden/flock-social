@@ -1,5 +1,6 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 
@@ -25,10 +26,7 @@ router.post('/register',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const token = String(req.body.token).trim();
       const { deviceType } = req.body;
@@ -99,10 +97,7 @@ router.delete('/unregister',
   [body('token').isString().trim().isLength({ min: 1, max: 1024 }).withMessage('Token is required')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       await pool.query(
         'DELETE FROM device_tokens WHERE user_id = $1 AND token = $2',
