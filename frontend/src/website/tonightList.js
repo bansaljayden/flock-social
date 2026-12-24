@@ -12,7 +12,8 @@ const KIND_OF = [
   ['bingo', 'Bingo', 'bingo', /bingo/i],
   ['bowling', 'Bowling', 'bowling', /bowl/i],
   ['skating', 'Skating', 'skating', /skat/i],
-  ['games', 'Games', 'game nights', /\bgames?\b(?! show)|pinball|laser tag|arcade/i],
+  ['running', 'Group runs', 'group runs', /\bruns?\b/i],
+  ['games', 'Games', 'game nights', /\bgames?\b(?! show)|pinball|laser tag|arcade|\bchess\b|mahjong|table tennis/i],
   ['climbing', 'Climbing and jumping', 'climbing', /climb|\bjump\b/i],
   ['dancing', 'Dancing', 'dancing', /danc|salsa/i],
 ];
