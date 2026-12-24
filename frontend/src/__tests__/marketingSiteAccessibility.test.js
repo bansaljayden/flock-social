@@ -219,12 +219,7 @@ describe('contrast, computed from the shipped tokens', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('LandingPage structure and keyboard operation', () => {
-  // NOTE: nothing in this file resets the module registry, deliberately. Doing
-  // so hands the component under test a SECOND copy of React while
-  // @testing-library keeps the first, and every hook then reads null off a
-  // foreign dispatcher. Nothing here needs a fresh module either: LandingPage's
-  // only module-scope effect is idempotent (it guards on link[data-lp-font])
-  // and GuestInvite reads the URL inside its render, not at import time.
+  // Never reset the module registry here: the page would get a second copy of React.
   const LandingPage = require('../website/LandingPage').default;
 
   beforeEach(() => {

@@ -1,14 +1,4 @@
-/**
- * While Places pins show, the Discover map carries one "Google Maps" mark in
- * its bottom left corner, 40px up (MapLibreMapView.js). SOS docks on the row
- * above the Filters row, 12px from the side, and the user can drag it to the
- * left. There its 52px disc covers 12..64px above the map's bottom edge, and
- * it is drawn over the map, so the mark at 40..58px sat inside the disc's
- * height and "Google" was under the red disc: Google's attribution drawn and
- * unreadable. Now App.js hands Discover how far up the docked row reaches on
- * that side, and the mark stands 8px above it, or above the POI notice when
- * that reaches higher. With SOS on the right, or Safety off, nothing changes.
- */
+// Google's attribution on the map must stay readable, so it stands clear of SOS docked on its side.
 const fs = require('fs');
 const path = require('path');
 const React = require('react');

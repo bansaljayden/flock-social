@@ -1,10 +1,4 @@
-/**
- * An open DM re-read its messages and not its venue votes or pinned place.
- *
- *   1. The plan screen kept the Going row and the tally from before the phone
- *      was pocketed while the home card moved on: the catch-up after a
- *      reconnect read the two conversations and nothing else.
- */
+// Regressions in what an open DM or plan reads again after a reconnect.
 import { canRecrop } from '../lib/avatarImage';
 
 const fs = require('fs');
