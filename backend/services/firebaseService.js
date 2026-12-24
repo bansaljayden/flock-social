@@ -16,7 +16,6 @@ function init() {
     if (!warnedOnce) {
       console.warn('[Firebase] FIREBASE_SERVICE_ACCOUNT not set — push notifications disabled');
       warnedOnce = true;
-      // Ordinary on a laptop, an outage on the production service.
       if (process.env.NODE_ENV === 'production') raisePushAlarm('unset');
     }
     return false;
@@ -45,7 +44,6 @@ function init() {
   }
 }
 
-// Every failed device send logged one console line and nothing counted them.
 const CONSECUTIVE_FAILURES_BEFORE_ALARM = 5;
 const AUTH_FAILURE_CODES = new Set([
   'messaging/third-party-auth-error',
@@ -250,7 +248,6 @@ function __resetPushHealthForTests() {
 let senderOverride = null;
 function __setSenderForTests(fn) { senderOverride = fn; }
 
-// True when push is actually configured.
 function isEnabled() {
   return senderOverride ? true : init();
 }
@@ -292,7 +289,6 @@ const FLOCK_VIEW = {
   flock_updated: 'plan',
   flock_cancelled: 'plan',
   crowd_alert: 'plan',
-  // The chat with its vote panel open: the tally and the host's Confirm on each venue.
   flock_votes_in: 'votes',
 };
 
@@ -329,7 +325,6 @@ function deepLinkPath(data = {}) {
     const view = FLOCK_VIEW[type];
     return view ? `/?flock=${flockId}&view=${view}` : `/?flock=${flockId}`;
   }
-  // The plans list is the honest destination.
   if (type === 'flock_cancelled') return '/?tab=chat';
   return '/';
 }
@@ -409,7 +404,6 @@ const ONE_SLOT_PER_TABLE = new Set(['table_alert']);
 const ONE_SLOT_PER_ALERT = new Set(['ops_alert']);
 const SCOPE_PREFIX = { flockId: 'f', senderId: 'u', fromUserId: 'u', table: 't', alert: 'a' };
 
-// The payload keys, in order, whose values name the conversation.
 function scopeKeys(data = {}) {
   const type = data.type ? String(data.type) : '';
   if (SAFETY_SLOT.has(type)) return data.fromUserId != null ? ['fromUserId'] : [];
@@ -545,7 +539,6 @@ const DEVICE_ROWS_SQL = `SELECT id, token FROM device_tokens
         ORDER BY updated_at DESC NULLS LAST, id DESC
         LIMIT ${MAX_TOKENS_PER_USER}`;
 
-// The devices a send to this account would reach now, by id.
 async function currentDeviceIds(userId) {
   const r = await pool.query(DEVICE_ROWS_SQL, [userId, null, false]);
   return (r && r.rows ? r.rows : []).map((row) => Number(row.id));
@@ -597,7 +590,6 @@ async function sendPushNotification(token, title, body, data = {}, opts = {}) {
   return sendWithDeadline(() => buildFcmMessage(token, title, body, data), timeoutMs, 'Send error');
 }
 
-// This builds the smallest payload that does that: a badge and nothing else.
 function buildBadgeOnlyMessage(token, badge) {
   const n = Number(badge);
   const safe = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
@@ -618,8 +610,6 @@ async function sendBadgeNotification(token, badge, opts = {}) {
   return sendWithDeadline(() => buildBadgeOnlyMessage(token, badge), timeoutMs, 'Badge send error');
 }
 
-// Send push notification to all devices belonging to a user
-// Cleans up stale tokens automatically
 async function sendPushToUser(userId, title, body, data = {}, opts = {}) {
   return sendToUserDevices(userId, (row) => sendPushNotification(row.token, title, body, data), opts);
 }
