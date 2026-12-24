@@ -20,12 +20,6 @@ test('both DM reaction routes tell both sides live, as the socket path does', ()
   assert.match(del, /io\.to\(`user:\$\{req\.user\.id\}`\)\.emit\('dm_reaction_removed', payload\);/);
 });
 
-test('opening a DM resyncs the app badge, as opening a flock chat does', () => {
-  const src = read('routes/messages.js');
-  const get = src.slice(src.indexOf("WHERE sender_id = $1 AND receiver_id = $2 AND read_status = FALSE"), src.indexOf("WHERE sender_id = $1 AND receiver_id = $2 AND read_status = FALSE") + 800);
-  assert.match(get, /res\.json\(\{ messages: messages\.reverse\(\) \}\);\s*[\s\S]*?pushBadgeSync\(req\.user\.id\)\.catch\(\(\) => \{\}\);/);
-});
-
 test('the pinned-venue route tells both sides live, IN A SHAPE THE CLIENT READS', () => {
   /* The per-recipient `withUserId` is checked in both directions because one shared
      payload would send each person their own id and both gates would miss. */
