@@ -183,12 +183,6 @@ function installConsoleHook() {
   };
 }
 
-// For code that answers a 500 without logging an Error first: hand the error
-// over explicitly so the alert and Sentry get it.
-function noteRequestError(err) {
-  noteLoggedError([err]);
-}
-
 function serverFaultStatus(now = Date.now()) {
   const routes = [];
   let total = 0;
@@ -245,7 +239,6 @@ function __resetServerFaults() {
 module.exports = {
   faultMiddleware,
   installConsoleHook,
-  noteRequestError,
   recordFault,
   recordJobRun,
   serverFaultStatus,
