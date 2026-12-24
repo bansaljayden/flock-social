@@ -3,6 +3,7 @@
 const pool = require('../config/database');
 const advisorFacts = require('./advisorFacts');
 const { spokenClock } = require('./clockWords');
+const { kmBetween } = require('./gameNights');
 
 // shortDate: every date this file prints is a calendar day out of the database, and an
 // owner reading their own verdict sees 'Aug 17' everywhere else on the screen.
@@ -163,16 +164,6 @@ async function recordedWeather(placeId, date) {
   }));
 }
 
-function haversineKm(aLat, aLng, bLat, bLng) {
-  const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(bLat - aLat);
-  const dLng = toRad(bLng - aLng);
-  const s = Math.sin(dLat / 2) ** 2
-    + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
-}
-
 /** Listed events near the venue that day, plus whether we were watching at all. */
 async function recordedEvents(placeId, date, lat, lng) {
   const watched = await pool.query(
@@ -201,7 +192,7 @@ async function recordedEvents(placeId, date, lat, lng) {
     .map((r) => ({
       name: externalText(r.name),
       type: externalText(r.event_type, { max: 24 }),
-      km: haversineKm(lat, lng, Number(r.venue_lat), Number(r.venue_lng)),
+      km: kmBetween(lat, lng, Number(r.venue_lat), Number(r.venue_lng)),
     }))
     .filter((e) => Number.isFinite(e.km) && e.km <= EVENT_RADIUS_KM)
     .sort((a, b) => a.km - b.km);
