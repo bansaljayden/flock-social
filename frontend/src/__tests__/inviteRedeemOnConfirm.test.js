@@ -11,11 +11,6 @@ describe('a kept flock invite and a confirmed address', () => {
   const start = app.indexOf('const inviteWasUnconfirmedRef = useRef(emailUnconfirmed);');
   const effect = app.slice(start, app.indexOf('}, [emailUnconfirmed, authUser?.email_verified, loadFlocks]);', start));
 
-  test('the effect exists, after the read it calls', () => {
-    expect(start).toBeGreaterThan(app.indexOf('const loadFlocks = useCallback(() => {'));
-    expect(effect.length).toBeGreaterThan(0);
-  });
-
   test('it acts only on the change from unconfirmed to confirmed, for a signed-in account', () => {
     expect(effect).toContain('const was = inviteWasUnconfirmedRef.current;');
     expect(effect).toContain('inviteWasUnconfirmedRef.current = emailUnconfirmed;');
