@@ -5,11 +5,8 @@ const proBilling = require('../services/proBilling');
 
 const router = express.Router();
 
-// RevenueCat sends a static shared secret in the Authorization header, not a signature over the
-// body: whoever holds it can send any event about any account, so checking the body or a timestamp
-// would add nothing.
-// Compared in constant time, because this route has no rate limiter (webhook retries must never be
-// throttled).
+// A shared secret in the Authorization header, not a signature: whoever has it can send any event.
+// Constant time, because this route has no rate limiter (retries must not be throttled).
 function constantTimeEquals(presented, expected) {
   const a = Buffer.from(presented, 'utf8');
   const b = Buffer.from(expected, 'utf8');
@@ -17,12 +14,10 @@ function constantTimeEquals(presented, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-// Anything shorter is treated as not set. Other files ask configuredSecret(), never the raw
-// variable, so a blank or short value reads the same everywhere.
+// Shorter reads as not set. Other files ask configuredSecret(), never the raw variable.
 const MIN_SECRET_LENGTH = 16;
 
-// `Bearer` plus at least one space. Case-insensitive because the scheme name is
-// not the secret and an operator typing `bearer` has not failed to authenticate.
+// Case-insensitive: the scheme name is not the secret.
 const BEARER_PREFIX = /^Bearer[ \t]+/i;
 
 const announced = new Set();
@@ -32,8 +27,8 @@ function announceOnce(key, message) {
   console.error(message);
 }
 
-// RevenueCat's dashboard holds `Bearer <secret>` and our setting the bare secret. A prefix
-// typed into ours too is stripped, or every webhook would 401 and nobody who paid gets Pro.
+// Their dashboard holds `Bearer <secret>` and ours the bare secret. A prefix typed into ours is
+// stripped, or every webhook would 401.
 function configuredSecret() {
   const raw = process.env.REVENUECAT_WEBHOOK_SECRET;
   if (typeof raw !== 'string') return null;
@@ -74,8 +69,7 @@ let refusalTimer = null;
 function reportRefusals() {
   refusalTimer = null;
   const reasons = Object.keys(refusalCounts).filter((r) => refusalCounts[r] > 0);
-  // Nothing new since the last line: the window closes, and the next refusal
-  // is reported the moment it happens.
+  // The window closes, and the next refusal is reported at once.
   if (reasons.length === 0) return;
   const total = reasons.reduce((sum, r) => sum + refusalCounts[r], 0);
   console.error(
@@ -87,8 +81,7 @@ function reportRefusals() {
   );
   for (const r of reasons) refusalCounts[r] = 0;
   refusalsSince = null;
-  // Refusals inside the next ten minutes are only counted, and this timer
-  // reports them. Unref'd, so it never holds a process open.
+  // Until then refusals are only counted.
   refusalTimer = setTimeout(reportRefusals, REFUSAL_LOG_INTERVAL_MS);
   refusalTimer.unref?.();
 }
@@ -99,13 +92,11 @@ function noteRefusal(reason) {
   if (!refusalTimer) reportRefusals();
 }
 
-// Which RevenueCat entitlement means "Flock Pro". Must match the identifier the
-// client reads (frontend/src/services/purchases.js -> entitlements.active['pro']).
+// The identifier the client reads (frontend/src/services/purchases.js).
 const PRO_ENTITLEMENT = process.env.REVENUECAT_ENTITLEMENT_ID || 'pro';
 
-// users.id is an int4, so an id past its range is a client error and not a 500, which would make
-// RevenueCat retry it until it gives up. Digits only, too: parseInt('4242junk') is 4242, a real
-// account. Our own client sends the numeric user id (Purchases.logIn).
+// Digits only: parseInt('4242junk') is 4242, a real account. Past int4 is a 400, because a 500 is
+// retried.
 const MAX_INT4 = 2147483647;
 function userIdFrom(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -115,21 +106,17 @@ function userIdFrom(value) {
   return n >= 1 && n <= MAX_INT4 ? n : null;
 }
 
-// Live, not latent. REVENUECAT_WEBHOOK_SECRET is set in production, so the 503
-// above does not answer first: RevenueCat's deliveries reach this branch today,
-// with PAYWALL_ENABLED still off, and the first anonymous purchase it delivers
-// is answered here rather than on the day the paywall is switched on.
+// A purchase made before anybody signed in. Reached in production today, with the paywall still
+// off.
 const ANONYMOUS_ID_RE = /^\$RCAnonymousID:[A-Za-z0-9-]{1,64}$/;
 function isAnonymousSubscriber(value) {
   return typeof value === 'string' && ANONYMOUS_ID_RE.test(value.trim());
 }
 
-// The only field on this route that reaches a query as a set, so it has a maximum of its own: one
-// request must not rewrite is_premium on thousands of rows.
+// One request must not rewrite is_premium on thousands of rows.
 const MAX_TRANSFER_IDS = 50;
 
-// How many Flock accounts one TRANSFER may re-read from RevenueCat, which is a different
-// question from how many ids it may name.
+// How many accounts one TRANSFER may re-read, whatever it names.
 const MAX_TRANSFER_REREADS = 5;
 
 // The ids among `ids` that are Flock accounts, in the order given.
@@ -140,8 +127,7 @@ async function flockAccounts(ids) {
   return ids.filter((id) => known.has(id));
 }
 
-// True when the event carries entitlement identifiers and none of them is the Pro
-// entitlement.
+// Names entitlements, and none of them is Pro.
 function isForeignEntitlement(event) {
   const ids = Array.isArray(event.entitlement_ids)
     ? event.entitlement_ids
@@ -150,8 +136,7 @@ function isForeignEntitlement(event) {
   return !ids.includes(PRO_ENTITLEMENT);
 }
 
-// The event mapping table Every event type RevenueCat sends is either in this table or it
-// does nothing.
+// An event type that is not here does nothing.
 const PREMIUM_BY_EVENT = new Map([
   ['INITIAL_PURCHASE', true],
   ['RENEWAL', true],
@@ -161,14 +146,10 @@ const PREMIUM_BY_EVENT = new Map([
   ['SUBSCRIPTION_PAUSED', false],
 ]);
 
-// RevenueCat sends events more than once and out of order. With REVENUECAT_SECRET_API_KEY set,
-// an event is only a prompt to read the subscriber's current state and write that, so neither
-// matters. Without the key the event's own type is written as it arrives, which a late event can
-// get wrong.
+// Events arrive twice and out of order. With REVENUECAT_SECRET_API_KEY an event only prompts a read
+// of the current state; without it the event's own type is written, which a late one can get wrong.
 
-// Without REVENUECAT_SECRET_API_KEY the route cannot ask RevenueCat and believes the event
-// itself, so the webhook secret is all that protects users.is_premium. Say so in the log,
-// because a key lost in a rotation breaks nothing visible.
+// Said in the log, because a key lost in a rotation breaks nothing visible.
 function announceBodyTrust(type, ids) {
   announceOnce(
     'body-trust',
@@ -179,16 +160,10 @@ function announceBodyTrust(type, ids) {
   );
 }
 
-// RevenueCat webhook. Live in production: REVENUECAT_WEBHOOK_SECRET is set
-// there, so this route accepts RevenueCat's events now, while the consumer
-// paywall (PAYWALL_ENABLED) is still off. Flips users.is_premium on entitlement
-// events. The client must call Purchases.logIn(userId) so RevenueCat's
-// app_user_id IS our numeric user id.
+// The client calls Purchases.logIn(userId), so app_user_id is our own user id.
 router.post('/webhook', async (req, res) => {
   try {
-    // Fail closed: absent, blank or too short are all "no boundary exists", and
-    // this endpoint must accept nothing until one does — otherwise anyone who
-    // found the URL could flip users.is_premium for any user id.
+    // Closed until a real secret exists, or anybody who found the URL could set users.is_premium.
     const expected = configuredSecret();
     if (!expected) {
       noteRefusal('unconfigured');
@@ -201,16 +176,11 @@ router.post('/webhook', async (req, res) => {
     }
 
     const event = req.body?.event || {};
-    // Narrowed to a string before anything compares or looks it up, so an array
-    // or an object cannot reach a match by coercion.
+    // So an array or an object cannot match by coercion.
     const type = typeof event.type === 'string' ? event.type : null;
 
-    // Only the Pro entitlement moves users.is_premium. The
-    // old handler flipped premium on ANY INITIAL_PURCHASE / RENEWAL and
-    // revoked it on ANY EXPIRATION, so the first non-Pro product ever added to
-    // the RevenueCat project (a consumable, a venue add-on, a cheaper tier)
-    // would have granted Flock Pro for its price — and its expiration would
-    // have revoked Pro from a paying subscriber.
+    // Otherwise buying any other product would grant Pro, and its expiry would take Pro from a
+    // paying subscriber.
     if (isForeignEntitlement(event)) {
       return res.json({ ok: true, ignored: 'entitlement' });
     }
@@ -219,8 +189,7 @@ router.post('/webhook', async (req, res) => {
       return res.json({ ok: true, ignored: 'test' });
     }
 
-    // TRANSFER moves an entitlement between accounts (a restore on a new login, or a
-    // family/device handover).
+    // Moves an entitlement between accounts, as a restore on a new login does.
     if (type === 'TRANSFER') {
       const oversized = (arr) => Array.isArray(arr) && arr.length > MAX_TRANSFER_IDS;
       if (oversized(event.transferred_from) || oversized(event.transferred_to)) {
@@ -233,8 +202,7 @@ router.post('/webhook', async (req, res) => {
       const from = ids(event.transferred_from);
       const to = ids(event.transferred_to);
 
-      // Under the subscriber re-read, a transfer is a prompt to re-read every Flock
-      // account on both sides.
+      // Re-read every Flock account on both sides.
       if (proBilling.revenueCatApiConfigured()) {
         const named = [...new Set([...from, ...to])];
         const accounts = await flockAccounts(named);
@@ -243,8 +211,7 @@ router.post('/webhook', async (req, res) => {
           return res.status(400).json({ error: 'Too many accounts in transfer' });
         }
         if (accounts.length === 0) return res.json({ ok: true, ignored: 'no_such_account' });
-        // One after another, each through the account's queue (syncFresh), so
-        // a transfer holds at most one pooled connection at a time.
+        // One after another, so a transfer holds one database connection at most.
         for (const id of accounts) {
           await syncFresh(id);
         }
@@ -256,9 +223,8 @@ router.post('/webhook', async (req, res) => {
       // From here the transfer is taken at its word.
       announceBodyTrust(type, [...new Set([...from, ...to])]);
 
-      // A sandbox transfer moves nothing anybody paid for, so only the allowlisted accounts
-      // move, on either side. Otherwise a free TestFlight purchase restored on a second login
-      // would become real Pro, or take it away from somebody who paid.
+      // Only the allowlisted accounts move, or a free TestFlight purchase restored elsewhere would
+      // become real Pro.
       const sandbox = event.environment === 'SANDBOX';
       const moves = (id) => !sandbox || proBilling.sandboxAllowed(id);
       const giving = from.filter(moves);
@@ -267,15 +233,13 @@ router.post('/webhook', async (req, res) => {
         return res.json({ ok: true, ignored: 'sandbox' });
       }
 
-      // An id on both sides keeps its entitlement: an alias set is every app_user_id the SDK has
-      // been logged in as, so an overlap is ordinary. The two statements below are separate, and
-      // revoking first would show a paying subscriber the upgrade sheet in between.
+      // An id on both sides keeps it: overlap is ordinary. Revoking first would show a subscriber
+      // the upgrade sheet in between.
       const receiving = new Set(getting);
       const revoking = giving.filter((id) => !receiving.has(id));
 
-      // Revoke and grant in one statement when both sides exist, so a failure cannot leave a
-      // paying subscriber without Pro on either account. The two sets never overlap, so no row
-      // is updated twice.
+      // One statement, so a failure cannot leave neither account with Pro. The two sets never
+      // overlap.
       if (revoking.length && getting.length) {
         await pool.query(
           `WITH revoked AS (
@@ -302,8 +266,7 @@ router.post('/webhook', async (req, res) => {
       return res.json({ ok: true });
     }
 
-    // Checked before userIdFrom, because an anonymous id is a shape we RECOGNISE
-    // rather than one we failed to parse. See isAnonymousSubscriber.
+    // Before userIdFrom, because this is a shape we recognise.
     if (isAnonymousSubscriber(event.app_user_id)) {
       console.warn(`[RevenueCat] ${String(type || 'event').slice(0, 40)} for an anonymous subscriber — no Flock account to apply it to, ignoring`);
       return res.json({ ok: true, ignored: 'anonymous' });
@@ -314,10 +277,7 @@ router.post('/webhook', async (req, res) => {
 
     // Ask, do not infer, once there are two stores.
     if (proBilling.revenueCatApiConfigured()) {
-      // Only an account that exists is re-read, for the reason flockAccounts
-      // gives. An event can name one that is gone: an account deleted while its
-      // App Store subscription ran on still gets that subscription's
-      // EXPIRATION. routes/stripeWebhook.js stops the same way.
+      // An account deleted while its subscription ran on still gets that subscription's EXPIRATION.
       const exists = await pool.query('SELECT 1 FROM users WHERE id = $1', [appUserId]);
       if (!exists.rows || exists.rows.length === 0) return res.json({ ok: true, ignored: 'no_such_account' });
       await syncFresh(appUserId);
@@ -333,8 +293,7 @@ router.post('/webhook', async (req, res) => {
 
     // No default. A type this table has never heard of writes nothing.
     let premium = PREMIUM_BY_EVENT.has(type) ? PREMIUM_BY_EVENT.get(type) : null;
-    // A REFUND arrives as CANCELLATION with cancel_reason CUSTOMER_SUPPORT, and
-    // RevenueCat removes the entitlement at once; no EXPIRATION follows.
+    // How a REFUND arrives; no EXPIRATION follows.
     if (type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT') premium = false;
 
     if (premium !== null) {
@@ -353,11 +312,8 @@ router.post('/webhook', async (req, res) => {
 
 module.exports = router;
 
-// The one write that asks RevenueCat: used by the webhook when the API key is set, by
-// routes/stripeWebhook.js, and by routes/pro.js after a web checkout.
-// The read happens inside a transaction that holds a per-account advisory lock, because every
-// caller writes an absolute is_premium: without it, a slow read from before a refund could commit
-// after a fresh one and leave the account Pro.
+// Holds a lock per account while it asks RevenueCat: a slow read from before a refund could
+// otherwise commit last and leave the account Pro.
 const PREMIUM_SYNC_LOCK_NAMESPACE = 81431;
 
 async function syncPremiumFromRevenueCat(userId) {
@@ -383,9 +339,8 @@ async function syncPremiumFromRevenueCat(userId) {
 }
 module.exports.syncPremiumFromRevenueCat = syncPremiumFromRevenueCat;
 
-// Per account, one read runs and one waits, and deliveries that arrive before the waiting
-// one starts share it. Without this, a burst of webhooks for one account could hold every
-// database connection. A failed read answers 500 to each, and RevenueCat retries.
+// One read runs and one waits, shared by whoever arrives meanwhile, so a burst cannot hold every
+// database connection. A failed read is a 500 to each, and RevenueCat retries.
 const syncQueues = new Map();
 const settle = () => {};
 function syncFresh(userId) {
