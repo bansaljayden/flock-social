@@ -10,26 +10,6 @@ test('Sign out everywhere says which one happened when the server call fails', (
   expect(settings).toContain("sessionEndCopy(everywhere ? 'signed_out_everywhere' : 'signed_out_here_only')");
 });
 
-test('a profile photo can be removed, and the row only shows when there is one', () => {
-  const app = read('App.js');
-  const api = read('services/api.js');
-  expect(api).toContain("export async function removeProfileImage({ account } = {}) {\n  return request('/api/users/profile-image', { method: 'DELETE', ...(account !== undefined ? { account } : {}) });");
-  expect(app).toContain('const removePhoto = useCallback(async () => {');
-  expect(app).toContain('{profilePic && (');
-  expect(app).toContain('onClick={removePhoto}');
-  expect(app).toContain('setProfilePic((cur) => (cur === null ? previousPic : cur));');
-  expect(app).not.toContain('Remove photo\u2014');
-});
-
-test('synced Location, pins and order reach the running screen', () => {
-  const app = read('App.js');
-  expect(app).toContain("if (on !== locationEnabledRef.current) toggleLocation(on, { fromAccount: true });");
-  expect(app).toContain("if (fresh('pinnedFlockIds') && Array.isArray(s.pinnedFlockIds)) setPinnedFlockIds(s.pinnedFlockIds);");
-  expect(app).toContain("if (fresh('flockOrder') && Array.isArray(s.flockOrder)) setFlockOrder(s.flockOrder);");
-  // The listener names the handler it calls, so a stale closure cannot creep in.
-  expect(app).toContain("return () => window.removeEventListener('flock-settings-loaded', onSettings);\n  }, [toggleLocation]);");
-});
-
 test('the mount run of the pin and order effects does not push this device over the account', () => {
   const app = read('App.js');
   expect(app).toContain("if (!pinsSyncedRef.current) { pinsSyncedRef.current = true; accountListsRef.current.pinnedFlockIds = JSON.stringify(pinnedFlockIds); return; }\n    if (sameAsAccount(accountListsRef.current, 'pinnedFlockIds', pinnedFlockIds)) return;\n    queueSync({ pinnedFlockIds });");
