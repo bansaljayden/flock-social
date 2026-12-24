@@ -316,7 +316,6 @@ test('no scalar field on these routes accepts an 8000-character value', async ()
     ['PUT', '/api/users/me/privacy', { showInSuggestions: OVERSIZED }],
     ['GET', `/api/users/search?q=${OVERSIZED}`, undefined],
     ['PUT', '/api/users/profile-image', { url: `https://api.dicebear.com/7.x/bottts/svg?seed=${OVERSIZED}` }],
-    ['PUT', '/api/users/venmo-username', { venmo_username: OVERSIZED }],
     ['PUT', '/api/users/payment-methods', { venmo_username: OVERSIZED }],
     ['PUT', '/api/users/payment-methods', { cashapp_cashtag: OVERSIZED }],
     ['PUT', '/api/users/payment-methods', { zelle_identifier: OVERSIZED }],

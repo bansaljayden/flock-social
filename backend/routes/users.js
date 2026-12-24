@@ -1452,41 +1452,9 @@ router.put('/profile-image',
   }
 );
 
-// PUT /api/users/venmo-username — Update Venmo username
-router.put('/venmo-username',
-  [
-    scalarOnly(body('venmo_username').optional({ nullable: true }), 'Venmo username')
-      .trim().isLength({ max: 50 }).withMessage('Venmo username too long')
-      .matches(/^[a-zA-Z0-9_-]*$/).withMessage('Venmo username can only contain letters, numbers, hyphens, and underscores'),
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
-
-      const { venmo_username } = req.body;
-      // Strip leading @ if provided
-      const clean = venmo_username ? venmo_username.replace(/^@/, '') : null;
-
-      await pool.query(
-        'UPDATE users SET venmo_username = $1, updated_at = NOW() WHERE id = $2',
-        [clean, req.user.id]
-      );
-
-      res.json({ venmo_username: clean });
-    } catch (err) {
-      console.error('Update venmo username error:', err);
-      res.status(500).json({ error: 'Failed to update Venmo username' });
-    }
-  }
-);
-
 // PUT /api/users/payment-methods — Update all payment method handles
 router.put('/payment-methods',
   [
-    // Same guard as PUT /venmo-username above, on all three handles.
     scalarOnly(body('venmo_username').optional({ nullable: true }), 'Venmo username')
       .trim().isLength({ max: 50 })
       .withMessage('Venmo username too long')

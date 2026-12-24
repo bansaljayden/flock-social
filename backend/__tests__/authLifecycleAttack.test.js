@@ -413,7 +413,7 @@ app.use('/api/flocks', flocksRouter);
 
 const usersRouterStub = express.Router();
 usersRouterStub.use(authenticate);
-usersRouterStub.put('/venmo-username', (req, res) => res.json({ ok: true }));
+usersRouterStub.put('/payment-methods', (req, res) => res.json({ ok: true }));
 app.use('/api/users', usersRouterStub);
 
 let base;
@@ -1121,7 +1121,7 @@ test('D2 — the unverified gate cannot be walked around with URL spellings', as
     ['POST', '/api/friends/accept'],
     ['POST', '/api/flocks'],
     ['POST', '/api/flocks/42/join'],
-    ['PUT', '/api/users/venmo-username'],
+    ['PUT', '/api/users/payment-methods'],
     ['POST', '/API/FRIENDS/REQUEST'],
     ['POST', '/api/friends/request/'],
     ['POST', '/api/friends/%72equest'],
@@ -1843,7 +1843,7 @@ test('H3 — a squat whose verification link gets clicked is handed over strippe
   const squat = users[0];
   assert.strictEqual(squat.email_verified, false);
   const attackerToken = (await created.json()).token;
-  assert.strictEqual((await put('/api/users/venmo-username', { venmo_username: '@attacker' }, attackerToken)).status, 403,
+  assert.strictEqual((await put('/api/users/payment-methods', { venmo_username: '@attacker' }, attackerToken)).status, 403,
     'an unverified row could set a payment handle');
 
   // 2. The mail signup already sent went to the VICTIM's mailbox. They click it.
@@ -1856,7 +1856,7 @@ test('H3 — a squat whose verification link gets clicked is handed over strippe
   assert.strictEqual(squat.verified_email, 'chain-victim@example.com');
 
   // 3. The gate is open, so the attacker loads the row with the assets.
-  assert.strictEqual((await put('/api/users/venmo-username', { venmo_username: '@attacker' }, attackerToken)).status, 200);
+  assert.strictEqual((await put('/api/users/payment-methods', { venmo_username: '@attacker' }, attackerToken)).status, 200);
   squat.venmo_username = '@attacker';   // the stub route above does not write
 
   // 4. The victim signs in with Google on their own address.

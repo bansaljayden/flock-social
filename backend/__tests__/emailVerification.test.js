@@ -332,7 +332,6 @@ app.use('/api/auth', authRouter);
 const usersRouter = express.Router();
 usersRouter.delete('/me', authenticateAllowBanned, (req, res) => res.json({ ok: 'deleted' }));
 usersRouter.use(authenticate);
-usersRouter.put('/venmo-username', (req, res) => res.json({ ok: true }));
 usersRouter.put('/payment-methods', (req, res) => res.json({ ok: true }));
 usersRouter.put('/profile', (req, res) => res.json({ ok: true }));
 usersRouter.get('/settings', (req, res) => res.json({ ok: true }));
@@ -423,7 +422,6 @@ test('an unverified account cannot accumulate payment handles, friendships or fl
   const { token } = await signupUnverified();
 
   const blocked = [
-    ['PUT', '/api/users/venmo-username'],
     ['PUT', '/api/users/payment-methods'],
     ['POST', '/api/friends/request'],
     ['POST', '/api/friends/accept'],

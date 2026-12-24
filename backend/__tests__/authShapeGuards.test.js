@@ -157,12 +157,6 @@ sweep('profile update', {
   fields: ['name', 'email', 'phone', 'current_password', 'new_password'],
 });
 
-sweep('venmo handle', {
-  method: 'PUT', path: '/api/users/venmo-username',
-  base: () => ({ venmo_username: 'ava' }),
-  fields: ['venmo_username'],
-});
-
 sweep('payment handles', {
   method: 'PUT', path: '/api/users/payment-methods',
   base: () => ({ venmo_username: 'ava' }),
@@ -360,7 +354,6 @@ test('an array cannot turn a bad request into a 500 from Postgres', async () => 
     ['POST', '/api/availability', { status: ['down'] }, true],                     // 23514 CHECK
     ['POST', '/api/calendar', { title: 'Dinner', date: ['2026-09-01'] }, true],    // DATE
     ['PUT', '/api/users/payment-methods', { zelle_identifier: ['a@b.com'] }, true],// varchar(255)
-    ['PUT', '/api/users/venmo-username', { venmo_username: [] }, true],            // [] is truthy
   ];
   for (const [method, path, body, auth] of cases) {
     await refusedBeforeSql(method, path, body, `${method} ${path}`, { auth });
@@ -370,7 +363,6 @@ test('an array cannot turn a bad request into a 500 from Postgres', async () => 
 test('an explicit null is treated as absent wherever the handler already does', async () => {
   const cases = [
     ['PUT', '/api/users/profile', { name: 'Ava', email: null, new_password: null, interests: null, current_password: 'Password1' }, true],
-    ['PUT', '/api/users/venmo-username', { venmo_username: null }, true],
     ['PUT', '/api/users/payment-methods', { venmo_username: null, cashapp_cashtag: null, zelle_identifier: null }, true],
     ['POST', '/api/availability', { status: 'down', note: null, expires_at: null }, true],
     ['POST', '/api/calendar', { title: 'Dinner', date: '2026-09-01', venue: null, time: null, color: null }, true],
@@ -403,7 +395,6 @@ test('well-shaped payloads still reach the database on every guarded route', asy
     ['POST', '/api/availability', { status: 'down', note: 'out tonight', expires_at: '2026-09-01T04:00:00Z' }, true],
     ['POST', '/api/calendar', { title: 'Dinner', date: '2026-09-01', venue: 'The Bar', time: '8pm', color: '#123456' }, true],
     ['PUT', '/api/calendar/5', { title: 'Dinner', date: '2026-09-01' }, true],
-    ['PUT', '/api/users/venmo-username', { venmo_username: 'ava-b' }, true],
     ['PUT', '/api/users/payment-methods', { venmo_username: 'ava-b', cashapp_cashtag: 'avab', zelle_identifier: 'ava@example.com' }, true],
     ['PUT', '/api/users/profile-image', { url: 'https://api.dicebear.com/7.x/bottts/svg?seed=ava' }, true],
     ['PUT', '/api/users/profile', { name: 'Ava B', current_password: 'Password1' }, true],
