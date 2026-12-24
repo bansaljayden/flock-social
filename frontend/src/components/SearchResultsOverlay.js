@@ -4,22 +4,18 @@ import Icons from './ui/Icons';
 import { GoogleMapsMark } from './ui/GoogleCredit';
 import { crowdLabelFor } from '../lib/crowd';
 import { onVenuePhotoError } from '../lib/venuePhoto';
-// Miles or kilometres by the device's region (lib/distance.js).
 import { formatDistance } from '../lib/distance';
 import { useTableSummaries } from '../lib/tableSummaries';
 import { searchRetryHelps } from '../lib/searchRetry';
 import TableAvailability from './venue/TableAvailability';
 
 export default function SearchResultsOverlay({
-  // Module-level helpers and components that live in App.js and are shared with
-  // surfaces that are not this one, so they stay there and come in here.
   DialogBehavior,
   EmptyMark,
   ListSkeleton,
   crowdColorFor,
   crowdInkFor,
   ownerReportShown,
-  // Everything else is declared in FlockAppInner and stays declared there.
   allVenues,
   budgetFilteredVenues,
   category,
@@ -36,8 +32,7 @@ export default function SearchResultsOverlay({
   setShowSearchResults,
   setVenueQuery,
   setVenueResults,
-  // The party the table lines are written for (App.js's tableParty): the
-  // flock a venue is being picked for, else two.
+  // The flock a venue is being picked for, else two.
   tableParty,
   takeListScroll,
   userLocation,
@@ -46,8 +41,7 @@ export default function SearchResultsOverlay({
   SearchInputLocal,
   venueSearching,
 }) {
-            // One ask for every listed place; most answer nothing and draw
-            // nothing. A hook, so it sits above the first line of the body.
+            // Most places answer nothing and draw nothing.
             const tableSummaries = useTableSummaries(budgetFilteredVenues.map((v) => v.place_id), tableParty);
             const listRef = useRef(null);
             const calcDist = (vLoc) => {
@@ -58,8 +52,7 @@ export default function SearchResultsOverlay({
               return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
             };
 
-            // What the pins show: the category filter lived only inside the
-            // map, so with "Sports" on this still listed every venue.
+            // What the pins show, the category filter included.
             const filterOn = !!category && category !== 'All';
             const filtered = filterOn ? budgetFilteredVenues.filter((v) => venueMatchesCategory(v, category)) : budgetFilteredVenues;
             const sorted = [...filtered].sort((a, b) => {
@@ -72,14 +65,12 @@ export default function SearchResultsOverlay({
                 if (dB == null) return -1;
                 return dA - dB;
               }
-              // 'recommended' - AI interest matching (coming soon), using weighted score for now
-              // No crowd score yet ranks neutral rather than as a mid-busy venue.
+              // No crowd score yet ranks neutral.
               const scoreA = (a.stars || 0) * 20 - (typeof a.crowd === 'number' ? a.crowd : 50) + (a.topRated ? 30 : 0);
               const scoreB = (b.stars || 0) * 20 - (typeof b.crowd === 'number' ? b.crowd : 50) + (b.topRated ? 30 : 0);
               return scoreB - scoreA;
             });
-            // Every venue at 4.5 stars or more carried the chip, so in a city search all
-            // three cards on screen wore it and it said nothing.
+            // Not every venue at 4.5 or more, or a city search puts the chip on every card.
             const topRatedIds = new Set(
               [...sorted].filter((v) => v.topRated && v.stars)
                 .sort((a, b) => (b.stars || 0) - (a.stars || 0))
@@ -87,8 +78,7 @@ export default function SearchResultsOverlay({
                 .map((v) => v.place_id || v.id)
             );
 
-            // Back from a place's sheet, the list opens where it was left once its results are in,
-            // if they are still the places it was left with, in any order (opening one can re-rank it).
+            // The list opens where it was left if its places are still the same, in any order.
             const listPlaces = filtered.map((v) => v.place_id || v.id).sort().join('|');
             useLayoutEffect(() => {
               if (venueSearching) return;
@@ -99,7 +89,6 @@ export default function SearchResultsOverlay({
             return (
               <div style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)' }}>
                 <DialogBehavior modal={false} onClose={() => setShowSearchResults(false)} />
-                {/* Search bar header */}
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', flexShrink: 0, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
                   <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <div style={{ flex: 1, position: 'relative' }}>
@@ -109,7 +98,6 @@ export default function SearchResultsOverlay({
                         initialValue={venueQuery}
                         onCommit={handleVenueQueryChange}
                         placeholder="Search places"
-                        /* A field they can tap is a field they can still search with. */
                         style={{ width: '100%', padding: '12px 40px 12px 38px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: `2px solid ${venueQuery ? colors.navy : colors.borderDefault}`, fontSize: 'var(--t-label)', outline: 'none', boxSizing: 'border-box', transition: 'opacity 0.2s ease', fontWeight: '500' }}
                         autoComplete="off"
                       />
@@ -120,7 +108,6 @@ export default function SearchResultsOverlay({
                     </div>
                   </div>
 
-                  {/* Back to map + count + sort. */}
                   <div style={{ padding: '0 12px 10px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                     <button className="hit44" onClick={() => setShowSearchResults(false)} style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', flexShrink: 0 }}>
                       {Icons.arrowLeft(colors.navy, 14)}
@@ -143,14 +130,10 @@ export default function SearchResultsOverlay({
                   </div>
                 </div>
 
-                {/* Results list */}
                 <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 80px' }}>
-                  {/* Skeleton cards while searching, matching the real card layout */}
                   {venueSearching && <ListSkeleton count={4} thumb={72} thumbRadius="var(--r-sm)" label="Searching venues" />}
-                  {/* Every card below is Google Maps data off a Google map, so
-                      the list carries Google's attribution at its top. The
-                      photos go uncredited here as thumbnails: each card opens
-                      the venue sheet, which credits its photo in full. */}
+                  {/* Google Maps data off a Google map. The photos are thumbnails; the venue
+                      sheet credits its photo in full. */}
                   {!venueSearching && sorted.length > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 2px 8px' }}>
                       <GoogleMapsMark />
@@ -159,8 +142,7 @@ export default function SearchResultsOverlay({
                   {!venueSearching && sorted.length === 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '24px 20px 40px' }}>
                       <EmptyMark name="crowd" />
-                      {/* Same split as the dropdown: a search that failed must
-                          not be reported as a search that found nothing. */}
+                      {/* A search that failed is not a search that found nothing. */}
                       <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>{venueLoadError ? 'Search is not answering' : 'No venues found'}</h3>
                       <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '6px 0 0', maxWidth: '280px' }}>{venueLoadError || (allVenues.length > 0 && budgetFilteredVenues.length === 0 ? (allVenues.length === 1 ? "The one spot here is above your group's budget, so it does not show. The search worked." : `All ${allVenues.length} spots here are above your group's budget, so none show. The search worked.`) : (filterOn && budgetFilteredVenues.length > 0 ? `No ${filterWord(category)} spots here. Pick another filter.` : 'Try a different search or location.'))}</p>
                       {searchRetryHelps(venueLoadError) && venueQuery.trim().length >= 2 && (
@@ -174,12 +156,8 @@ export default function SearchResultsOverlay({
                     const crowdColor = crowdColorFor(crowdScore) || 'var(--border-mid)';
                     const crowdInk = crowdInkFor(crowdScore, colors) || 'var(--text-secondary)';
                     const crowdLabel = prediction ? prediction.label : crowdLabelFor(crowdScore);
-                    // Google's answer for right now, from this search: a closed place gets that
-                    // said, not a crowd guess for a room nobody can walk into.
+                    // A closed place gets that said, not a crowd guess.
                     const closedNow = venue.opening_hours?.openNow === false;
-                    // The detail card for the same venue, one tap away, renders the
-                    // server's real forecast, so the two disagreed about one venue inches
-                    // apart in the flow.
 
                     return (
                       <button className="hit44"
@@ -192,7 +170,6 @@ export default function SearchResultsOverlay({
                         }}
                         style={{ width: '100%', textAlign: 'left', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', border: `1px solid var(--border-default)`, padding: 0, marginBottom: '10px', cursor: 'pointer', overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.04)', transition: 'opacity 0.2s' }}
                       >
-                        {/* Photo + overlay info */}
                         <div style={{ position: 'relative', height: venue.photo_url ? '120px' : '0' }}>
                           {venue.photo_url && (
                             <>
@@ -205,9 +182,6 @@ export default function SearchResultsOverlay({
                                 </div>
                               )}
                               {crowdScore != null && !closedNow && (
-                              /* The chat module's CrowdDial already settled this exact
-                                 question and says so in its own header, so this follows
-                                 it rather than inventing a second answer. */
                               <div
                                 role="img"
                                 aria-label={ownerReportShown(prediction)
@@ -221,14 +195,11 @@ export default function SearchResultsOverlay({
                           )}
                         </div>
 
-                        {/* Content */}
                         <div style={{ padding: '12px 14px' }}>
                           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{venue.name}</h3>
                               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0', fontWeight: '500' }}>{venue.type}{venue.price ? ` · ${venue.price}` : ''}</p>
-                              {/* The table line, under the name, for a venue
-                                  whose Flux sensor answered. */}
                               {tableSummaries[venue.place_id] && (
                                 <TableAvailability summary={tableSummaries[venue.place_id]} party={tableParty} compact style={{ marginTop: '2px' }} />
                               )}
@@ -257,8 +228,7 @@ export default function SearchResultsOverlay({
                                 {ownerReportShown(prediction) ? `${((prediction?.ownerReport?.noun || 'venue').charAt(0).toUpperCase())}${(prediction?.ownerReport?.noun || 'venue').slice(1)} says ${crowdScore}` : `${crowdLabel} ${crowdScore}`}
                               </span>
                             )}
-                            {/* Photo cards carry the bare percentage in their overlay, so
-                                this names it. */}
+                            {/* Photo cards carry the bare percentage in their overlay. */}
                             {!closedNow && crowdLabel && (venue.photo_url || crowdScore == null) && (
                             <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, display: 'flex', alignItems: 'center', gap: '3px' }}>
                               {Icons.clock(colors.navy, 12)} {ownerReportShown(prediction) ? crowdLabel : `${crowdLabel} (est.)`}
