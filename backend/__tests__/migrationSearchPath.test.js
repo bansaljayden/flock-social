@@ -3,35 +3,19 @@
 // db/migrate.js checks after a file runs and before it records the row.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 
 const { Client } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 const { findMissingRequirements } = require('../db/migrate');
 
-const PG_PORT = pickEmbeddedPgPort('migrationSearchPath');
+const db = realDb('migrationSearchPath');
 
-let pg;
 let client;
-let dataDir;
 
 test.before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-searchpath-pg-'));
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'migrationSearchPath', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  client = new Client({
-    host: '127.0.0.1', port: PG_PORT, user: 'postgres', password: 'postgres', database: 'postgres',
-  });
+  await db.open();
+  client = new Client({ connectionString: db.url });
   await client.connect();
 
   // A database whose search_path starts with a schema of its own.
@@ -44,8 +28,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (client) await client.end().catch(() => {});
-  if (pg) await pg.stop().catch(() => {});
-  removeTempDir(dataDir, 'migrationSearchPath');
+  await db.stop();
 });
 
 test('the premise: current_schema() is not where an unqualified name resolves', async () => {

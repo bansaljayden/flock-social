@@ -3,18 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('migrationBootSafety');
+const db = realDb('migrationBootSafety');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
 // The files this suite holds back in step 2 so it can apply them to a populated database
@@ -25,9 +19,7 @@ const DEPLOY_FILES = [
   '043_query_health_indexes.sql',
 ];
 
-let pg;
 let pool;
-let dataDir;
 let migrate;
 
 // The people. Two real accounts in a conversation, plus one that has already
@@ -53,25 +45,15 @@ const count = async (sql, params = []) =>
   Number((await pool.query(sql, params)).rows[0].n);
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-bootsafety-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'migrationBootSafety', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_bootsafety_test');
+  await db.open();
 
   pool = new Pool({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_bootsafety_test`,
+    connectionString: db.url,
   });
   ({ migrate } = require('../db/migrate'));
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'migrationBootSafety');
-});
-
+test.after(() => db.stop(pool));
 
 test('the chain applies to an empty database, minus the files this suite holds back', async () => {
   // Pre-claiming the held-back names in schema_migrations is how they are held back: the
@@ -308,7 +290,6 @@ test('064 on its first application marks only the alerts from before 063, and on
     'NULL has to be storable and nothing may default it away'
   );
 });
-
 
 test('the whole chain replays over a populated database without throwing', async () => {
   const before = {
@@ -845,7 +826,6 @@ test('083 gives an old reply only to an owner who could have written it, and a r
   await pool.query(`DELETE FROM users WHERE email LIKE '%083@example.com'`);
 });
 
-
 const REPAIR_087 = '087_venue_reply_author_repair.sql';
 
 const replyAuthorIndex = async () => (await pool.query(
@@ -1249,7 +1229,6 @@ test('every boot puts a bill that arrived without its flag back in quarantine, t
   await pool.query(`DELETE FROM users WHERE email LIKE '%090@example.com'`);
 });
 
-
 const QUEUED_PUSHES_091 = '091_quarantined_bill_pushes.sql';
 
 test('091 deletes the queued pushes that carry a quarantined bill\'s figure, and nothing else, once', async () => {
@@ -1309,7 +1288,6 @@ test('091 deletes the queued pushes that carry a quarantined bill\'s figure, and
   await pool.query(`DELETE FROM users WHERE email LIKE '%091@example.com'`);
 });
 
-
 test('096 admits quarterly bills and credits, keeps its refusals, and a replay of 080 and 096 moves nothing', async () => {
   const add = (vendor, product, cadence, amount, isCredit, replacesLine = null) => pool.query(
     `INSERT INTO business_expenses (vendor, product, kind, amount_cents, cadence, is_credit, replaces_line)
@@ -1352,7 +1330,6 @@ test('096 admits quarterly bills and credits, keeps its refusals, and a replay o
 
   await pool.query(`DELETE FROM business_expenses WHERE vendor LIKE 'Boot096%'`);
 });
-
 
 test('098 stamps a guest row a join hid before it, leaves every row a moderator could have hidden, and a replay moves nothing', async () => {
   const host = await insertUser('host098@example.com', 'Host 098');
@@ -1478,7 +1455,6 @@ test('130 gives sensor_table_states its seat count on a database that applied th
 
   await pool.query("DELETE FROM sensor_devices WHERE device_id = 'boot130_unit'");
 });
-
 
 test('131 restores the seatings table and the tables_in_app switch on a database recorded as having them, and the rows read true', async () => {
   const owner131 = await insertUser('owner131.bootsafety@example.com', 'Owner 131');
@@ -1613,7 +1589,7 @@ test('a role with no grants on a table does not read its columns as missing', as
 
   const hardened = new Pool({
     connectionString:
-      `postgresql://bootsafety_hardened:bootsafety@127.0.0.1:${PG_PORT}/flock_bootsafety_test`,
+      `postgresql://bootsafety_hardened:bootsafety@127.0.0.1:${db.port}/flock_test`,
   });
   try {
     const { findMissingRequirements, parseRequirements } = require('../db/migrate');
@@ -1634,7 +1610,6 @@ test('a role with no grants on a table does not read its columns as missing', as
     await pool.query('DROP ROLE IF EXISTS bootsafety_hardened').catch(() => {});
   }
 });
-
 
 test('deleting an account leaves nothing of that account behind', async () => {
   const pair = [Math.min(aliceId, bobId), Math.max(aliceId, bobId)];
