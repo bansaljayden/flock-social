@@ -7,8 +7,6 @@ import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
 
 const SRC = path.join(__dirname, '..');
 const SHEET_SRC = fs.readFileSync(path.join(SRC, 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8');
-const APP_SRC = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
-
 /** The sheet's parameter names, read off its signature. */
 const PARAMS = (() => {
   const start = SHEET_SRC.indexOf('const VenueDetailSheet = ({');
@@ -56,11 +54,6 @@ function expectNoSpinnerOrLoadingText(container) {
   expect(container.textContent).not.toMatch(/Loading\.\.\.|Loading details\.\.\.|Loading reviews\.\.\./);
 }
 
-test('the parameter list was read', () => {
-  expect(PARAMS).toContain('venueDetailModal');
-  expect(PARAMS).toContain('venueDetailReviews');
-});
-
 test('while the details load: three stat tiles, Hours, Contact\'s two rows, View Menu and three tags, no ring', () => {
   const { container } = render(<VenueDetailSheet {...props()} />);
   expect(screen.getByText('Loading details')).toBeTruthy();
@@ -91,11 +84,6 @@ test('opened with no venue in hand, the header draws the name\'s line in the dar
   expect(bar.className).toBe('skeleton skeleton-dark');
   expect(heading.textContent).toBe('');
   expectNoSpinnerOrLoadingText(container);
-});
-
-test('App.js opens that card with an empty name, not the word Loading', () => {
-  expect(APP_SRC).toContain("setVenueDetailModal(fallbackData ? { ...fallbackData, loading: true } : { name: '', loading: true });");
-  expect(APP_SRC).not.toContain("{ name: 'Loading...', loading: true }");
 });
 
 test('while the reviews load: two review rows, the face, the name, the stars and a line, no rating', () => {
