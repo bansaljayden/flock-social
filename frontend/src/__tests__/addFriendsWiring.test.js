@@ -1,7 +1,3 @@
-/**
- * applyRelationship, the one writer of where you stand with somebody, and the screen's
- * reading of a row it has written about.
- */
 const fs = require('fs');
 const path = require('path');
 const { friendCodeFrom, friendCodeLink, friendQrText } = require('../lib/friendCode');
@@ -1451,7 +1447,6 @@ describe('7. the request lists, read again', () => {
     expect(APP).toMatch(/await declineFriendRequest\(userId\);[\s\S]{0,600}?applyRelationship\(request \|\| \{ id: userId \}, 'none'\);/);
   });
 });
-
 
 describe('8. a block, and what was still on its way about them', () => {
   // The real Add, the real block handler and the real writer, lifted together.
