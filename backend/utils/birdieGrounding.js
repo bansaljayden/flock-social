@@ -647,5 +647,4 @@ module.exports = {
   CARDED_MAX,
   groundVenueDetails,
   withoutClauses,
-  __internals: { findClaims, findMentions, mentionPatterns, splitSentences, segmentsOf, norm, stem, nameForms },
 };

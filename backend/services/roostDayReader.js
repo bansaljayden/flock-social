@@ -125,11 +125,6 @@ function partsAt(text) {
   }
   return { all, asking };
 }
-/** The parts of `text` a question asks in, and every part. */
-function parts(text) {
-  const { all, asking } = partsAt(text);
-  return { asking: asking.map((i) => all[i].p), all: all.map((x) => x.p) };
-}
 
 const GONE_BEFORE = /\b(?:last|past|previous)\s+$/i;
 const GONE_AFTER = /^\s+before\b/i;
@@ -782,5 +777,5 @@ function analyze(question) {
 }
 
 module.exports = {
-  dayWords, todayInRanking, saidShut, weekdaysNamed, dayConfidence, plainFormOf, __parts: (q) => parts(normalize(q)), __plainForm: plainForm,
+  dayWords, todayInRanking, saidShut, weekdaysNamed, dayConfidence, plainFormOf, __plainForm: plainForm,
 };
