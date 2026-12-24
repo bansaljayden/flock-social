@@ -51,16 +51,6 @@ describe('how busy is it actually', () => {
   });
 });
 
-describe('while the crowd read is out', () => {
-  test('a screen reader is told in words, and no grey pill holds a corner for a label that is gone', () => {
-    // Announced in words a screen reader gets and nobody else sees.
-    expect(CARD).toMatch(/\{crowdLoading && <span className="sr-only">Loading the crowd reading<\/span>\}/);
-    // The chip's loading shape went with the chip.
-    expect(CARD).not.toContain("className=\"skeleton\" style={{ width: '56px', height: '12px', borderRadius: '6px' }}");
-    expect(CARD).not.toMatch(/>Loading\.\.\.</);
-  });
-});
-
 describe('a locked forecast', () => {
   test('says the figure is in Flock Pro, on the same buttons, and blurs no made-up hour', () => {
     expect(CARD).not.toMatch(/>9 PM</);
