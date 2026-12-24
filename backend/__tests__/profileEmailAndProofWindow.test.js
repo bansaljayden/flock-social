@@ -11,8 +11,6 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
 const pool = require('../config/database');
-const realQuery = pool.query;
-const realConnect = pool.connect;
 
 const usersRouter = require('../routes/users');
 const { proofFailures } = usersRouter.__testing;
@@ -62,11 +60,6 @@ app.use(express.json());
 app.use('/api/users', usersRouter);
 
 const api = serve(app);
-test.after(() => {
-  pool.query = realQuery;
-  pool.connect = realConnect;
-  return pool.end().catch(() => {});
-});
 
 function token() {
   return jwt.sign({ userId: USER.id, tv: USER.token_version }, process.env.JWT_SECRET);

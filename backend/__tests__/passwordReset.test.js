@@ -67,7 +67,6 @@ const findByEmail = (email) => users.find((u) => String(u.email).toLowerCase() =
 // `clause` makes every guard conditional on the statement carrying it.
 const clause = (sql, re) => re.test(sql);
 
-const realQuery = pool.query;
 pool.query = async (text, params = []) => {
   const sql = String(text).replace(/\s+/g, ' ').trim();
   const now = Date.now();
@@ -185,7 +184,6 @@ pool.query = async (text, params = []) => {
 
 // The reset budget is CLAIMED in a transaction on a checked-out client (routes/auth.js
 // claimResetRequest).
-const realConnect = pool.connect;
 pool.connect = async () => ({
   query: (text, params) => {
     const sql = String(text);
@@ -206,7 +204,6 @@ app.set('io', fakeIo);
 app.use('/api/auth', authRouter);
 
 const api = serve(app);
-test.after(() => { pool.query = realQuery; pool.connect = realConnect; pool.end().catch(() => {}); });
 
 const post = (path, body) => fetch(api.base + path, {
   method: 'POST',
