@@ -1,7 +1,7 @@
 // Crowd reports from people at a venue. They calibrate the live score and become
 // training data, so a fabricated one does real damage.
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, validationResult } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const pool = require('../config/database');
 const { isPlaceIdShaped } = require('../utils/places');
@@ -373,79 +373,6 @@ router.post('/',
     } catch (err) {
       console.error('[Feedback] Submit error:', err);
       res.status(500).json({ error: 'Failed to submit feedback' });
-    }
-  }
-);
-
-// Verified rows only. This endpoint is the public-facing number for a venue,
-// and it was the one reader that did not filter: routes/crowd.js,
-// services/mlPredictor.js and the training export all restrict to
-// verified = true, while this aggregated everything. So the flag was doing its
-// job in three places out of four, and the fourth was the one a person reads.
-router.get('/venue/:placeId',
-  param('placeId').trim()
-    .isLength({ min: 1, max: 200 }).withMessage('placeId is required').bail()
-    .custom((v) => isPlaceIdShaped(v)).withMessage('placeId is not a valid place id'),
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
-
-      const placeId = req.params.placeId;
-
-      // One scan, verified and unverified counted separately.
-      const overall = await pool.query(
-        `SELECT
-          COUNT(*) FILTER (WHERE verified)::int AS total_feedback,
-          COUNT(*) FILTER (WHERE NOT COALESCE(verified, false))::int AS unverified_excluded,
-          ROUND(AVG(crowd_level) FILTER (WHERE verified)::numeric, 1) AS avg_crowd_level,
-          ROUND(AVG(rating) FILTER (WHERE verified)::numeric, 1) AS avg_rating,
-          ROUND(
-            100.0 * COUNT(*) FILTER (WHERE verified AND price_worth = true)
-            / NULLIF(COUNT(*) FILTER (WHERE verified AND price_worth IS NOT NULL), 0), 0
-          ) AS price_worth_percent
-        FROM venue_feedback
-        WHERE venue_place_id = $1`,
-        [placeId]
-      );
-
-      // Breakdown by day of week — same verified-only rule.
-      const byDay = await pool.query(
-        `SELECT
-          day_of_week,
-          ROUND(AVG(crowd_level)::numeric, 1) AS avg_crowd_level,
-          COUNT(*)::int AS count
-        FROM venue_feedback
-        WHERE venue_place_id = $1 AND verified = true
-        GROUP BY day_of_week
-        ORDER BY day_of_week`,
-        [placeId]
-      );
-
-      const byDayOfWeek = {};
-      for (const row of byDay.rows) {
-        byDayOfWeek[row.day_of_week] = {
-          avgCrowdLevel: parseFloat(row.avg_crowd_level),
-          count: row.count,
-        };
-      }
-
-      const row = overall.rows[0];
-      res.json({
-        placeId,
-        verifiedOnly: true,
-        totalFeedback: row.total_feedback,
-        unverifiedExcluded: row.unverified_excluded,
-        avgCrowdLevel: row.avg_crowd_level != null ? parseFloat(row.avg_crowd_level) : null,
-        avgRating: row.avg_rating != null ? parseFloat(row.avg_rating) : null,
-        priceWorthPercent: row.price_worth_percent != null ? parseFloat(row.price_worth_percent) : null,
-        byDayOfWeek,
-      });
-    } catch (err) {
-      console.error('[Feedback] Aggregate error:', err);
-      res.status(500).json({ error: 'Failed to fetch feedback' });
     }
   }
 );

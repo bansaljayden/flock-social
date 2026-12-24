@@ -810,9 +810,8 @@ router.post('/submit-review', requireVerified, [
   }
 });
 
-// Shaped, not only bounded, by the predicate GET /api/feedback/venue/:placeId uses. Nothing real is
-// refused: every venue a user can be at came through a flock, and routes/flocks.js checks venue_id
-// with it.
+// Shaped, not only bounded. Nothing real is refused: every venue a user can be at came through a
+// flock, and routes/flocks.js checks venue_id with the same predicate.
 const placeIdParam = param('placeId').isString().isLength({ min: 1, max: 255 })
   .withMessage('placeId required').bail()
   .custom(isPlaceIdShaped).withMessage('placeId is not a valid place id');

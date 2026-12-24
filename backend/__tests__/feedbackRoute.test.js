@@ -27,8 +27,6 @@ function reset() {
     // served_predictions rows for (user, venue), NEWEST FIRST.
     servedRows: [],
     servedQueryFails: false, // the served-prediction lookup errors out
-    aggregate: null,         // row returned by the GET overall query
-    byDay: [],
   };
   queries = [];
   inserted = null;
@@ -102,12 +100,6 @@ function dispatch(sql, params) {
         observed_at: params[14],
       }],
     });
-  }
-  if (/COUNT\(\*\) FILTER \(WHERE verified\)/i.test(text)) {
-    return Promise.resolve({ rows: [state.aggregate] });
-  }
-  if (/GROUP BY day_of_week/i.test(text)) {
-    return Promise.resolve({ rows: state.byDay });
   }
 
   unknown.push(text);
@@ -459,70 +451,6 @@ test('with no timezone and no hint the server clock is used, in range', async ()
   assert.equal(r.status, 201, r.text);
   assert.ok(Number.isInteger(inserted[11]) && inserted[11] >= 0 && inserted[11] <= 6);
   assert.ok(Number.isInteger(inserted[12]) && inserted[12] >= 0 && inserted[12] <= 23);
-});
-
-// ── The aggregate: unverified rows must be EXCLUDED, not merely flagged ─────
-test('the public per-venue aggregate counts verified rows only', async () => {
-  state.aggregate = {
-    total_feedback: 3,
-    unverified_excluded: 40,
-    avg_crowd_level: '2.3',
-    avg_rating: '4.0',
-    price_worth_percent: '66',
-  };
-  state.byDay = [{ day_of_week: 5, avg_crowd_level: '2.5', count: 2 }];
-
-  const r = await call('GET', `/api/feedback/venue/${PLACE}`);
-  assert.equal(r.status, 200, r.text);
-  assert.equal(r.body.verifiedOnly, true);
-  assert.equal(r.body.totalFeedback, 3);
-  // The 40 unverifiable reports are reported, not silently dropped: "3 reports"
-  // and "3 of 43 reports could be verified" are different claims.
-  assert.equal(r.body.unverifiedExcluded, 40);
-
-  const overall = queries.find((q) => /COUNT\(\*\) FILTER \(WHERE verified\)/i.test(q.text));
-  assert.match(overall.text, /AVG\(crowd_level\) FILTER \(WHERE verified\)/);
-  assert.match(overall.text, /AVG\(rating\) FILTER \(WHERE verified\)/);
-  assert.match(overall.text, /FILTER \(WHERE verified AND price_worth = true\)/);
-
-  const day = queries.find((q) => /GROUP BY day_of_week/i.test(q.text));
-  assert.match(day.text, /verified = true/);
-});
-
-test('a genuine 0% price-worth is reported as 0, not as no-data', async () => {
-  state.aggregate = {
-    total_feedback: 4,
-    unverified_excluded: 0,
-    avg_crowd_level: '3.0',
-    avg_rating: null,
-    price_worth_percent: 0, // a number, as a driver returning numerics as JS numbers would
-  };
-  const r = await call('GET', `/api/feedback/venue/${PLACE}`);
-  assert.equal(r.status, 200, r.text);
-  assert.equal(r.body.priceWorthPercent, 0, 'everybody said it was not worth it — that is an answer');
-  assert.equal(r.body.avgRating, null, 'nobody rated it — that is not an answer');
-});
-
-test('a venue with no verified feedback reports nulls, not zeros', async () => {
-  state.aggregate = {
-    total_feedback: 0,
-    unverified_excluded: 7,
-    avg_crowd_level: null,
-    avg_rating: null,
-    price_worth_percent: null,
-  };
-  const r = await call('GET', `/api/feedback/venue/${PLACE}`);
-  assert.equal(r.status, 200, r.text);
-  assert.equal(r.body.totalFeedback, 0);
-  assert.equal(r.body.unverifiedExcluded, 7);
-  assert.equal(r.body.avgCrowdLevel, null);
-  assert.equal(r.body.avgRating, null);
-});
-
-test('a malformed place id on the aggregate is a 400 and never reaches SQL', async () => {
-  const r = await call('GET', '/api/feedback/venue/not%20a%20place%20id');
-  assert.equal(r.status, 400, r.text);
-  assert.equal(queries.length, 0);
 });
 
 // "Qualifying" is migration 038 and it is the substance of these cases.
