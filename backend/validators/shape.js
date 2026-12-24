@@ -1,5 +1,6 @@
 // Shape before content — the one definition, for every route.
 
+const { validationResult } = require('express-validator');
 const { stripHtml } = require('../utils/sanitize');
 
 const isScalar = (v) => v === undefined || v === null || typeof v !== 'object';
@@ -32,4 +33,12 @@ function requireScalarBody(req, res, next) {
   return next();
 }
 
-module.exports = { isScalar, scalarOnly, freeText, EMAIL_FORM, requireScalarBody };
+// A validator chain does nothing until its result is read: true means a 400 has been sent.
+function rejectInvalid(req, res, message) {
+  const errors = validationResult(req);
+  if (errors.isEmpty()) return false;
+  res.status(400).json({ error: message || errors.array()[0].msg });
+  return true;
+}
+
+module.exports = { isScalar, scalarOnly, freeText, EMAIL_FORM, requireScalarBody, rejectInvalid };
