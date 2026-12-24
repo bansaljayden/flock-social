@@ -27,19 +27,15 @@ const FACT_SOURCES = new Set([
   'table_sensor',
 ]);
 
-// Sources that are the owner's own testimony.
 const OWNER_SOURCES = new Set(['intake', 'owner_report']);
 const OWNER_ID_PREFIXES = ['intake_', 'owner_'];
 
 const CORPUS_AS_OF = '2026-05-18 (corpus frozen, collected spring 2026)';
 
-// How near an event has to be for the events card.
 const EVENT_RADIUS_KM = 1.0;
 
-// How many days may clear the 85% band before the band has told us nothing.
 const FLAT_CURVE_MIN_DAYS = 6;
 
-// The anchor enum, in words an owner would recognise.
 const ANCHOR_WORDS = Object.freeze({
   stadium_arena: 'a stadium or arena',
   college_campus: 'a college campus',
@@ -54,7 +50,6 @@ const ANCHOR_WORDS = Object.freeze({
   shopping_center: 'a shopping center',
 });
 
-// Which anchors a ticketed-events feed can even see.
 const TICKETED_ANCHORS = new Set(['stadium_arena', 'theater_music_hall']);
 
 function anchorWords(types) {
@@ -72,7 +67,6 @@ function assertCleanCopy(text, where) {
   }
 }
 
-// assertCleanCopy above guards copy WE wrote.
 const EXTERNAL_TEXT_MAX = 80;
 const DASH_CODEPOINTS = new Set([0x2012, 0x2013, 0x2014, 0x2015, 0x2212]);
 function isControlCp(cp) {
@@ -101,7 +95,6 @@ function externalText(value, { max = EXTERNAL_TEXT_MAX } = {}) {
   // The ellipsis is three characters and counts against the cap: the point of
   // the cap is the byte count that reaches the prompt, not a tidy number.
   if (s.length > max) s = `${s.slice(0, max - 3).trimEnd()}...`;
-  // Whatever survives has to be printable inside our own copy without throwing.
   for (const banned of BANNED_COPY) {
     if (DASH_CODEPOINTS.has(banned.codePointAt(0))) continue; // normalised above
     if (s.toLowerCase().includes(banned)) {
@@ -112,13 +105,8 @@ function externalText(value, { max = EXTERNAL_TEXT_MAX } = {}) {
   return s || null;
 }
 
-// Three intake columns are free text a PERSON typed: event_note, anchor_note and quirks
-// (validators/venueIntake.js INTAKE_TEXT_FIELDS).
-
-// Caps for the PROMPT, not for the column.
 const OWNER_TEXT_MAX = Object.freeze({ event_note: 120, anchor_note: 200, quirks: 400 });
 
-/** Fenced and screened owner prose, or null when there is nothing safe to print. */
 function ownerText(value, max) {
   const fenced = externalText(value, { max });
   if (!fenced) return null;
@@ -126,10 +114,6 @@ function ownerText(value, max) {
   return fenced;
 }
 
-/**
- * One owner-typed column, resolved into either prose or the refusal that explains its
- * absence.
- */
 function ownerProse(raw, max, { promptId, promptReason, promptUnlock }) {
   const text = ownerText(raw, max);
   if (text) return { text, refusal: null };
@@ -149,9 +133,6 @@ function ownerProse(raw, max, { promptId, promptReason, promptUnlock }) {
   };
 }
 
-// ─── Fact and refusal constructors ───────────────────────────────────────────
-
-/** The only way a fact exists. */
 function makeFact(input) {
   if (!input || typeof input !== 'object') throw new TypeError('fact: not an object');
   const { id, value, source, asOf } = input;
@@ -175,8 +156,6 @@ function makeFact(input) {
     }
     fact.from = [...input.from];
   }
-  // See "The owner's own prose" above: this flag is what keeps a sentence a person typed
-  // out of the placeholder grammar.
   if (input.textOnly === true) {
     if (!OWNER_SOURCES.has(source)) {
       throw new TypeError(`fact ${id}: only the owner's own testimony can be owner prose (source "${source}")`);
@@ -204,7 +183,6 @@ function makeFact(input) {
   return Object.freeze(fact);
 }
 
-/** Refusals are data, with the same construction discipline as facts. */
 function makeRefusal({ id, reason, whatWouldUnlock }) {
   if (typeof id !== 'string' || !id) throw new TypeError('refusal: id required');
   if (typeof reason !== 'string' || !reason) throw new TypeError(`refusal ${id}: reason required`);
@@ -218,28 +196,18 @@ function makeRefusal({ id, reason, whatWouldUnlock }) {
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
-// ─── Corpus gating ───────────────────────────────────────────────────────────
-
-/** Null when model-backed facts may be built, otherwise the refusal to show in their place. */
 function corpusGate(profile) {
   if (venueCorpus.hasModelBackedData(profile)) return null;
   const status = profile?.corpus_status;
   return makeRefusal({
     id: 'refuse_no_baseline',
     reason: venueCorpus.corpusSummary(profile),
-    // The path is the only thing this field owes them.
     whatWouldUnlock: status === 'venue_only'
       ? 'Crowd history for this venue. Collecting it is on our side, not something you can do.'
       : 'Your own slider readings build history for your venue, and that does not depend on us.',
   });
 }
 
-// ─── Context ─────────────────────────────────────────────────────────────────
-
-/**
- * One profile read (intake columns + corpus columns) plus the ml_venues row when the
- * venue is in the corpus.
- */
 async function getVenueContext(userId) {
   const { rows } = await pool.query(
     `SELECT user_id, google_place_id, verified, verification_requested_at, business_name, updated_at,
@@ -307,8 +275,6 @@ async function venuePosition(ctx, userId, { fromListing = true } = {}) {
   }
 }
 
-// ─── Clock helpers ───────────────────────────────────────────────────────────
-
 const ZONE_FORMATTERS = new Map();
 const ZONE_FORMATTERS_KEPT = 64;
 function zoneFormatter(timeZone) {
@@ -347,7 +313,6 @@ const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 // labels the cards print and the answers Roost writes say an hour one way.
 const { spokenClock } = require('./clockWords');
 
-// hour12 above takes a bare hour.
 function clockTime(value) {
   const m = /^(\d{1,2}):([0-5]\d)/.exec(String(value === null || value === undefined ? '' : value).trim());
   if (!m) return null;
@@ -374,7 +339,6 @@ function shortDate(value) {
   return d.toLocaleDateString('en-US', opts);
 }
 
-/** The venue-shaped object mlPredictor.predictBusyness scores from. */
 function venueForScoring(ctx, now = new Date()) {
   const m = ctx.mlVenue;
   if (!m) return null;
@@ -393,7 +357,6 @@ function venueForScoring(ctx, now = new Date()) {
   };
 }
 
-/** The venue's "today", server-Date shaped, per the /intelligence idiom. */
 function venueBaseDate(utcOffsetMinutes, now) {
   const clock = crowdEngine.venueLocalNow(utcOffsetMinutes, now);
   const localDay = clock ? clock.day : now.getDay();
@@ -431,7 +394,6 @@ function venueToday(ctx, { now = new Date() } = {}) {
   }
   return today ? { ...today } : null;
 }
-// A context is one request's (getVenueContext), so its entries go when it does.
 const TODAY_READ = new WeakMap();
 
 const intakeAsOf = (profile) =>
@@ -481,7 +443,6 @@ async function fetchBaselineCurve(placeId, ctx = null) {
     .filter((r) => Number.isFinite(r.day) && Number.isFinite(r.hour) && Number.isFinite(r.baseline));
 }
 
-/** Hours with any recorded activity, per weekday (0=Sunday), ascending. */
 function openHoursByDay(curve) {
   const days = Array.from({ length: 7 }, () => []);
   for (const r of curve) {
@@ -514,7 +475,6 @@ function afterMidnightNote(weekday) {
   return `This peak is in the small hours, early on ${next}. It belongs to ${weekday} night.`;
 }
 
-/** The curve's own busiest hour per weekday, or null where nothing registers. */
 function busiestHourByDay(curve) {
   const best = Array.from({ length: 7 }, () => null);
   for (const r of curve) {
@@ -524,7 +484,6 @@ function busiestHourByDay(curve) {
   return best.map((b) => (b ? b.hour : null));
 }
 
-/** The strongest scored day in a week-ahead fact list, or null. */
 function strongestPeak(entries) {
   let best = null;
   for (const f of entries) {
@@ -536,7 +495,6 @@ function strongestPeak(entries) {
   return best;
 }
 
-/** Mean of the positive baseline hours per weekday: the day's typical strength. */
 function dayMeans(curve) {
   const sums = Array.from({ length: 7 }, () => ({ total: 0, n: 0 }));
   // A night's small hours count toward the night they carry on, so a club's
@@ -552,7 +510,6 @@ function dayMeans(curve) {
   return sums.map((s, day) => (s.n > 0 ? { day, mean: s.total / s.n } : null)).filter(Boolean);
 }
 
-// ─── Card 1: Week ahead ──────────────────────────────────────────────────────
 function weekAheadSourceNote(numberSource) {
   if (typeof numberSource !== 'string') return null;
   const reading = /^live_reading_([1-9]|1[0-2])h$/.exec(numberSource);
@@ -587,8 +544,6 @@ async function buildWeekAhead(ctx, { now = new Date(), userId, nightInProgress =
     venue.location.latitude, venue.location.longitude, { userId }
   ).catch(() => null);
   const base = venueBaseDate(venue.utcOffsetMinutes, now);
-  // Cards 2 and 3 read this same curve later in the same request. ctx carries
-  // the memo that makes all of that one query.
   const curve = await fetchBaselineCurve(ctx.profile.google_place_id, ctx);
   const openByDay = openHoursByDay(curve);
   // The venue's own clock, or the server's when the venue has no zone on file, the same
@@ -605,7 +560,6 @@ async function buildWeekAhead(ctx, { now = new Date(), userId, nightInProgress =
     const date = day.toISOString().slice(0, 10);
     const weekday = WEEKDAY_NAMES[day.getDay()];
 
-    // The venue's own hours for this weekday.
     const lastNight = new Set(nightTailHours(openByDay, day.getDay()));
     const scanHours = [
       ...openByDay[day.getDay()].filter((h) => !lastNight.has(h)).map((h) => ({ h, afterMidnight: false })),
@@ -637,7 +591,6 @@ async function buildWeekAhead(ctx, { now = new Date(), userId, nightInProgress =
             score: Number(r.score), hour: h, afterMidnight,
             method: r.predictionMethod || 'rule_engine',
             modelVersion: r.modelVersion || null,
-            // Null with both switches off.
             numberSource: crowdEngine.describeServedArithmetic(r),
           };
         }
@@ -664,7 +617,6 @@ async function buildWeekAhead(ctx, { now = new Date(), userId, nightInProgress =
     }
 
     const support = crowdEngine.describePredictionSupport('ml', 0);
-    // Nothing is added with both switches off.
     const servedNote = weekAheadSourceNote(peak.numberSource);
     const note = [servedNote, peak.afterMidnight ? afterMidnightNote(weekday) : null].filter(Boolean).join(' ');
     out.push(makeFact({
@@ -709,7 +661,6 @@ function kindForecastPeakLabel({ weekday, hour, score, afterMidnight = false }) 
 
 const FITTING_SCANS = new Set(['hours', 'kind']);
 
-/** True for a card Roost may read: drawn, dated, and read on hours the venue keeps. */
 function readableCard(intel) {
   return Boolean(intel) && typeof intel === 'object' && intel.available === true
     && FITTING_SCANS.has(intel.scanFrom)
@@ -763,7 +714,6 @@ function projectionFacts(intel, { hourOf = null } = {}) {
   return days.map((day) => kindForecastFact(day, intel.generatedAt));
 }
 
-/** refused a venue with no crowd history while the dashboard drew today's peak above it. */
 function todayProjectionFacts(intel, { hourOf = null } = {}) {
   if (!readableCard(intel) || !intel.today) return [];
   const readHour = cardHourReader(hourOf);
@@ -811,22 +761,16 @@ async function buildWeekProjection(ctx, { userId } = {}) {
   return card ? projectionFacts(card.intel, { hourOf: card.hourOf }) : [];
 }
 
-/**
- * Today on that card, as one fact, or [] when there is nothing to read
- * (todayProjectionFacts).
- */
 async function buildTodayProjection(ctx, { userId } = {}) {
   const card = await readCard(ctx, userId);
   return card ? todayProjectionFacts(card.intel, { hourOf: card.hourOf }) : [];
 }
 
-/** The venue's own today on the card ('YYYY-MM-DD'), or null. */
 function cardTodayDate(intel) {
   const date = intel && intel.today && intel.today.date;
   return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
 }
 
-/** The dates the card's listed hours have the venue closed, today's first. */
 function cardClosedDates(intel) {
   if (!intel || typeof intel !== 'object') return [];
   return [intel.today, ...(Array.isArray(intel.week) ? intel.week : [])]
@@ -852,7 +796,6 @@ async function buildCardProjection(ctx, { userId } = {}) {
 const WEEKEND_CLOSED_ID = 'weekend_closed';
 const NEXT_WEEKEND_NOTE = 'This day is in next weekend, not this one.';
 
-/** A day of next weekend, as a block carries it. */
 function nextWeekendDay(fact) {
   return { ...fact, note: [fact.note, NEXT_WEEKEND_NOTE].filter(Boolean).join(' ') };
 }
@@ -867,7 +810,6 @@ function isBesideAnswer(fact) {
   return Boolean(fact) && typeof fact.note === 'string' && fact.note.includes(BESIDE_ANSWER_NOTE);
 }
 
-/** True for a day marked as next weekend's (nextWeekendDay). */
 function isNextWeekendDay(fact) {
   return Boolean(fact) && typeof fact.note === 'string' && fact.note.includes(NEXT_WEEKEND_NOTE);
 }
@@ -883,7 +825,6 @@ function weekendRangeWords(from, through) {
     : `${MONTH_SHORT[fm - 1]} ${fd} to ${MONTH_SHORT[tm - 1]} ${td}`;
 }
 
-/** A day of the coming weekend (`range`, weekendRangeWords), asked about as next weekend. */
 function comingWeekendDay(fact, range) {
   return {
     ...fact,
@@ -892,7 +833,6 @@ function comingWeekendDay(fact, range) {
   };
 }
 
-/** True for a day marked as the coming weekend's (comingWeekendDay). */
 function isComingWeekendDay(fact) {
   return Boolean(fact) && typeof fact.comingWeekend === 'string' && fact.comingWeekend.length > 0;
 }
@@ -903,7 +843,6 @@ const joinDays = (days) => (days.length < 3 ? days.join(' and ') : `${days.slice
 // card, or the venue's own curve.
 const shutWho = (listing) => (listing ? 'Your Google listing has you closed' : "Your Google profile's curve shows no activity");
 
-/** The fact that a weekend has nothing open. */
 function weekendClosedFact({ listing, scope, todayIn = false, afterTonight = false, weekdays = [], range = null, from, through, asOf }) {
   let when = 'this weekend';
   if (scope === 'next') when = `on ${joinDays(weekdays)} next weekend`;
@@ -924,7 +863,6 @@ function weekendClosedFact({ listing, scope, todayIn = false, afterTonight = fal
 
 const TODAY_CLOSED_ID = 'today_closed';
 
-/** The fact that the venue is shut today, on `date`, by its listing or its own curve. */
 function todayClosedFact({ listing, date, asOf, afterTonight = false }) {
   return makeFact({
     id: TODAY_CLOSED_ID,
@@ -994,7 +932,6 @@ function ownerStreetContext(ctx, now) {
       asOf,
       label: `You told us what is next to you: ${anchorWords(anchors)}.`,
     }));
-    // The honest limit of the events card, computed from what the owner told us.
     const unlisted = anchors.filter((t) => !TICKETED_ANCHORS.has(t));
     if (unlisted.length) {
       out.push(makeFact({
@@ -1031,13 +968,11 @@ function ownerStreetContext(ctx, now) {
   return out;
 }
 
-// The team names joined the way the card's chip joins them.
 function teamList(teams) {
   if (teams.length === 1) return teams[0];
   return `${teams.slice(0, -1).join(', ')} and ${teams[teams.length - 1]}`;
 }
 
-// Tonight's game night as facts: one, or none.
 async function gameNightFacts(lat, lng, now) {
   let game = null;
   try {
@@ -1065,12 +1000,9 @@ async function gameNightFacts(lat, lng, now) {
   })];
 }
 
-// ─── Card 2: Around you this week ────────────────────────────────────────────
-// The hour the street is checked at on a day the venue's own curve names none.
 const EVENT_PROBE_FALLBACK_HOUR = 19;
 async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = true } = {}) {
   const m = ctx.mlVenue;
-  // The owner's own account of their street is built FIRST and returned on both paths.
   const street = ownerStreetContext(ctx, now);
   const spot = await venuePosition(ctx, userId, { fromListing });
   if (!spot) {
@@ -1096,7 +1028,6 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
   } catch { /* no curve is fine; the fallback hour covers it */ }
   const ownHours = probeHourByDay.some((h) => h != null);
 
-  // Events, one probe per day.
   if (!process.env.TICKETMASTER_API_KEY) {
     out.push(makeRefusal({
       id: 'refuse_events_unavailable',
@@ -1117,7 +1048,6 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
       const dayForDow = offset != null ? new Date(Date.UTC(y, mo, da + d)) : new Date(y, mo, da + d);
       const dow = offset != null ? dayForDow.getUTCDay() : dayForDow.getDay();
       const probeHour = probeHourByDay[dow] != null ? probeHourByDay[dow] : EVENT_PROBE_FALLBACK_HOUR;
-      // The probe hour on the venue's wall clock, expressed as a true instant.
       const instant = offset != null
         ? new Date(Date.UTC(y, mo, da + d, probeHour, 0) - offset * 60000)
         : new Date(y, mo, da + d, probeHour, 0);
@@ -1135,7 +1065,6 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
       const evDate = dayForDow.toISOString().slice(0, 10);
       const weekday = WEEKDAY_NAMES[dow];
       const distRounded = Math.round(dist * 10) / 10;
-      // The vendor's title, made safe to print and safe to put in a prompt.
       const evName = externalText(ev.nearestName);
       out.push(makeFact({
         id: `event_${evDate}`,
@@ -1160,8 +1089,6 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
         whatWouldUnlock: 'The listings feed answering again. This is usually transient and nothing on your side is missing.',
       }));
     } else if (!sawEvent) {
-      // The refusal path above already refuses to summarise days nobody asked about; this
-      // is the same rule applied to the hours.
       out.push(makeFact({
         id: 'no_listed_events',
         value: {
@@ -1179,12 +1106,10 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
     }
   }
 
-  // Tonight's game, as a schedule fact (services/gameNights.js, the card's own line).
   out.push(...(await gameNightFacts(lat, lng, now)));
 
   out.push(...street);
 
-  // The weekend weather line: Friday, Saturday, Sunday from the daily forecast.
   const forecast = await weatherService.getForecast(lat, lng, { userId }).catch(() => null);
   if (!forecast || !Array.isArray(forecast)) {
     out.push(makeRefusal({
@@ -1199,7 +1124,6 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
       if (dow !== 5 && dow !== 6 && dow !== 0) continue;
       const weekday = WEEKDAY_NAMES[dow];
       const temp = entry.temp != null && Number.isFinite(Number(entry.temp)) ? Math.round(Number(entry.temp)) : null;
-      // The weather vendor's phrase, same treatment as the event title.
       const conditions = externalText(entry.conditions, { max: 40 });
       out.push(makeFact({
         id: `weather_${entry.date}`,
@@ -1216,10 +1140,8 @@ async function buildAroundYou(ctx, { now = new Date(), userId, fromListing = tru
   return out;
 }
 
-// Days are stored lower case; a label prints them as names.
 const dayNames = (days) => days.map((d) => `${String(d).charAt(0).toUpperCase()}${String(d).slice(1)}`).join(', ');
 
-// Pure arithmetic over the 030 intake columns and the card-1 forecast.
 async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
   const p = ctx.profile;
   const asOf = intakeAsOf(p);
@@ -1228,7 +1150,6 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
   const peakFact = facts.find((f) => !isRefusal(f) && f.id && f.id.startsWith('peak_')) || null;
   const gateReason = corpusGate(p);
 
-  // kitchen_last_order vs projected peak — migration 030's flagship sentence.
   if (p.kitchen_last_order) {
     const kitchenClock = clockTime(p.kitchen_last_order) || p.kitchen_last_order;
     const kitchenFact = makeFact({
@@ -1241,7 +1162,6 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     out.push(kitchenFact);
     if (peakFact) {
       const kitchenHour = Number(String(p.kitchen_last_order).slice(0, 2));
-      // And its minutes ('HH:MM', validators/venueIntake.js).
       const kitchenMinutes = kitchenHour * 60 + (Number(String(p.kitchen_last_order).slice(3, 5)) || 0);
       const { peakHour, weekday, date, afterMidnight } = peakFact.value;
       // Roost serves every venue type, so the arithmetic must survive both.
@@ -1282,7 +1202,6 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     }));
   }
 
-  // owner_busy_nights (the 030 column name) vs the venue's own Google-derived curve.
   const ownerBusyDays = Array.isArray(p.owner_busy_nights) ? p.owner_busy_nights : null;
   if (ownerBusyDays && ownerBusyDays.length) {
     const beliefFact = makeFact({
@@ -1294,8 +1213,6 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
     });
     out.push(beliefFact);
     if (!gateReason) {
-      // The same curve cards 1 and 2 read, answered from the memo on ctx. `p`
-      // is ctx.profile, so this is this venue's own week, not a neighbour's.
       const means = dayMeans(await fetchBaselineCurve(p.google_place_id, ctx));
       if (means.length) {
         const best = Math.max(...means.map((r) => r.mean));
@@ -1466,7 +1383,6 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
   return out;
 }
 
-// Last 7 days of venue_owner_reports beside served_predictions for the same days.
 async function buildReadingsVsServed(ctx) {
   const p = ctx.profile;
   const tz = venueTimeZone(ctx);
