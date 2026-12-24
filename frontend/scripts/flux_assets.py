@@ -38,7 +38,6 @@ RENDERS = {
     "flux-inside": 520,
     "flux-back": 520,
     "flux-arm": 520,
-    "flux-below": 520,
     **{f"flux-step{i}": 700 for i in range(2, 8)},
 }
 
