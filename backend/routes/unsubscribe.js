@@ -1,5 +1,4 @@
-// The address-keyed unsubscribe link. Two verbs, and which one writes is the
-// whole point, exactly as in routes/venueDigest.js.
+// GET draws the page and only POST writes, as in routes/venueDigest.js.
 const express = require('express');
 const router = express.Router();
 const { query, validationResult } = require('express-validator');
@@ -67,8 +66,7 @@ const LOCATION_SHARE = {
   detail: 'location share stop link',
 };
 
-// The email a friend request, a plan invite or an answer to a plan sends when the account has no phone to
-// ring.
+// Sent when the account has no phone to ring.
 const ACTIVITY = {
   ask: [
     'Stop these emails to this address?',
@@ -120,8 +118,7 @@ function recordOptOut(copy) {
       }
       const ok = await suppress(address, 'unsubscribe', copy.detail);
       if (!ok) {
-        // The write is the whole point of this verb, so a failed one must not answer with
-        // the page that says it worked.
+        // A failed write must not say it worked.
         console.error('[unsubscribe] could not record the opt-out for', maskAddress(address));
         return res.status(500).type('html').send(page(
           'We could not save that',
