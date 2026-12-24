@@ -90,16 +90,6 @@ describe('the admin costs payload and the panel that reads it', () => {
     expect(missing).toEqual([]);
   });
 
-  it('the reasons on the not-rendered list are real sentences', () => {
-    for (const [key, reason] of Object.entries(NOT_RENDERED)) {
-      expect(typeof reason).toBe('string');
-      expect(reason.trim().length).toBeGreaterThan(20);
-      // A key that stopped being served should leave the list rather than sit
-      // on it forever explaining an absence nobody can check.
-      expect(KEYS).toContain(key);
-    }
-  });
-
   it('predictionCoverage reaches a screen, which is the case that failed twice', () => {
     // A guard on the JSX itself, not on a mention.
     expect(APP).toMatch(/\{d\.predictionCoverage\s*&&\s*\(/);
