@@ -3,9 +3,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 
+const { guestRow, guestVote } = require('./helpers/toPlanRows');
 const { realDb } = require('./helpers/toRealDb');
 
 // Everything that touches the database is required lazily inside test.before() so it
@@ -16,7 +16,6 @@ process.env.NODE_ENV = 'test';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
 let pool;
-let base;
 let runFlockCompletionSweep;
 let carryGuestVote;
 let signUserToken;
@@ -24,29 +23,8 @@ let seq = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function call(method, url, { token, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request(base + url, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
-      });
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+const call = (method, url, { token, body } = {}) => (
+  db.call(method, url, body, token ? { authorization: `Bearer ${token}` } : {}));
 
 async function mkUser(name, { banned = false } = {}) {
   seq += 1;
@@ -89,23 +67,6 @@ async function memberVote(flockId, user, venue, minutesAgo = 0) {
   );
 }
 
-async function guestRow(flockId, name, status = 'in') {
-  const { rows } = await pool.query(
-    'INSERT INTO guest_rsvps (flock_id, name, status) VALUES ($1, $2, $3) RETURNING id, guest_token',
-    [flockId, name, status]
-  );
-  return rows[0];
-}
-
-// A guest vote cast `minutesAgo` minutes ago (guest_votes.created_at is zoned).
-async function guestVote(flockId, guest, venue, minutesAgo = 0) {
-  await pool.query(
-    `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name, created_at)
-     VALUES ($1, $2, $3, NOW() - make_interval(mins => $4::int))`,
-    [flockId, guest.id, venue, minutesAgo]
-  );
-}
-
 const votesOf = async (flockId, user) => (await pool.query(
   'SELECT venue_name FROM venue_votes WHERE flock_id = $1 AND user_id = $2 ORDER BY venue_name',
   [flockId, user.id]
@@ -140,7 +101,7 @@ test.before(async () => {
   app.use('/api/flocks', require('../routes/flocks'));
   app.use('/api/guest', require('../routes/guest').router);
   app.use('/api/flocks', require('../routes/venues'));
-  base = await db.serve(app);
+  await db.serve(app);
 });
 
 test.after(() => db.stop(pool));
@@ -204,8 +165,8 @@ test('a newer guest pick replaces the member\'s older vote for another venue', a
   const flockId = await mkFlock(host);
   await addMember(flockId, sam, 'accepted');
   await memberVote(flockId, sam, 'Old Place', 60);
-  const g = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g, 'New Place', 1);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g, 'New Place', 1);
 
   const out = await carry(flockId, sam, [g.id]);
   assert.deepStrictEqual(out, { venueName: 'New Place', moved: true });
@@ -217,8 +178,8 @@ test('an older guest pick does not overwrite a vote the member cast since', asyn
   const sam = await mkUser('Sam Five');
   const flockId = await mkFlock(host);
   await addMember(flockId, sam, 'accepted');
-  const g = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g, 'Link Pick', 90);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g, 'Link Pick', 90);
   await memberVote(flockId, sam, 'App Pick', 5);
 
   const out = await carry(flockId, sam, [g.id]);
@@ -233,14 +194,14 @@ test('a guest pick fills an empty ballot, and the same venue is not doubled', as
   const flockId = await mkFlock(host);
   await addMember(flockId, sam, 'accepted');
   await addMember(flockId, ada, 'accepted');
-  const g1 = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g1, 'Kome', 1);
+  const g1 = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g1, 'Kome', 1);
   assert.deepStrictEqual(await carry(flockId, sam, [g1.id]), { venueName: 'Kome', moved: true });
   assert.deepStrictEqual(await votesOf(flockId, sam), ['Kome']);
 
   await memberVote(flockId, ada, 'Kome', 30);
-  const g2 = await guestRow(flockId, 'Ada');
-  await guestVote(flockId, g2, 'Kome', 1);
+  const g2 = await guestRow(pool, flockId, 'Ada');
+  await guestVote(pool, flockId, g2, 'Kome', 1);
   assert.deepStrictEqual(await carry(flockId, ada, [g2.id]), { venueName: 'Kome', moved: true });
   assert.deepStrictEqual(await votesOf(flockId, ada), ['Kome'], 'already held: still one row');
 });
@@ -251,8 +212,8 @@ test('a plan that is over takes no carried vote and keeps the one it had', async
   const flockId = await mkFlock(host, { status: 'cancelled' });
   await addMember(flockId, sam, 'accepted');
   await memberVote(flockId, sam, 'Old Place', 60);
-  const g = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g, 'New Place', 1);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g, 'New Place', 1);
 
   const out = await carry(flockId, sam, [g.id]);
   // `closed` is what tells a join to take its hide back with it: a row hidden
@@ -276,12 +237,12 @@ test('the link, the app and momentum count the same voters and name the same lea
   await memberVote(flockId, cy, 'Ramen');
   await memberVote(flockId, di, 'Ramen');
   // Two guests who said they cannot come, and one who is coming.
-  const out1 = await guestRow(flockId, 'Out One', 'out');
-  const out2 = await guestRow(flockId, 'Out Two', 'out');
-  const going = await guestRow(flockId, 'Going', 'in');
-  await guestVote(flockId, out1, 'Ramen');
-  await guestVote(flockId, out2, 'Ramen');
-  await guestVote(flockId, going, 'Ramen');
+  const out1 = await guestRow(pool, flockId, 'Out One', 'out');
+  const out2 = await guestRow(pool, flockId, 'Out Two', 'out');
+  const going = await guestRow(pool, flockId, 'Going', 'in');
+  await guestVote(pool, flockId, out1, 'Ramen');
+  await guestVote(pool, flockId, out2, 'Ramen');
+  await guestVote(pool, flockId, going, 'Ramen');
   const token = `PlanFlowLink${flockId}abcdefgh`;
   await pool.query('INSERT INTO flock_invite_links (token, flock_id, created_by) VALUES ($1, $2, $3)', [token, flockId, ava.id]);
 
@@ -321,9 +282,9 @@ test('accepting the in-app invite retires this plan\'s guest row, carries its vo
   await addMember(flockId, uma, 'invited');
   // Answered under the account's whole name: the only answer this door may
   // take as hers (utils/guestRsvp.js; planFlowLocks.test.js runs the rest).
-  const here = await guestRow(flockId, 'Uma Nine');
-  await guestVote(flockId, here, 'Kome', 1);
-  const elsewhere = await guestRow(otherFlock, 'Uma Nine');
+  const here = await guestRow(pool, flockId, 'Uma Nine');
+  await guestVote(pool, flockId, here, 'Kome', 1);
+  const elsewhere = await guestRow(pool, otherFlock, 'Uma Nine');
 
   const res = await call('POST', `/api/flocks/${flockId}/join`, {
     token: uma.token,
@@ -349,7 +310,7 @@ test('an accept the server refuses retires nothing', async () => {
   await addMember(flockId, vic, 'invited');
   // Under the account's whole name, so the only thing refusing it is the
   // closed plan.
-  const g = await guestRow(flockId, 'Vic Ten');
+  const g = await guestRow(pool, flockId, 'Vic Ten');
 
   const res = await call('POST', `/api/flocks/${flockId}/join`, { token: vic.token, body: { guestTokens: [g.guest_token] } });
   assert.strictEqual(res.status, 409, JSON.stringify(res.body));
@@ -1009,7 +970,7 @@ test('every way in records the account that joined on the answer it retires', as
   // Accepting the invite inside the app.
   const invited = await mkUser('Ivy Stone');
   await addMember(fresh.flockId, invited, 'invited');
-  const g = await guestRow(fresh.flockId, 'Ivy Stone');
+  const g = await guestRow(pool, fresh.flockId, 'Ivy Stone');
   const accepted = await call('POST', `/api/flocks/${fresh.flockId}/join`, { token: invited.token, body: { guestTokens: [g.guest_token] } });
   assert.strictEqual(accepted.status, 200, JSON.stringify(accepted.body));
   assert.deepStrictEqual(await retiredBy(g.guest_token), { is_hidden: true, retired_user_id: invited.id });
@@ -1413,7 +1374,7 @@ test('an identity another plan\'s row already holds is not borrowed: the new row
   const host = await mkUser('Host TwentySeven');
   const elsewhere = await mkFlock(host, { hoursFromNow: 24 });
   const here = await mkFlock(host, { hoursFromNow: 24 });
-  const theirs = await guestRow(elsewhere, 'Jo');
+  const theirs = await guestRow(pool, elsewhere, 'Jo');
   const link = await mkLinkRow(here, host, { revoked: false, expiresInDays: 10 });
 
   const r = await sayAs(link, { name: 'Kit', status: 'in', guestToken: theirs.guest_token });
