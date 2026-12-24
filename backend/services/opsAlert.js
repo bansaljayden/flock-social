@@ -1,4 +1,3 @@
-// Meanwhile the alarms with the most user-visible consequences reached nobody at all.
 const pool = require('../config/database');
 // Held as a module object, not destructured: tests replace sendEmail on the
 // module, and a destructured copy would keep calling the original.

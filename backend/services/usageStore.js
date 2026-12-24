@@ -88,7 +88,6 @@ function persist(row) {
   scheduleFlush();
 }
 
-/** Write whatever is waiting now. Shutdown calls this before the pool closes. */
 async function flushNow() {
   if (flushTimer) {
     clearTimeout(flushTimer);
@@ -114,7 +113,6 @@ function schedulePrune() {
   if (pruneTimer.unref) pruneTimer.unref();
 }
 
-/** Load this period's rows into the meters and turn writes on. */
 async function hydrate() {
   if (enabled) return true;
   const month = monthKey();
@@ -157,7 +155,6 @@ function isEnabled() {
   return enabled;
 }
 
-// Tests only. Production never turns persistence back off.
 function __reset() {
   enabled = false;
   pending.clear();

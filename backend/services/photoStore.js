@@ -8,7 +8,6 @@ const { recordJobRun } = require('../utils/serverFault');
 
 const PHOTO_SKU = RATES.places.skus.photos;
 
-// Everything else is derived from it.
 const PHOTO_BUDGET_USD_PER_YEAR = (() => {
   const raw = Number(process.env.PHOTO_BUDGET_USD_PER_YEAR);
   // A misconfigured env var must not silently become a bigger bill or a dark product.
@@ -38,7 +37,6 @@ function photoCacheKey(photoRef, maxWidth) {
 }
 
 
-/** Read one cached photo, or null. */
 async function readStoredPhoto(cacheKey) {
   try {
     const r = await pool.query(
@@ -61,7 +59,6 @@ async function readStoredPhoto(cacheKey) {
   }
 }
 
-/** Write one photo through to Postgres. */
 async function writeStoredPhoto(cacheKey, { buffer, contentType }) {
   try {
     await pool.query(
@@ -81,7 +78,6 @@ async function writeStoredPhoto(cacheKey, { buffer, contentType }) {
   }
 }
 
-/** Delete everything past the TTL. */
 async function prunePhotoStore() {
   try {
     const r = await pool.query(
@@ -141,7 +137,6 @@ function logOncePerHour(reason, line) {
   console.warn(line);
 }
 
-/** Charge one billable Google photo fetch, or refuse. */
 async function chargePhotoFetch() {
   let r;
   try {
@@ -204,7 +199,6 @@ async function refundPhotoFetch(day) {
   }
 }
 
-/** Non-consuming read for the admin cost panel and for tests. */
 async function photoSpendStatus() {
   const r = await pool.query(
     `SELECT

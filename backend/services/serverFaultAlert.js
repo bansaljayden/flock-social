@@ -1,4 +1,3 @@
-// The threshold and its reason live beside the counter in utils/serverFault.js.
 const {
   serverFaultStatus,
   jobStatus,
@@ -72,7 +71,6 @@ function jobBody(stalled, now) {
   return lines.join('\n');
 }
 
-/** Read the fault window and the job table, and alert on either. */
 async function runServerFaultAlert(inputs = {}) {
   const out = { faults: null, jobs: null };
   try {
