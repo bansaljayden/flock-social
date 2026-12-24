@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -397,7 +395,6 @@ test('every Birdie hour is hedged by its own engine and says which one scored it
   }
   assert.strictEqual(methods.size, 2, 'both engines were exercised');
 });
-
 
 test('the coordinate read keeps 0 and drops only what is missing', () => {
   const { venueCoordinate } = I;

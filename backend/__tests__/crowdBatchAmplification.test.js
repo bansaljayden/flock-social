@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -162,7 +160,6 @@ function resetAll() {
   _internals.__resetEventBudget();
 }
 
-
 test('two batch requests differing only in the 4th decimal of lat share one cache entry and one upstream call', async () => {
   resetAll();
 
@@ -227,7 +224,6 @@ test('bucketing changes the cache key, never which venues are answered', async (
   assert.strictEqual(tmCalls.length, 2,
     'two venues a thousand kilometres apart are still two different questions');
 });
-
 
 test('one account cannot exhaust the process-wide event budget', () => {
   const { EVENT_DAILY_BUDGET, EVENT_USER_DAILY, EVENT_USER_HOURLY, EVENT_CACHE_MAX } = _internals;
@@ -313,7 +309,6 @@ test('a cache HIT costs the caller nothing', async () => {
     'charging for a call we did not make masks the real burn rate (utils/placesBudget.js)');
 });
 
-
 test('a real batch request still receives event enrichment', async () => {
   resetAll();
   TM_EVENTS = [{
@@ -354,7 +349,6 @@ test('a real batch request still receives event enrichment', async () => {
   assert.match(tmCalls[0], /latlong=40\.75%2C-73\.99/,
     'the upstream query must use the bucketed coordinates, or the cache key and the call describe different places');
 });
-
 
 test('predictBusyness forwards the caller identity down to the event fetch', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');

@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -18,7 +17,6 @@ const SCAN = (() => {
   return m[0];
 })();
 
-
 test('the pre-event window is measured in UTC, not in the database session zone', () => {
   // The zone NAME is read in either case, and that is not laxity.
   assert.match(SCAN, /f\.event_time > \(NOW\(\) AT TIME ZONE '[Uu][Tt][Cc]'\)/,
@@ -36,7 +34,6 @@ test('the sweep and the completion sweep read the same column the same way', () 
     'services/flockSweep.js compares the same column and must resolve it the same way');
 });
 
-
 test('the scan is ordered by event time and limited, so one sweep cannot run into the next', () => {
   assert.match(SCAN, /ORDER BY f\.event_time/,
     'the soonest events are the ones a pre-event push is still useful for');
@@ -52,7 +49,6 @@ test('the limit counts outstanding work only, or the soonest flocks starve', () 
   assert.match(SCAN, /s\.alert_type = \$1/,
     'the exclusion is per alert type, not per flock, so a future second type is unaffected');
 });
-
 
 const CHECK_BODY = (() => {
   const m = /async function checkCrowdAlerts\(\) \{([\s\S]*?)\n\}/.exec(SRC);
@@ -81,7 +77,6 @@ test('nothing returns ahead of the passengers except the gate that makes them po
     + 'Give them their own timer in server.js first.'
   );
 });
-
 
 test('the per-flock body is wrapped, so a single failure does not end the sweep', () => {
   const m = /async function processFlockAlert\(flock\) \{\s*try \{/.exec(SRC);

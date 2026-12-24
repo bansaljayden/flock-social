@@ -89,7 +89,6 @@ test('a fractional-hour offset (India +330) still yields a coherent venue clock'
   assert.equal(clock.hour, 1);
 });
 
-
 function placeWithPerDayHours(offset) {
   // open hour is 8 + weekday, so each day's window is distinguishable.
   const periods = Array.from({ length: 7 }, (_, d) => ({

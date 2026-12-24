@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -165,7 +163,6 @@ function report({ place, day, hour, level = 3, userId }) {
   };
 }
 
-
 test('every venue in one batch is scored on its own wall clock, not the viewer\'s', async () => {
   const abroad = offsetForLocalHour(3);
   const far = offsetForLocalHour(14);
@@ -223,7 +220,6 @@ test('a client that sends junk for an offset is treated as sending none', async 
     }
   }
 });
-
 
 test('each venue\'s feedback lookup is keyed on the hour that venue was scored at', async () => {
   const res = await batch([
@@ -301,7 +297,6 @@ test('a body whose venues all lost their place ids asks Postgres nothing at all'
   assert.strictEqual(feedbackQuery(), undefined,
     'an empty tuple list is a round trip that can only return zero rows');
 });
-
 
 test('one venue that throws inside the predictor does not cost the batch its other scores', async () => {
   // /alternatives has always guarded each neighbour individually.

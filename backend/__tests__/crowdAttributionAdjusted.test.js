@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -194,7 +192,6 @@ function threeBusyReporters() {
   return [1, 2, 3].map((n) => ({ crowd_level: 3, predicted_score: READING, user_id: 7000 + n, created_at: filed }));
 }
 
-
 test('the card names a carried reading as the reading only while nothing adjusted it', async () => {
   const id = freshId('CARDPLAIN');
   const plain = await call('GET', `/api/crowd/${id}`);
@@ -260,7 +257,6 @@ test('the card with both switches off carries no source, whatever adjusted the n
   const owned = await call('GET', `/api/crowd/${ownedId}`);
   assert.ok(!('numberSource' in owned.body));
 });
-
 
 const ask = (id, uid) => executeTool('get_crowd_prediction', { place_id: id }, uid, { includeForecast: true });
 
@@ -356,7 +352,6 @@ test('Birdie\'s crowd rules agree with each other about what the crowd model mad
     for (const r of [tool[0], reports[0], method[0]]) assert.doesNotMatch(r, /—/, 'no em dash');
   }
 });
-
 
 const SWITCHED_OFF_HOUR_KEYS = ['hour', 'label', 'predictionMethod', 'score'];
 const keysOf = (o) => Object.keys(o).sort();
@@ -510,7 +505,6 @@ test('the venue dashboard names the served source and carries each hour\'s, and 
   assert.ok(!('numberSource' in off.body));
   assert.ok(off.body.todayHourly.every((h) => !('numberSource' in h) && !('liveReadings' in h)));
 });
-
 
 test('the strip carries what made each row\'s peak while a switch is on, and nothing with both off', async () => {
   HOURLY = mixedHour;
