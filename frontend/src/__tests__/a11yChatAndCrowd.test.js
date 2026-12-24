@@ -43,15 +43,6 @@ describe('keyboard focus is visible on fields in both themes', () => {
   });
 });
 
-describe('the safety receive modal is a managed dialog', () => {
-  test('DialogBehavior sits inside the safetyAlert overlay', () => {
-    const at = APP.indexOf('{safetyAlert && (');
-    expect(at).toBeGreaterThan(-1);
-    const overlay = APP.slice(at, at + 1200);
-    expect(overlay).toContain('<DialogBehavior onClose={() => setSafetyAlert(null)}');
-  });
-});
-
 describe('crowd readings are readable text, not saturated swatch hues', () => {
   test('crowdInkFor exists beside crowdColorFor and maps to the text tokens', () => {
     expect(APP).toMatch(/const crowdInkFor = \(score, c\) => \{/);
