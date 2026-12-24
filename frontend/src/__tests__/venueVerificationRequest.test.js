@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, waitFor } = require('@testing-library/react');
+const { blockFrom } = require('./helpers/tools.cjs');
 
 const VenueInsightCards = require('../components/VenueInsightCards').default;
 
@@ -74,37 +75,6 @@ describe('A request the server settles at once', () => {
     await waitFor(() => expect(screen.queryByText(UNVERIFIED_NOTE)).toBeNull());
   });
 });
-
-/* One brace-matched block starting at the first `{` at or after `from`, skipping strings and
-   comments (busyNowExpires.test.js's helper). */
-function blockFrom(source, from) {
-  if (from === -1) throw new Error('blockFrom: the block moved');
-  let i = source.indexOf('{', from);
-  let depth = 0;
-  while (i < source.length) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (ch === '/' && next === '/') { i = source.indexOf('\n', i); if (i === -1) break; continue; }
-    if (ch === '/' && next === '*') { const end = source.indexOf('*/', i + 2); i = end === -1 ? source.length : end + 2; continue; }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === '\\') { i += 2; continue; }
-        if (source[i] === quote) { i += 1; break; }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(source.indexOf('{', from), i + 1);
-    }
-    i += 1;
-  }
-  throw new Error('blockFrom: unterminated block');
-}
 
 describe('Everything read while unverified is read again once the venue is verified', () => {
   // The handler, the flocks-feed reader and the forecast's Try again, run as written against a
