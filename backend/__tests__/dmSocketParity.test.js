@@ -1,6 +1,7 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'dm-parity-test-secret';
 
@@ -19,15 +20,7 @@ const { registerHandlers, __resetRateLimiters } = require('../sockets/handlers')
 let calls = [];
 let routes = [];
 
-function dispatch(sql, params) {
-  calls.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, rows] of routes) {
-    if (re.test(sql)) {
-      return Promise.resolve({ rows: typeof rows === 'function' ? rows(params || []) : rows });
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 100)}`));
-}
+const dispatch = (sql, params) => answerSql(routes, calls, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({
