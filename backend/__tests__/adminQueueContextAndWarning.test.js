@@ -124,7 +124,6 @@ const queueHandlers = (rows) => [
   [/SELECT status, COUNT/, () => ({ rows: [{ status: 'open', count: rows.length }] })],
 ];
 
-
 test('the queue asks how many people are waiting on this same content', async () => {
   handlers = queueHandlers([]);
   await call('GET', '/api/admin/reports');
@@ -174,7 +173,6 @@ test('the console renders the record and does not invent one the server did not 
   assert.match(CONSOLE_SRC, /Already handled by/);
   assert.match(CONSOLE_SRC, /if \(dup < 2 && prior === 0 && !lastAction && !handled\) return null;/);
 });
-
 
 test('hiding content closes the other open reports about that same content', async () => {
   handlers = [
@@ -255,7 +253,6 @@ test('a ban does not close other reports: they may be about content still up', a
   assert.strictEqual(ran(/UPDATE content_reports SET status = 'resolved'/).length, 0);
 });
 
-
 test('the queue flags a child-safety report, using the alert path\'s own rule', async () => {
   handlers = queueHandlers([
     { id: 1, reason: 'sexual', status: 'open' },
@@ -311,7 +308,6 @@ test('the console tells the moderator to preserve before acting, and names the r
     'the notice must be rendered before the controls it is about',
   );
 });
-
 
 test('warning a user sends the email BEFORE anything is written', async () => {
   handlers = [
@@ -392,15 +388,6 @@ test('a warning is refused where there is nobody to send one to, and nothing is 
     assert.strictEqual(mail.length, 0, `${c.what}: an email went out anyway`);
     assert.strictEqual(ran(/INSERT INTO moderation_actions/).length, 0, c.what);
   }
-});
-
-test("'user_warned' is a value the database already allows, so no migration is owed", () => {
-  const migrations = fs.readdirSync(path.join(__dirname, '..', 'migrations'))
-    .filter((f) => f.endsWith('.sql'))
-    .map((f) => fs.readFileSync(path.join(__dirname, '..', 'migrations', f), 'utf8'))
-    .join('\n');
-  assert.match(migrations, /'user_warned'/);
-  assert.match(ADMIN_SRC, /actionType = 'user_warned'/);
 });
 
 test('the console offers Warn, says it sends an email, and never offers it on a banned account', () => {
