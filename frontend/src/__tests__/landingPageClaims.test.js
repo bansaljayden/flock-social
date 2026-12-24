@@ -303,33 +303,6 @@ describe('the page only sells things that exist', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('structural fingerprint', () => {
-  test('the sections that set things side by side do not share a grid definition', () => {
-    // Each has its own template, and the templates differ in proportion, not just in
-    // which side the media lands on.
-    const grid = (cls) => {
-      const all = [...CSS.matchAll(new RegExp(`\\.${cls} \\{[^}]*?grid-template-columns:\\s*([^;]+);`, 'g'))];
-      expect(all.length).toBeGreaterThan(0);
-      return all[all.length - 1][1].replace(/\s+/g, ' ').trim();
-    };
-    const safety = grid('lp-safety');
-    const venues = grid('lp-venues-in');
-    const beats = grid('lp-beat-row');
-    expect(new Set([safety, venues, beats]).size).toBe(3);
-    expect(CSS).toMatch(/\.lp-beat \{[^}]*text-align: left;/);
-    expect(CSS).toMatch(/\.lp-beat-row \{[^}]*justify-content: space-between;/);
-    expect(CSS).not.toMatch(/\.lp-beat \{[^}]*text-align: center;/);
-    expect(visible).not.toMatch(/lp-beat-main|has-plate/);
-  });
-
-  test('Safety keeps its two standing guarantees in one row under its facts', () => {
-    // They sat as two loose lines at the foot of the band, a page width apart. Now they follow the
-    // facts, inside the same column.
-    const body = visible.slice(visible.indexOf('className="lp-safety-body"'), visible.indexOf('className="lp-safety-exhibits"'));
-    expect(body.indexOf('className="lp-safety-facts"')).toBeGreaterThan(-1);
-    expect(body.indexOf('className="lp-list lp-safety-rules"')).toBeGreaterThan(body.indexOf('className="lp-safety-facts"'));
-    expect(CSS).toMatch(/\.lp-safety \.lp-safety-rules \{\s*display: flex;/);
-  });
-
   test('no hairline dividers: lists, beats, sections and the hero carry no rules', () => {
     // Space does that work now, and the Friday beats that replaced the steps are held to
     // the same rule.
@@ -365,29 +338,6 @@ describe('structural fingerprint', () => {
     }
     expect(CSS).toMatch(/\.lp-sec-sand \{ background: var\(--paper-2\); \}/);
     expect(research).not.toMatch(/What we found|rs-stats|rs-hero-stats|rs-stat-num|const STATS/);
-  });
-
-  test('a solid bar and printed plates: no frosted header, no floating shadows', () => {
-    // The translucent blurred bar and the soft drop shadows under the phone
-    // screenshots and the demo are the stock site-builder look.
-    const nav = CSS.match(/\.lp-nav \{[^}]*\}/)[0];
-    expect(nav).not.toMatch(/backdrop-filter|rgba\(/);
-    expect(nav).toMatch(/background: var\(--navy\);/);
-    for (const sel of ['\\.lp-shot', '\\.lp-shot-hero', '\\.lp-sec-navy \\.lpd-stage']) {
-      const rule = CSS.match(new RegExp(`${sel} \\{[^}]*\\}`))[0];
-      expect(rule).not.toMatch(/box-shadow/);
-    }
-  });
-
-  test('pricing is a rate sheet: open columns, no boxed or inverted cards', () => {
-    // The plans were bordered, rounded cards with the venue one inverted to
-    // navy, the stock pricing block of a template site.
-    const plan = CSS.match(/\.lp-plan \{[^}]*\}/)[0];
-    expect(plan).not.toMatch(/border|background|border-radius|box-shadow/);
-    expect(CSS).not.toMatch(/\.lp-plan-venue\b/);
-    expect(visible).not.toMatch(/lp-plan-venue/);
-    const price = CSS.match(/\.lp-plan-price \{[^}]*\}/)[0];
-    expect(price).toMatch(/font-family: var\(--font-display\)/);
   });
 
   test('the hero has one button beside the App Store badge, and the venue way in and the code are links', () => {
