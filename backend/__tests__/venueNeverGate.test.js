@@ -2,9 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const http = require('node:http');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-never-gate-test-secret';
 // So the billing switch does not warn about a missing admin on every read.
@@ -19,21 +20,7 @@ let handlers = [];
 let log = [];
 let planReads = 0;
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 160)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
-// POST /busy-now takes its rate limits and its insert under one advisory lock
-// on a client of its own.
-pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
+scriptPool(pool, () => ({ handlers, log }));
 
 // The slider's read side and its training-context capture live in services the
 // router holds as module objects, so they are replaced on the object.
@@ -54,15 +41,7 @@ app.set('io', null);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api/venue-profile', venueProfileRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 // A verified venue on the free plan, created after Roost had a price, so no
 // notice window holds anything open for it.
@@ -142,18 +121,6 @@ test.beforeEach(() => {
   log = [];
 });
 test.after(() => { delete process.env.VENUE_BILLING_ENABLED; });
-
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
 
 // Every owner route a free venue uses. None of them may read the plan.
 const NEVER_GATED = [

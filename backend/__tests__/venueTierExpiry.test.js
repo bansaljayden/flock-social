@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-tier-expiry-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -13,18 +14,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(String(sql).replace(/\s+/g, ' '))) {
-      const out = fn(params || [], String(sql));
-      if (out instanceof Error) return Promise.reject(out);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 200)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 const placesBudget = require('../utils/placesBudget');
 let budgetCharges = [];
@@ -68,22 +58,13 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -97,15 +78,7 @@ async function call(method, path, body, user) {
   const previous = CURRENT_USER;
   if (user) CURRENT_USER = user;
   try {
-    const res = await realFetch(base + path, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await res.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch { /* non-JSON */ }
-    return { status: res.status, body: json, text };
+    return await api.call(method, path, body);
   } finally {
     CURRENT_USER = previous;
   }
@@ -119,7 +92,6 @@ const HOUR = 3600000;
 const grantIs = (row) => [/FROM venue_profiles vp LEFT JOIN venue_subscriptions/, () => ({ rows: row ? [row] : [] })];
 const ctxIs = (row) => [/SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles/, () => ({ rows: row ? [row] : [] })];
 const VERIFIED_CTX = { id: 9, google_place_id: 'PLACE_A', verified: true };
-
 
 test('a grant that ran out is the free tier from the moment it ran out', () => {
   // 03:00 exactly. The comp is live at 02:59:59.999 and gone at 03:00:00.000,
@@ -205,7 +177,6 @@ test('an end date nobody can parse revokes rather than opens', () => {
       'free', `expires_at ${JSON.stringify(junk)} was read as "no end date"`);
   }
 });
-
 
 test('getVenueTier reads the grant and the cache in ONE query, by user id', async () => {
   // Grant resolution only applies while billing is on; off, every reader
@@ -368,7 +339,6 @@ test('the public statement consults no plan: no grant, no cached tier, no notice
   // The live-status list the gates share is still the service's own.
   assert.deepStrictEqual([...GRANT_LIVE_STATUS_LIST].sort(), ['active', 'past_due', 'trialing']);
 });
-
 
 const GRANT_SQL = /INSERT INTO venue_subscriptions/;
 const tierWrite = (row) => [/UPDATE venue_profiles SET tier/, () => ({

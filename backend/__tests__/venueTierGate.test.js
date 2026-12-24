@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-tier-gate-test-secret';
 // Set BEFORE requiring the router: venueDashboard captures the key at load, and
@@ -15,19 +16,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(String(sql).replace(/\s+/g, ' '))) {
-      const out = fn(params || [], String(sql));
-      if (out instanceof Error) throw out;
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 160)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 // The shared paid-Places budget. Destructured by venueDashboard at load, so it
 // must be replaced before the require below.
@@ -75,22 +64,13 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -101,18 +81,6 @@ test.beforeEach(() => {
   delete process.env.VENUE_BILLING_ENABLED;
 });
 
-async function call(method, path, body) {
-  const res = await realFetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const tierIs = (tier) => [/FROM venue_profiles vp LEFT JOIN venue_subscriptions/, () => ({ rows: [{ tier }] })];
 const ctxIs = (row) => [/SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles/, () => ({ rows: row ? [row] : [] })];
@@ -120,7 +88,6 @@ const VERIFIED_CTX = { id: 9, google_place_id: 'PLACE_A', verified: true };
 const UNVERIFIED_CTX = { id: 10, google_place_id: 'PLACE_A', verified: false };
 
 const SOURCE = require('fs').readFileSync(require.resolve('../routes/venueDashboard'), 'utf8');
-
 
 for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/strip']) {
   test(`GET ${path} is refused on the free tier once billing is on`, async () => {
@@ -157,7 +124,6 @@ for (const path of ['/api/venue-dashboard/intelligence', '/api/venue-dashboard/s
     assert.strictEqual(res.body.available, true);
     assert.strictEqual(ran(/FROM venue_profiles vp LEFT JOIN venue_subscriptions/).length, 0, 'it read a tier with billing disabled');
   });
-
 
   test(`GET ${path} refuses an unverified claim and spends nothing`, async () => {
     handlers = [ctxIs(UNVERIFIED_CTX)];
@@ -196,7 +162,6 @@ test('both routes check verification before touching the cache', async () => {
     assert.ok(/ctx\.verified/.test(body), `the ${marker} route reads the cache before checking verification`);
   }
 });
-
 
 // Emulates the real filter so the assertion is about behaviour, not SQL text: a verified
 // author, and nothing about what the author pays.
@@ -254,7 +219,6 @@ test('billing on or off, the public read is the same statement', async () => {
   assert.deepStrictEqual(first.params, second.params);
 });
 
-
 const visited = (yes) => [/AS visited/, () => ({ rows: [{ visited: yes }] })];
 const reviewInsert = [/INSERT INTO venue_reviews/, () => ({ rows: [{ id: 1, rating: 5 }] })];
 const REVIEW = { googlePlaceId: 'PLACE_A', rating: 1, text: 'Bad' };
@@ -307,7 +271,6 @@ test('validation still runs before the presence query', async () => {
   assert.strictEqual(res.status, 400);
   assert.strictEqual(log.length, 0, 'an invalid body reached the database');
 });
-
 
 const ADMIN = { id: 99, name: 'Root', role: 'admin' };
 const verifyReturns = (row) => [/UPDATE venue_profiles SET verified/, () => ({ rows: row ? [row] : [] })];
