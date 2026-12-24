@@ -4,25 +4,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('listedNightsRealDb');
-const DB_NAME = 'flock_listed_nights_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('listedNightsRealDb');
 process.env.JWT_SECRET = 'test-secret-for-listed-nights';
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
-delete process.env.RESEND_API_KEY;
 delete process.env.VENUE_BILLING_ENABLED;
 
 // The list, read this morning, with its nights set by how far off they are, so the suite reads the
@@ -67,9 +55,7 @@ const { listedNightsAt, GOOD_FOR_DAYS } = require('../services/listedNights');
 const { nightsNear } = require('../services/nightsNear');
 const { startOfEvent } = require('../utils/venueEventDate');
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let signUserToken;
@@ -77,13 +63,7 @@ let decideVenueClaim;
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-listed-nights-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'listedNightsRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   ({ decideVenueClaim } = require('../services/venueClaimDecision'));
   const app = express();
@@ -96,12 +76,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'listedNightsRealDb');
-});
+test.after(() => db.stop(server));
 
 async function user(name, { role = 'user', dob = null } = {}) {
   seq += 1;
