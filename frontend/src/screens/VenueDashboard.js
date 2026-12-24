@@ -683,7 +683,7 @@ export default function VenueDashboard({
     // The server's own sentence is shown, because it says what to do next (409 CONTENT_HIDDEN,
     // 403 UPGRADE_REQUIRED). The fallback covers an error with no message.
     const confirmDelete = (what, title) => typeof window === 'undefined'
-      || window.confirm(title ? `Delete "${title}"? Groups looking at your venue will stop seeing it.` : `Delete this ${what}? Groups looking at your venue will stop seeing it.`);
+      || window.confirm(`Delete ${title ? `"${title}"` : `this ${what}`}? This can't be undone.`);
     const deletePromo = async (id) => {
       try {
         await deleteVenuePromotion(id);
@@ -946,7 +946,7 @@ export default function VenueDashboard({
                 {tierBadge[venueData.tier].label}
               </span>
               )}
-              <button aria-label="Sign out" className="hit44" onClick={() => onLogout()} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <button aria-label="Sign out" className="hit44" onClick={() => { if (window.confirm('Sign out of Flock?')) onLogout(); }} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {Icons.logout('white', 14)}
               </button>
             </div>

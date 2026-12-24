@@ -16,9 +16,9 @@ function sourceFiles(dir = SRC, out = []) {
   return out;
 }
 
-test('the dashboard\'s Sign out calls onLogout with nothing', () => {
+test('the dashboard\'s Sign out asks first, and calls onLogout with nothing', () => {
   const dash = read('screens', 'VenueDashboard.js');
-  expect(dash).toMatch(/<button aria-label="Sign out" className="hit44" onClick=\{\(\) => onLogout\(\)\}/);
+  expect(dash).toContain(`<button aria-label="Sign out" className="hit44" onClick={() => { if (window.confirm('Sign out of Flock?')) onLogout(); }}`);
 });
 
 test('nothing hands onLogout straight to onClick', () => {

@@ -52,12 +52,13 @@ describe('opening one', () => {
   });
 });
 
-test('the app never shows the website\'s cookie question on these pages', () => {
+test('neither page shows the website\'s page-view question', () => {
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8').replace(/\r\n/g, '\n');
   for (const route of ["path === '/reset-password') {", "path === '/verify-email') {"]) {
     const at = index.lastIndexOf(route);
     const branch = index.slice(at, index.indexOf('} else if', at));
-    expect(branch).toContain('{!isNativeShell && <ConsentBanner');
+    expect(branch).toContain('root.render(');
+    expect(branch).not.toContain('<ConsentBanner');
   }
 });
 

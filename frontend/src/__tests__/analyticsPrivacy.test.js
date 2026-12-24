@@ -47,6 +47,12 @@ describe('scrubUrlTokens', () => {
     expect(scrubUrlTokens('/reset-password#TOKEN=AbC')).toBe('/reset-password#TOKEN=redacted');
   });
 
+  test("a plan's host link keeps neither the plan nor the host", () => {
+    const { hostLinkFor } = require('../lib/guestLink');
+    const link = hostLinkFor(`https://flockcorp.com/w/${'k'.repeat(24)}`, '11111111-2222-4333-8444-555555555555');
+    expect(scrubUrlTokens(`opened ${link} twice`)).toBe('opened https://flockcorp.com/w/:token#host=redacted twice');
+  });
+
   test('innocent strings and non-strings pass through unchanged', () => {
     expect(scrubUrlTokens('https://flockcorp.com/privacy?tab=1')).toBe('https://flockcorp.com/privacy?tab=1');
     expect(scrubUrlTokens('/invite and ?tokens=2 stay')).toBe('/invite and ?tokens=2 stay');

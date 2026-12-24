@@ -98,7 +98,10 @@ const { normalizeVotes, voteTotal } = (() => (
 
 const WINGS = { title: 'Half-price wings', time_slot: 'Happy Hour', days: 'Weekdays' };
 const CHURROS = { title: 'Free churros with any entree', time_slot: '5 to 7pm', days: 'Tuesday to Thursday' };
-const WINGS_LINE = 'Half-price wings · Happy Hour · Weekdays';
+const WINGS_TEXT = 'Half-price wings · Happy Hour · Weekdays';
+// As it is drawn: a dot stays on the line of the words before it.
+const drawn = (text) => text.replace(/ · /g, '\u00a0· ');
+const WINGS_LINE = drawn(WINGS_TEXT);
 const WINGS_SAID = 'Deal: Half-price wings, Happy Hour, Weekdays';
 
 const ME = { id: 9, name: 'Jay' };
@@ -112,7 +115,7 @@ const WIRE = [
 
 describe('the deal line', () => {
   test('its words: the title, then when it runs, as the venue page prints them', () => {
-    expect(dealLineText(WINGS)).toBe(WINGS_LINE);
+    expect(dealLineText(WINGS)).toBe(WINGS_TEXT);
     expect(dealWhen(WINGS)).toBe('Happy Hour · Weekdays');
     expect(dealSpokenText(WINGS)).toBe(WINGS_SAID);
     // The Custom choice: the owner's own words, printed as written.
@@ -134,7 +137,7 @@ describe('the deal line', () => {
     expect(within(line).getByRole('img', { name: 'Deal' })).toBeTruthy();
     expect(within(line).getByText('Half-price wings')).toBeTruthy();
     // When it runs, in its own quieter span after the title.
-    expect(within(line).getByText('· Happy Hour · Weekdays').textContent).toBe(' · Happy Hour · Weekdays');
+    expect(within(line).getByText('· Happy Hour · Weekdays').textContent).toBe(drawn(' · Happy Hour · Weekdays'));
     // Two lines at most, so when it runs still shows beside a long title.
     const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'venue', 'VenueDealLine.js'), 'utf8');
     expect(source).toContain("display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical'");
@@ -150,7 +153,7 @@ describe('the deal line', () => {
 test('a time keeps its AM or PM on the same line when the deal wraps', () => {
   const { container } = render(<VenueDealLine deal={{ title: 'Two-for-one drafts', time_slot: '5 PM to 7 p.m.', days: 'Tuesday' }} />);
   const line = container.querySelector('[data-deal-line]');
-  expect(line.textContent).toBe('Two-for-one drafts \u00b7 5\u00a0PM to 7\u00a0p.m. \u00b7 Tuesday');
+  expect(line.textContent).toBe('Two-for-one drafts\u00a0\u00b7 5\u00a0PM to 7\u00a0p.m.\u00a0\u00b7 Tuesday');
   expect(line.getAttribute('title')).toBe('Two-for-one drafts \u00b7 5 PM to 7 p.m. \u00b7 Tuesday');
 });
 
@@ -569,7 +572,7 @@ describe('Birdie\'s venue card', () => {
       }],
     })} />);
     const lines = [...container.querySelectorAll('[data-deal-line]')];
-    expect(lines.map((l) => l.textContent)).toEqual(['Free churros with any entree · 5 to 7pm · Tuesday to Thursday']);
+    expect(lines.map((l) => l.textContent)).toEqual([drawn('Free churros with any entree · 5 to 7pm · Tuesday to Thursday')]);
     expect(within(lines[0]).getByRole('img', { name: 'Deal' })).toBeTruthy();
     const card = lines[0].closest('div[style*="border-radius"]');
     expect(card.textContent).toContain('Taqueria Lupe');

@@ -459,6 +459,13 @@ describe('the copy the app reads (backend/data/weeklyNights.json)', () => {
 });
 
 describe('where the pages live', () => {
+  test('an owner is sent to where venues start, and the address to write to is there to read', () => {
+    const { container } = open('/tonight');
+    expect(screen.getByRole('link', { name: 'Own one of these places?' })).toHaveAttribute('href', '/#venues');
+    expect(read('src', 'website', 'LandingPage.js')).toContain('id="venues"');
+    expect(container.querySelector('.tn-footer a[href="mailto:social@flockcorp.com"]').textContent).toBe('social@flockcorp.com');
+  });
+
   test('on the website, never in the iPhone app', () => {
     expect(read('src', 'index.js').match(/id: 'tonight',\n\s*test: \(p\) => (?:p === '\/tonight'|p\.startsWith\('\/tonight\/'\)) && !isNativeShell,/g)).toHaveLength(2);
   });

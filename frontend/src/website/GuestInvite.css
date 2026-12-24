@@ -211,6 +211,7 @@
 .gi-venue-what { text-wrap: pretty; }
 .gi-fact-what { margin-top: 2px; }
 .gi-venue-what { margin-top: 9px; }
+.gi-deal { --text-primary: var(--gi-ink); --text-tertiary: var(--gi-ink-2); }
 
 /* The host's, beside the calendar's link and drawn like it (.gi a). */
 .gi button.gi-fact-link {

@@ -1,4 +1,4 @@
-// Bearer tokens ride in URLs in two places.
+// Bearer tokens ride in URLs in a few places.
 const COORD = '-?\\d{1,3}(?:\\.\\d+)?';
 export const scrubUrlTokens = (v) =>
   (typeof v === 'string'
@@ -6,7 +6,7 @@ export const scrubUrlTokens = (v) =>
       .replace(/\/([iw])\/[A-Za-z0-9_-]+/g, '/$1/:token')
       .replace(/\/(add|by-code)\/[^/?#\s"']+/gi, '/$1/:code')
       .replace(/(\/claim\/?#)[^\s"']+/gi, '$1:token')
-      .replace(/([?#&]token=)[^&#\s"']*/gi, '$1redacted')
+      .replace(/([?#&](?:token|host)=)[^&#\s"']*/gi, '$1redacted')
       .replace(/([?#&](?:lat|lon|lng|latitude|longitude)=)[^&#\s"']*/gi, '$1redacted')
       .replace(
         new RegExp(`([?#&]location=)${COORD}(?:,|%2C)${COORD}`, 'gi'),

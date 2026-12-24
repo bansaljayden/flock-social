@@ -680,7 +680,7 @@ export default function LandingPage() {
                 Set up your venue
               </a>
               <a className="lp-btn lp-btn-ghost" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
-                Email us about your venue
+                Email {CONTACT_EMAIL}
               </a>
             </div>
           </div>
@@ -742,7 +742,7 @@ export default function LandingPage() {
               <div className="lp-plan-price">Free</div>
               <ul className="lp-list">
                 <li>See the flocks with you in their vote</li>
-                <li>Put deals on your card</li>
+                <li>Put deals on your card and in the vote</li>
                 <li>List your events there too</li>
                 <li>Reply to reviews from people who went</li>
                 <li>Print a QR code that starts a plan with you</li>

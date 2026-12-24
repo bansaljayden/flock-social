@@ -91,7 +91,7 @@ const PAGE_BLOCKS = {
     ["li", "SOS and trusted contacts"],
     ["h3", "For verified venues"],
     ["li", "See the flocks with you in their vote"],
-    ["li", "Put deals on your card"],
+    ["li", "Put deals on your card and in the vote"],
     ["li", "List your events there too"],
     ["li", "Reply to reviews from people who went"],
     ["li", "Print a QR code that starts a plan with you"],
