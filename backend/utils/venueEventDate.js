@@ -113,10 +113,8 @@ function eventDayProblem(text, now = new Date()) {
 }
 
 module.exports = {
-  looksLikeEventDay,
   eventDay,
   firstUpcomingDay,
-  lastAllowedDay,
   isUpcoming,
   nextWeeklyDay,
   dayOfEvent,

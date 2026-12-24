@@ -133,8 +133,6 @@ module.exports = {
   DRINK_WORDS,
   SMOKE_WORDS,
   OVER_21_WORDS,
-  DEAL_DRINKS_RE,
-  SOFT_DRINK_RE,
   mentionsOver21,
   promotionIsOver21,
   eventIsOver21,

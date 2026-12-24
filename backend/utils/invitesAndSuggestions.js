@@ -99,7 +99,6 @@ function suggestableToSql(alias, viewer, opts) {
 
 module.exports = {
   MINOR_SAFER_DEFAULTS,
-  ADULT_AGE,
   knownMinor,
   effectiveSettings,
   knownMinorSql,

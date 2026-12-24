@@ -90,7 +90,6 @@ function ownerAttribution(category) {
 
 module.exports = {
   NOUN_BY_CATEGORY,
-  FALLBACK_NOUN,
   normalizeCategory,
   categoryFromTypes,
   venueNoun,

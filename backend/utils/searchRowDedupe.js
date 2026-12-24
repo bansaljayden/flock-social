@@ -43,4 +43,4 @@ function dedupeSearchRows(rows) {
   return kept;
 }
 
-module.exports = { dedupeSearchRows, normalizedName, metresBetween, SAME_PLACE_METRES };
+module.exports = { dedupeSearchRows, normalizedName, metresBetween };

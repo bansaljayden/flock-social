@@ -647,6 +647,5 @@ module.exports = {
   CARDED_MAX,
   groundVenueDetails,
   withoutClauses,
-  // For __tests__/birdieGrounding.test.js.
   __internals: { findClaims, findMentions, mentionPatterns, splitSentences, segmentsOf, norm, stem, nameForms },
 };

@@ -243,13 +243,10 @@ module.exports = {
   recordJobRun,
   serverFaultStatus,
   jobStatus,
-  routeKey,
-  cleanMessage,
   isFault,
   WINDOW_MS,
   SERVER_FAULT_ALERT_THRESHOLD,
   STALLED_INTERVALS,
   __resetServerFaults,
-  // Exposed so a test can run code inside a request context.
   __context: context,
 };
