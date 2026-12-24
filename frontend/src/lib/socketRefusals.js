@@ -20,14 +20,10 @@ export const SOCKET_REFUSALS_FOR_PEOPLE = new Set([
   // DMs (handlers.js, utils/relationships.js).
   'You can no longer message this user.',
   "You can only do that with people you're connected with.",
-  // Votes and the venue (handlers.js, routes/venues.js votingClosedReason).
+  // Votes (routes/venues.js votingClosedReason).
   'The plan changed while your vote was being saved. Try again.',
   'This plan was cancelled, so its venue vote is closed',
   'This plan is finished, so its venue vote is closed',
-  'This plan is finished and cannot be reopened',
-  'Only the flock creator can select a venue',
-  // A venue owner's live crowd update.
-  'Only the verified owner can update crowd levels',
   // A send, vote or invite in a plan this account has left (on another device,
   // say). join_flock keeps its own refusal below, never shown.
   "You're no longer in this plan.",
