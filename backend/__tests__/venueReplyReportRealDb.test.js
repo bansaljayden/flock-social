@@ -1,21 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('venueReplyReportRealDb');
-const DB_NAME = 'flock_venue_reply_report_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('venueReplyReportRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-venue-reply-report';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -23,22 +13,13 @@ delete process.env.RESEND_API_KEY;
 
 const PLACE = 'ChIJreplyReport000001';
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let signUserToken;
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venue-reply-report-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueReplyReportRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   const app = express();
   app.use(express.json());
@@ -46,18 +27,10 @@ test.before(async () => {
   app.use('/api/admin', require('../routes/admin'));
   app.use('/api/venue-dashboard', require('../routes/venueDashboard'));
   app.use('/api', require('../routes/moderation'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueReplyReportRealDb');
-});
+test.after(() => db.stop(pool));
 
 async function user(name, role = 'user') {
   seq += 1;
@@ -152,7 +125,6 @@ test('an owner reply is reported, taken down alone, and answered again', async (
   assert.strictEqual(fresh.status, 200, JSON.stringify(fresh.body));
   assert.strictEqual(fresh.body.venue_reply_hidden, false);
   assert.strictEqual((await publicReview(stranger, reviewId)).venue_reply, 'Sorry about the wait, come back soon');
-
 });
 
 test('the reviewer re-submitting their review gets no hidden reply back', async () => {
