@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { openVenueInvite, signup, userMessage } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
+import { eventWhenLine } from '../../lib/venueEvents';
 import AuthOpening from './AuthOpening';
 import AuthShell, { ageFromDob, AUTH, AuthError, AuthLabelRow, PasswordEye, returnGoesOn } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
@@ -20,6 +21,24 @@ const PASSWORD_RULES = [
   ['One uppercase letter', (v) => /[A-Z]/.test(v)],
   ['One number', (v) => /[0-9]/.test(v)],
 ];
+
+const NIGHTS_SHOWN = 4;
+
+// What the account starts with, from its listed nights (backend/services/listedNights.js).
+const StartsWith = ({ nights }) => (
+  <section aria-labelledby="claim-nights" style={{ marginBottom: '22px' }}>
+    <h2 id="claim-nights" className="auth-label" style={{ margin: 0 }}>Already on your Flock page</h2>
+    <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
+      {nights.slice(0, NIGHTS_SHOWN).map((night) => (
+        <li key={`${night.title} ${night.event_date} ${night.starts_at}`} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: '16px', fontSize: 'var(--t-body)' }}>
+          <span style={{ color: AUTH.cream, fontWeight: '600' }}>{night.title}</span>
+          <span style={{ color: AUTH.cream2 }}>{eventWhenLine(night.event_date, night.event_time, new Date(), { weekly: night.repeats_weekly === true })}</span>
+        </li>
+      ))}
+      {nights.length > NIGHTS_SHOWN && <li style={{ fontSize: 'var(--t-body)', color: AUTH.cream2 }}>{`and ${nights.length - NIGHTS_SHOWN} more`}</li>}
+    </ul>
+  </section>
+);
 
 // The set-up with its search filled in, for an address the link was not sent to.
 const setUpPath = (invite, asked = '&setup=1') => `/app?venue=true${asked}${invite
@@ -138,6 +157,7 @@ const ClaimVenuePage = () => {
         onKeyDown={(e) => returnGoesOn(e, ['claim-name', 'claim-year', 'claim-password'])}
         noValidate
       >
+        {invite.nights?.length > 0 && <StartsWith nights={invite.nights} />}
         <AuthError>{error}</AuthError>
         <div className="auth-field-row">
           <AuthLabelRow>

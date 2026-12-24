@@ -24,6 +24,17 @@ process.env.JWT_SECRET = 'venue-invites-db-test-secret';
 process.env.VENUE_BILLING_ENABLED = 'true';
 for (const k of ['RESEND_API_KEY', 'VENUE_AUTO_VERIFY', 'MODERATION_ALERT_EMAIL', 'VENUE_NOTICE_COPY_EMAIL']) delete process.env[k];
 
+// One listed place with a weekly night and one date (services/listedNights.js).
+const dayAhead = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const weekdayAhead = (n) => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${dayAhead(n)}T12:00:00Z`).getUTCDay()];
+const LISTED_ID = 'ChIJinviteListed000001';
+const stub = (name, exports) => {
+  const file = require.resolve(name);
+  require.cache[file] = { id: file, filename: file, loaded: true, children: [], paths: [], exports };
+};
+stub('../data/weeklyNights.json', { read: dayAhead(0), off: [], places: [[LISTED_ID, 'Listed Lanes', 'Allentown', 40.6, -75.47, [[weekdayAhead(2), '19:00', 'Trivia night']]]] });
+stub('../data/listedDays.json', { days: [{ date: dayAhead(1), places: [[LISTED_ID, 'Listed Lanes', 'Allentown', 40.6, -75.47, [['21:00', "New Year's Eve party"]]]] }] });
+
 const emailService = require('../services/emailService');
 const venueInvites = require('../services/venueInvites');
 const { sealInvite, readInvite } = venueInvites;
@@ -122,6 +133,21 @@ test('a link opens on its venue, and a token that is unknown, cut short or over 
   assert.equal((await post('/api/auth/venue-invite', { token: over.token })).status, 410);
   assert.equal((await post('/api/auth/signup', over.form)).status, 410);
   assert.deepEqual(await account(over.invite.email), []);
+});
+
+test('a link shows the nights its account will start with, and they are there once it is made', async () => {
+  const { token, form } = link({ placeId: LISTED_ID });
+  const nights = [
+    { title: "New Year's Eve party", event_date: dayAhead(1), event_time: '9 PM', starts_at: '21:00' },
+    { title: 'Trivia night', event_date: dayAhead(2), event_time: '7 PM', starts_at: '19:00', repeats_weekly: true },
+  ];
+  assert.deepEqual((await post('/api/auth/venue-invite', { token })).body.nights, nights);
+  const made = await post('/api/auth/signup', form);
+  assert.equal(made.body.venueVerified, true, JSON.stringify(made.body));
+  const { rows } = await pool.query('SELECT title, event_date, event_time, repeats_weekly FROM venue_events WHERE venue_user_id = $1 ORDER BY event_date', [made.body.user.id]);
+  assert.deepEqual(rows, nights.map((n) => ({ title: n.title, event_date: n.event_date, event_time: n.event_time, repeats_weekly: n.repeats_weekly === true })));
+  const again = await post('/api/auth/venue-invite', { token });
+  assert.deepEqual([again.body.state, again.body.nights], ['account', undefined]);
 });
 
 test('signing up through it: confirmed, on Flock and verified, with no second email to open', async () => {

@@ -252,6 +252,29 @@ describe('the title and description each page is found by', () => {
   });
 });
 
+describe('the copy the app reads (backend/data/listedDays.json)', () => {
+  const [eve, ...others] = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'listedDays.json'), 'utf8')).days;
+
+  test('it is for the same night, one listing a place, in a town between Washington and Hartford', () => {
+    expect([eve.date, others]).toEqual([NEW_YEARS_EVE, []]);
+    expect(eve.places.length).toBeGreaterThan(300);
+    expect(new Set(eve.places.map(([id]) => id)).size).toBe(eve.places.length);
+    eve.places.forEach(([id, name, , lat, lng]) => {
+      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.5 && lat < 42.5, lng > -78 && lng < -71.5]).toEqual([name, true, true, true]);
+    });
+  });
+
+  test('all it says is on the page, with the age limit in the name', () => {
+    const rowsOf = { SteelStacks: ['PeepsFest at SteelStacks', 'Musikfest Café'] };
+    eve.places.forEach(([, name, town, , , on]) => {
+      const rows = everyPlace.map(({ place }) => place).filter((p) => p.t === town && (rowsOf[name] || [name]).includes(p.n));
+      expect([name, on.length]).toEqual([name, rows.length]);
+      expect(on.map(([at, title]) => [at, (/, (\d\d)\+$/.exec(title) || [])[1]]).sort()).toEqual(rows.map((p) => [p.at, p.o && String(p.o)]).sort());
+      on.forEach(([, title]) => expect(title).toMatch(/^New Year's Eve [a-z ]+(, (18|21)\+)?$/));
+    });
+  });
+});
+
 describe('until the night is over', () => {
   const LAST = '2027-01-01T04:59:00Z';
   const OVER = '2027-01-01T05:00:00Z';

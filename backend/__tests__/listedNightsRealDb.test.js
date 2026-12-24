@@ -1,5 +1,5 @@
-// The weekly nights read off venues' own pages (data/weeklyNights.json): on a place's card, near a
-// person, and in the account of a venue that joins.
+// The weekly nights and one-date events read off venues' own pages (data/weeklyNights.json,
+// data/listedDays.json): on a place's card, near a person, and in the account of a venue that joins.
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
@@ -41,11 +41,19 @@ const LISTED = {
   joiner: ['ChIJlistedJoiner00001', 'Joiner Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '19:00', 'Trivia night'], [weekdayAhead(5), '21:00', 'Karaoke night']]],
   busy: ['ChIJlistedBusy0000001', 'Busy Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '18:00', 'Trivia night']]],
 };
-const LIST_FILE = require.resolve('../data/weeklyNights.json');
-require.cache[LIST_FILE] = {
-  id: LIST_FILE, filename: LIST_FILE, loaded: true, children: [], paths: [],
-  exports: { read: dayAhead(0), off: [HOLIDAY], places: Object.values(LISTED) },
+// What is on for one date: at a place with weekly nights as well, at one with nothing else, and one
+// whose date has gone.
+const ONCE = {
+  both: ['ChIJlistedHarbor00001', 'Harbor Gala', 'Baltimore', ...BALTIMORE, [['21:00', "New Year's Eve party"]]],
+  only: ['ChIJlistedOnce0000001', 'Once Hall', 'Dover, NJ', 40.884, -74.562, [['17:00', "New Year's Eve dinner"], ['21:00', "New Year's Eve party, 21+"]]],
+  gone: ['ChIJlistedGone0000001', 'Gone Hall', 'Dover, NJ', 40.884, -74.562, [['20:00', 'Halloween party']]],
 };
+const stub = (name, exports) => {
+  const file = require.resolve(name);
+  require.cache[file] = { id: file, filename: file, loaded: true, children: [], paths: [], exports };
+};
+stub('../data/weeklyNights.json', { read: dayAhead(0), off: [HOLIDAY], places: Object.values(LISTED) });
+stub('../data/listedDays.json', { days: [{ date: dayAhead(-3), places: [ONCE.gone] }, { date: dayAhead(4), places: [ONCE.both, ONCE.only] }] });
 const { listedNightsAt, GOOD_FOR_DAYS } = require('../services/listedNights');
 
 let pg;
@@ -174,6 +182,28 @@ test('a night skips a holiday, waits for its first date, and goes when the list 
   assert.deepStrictEqual(listedNightsAt(LISTED.corner[0], new Date(Date.now() + (GOOD_FOR_DAYS + 1) * DAY_MS)), []);
 });
 
+test('what is on for one date shows until that date has gone, a holiday or not', async () => {
+  const viewer = await user('Viewer');
+  assert.deepStrictEqual((await card(viewer, ONCE.both[0])).map((e) => [e.id, e.title, e.event_date, e.event_time, e.repeats_weekly]), [
+    [`listed:${ONCE.both[0]}:${weekdayAhead(2)}:19:00`, 'Trivia night', dayAhead(2), '7 PM', true],
+    [`listed:${ONCE.both[0]}:${dayAhead(4)}:21:00`, "New Year's Eve party", dayAhead(4), '9 PM', undefined],
+  ]);
+  assert.deepStrictEqual(await card(viewer, ONCE.gone[0]), []);
+  const at = (n) => listedNightsAt(ONCE.only[0], new Date(Date.parse(dayAhead(4)) + n * 60 * 60 * 1000)).length;
+  assert.deepStrictEqual([at(0), at(35), at(37)], [2, 2, 0]);
+
+  // One with an age limit of 21 only reaches somebody we know is.
+  const adult = await user('Adult', { dob: `${new Date().getUTCFullYear() - 30}-01-01` });
+  const titles = async (who) => [(await card(who, ONCE.only[0])).map((e) => e.title), (await near(who, [40.9, -74.6])).map((n) => [n.name, n.title, n.event_date])];
+  assert.deepStrictEqual(await titles(viewer), [["New Year's Eve dinner"], [['Once Hall', "New Year's Eve dinner", dayAhead(4)]]]);
+  assert.deepStrictEqual((await titles(adult))[0], ["New Year's Eve dinner", "New Year's Eve party, 21+"]);
+
+  const [dinner] = await card(viewer, ONCE.only[0]);
+  assert.strictEqual((await call('POST', '/api/reports', viewer, { content_type: 'venue_event', content_id: dinner.id, reason: 'other' })).status, 201);
+  const { rows: [filed] } = await pool.query('SELECT details FROM content_reports WHERE reporter_id = $1', [viewer.id]);
+  assert.strictEqual(filed.details, `Listed night: New Year's Eve dinner, ${dayAhead(4)} 5 PM, Once Hall, Dover, NJ`);
+});
+
 test('once a venue is verified only its own events show, and an unchecked claim changes nothing', async () => {
   const viewer = await user('Viewer');
   const owner = await venue('Corner Pub', LISTED.corner[0], { verified: false });
@@ -198,7 +228,7 @@ test('near a point: the soonest day first, then the nearest, then the earliest, 
     ['Joiner Tap Room', 'Easton', 'Karaoke night', dayAhead(5), '21:00'],
   ]);
   assert.deepStrictEqual(Object.keys(nights[0]).sort(), ['event_date', 'event_time', 'name', 'place_id', 'repeats_weekly', 'starts_at', 'title', 'town']);
-  assert.deepStrictEqual((await near(viewer, BALTIMORE)).map((n) => n.name), ['Harbor Bar']);
+  assert.deepStrictEqual((await near(viewer, BALTIMORE)).map((n) => [n.name, n.title]), [['Harbor Bar', 'Trivia night'], ['Harbor Bar', "New Year's Eve party"]]);
   assert.deepStrictEqual(await near(viewer, [34.05, -118.24]), []);
 });
 
@@ -264,6 +294,14 @@ test('a listed venue that is verified starts with its nights as its own', async 
   for (const e of given) assert.strictEqual((await call('DELETE', `/api/venue-dashboard/events/${e.id}`, owner)).status, 200);
   await verify(owner, placeId);
   assert.deepStrictEqual(await card(viewer, placeId), []);
+});
+
+test('what is on for one date is given once, and does not repeat', async () => {
+  const owner = await venue('Harbor Bar', ONCE.both[0], { verified: false });
+  await verify(owner, ONCE.both[0]);
+  assert.deepStrictEqual((await eventsOf(owner)).map((e) => [e.title, e.event_date, e.event_time, e.repeats_weekly]), [
+    ['Trivia night', dayAhead(2), '7 PM', true], ["New Year's Eve party", dayAhead(4), '9 PM', false],
+  ]);
 });
 
 test('a venue that has written events keeps only those', async () => {

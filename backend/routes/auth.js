@@ -35,6 +35,7 @@ const { stripHtml, sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateText } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
 const { readInvite, placeHolder, openInvitedVenue } = require('../services/venueInvites');
+const { listedNightsAt } = require('../services/listedNights');
 // Shape before content — see validators/shape.js. Used ONLY where a sanitizer
 // runs ahead of rejectNonStringFields below; see the note there.
 const { freeText } = require('../validators/shape');
@@ -1376,7 +1377,8 @@ const INVITE_OVER_MSG = 'That link has expired or part of it is missing.';
 const INVITED_PLACE_TAKEN_MSG = 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.';
 
 // POST /api/auth/venue-invite: { token }, the venue a link of its own opens (services/venueInvites.js).
-// `state` is open, account (its address has signed up already) or taken (another account holds the place).
+// `state` is open, account (its address has signed up already) or taken (another account holds the
+// place). An open one says which listed nights the account will start with (services/listedNights.js).
 router.post('/venue-invite', async (req, res) => {
   try {
     const invite = readInvite(req.body?.token);
@@ -1384,7 +1386,8 @@ router.post('/venue-invite', async (req, res) => {
     const [account, holder] = await Promise.all([findUserByEmail(invite.email), placeHolder(invite.placeId)]);
     const state = holder && holder !== account?.id ? 'taken' : account ? 'account' : 'open';
     console.log(`[venue-invite] ${invite.name} opened its link (${state}).`);
-    res.json({ state, name: invite.name, town: invite.town, email: invite.email });
+    const nights = state === 'open' ? listedNightsAt(invite.placeId).map(({ id: _id, ...night }) => night) : [];
+    res.json({ state, name: invite.name, town: invite.town, email: invite.email, ...(nights.length > 0 ? { nights } : {}) });
   } catch (err) {
     console.error('Venue invite error:', err);
     res.status(500).json({ error: 'That link could not be checked just now.' });

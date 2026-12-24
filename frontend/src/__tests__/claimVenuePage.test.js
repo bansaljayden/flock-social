@@ -73,6 +73,32 @@ test('it says whose link it is, and asks for a person and a password and nothing
   expect(window.location.hash).toBe(`#${TOKEN}`);
 });
 
+test('it shows the nights the account starts with, four at most, and no list without any', async () => {
+  const soon = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const weekday = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-US', { weekday: 'long' }); };
+  const trivia = { title: 'Trivia night', event_date: soon(3), event_time: '7 PM', starts_at: '19:00', repeats_weekly: true };
+  const eve = { title: "New Year's Eve party", event_date: soon(4), event_time: '9 PM', starts_at: '21:00' };
+  answers.invite = () => json(200, { ...LANES, nights: [trivia, eve] });
+  openAt(`#${TOKEN}`);
+  const { unmount } = render(<ClaimVenuePage />);
+  const list = await screen.findByRole('region', { name: 'Already on your Flock page' });
+  const rows = () => [...document.querySelectorAll('section[aria-labelledby="claim-nights"] li')].map((li) => li.textContent);
+  expect(list).toBeInTheDocument();
+  expect(rows()).toEqual([`Trivia nightEvery ${weekday(3)} · 7 PM`, `New Year's Eve party${weekday(4)} · 9 PM`]);
+  unmount();
+
+  answers.invite = () => json(200, { ...LANES, nights: ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00'].map((at) => ({ ...trivia, starts_at: at })) });
+  const many = render(<ClaimVenuePage />);
+  await screen.findByRole('region', { name: 'Already on your Flock page' });
+  expect([rows().length, rows()[4]]).toEqual([5, 'and 2 more']);
+  many.unmount();
+
+  answers.invite = () => json(200, LANES);
+  render(<ClaimVenuePage />);
+  await screen.findByText('Test Lanes, Allentown, PA');
+  expect(document.querySelector('#claim-nights')).toBeNull();
+});
+
 test('one button makes the account and opens the dashboard', async () => {
   openAt(`#${TOKEN}`);
   render(<ClaimVenuePage />);

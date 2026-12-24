@@ -954,7 +954,7 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
 });
 
 // GET /api/venue-dashboard/public-events/:placeId: a venue's upcoming events, for the venue card's
-// "Happening here", or the weekly nights listed for a place nobody runs on Flock. Signed-in users
+// "Happening here", or what is listed for a place nobody runs on Flock. Signed-in users
 // only. One about drinks shows only when we know the viewer is 21 (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
