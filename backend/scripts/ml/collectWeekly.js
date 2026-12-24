@@ -1,26 +1,12 @@
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { fetchWeeklyForecast } = require('./bestTimeService');
 const { configuredKey } = require('../../services/besttimeAccount');
 const { describeError, describeDbError } = require('./logSafe');
 const { bestTimeDayToJsDay, getLocalTime, getSeason, sleep, withCorpusWriteLock } = require('./config');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-// Same rule config/database.js states at length: an explicit PGSSLMODE wins, because
-// whoever set it knew the endpoint.
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 // The hour axis — read this before touching the INSERT below.
 const BESTTIME_DAY_START_HOUR = 6;

@@ -1,6 +1,6 @@
 // Set the harvested venues' curves aside, and put them back for the ship step.
 require('dotenv').config();
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { withCorpusWriteLock } = require('./config');
 
 const LIVE = 'ml_venue_baselines';
@@ -187,10 +187,7 @@ async function restore(pool, { chunkPlaces = RESTORE_CHUNK_PLACES, log = console
 }
 
 async function main() {
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-  });
+  const pool = corpusPool();
   try {
     const result = process.argv.includes('--restore')
       ? await restore(pool)

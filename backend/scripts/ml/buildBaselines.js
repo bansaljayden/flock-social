@@ -3,7 +3,7 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { withCorpusWriteLock } = require('./config');
 
 // The axis a baseline-eligible row must declare. Mirrors
@@ -375,11 +375,7 @@ const REFUSAL_MESSAGE =
   + '(it runs on server boot) and re-run.';
 
 async function main() {
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    // An explicit PGSSLMODE wins — see config/database.js.
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-  });
+  const pool = corpusPool();
 
   // targeted: The targeted rebuild, to the end, in short transactions: what a status
   // change needs (it moves no row), or a harvest backlog.

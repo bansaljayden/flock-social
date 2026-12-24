@@ -3,7 +3,7 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { getWeather } = require('../../services/weatherService');
 const { fetchLiveBusyness, NETWORK_ERR_RE } = require('./bestTimeService');
 const { describeError, describeDbError } = require('./logSafe');
@@ -131,19 +131,7 @@ function isOpenAtHour(mask, hour) {
   return (mask & (1 << hour)) !== 0;
 }
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 // Weekly rows stay dateless by design ("typical Tuesday").
 async function ensureHolidayColumns() {

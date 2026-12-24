@@ -4,7 +4,7 @@ if (require.main === module) require('dotenv').config({ path: require('path').jo
 
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const h = require('./harvestVenueFilter');
 const { exactCategoryFor } = require('./addDemandVenues');
 const { requireSlotIndex, HOUR_AXIS_VENUE_LOCAL, WEEKLY_SLOT_INDEX } = require('./collectWeekly');
@@ -310,15 +310,8 @@ async function harvestSearch({ argv, pool }) {
   return summary;
 }
 
-function makePool() {
-  return new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-  });
-}
-
 async function main(argv = process.argv, deps = {}) {
-  const pool = deps.pool || makePool();
+  const pool = deps.pool || corpusPool();
   try {
     const summary = await harvestSearch({ argv, pool });
     process.exitCode = summary.exitCode;

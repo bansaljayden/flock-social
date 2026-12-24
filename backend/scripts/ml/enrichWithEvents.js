@@ -1,21 +1,9 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { CITIES } = require('./config');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 const DISTANCE_THRESHOLD_KM = 2;
 // ~0.018 degrees latitude ≈ 2km (rough filter before real distance calc)

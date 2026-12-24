@@ -1,16 +1,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+const pool = corpusPool();
 
 (async () => {
   const r = await pool.query(`SELECT city, COUNT(*) as total, COUNT(*) FILTER (WHERE besttime_venue_id IS NOT NULL) as collected, COUNT(*) FILTER (WHERE besttime_venue_id IS NULL) as uncollected FROM ml_venues WHERE is_active = true GROUP BY city ORDER BY city`);

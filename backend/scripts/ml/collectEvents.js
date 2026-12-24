@@ -1,21 +1,9 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { CITIES, sleep } = require('./config');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 const API_KEY = process.env.TICKETMASTER_API_KEY;
 const TM_BASE = 'https://app.ticketmaster.com/discovery/v2/events.json';

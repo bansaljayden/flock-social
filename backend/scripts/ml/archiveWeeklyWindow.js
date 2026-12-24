@@ -3,12 +3,9 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 async function main() {
   const suffixArg = process.argv.find((a) => a.startsWith('--suffix='));

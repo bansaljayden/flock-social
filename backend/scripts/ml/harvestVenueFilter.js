@@ -10,7 +10,7 @@ if (require.main === module && !process.argv.includes('--offline')) {
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { CITIES, bestTimeDayToJsDay, sleep: realSleep, withCorpusWriteLock } = require('./config');
 const {
   bestTimeSlotToLocal, venueCalendar, requireSlotIndex,
@@ -25,15 +25,6 @@ const { HOLDOUT_CITIES } = require('./train/export_training_data');
 const { classifyHttpFailure, fetchJsonWithTimeout, NETWORK_ERR_RE } = require('./bestTimeService');
 const { labelFor, describeError, describeDbError, safeText } = require('./logSafe');
 const besttime = require('../../services/besttimeAccount');
-
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
 
 const TAG = '[ML:Harvest]';
 const FILTER_URL = 'https://besttime.app/api/v1/venues/filter';
@@ -2068,17 +2059,8 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
   }
 }
 
-function makePool() {
-  return new Pool({
-    connectionString: process.env.DATABASE_URL,
-    // An explicit PGSSLMODE wins, as in collectWeekly.js; otherwise the
-    // Railway default (TLS, self-signed tolerated).
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-  });
-}
-
 async function main(argv = process.argv, deps = {}) {
-  const pool = deps.pool || makePool();
+  const pool = deps.pool || corpusPool();
   try {
     const summary = await harvest({ argv, pool, sleep: deps.sleep });
     process.exitCode = summary.exitCode;

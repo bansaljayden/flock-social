@@ -14,7 +14,7 @@
 // requires it for requireVenueIdIndex, and an offline import must load no key.
 if (require.main === module) require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
-const { Pool } = require('pg');
+const { corpusPool } = require('./corpusPool');
 const { bestTimeDayToJsDay, sleep } = require('./config');
 const { labelFor, describeError, describeDbError, safeText } = require('./logSafe');
 // A second copy here is how the two would drift, and a six-hour drift in this column is
@@ -24,21 +24,7 @@ const {
   HOUR_AXIS_VENUE_LOCAL, WEEKLY_SLOT_INDEX,
 } = require('./collectWeekly');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-// An explicit PGSSLMODE wins, the rule config/database.js and collectWeekly.js follow;
-// without one, the Railway default (TLS, self-signed tolerated).
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-});
+const pool = corpusPool();
 
 // Read when a search is made, never when this file is loaded (see the dotenv
 // line above).
