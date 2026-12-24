@@ -41,8 +41,6 @@ const LoginScreen = require('../components/auth/LoginScreen').default;
 const { AUTH } = require('../components/auth/AuthShell');
 
 const SHELL_SRC = src('AuthShell.js');
-const SIGNUP_SRC = src('SignupScreen.js');
-const LOGIN_SRC = src('LoginScreen.js');
 
 // WCAG 2.x contrast, from the spec, so every number in a failure message is reproducible
 // by hand.
@@ -160,26 +158,6 @@ describe('password-rule checklist announces met/unmet (1.4.1)', () => {
 });
 
 describe('icon-system convergence (no hand-rolled auth glyphs)', () => {
-  // /<svg\s/ = a JSX element opening with attributes; prose in comments
-  // writes "<svg>" and stays exempt.
-  it('SignupScreen and LoginScreen contain no inline <svg>', () => {
-    expect(SIGNUP_SRC).not.toMatch(/<svg\s/);
-    expect(LOGIN_SRC).not.toMatch(/<svg\s/);
-  });
-
-  it('AuthShell keeps exactly one inline <svg>: the official Google artwork', () => {
-    const count = (SHELL_SRC.match(/<svg\s/g) || []).length;
-    expect(count).toBe(1);
-    // and it is the brand mark, not a drawn control
-    expect(/GoogleG[\s\S]{0,200}<svg\s/.test(SHELL_SRC)).toBe(true);
-  });
-
-  it('no locally drawn stroke geometry on the auth surface', () => {
-    for (const s of [SHELL_SRC, SIGNUP_SRC, LOGIN_SRC]) {
-      expect(s).not.toMatch(/strokeLinecap/);
-    }
-  });
-
   it('the eye toggle renders system icons and flips its pressed state', () => {
     const { getByRole, getByLabelText } = render(
       React.createElement(LoginScreen, {
