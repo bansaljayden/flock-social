@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'dm-vote-deals-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -165,15 +166,7 @@ test.beforeEach(() => { reset(); io = fakeIo(); });
 
 async function call(method, url, who, body) {
   CURRENT_USER = { id: who.id, name: who.name, email_verified: true, role: 'user' };
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
+  return jsonRequest(method, base + url, body);
 }
 
 // One connected socket for `who`, through the real handlers.

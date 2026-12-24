@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'dm-unpin-test-secret';
 
@@ -76,17 +77,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
 });
 
-async function call(method, url, body) {
-  const res = await fetch(`${base}${url}`, {
-    method,
-    headers: { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: parsed, text };
-}
+const call = (method, url, body) => jsonRequest(method, `${base}${url}`, body);
 
 /** Blocks, relationship, and the write. */
 function script({ blocked = false, connected = true } = {}) {

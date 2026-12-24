@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'dm-banned-counterpart-test-secret';
 
@@ -58,17 +59,7 @@ test.beforeEach(() => {
   emits.length = 0;
 });
 
-async function call(method, url, body) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, url, body) => jsonRequest(method, base + url, body);
 
 const BO = 7; // the other person in Ava's conversation
 const DM_FROM_BO = 55;
