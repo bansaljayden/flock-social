@@ -4,7 +4,7 @@ const pool = require('../config/database');
 // The confirmation mail goes through the shared service, not a route-owned Resend client.
 const { sendWaitlistConfirmation } = require('../services/emailService');
 // Shape before content — see validators/shape.js.
-const { requireScalarBody } = require('../validators/shape');
+const { EMAIL_FORM, requireScalarBody } = require('../validators/shape');
 
 // Budget: 3 signups/hour per IP, 500 confirmation sends/day globally.
 // In-memory is fine on the single-instance deployment.
@@ -54,7 +54,7 @@ router.post('/',
   // Scalars first: isEmail passes `{"email": ["a@b.com"]}` and the array would reach waitlist.email
   // as a 500, on a route anyone can call.
   requireScalarBody,
-  body('email').trim().isEmail().normalizeEmail().withMessage('Valid email is required'),
+  body('email').trim().isEmail().normalizeEmail(EMAIL_FORM).withMessage('Valid email is required'),
   async (req, res) => {
     try {
     if (!allowWaitlistSignup(req)) {

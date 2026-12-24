@@ -12,6 +12,10 @@ const scalarOnly = (chain, label) => chain.custom(isScalar).withMessage(`Invalid
 // field a person types that is read back on a surface this route does not own.
 const freeText = (chain, label) => scalarOnly(chain, label).trim().customSanitizer(stripHtml).trim();
 
+// For normalizeEmail(). A hyphen is part of a Yahoo address: by default main-street@yahoo.com
+// becomes main@yahoo.com, somebody else's mailbox.
+const EMAIL_FORM = { yahoo_remove_subaddress: false };
+
 // Whole-body gate, for a route on which EVERY body field is a single scalar and nothing
 // it accepts is ever legitimately structured.
 function requireScalarBody(req, res, next) {
@@ -28,4 +32,4 @@ function requireScalarBody(req, res, next) {
   return next();
 }
 
-module.exports = { isScalar, scalarOnly, freeText, requireScalarBody };
+module.exports = { isScalar, scalarOnly, freeText, EMAIL_FORM, requireScalarBody };
