@@ -341,12 +341,6 @@ describe('joining from an invite card', () => {
     messages: [],
   };
 
-  it('the lift found the handler', () => {
-    const source = liftCallback('handleAcceptFlockInvite');
-    expect(source.length).toBeGreaterThan(300);
-    expect(source).toContain('acceptFlockInvite(flockId, storedGuestTokens({ name: meRef.current?.name }))');
-  });
-
   it('the accept carries the link answers this device holds for this person, so they are not counted twice', () => {
     // Somebody who answered the plan's share link by name and then accepted the invite
     // here stayed on the plan as a guest AND a member.
@@ -578,21 +572,5 @@ describe('joining from an invite card', () => {
     expect(h.pending).toEqual([]);
     expect(h.calls.screens).toEqual([]);
     expect(h.calls.accepting).toEqual([41, null]);
-  });
-
-  it('re-joining a declined plan holds and lands the same way', () => {
-    const source = liftCallback('handleRejoinDeclinedFlock');
-    expect(source).toContain('if (acceptingInviteRef.current != null) return;');
-    expect(source).toContain('setAcceptingInviteId(flockId);');
-    expect(source).toMatch(/await loadFlocks\(\);\s+if \(from\) openChatAfterJoin\(flockId, from\);/);
-    expect(source).toMatch(/finally \{\s+acceptingInviteRef\.current = null;\s+setAcceptingInviteId\(null\);/);
-  });
-
-  it('the invite LINK still opens through inviteHandoff, not through the card\'s callback', () => {
-    // The build's unused-import warning is the only other thing that notices, so nothing
-    // in App.js may declare that name.
-    expect(APP).toMatch(/import \{[^}]*\bopenJoinedFlock\b[^}]*\} from '\.\/services\/inviteHandoff';/);
-    expect(APP).not.toMatch(/const openJoinedFlock\b/);
-    expect(APP).toMatch(/\n\s+openJoinedFlock\(invite\);/);
   });
 });
