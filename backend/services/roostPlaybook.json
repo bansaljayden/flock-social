@@ -2,35 +2,13 @@
   {
     "id": "slow_day_recurring_reason",
     "topic": "fill_slow_days",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "slow",
-      "quiet",
-      "dead",
-      "empty",
-      "slowest day",
-      "slow day",
-      "slow night",
-      "fill seats",
-      "no traffic",
-      "theme night",
-      "nobody comes",
-      "weekly special",
-      "get people in",
-      "bring people in",
-      "more people in",
-      "draw people in",
-      "make tuesdays better",
-      "fill the room",
-      "more customers",
-      "more business",
-      "grow my business",
-      "foot traffic",
-      "through the door",
-      "in the door"
+      "slow", "quiet", "dead", "empty", "slowest day", "slow day", "slow night", "fill seats", "no traffic",
+      "theme night", "nobody comes", "weekly special", "get people in", "bring people in", "more people in",
+      "draw people in", "make tuesdays better", "fill the room", "more customers", "more business",
+      "grow my business", "foot traffic", "through the door", "in the door"
     ],
     "move": "Give your slowest day one recurring reason to visit, such as a weekly dish or a game, and run it every week without skipping.",
     "why": "A fixed weekly reason lets guests build a habit around your quietest day, which fills seats you already pay to staff and light.",
@@ -48,24 +26,11 @@
   {
     "id": "slow_day_discount_check",
     "topic": "fill_slow_days",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "discount",
-      "deal",
-      "coupon",
-      "promo",
-      "percent off",
-      "cheap night",
-      "slow night deal",
-      "daily deal",
-      "bogo",
-      "special offer",
-      "groupon",
-      "living social",
-      "discounts work"
+      "discount", "deal", "coupon", "promo", "percent off", "cheap night", "slow night deal", "daily deal", "bogo",
+      "special offer", "groupon", "living social", "discounts work"
     ],
     "move": "Before you discount your slow day, count how many guests using the deal already came in at full price.",
     "why": "Some of every discount goes to guests who would have paid full price anyway, and deal seekers rarely return at full price.",
@@ -83,29 +48,12 @@
   {
     "id": "slow_hours_trim",
     "topic": "fill_slow_days",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "dead hours",
-      "close early",
-      "open later",
-      "cut hours",
-      "slow hours",
-      "not worth opening",
-      "empty hours",
-      "closing days",
-      "slow mornings",
-      "late hours",
-      "close on",
-      "closing on",
-      "closed on",
-      "stay open later",
-      "stay open late",
-      "open late",
-      "late night hours",
-      "stay open till"
+      "dead hours", "close early", "open later", "cut hours", "slow hours", "not worth opening", "empty hours",
+      "closing days", "slow mornings", "late hours", "close on", "closing on", "closed on", "stay open later",
+      "stay open late", "open late", "late night hours", "stay open till"
     ],
     "move": "Pull 8 weeks of hourly sales and consider closing, or opening later, during the hours that never cover their staff and running costs.",
     "why": "An hour that brings in less than it costs to stay open loses money every time, so cutting it can raise profit on fewer sales.",
@@ -123,24 +71,11 @@
   {
     "id": "slow_day_host_groups",
     "topic": "fill_slow_days",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "groups",
-      "clubs",
-      "book club",
-      "running club",
-      "meetups",
-      "community",
-      "group bookings",
-      "regular groups",
-      "slow day ideas",
-      "fill tables",
-      "big groups",
-      "large groups",
-      "more groups"
+      "groups", "clubs", "book club", "running club", "meetups", "community", "group bookings", "regular groups",
+      "slow day ideas", "fill tables", "big groups", "large groups", "more groups"
     ],
     "move": "Offer your slowest block to a local group that meets regularly, such as a club or a professional association, with a reserved area and a short set menu.",
     "why": "A group that meets regularly brings a known headcount on a day you staff anyway, and the booking repeats.",
@@ -157,21 +92,11 @@
   {
     "id": "slow_day_set_menu",
     "topic": "fill_slow_days",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "prix fixe",
-      "set menu",
-      "fixed price",
-      "value menu",
-      "slow night",
-      "midweek",
-      "tasting menu",
-      "price point",
-      "menu deal",
-      "slow day"
+      "prix fixe", "set menu", "fixed price", "value menu", "slow night", "midweek", "tasting menu", "price point",
+      "menu deal", "slow day"
     ],
     "move": "If you want a slow day offer, make it a short fixed price menu at set hours rather than a discount across the whole menu.",
     "why": "A narrow offer limits how much full price business it eats into, and the kitchen preps a short, predictable list.",
@@ -189,23 +114,11 @@
   {
     "id": "slow_hours_happy_hour",
     "topic": "fill_slow_days",
-    "venues": [
-      "full_service",
-      "bar",
-      "cafe"
-    ],
+    "venues": ["full_service", "bar", "cafe"],
     "alcohol": false,
     "cues": [
-      "happy hour",
-      "happy hour times",
-      "slow hours",
-      "after work",
-      "drink specials",
-      "happy hour menu",
-      "bar snacks",
-      "afternoon specials",
-      "happy hour ideas",
-      "early evening"
+      "happy hour", "happy hour times", "slow hours", "after work", "drink specials", "happy hour menu", "bar snacks",
+      "afternoon specials", "happy hour ideas", "early evening"
     ],
     "move": "If you run a happy hour, set it in your slowest hours and lead with food specials built from items you already prep.",
     "why": "A happy hour placed when you are already busy only discounts guests who would have come anyway.",
@@ -222,51 +135,28 @@
   {
     "id": "slow_day_remote_workers",
     "topic": "fill_slow_days",
-    "venues": [
-      "cafe",
-      "bakery"
-    ],
+    "venues": ["cafe", "bakery"],
     "alcohol": false,
     "cues": [
-      "remote workers",
-      "laptops",
-      "work from cafe",
-      "coworking",
-      "quiet weekdays",
-      "wifi",
-      "freelancers",
-      "daytime slow",
-      "work space",
-      "laptop crowd"
+      "remote workers", "laptops", "work from cafe", "coworking", "quiet weekdays", "wifi", "freelancers",
+      "daytime slow", "work space", "laptop crowd"
     ],
     "move": "Offer remote workers a weekday package for your quiet hours, such as a reserved table, coffee and wifi at a flat daily or monthly price.",
     "why": "Remote workers fill seats that would sit empty in quiet hours, and a set price makes their stay pay.",
     "money": "covers",
     "watch": "Limit laptop seats at your busy times, so meal guests can still find a table.",
     "follow_up": "Should I limit laptops in my cafe?",
-    "basis": [
-      "https://www.fsrmagazine.com/feature/6-easy-ways-fill-your-empty-tables/"
-    ],
+    "basis": ["https://www.fsrmagazine.com/feature/6-easy-ways-fill-your-empty-tables/"],
     "basis_note": "FSR 2017: offer new solo business owners a private table, free coffee, wifi and a quiet place to work for a monthly fee, and become a meeting point for local groups. 1 trade source, no outcome data."
   },
   {
     "id": "rush_short_menu",
     "topic": "handle_the_rush",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "rush",
-      "slammed",
-      "busy",
-      "peak",
-      "overwhelmed",
-      "tickets backing up",
-      "kitchen behind",
-      "long ticket times",
-      "lunch rush",
-      "in the weeds"
+      "rush", "slammed", "busy", "peak", "overwhelmed", "tickets backing up", "kitchen behind", "long ticket times",
+      "lunch rush", "in the weeds"
     ],
     "move": "During your busiest hours, run a shorter menu built from the items that sell most and that the line can make fastest.",
     "why": "Fewer items mean fewer stations juggling at the same time, so tickets come out faster and you serve more guests while demand is highest.",
@@ -283,30 +173,12 @@
   {
     "id": "rush_prep_to_par",
     "topic": "handle_the_rush",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "prep",
-      "prep list",
-      "par",
-      "running out",
-      "86",
-      "sold out",
-      "ran out",
-      "prep levels",
-      "mise en place",
-      "not enough prepped",
-      "takes forever",
-      "food is slow",
-      "slow kitchen",
-      "ticket times",
-      "food takes",
-      "waiting for food",
-      "sell out",
-      "selling out",
-      "sell out early"
+      "prep", "prep list", "par", "running out", "86", "sold out", "ran out", "prep levels", "mise en place",
+      "not enough prepped", "takes forever", "food is slow", "slow kitchen", "ticket times", "food takes",
+      "waiting for food", "sell out", "selling out", "sell out early"
     ],
     "move": "Set a prep par for each item by day of the week from your sales history, and have it ready before the rush starts.",
     "why": "Running out mid rush slows every ticket and loses sales, while prepping too much turns straight into waste.",
@@ -323,21 +195,11 @@
   {
     "id": "rush_pace_bookings",
     "topic": "handle_the_rush",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "pacing",
-      "too many tables",
-      "kitchen slammed",
-      "tables all ordering",
-      "booking slots",
-      "covers per slot",
-      "seating times",
-      "waves",
-      "ticket times",
-      "reservation pacing"
+      "pacing", "too many tables", "kitchen slammed", "tables all ordering", "booking slots", "covers per slot",
+      "seating times", "waves", "ticket times", "reservation pacing"
     ],
     "move": "Cap how many covers you book in each 15 minute slot so orders reach the kitchen in waves it can handle.",
     "why": "When too many tables order at the same time, tickets back up and every table waits, which slows the whole room.",
@@ -354,26 +216,11 @@
   {
     "id": "rush_line_busting",
     "topic": "handle_the_rush",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "long line",
-      "line out the door",
-      "line",
-      "people leaving",
-      "walkouts",
-      "wait at counter",
-      "slow counter",
-      "morning rush",
-      "order taking",
-      "handheld",
-      "line backs up",
-      "backs up",
-      "line builds"
+      "long line", "line out the door", "line", "people leaving", "walkouts", "wait at counter", "slow counter",
+      "morning rush", "order taking", "handheld", "line backs up", "backs up", "line builds"
     ],
     "move": "When the line reaches the door, send a 2nd staffer along it with a handheld or order pad to take orders and payment.",
     "why": "People leave lines that do not seem to move, and taking orders early keeps them from walking away.",
@@ -389,24 +236,11 @@
   {
     "id": "rush_pickup_shelf",
     "topic": "handle_the_rush",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service",
-      "full_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service", "full_service"],
     "alcohol": false,
     "cues": [
-      "online orders",
-      "pickup",
-      "mobile orders",
-      "order ahead",
-      "pickup shelf",
-      "counter crowded",
-      "to go orders",
-      "pickup area",
-      "app orders",
-      "crowded counter"
+      "online orders", "pickup", "mobile orders", "order ahead", "pickup shelf", "counter crowded", "to go orders",
+      "pickup area", "app orders", "crowded counter"
     ],
     "move": "Give online pickup orders their own shelf or table away from the register, with each order clearly labeled.",
     "why": "Pickup guests skip the line, the cashier keeps serving walk ins, and the counter stops clogging at peak.",
@@ -423,28 +257,12 @@
   {
     "id": "rush_expo",
     "topic": "handle_the_rush",
-    "venues": [
-      "full_service",
-      "quick_service"
-    ],
+    "venues": ["full_service", "quick_service"],
     "alcohol": false,
     "cues": [
-      "expo",
-      "expediter",
-      "wrong orders",
-      "remakes",
-      "mistakes",
-      "the pass",
-      "food going out wrong",
-      "missing items",
-      "plates sitting",
-      "ticket accuracy",
-      "orders wrong",
-      "orders coming out wrong",
-      "wrong food",
-      "mixed up orders",
-      "coming out wrong",
-      "keep coming out wrong"
+      "expo", "expediter", "wrong orders", "remakes", "mistakes", "the pass", "food going out wrong", "missing items",
+      "plates sitting", "ticket accuracy", "orders wrong", "orders coming out wrong", "wrong food", "mixed up orders",
+      "coming out wrong", "keep coming out wrong"
     ],
     "move": "Put 1 person at the pass during the rush whose only job is to call tickets, check each plate, and send it out complete.",
     "why": "An expediter keeps tickets moving in order and catches mistakes at the pass, which holds kitchen times steady as covers climb.",
@@ -460,21 +278,11 @@
   {
     "id": "rush_batch_drinks",
     "topic": "handle_the_rush",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "drinks slow",
-      "batch",
-      "cold brew",
-      "iced tea",
-      "drink station",
-      "bar backed up",
-      "drink tickets",
-      "syrups",
-      "prebatch",
-      "drink line"
+      "drinks slow", "batch", "cold brew", "iced tea", "drink station", "bar backed up", "drink tickets", "syrups",
+      "prebatch", "drink line"
     ],
     "move": "Batch your busiest drinks before the rush, such as cold brew, iced tea or house syrups, so each order goes out fast.",
     "why": "Drinks built from scratch at peak slow every order behind them, and batching also makes each drink taste the same.",
@@ -490,26 +298,12 @@
   {
     "id": "turn_cut_dead_time",
     "topic": "turn_tables",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "table turns",
-      "turn tables",
-      "turnover",
-      "slow turns",
-      "tables sitting",
-      "camping",
-      "long meals",
-      "meal length",
-      "more turns",
-      "table time",
-      "turn faster",
-      "tables to turn",
-      "turn tables faster",
-      "turn more tables",
-      "sit too long"
+      "table turns", "turn tables", "turnover", "slow turns", "tables sitting", "camping", "long meals",
+      "meal length", "more turns", "table time", "turn faster", "tables to turn", "turn tables faster",
+      "turn more tables", "sit too long"
     ],
     "move": "Time a busy service from seating to payment and shorten the idle gaps, such as waiting for menus, orders or the check, instead of rushing guests.",
     "why": "Guests resent being hurried while they eat but rarely notice shorter waits for service, so trimming the gaps frees tables without hurting the meal.",
@@ -526,21 +320,11 @@
   {
     "id": "turn_check_on_time",
     "topic": "turn_tables",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "paying",
-      "waiting for check",
-      "pay at table",
-      "slow payment",
-      "card reader",
-      "check presentation",
-      "guests waiting to pay",
-      "closing tables",
-      "drop the check",
-      "payment time"
+      "paying", "waiting for check", "pay at table", "slow payment", "card reader", "check presentation",
+      "guests waiting to pay", "closing tables", "drop the check", "payment time"
     ],
     "move": "Bring the check soon after plates are cleared and guests pass on dessert, and let them pay at the table.",
     "why": "Waiting for the check and the card can take a real share of a meal, and those minutes hold a table nobody is enjoying.",
@@ -557,24 +341,11 @@
   {
     "id": "turn_table_mix",
     "topic": "turn_tables",
-    "venues": [
-      "full_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "table layout",
-      "floor plan",
-      "2 tops",
-      "4 tops",
-      "party size",
-      "empty seats",
-      "table mix",
-      "seating chart",
-      "big tables",
-      "room layout",
-      "how many tables",
-      "tables for 2"
+      "table layout", "floor plan", "2 tops", "4 tops", "party size", "empty seats", "table mix", "seating chart",
+      "big tables", "room layout", "how many tables", "tables for 2"
     ],
     "move": "Count your party sizes for a month, then set out enough tables for 2 and for 4 to match the parties you actually get.",
     "why": "A party of 2 at a 4 top leaves 2 seats empty every time, and the right mix seats more guests in the same room.",
@@ -584,31 +355,18 @@
     "follow_up": "How should I lay out my room?",
     "basis": [
       "https://ecommons.cornell.edu/server/api/core/bitstreams/2baf3e15-cfd5-403d-9397-793aec70f8cc/content",
-      "https://news.cornell.edu/node/280665",
-      "https://sevenrooms.com/blog/restaurant-revpash/"
+      "https://news.cornell.edu/node/280665", "https://sevenrooms.com/blog/restaurant-revpash/"
     ],
     "basis_note": "Kimes at Chevys: about 70% of parties were 1 or 2 people in a room of mostly 4 tops, a better table mix with the same seats raised busy period occupancy from 50% to 59%, alongside other changes. Cornell Chronicle 2003 (Thompson): small combinable tables suit small independents with small parties. SevenRooms quoting Kimes: seating 2 at a 4 top compounds on busy nights."
   },
   {
     "id": "turn_reset_fast",
     "topic": "turn_tables",
-    "venues": [
-      "full_service",
-      "cafe",
-      "quick_service"
-    ],
+    "venues": ["full_service", "cafe", "quick_service"],
     "alcohol": false,
     "cues": [
-      "bussing",
-      "dirty tables",
-      "reset tables",
-      "clearing tables",
-      "busser",
-      "tables not ready",
-      "waiting for a table",
-      "turn time",
-      "cleaning tables",
-      "table ready"
+      "bussing", "dirty tables", "reset tables", "clearing tables", "busser", "tables not ready",
+      "waiting for a table", "turn time", "cleaning tables", "table ready"
     ],
     "move": "When the room fills up, have servers clear finished plates during the meal and assign 1 person to reset each table as guests leave.",
     "why": "A dirty empty table is lost seating while guests wait at the door.",
@@ -624,32 +382,12 @@
   {
     "id": "turn_time_limit_upfront",
     "topic": "turn_tables",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "time limit",
-      "table time limit",
-      "guests linger",
-      "camping",
-      "seating limit",
-      "booking length",
-      "long stays",
-      "table back",
-      "lingering",
-      "table time rules",
-      "laptop",
-      "laptops",
-      "sit for hours",
-      "sitting for hours",
-      "camp out",
-      "remote workers",
-      "work from",
-      "camp on laptops",
-      "laptops all day",
-      "sit all day",
-      "stay all day"
+      "time limit", "table time limit", "guests linger", "camping", "seating limit", "booking length", "long stays",
+      "table back", "lingering", "table time rules", "laptop", "laptops", "sit for hours", "sitting for hours",
+      "camp out", "remote workers", "work from", "camp on laptops", "laptops all day", "sit all day", "stay all day"
     ],
     "move": "If you need time limits at your busiest times, state them when guests book and explain why, or use set seating times instead.",
     "why": "Many guests dislike time limits, and a limit explained in advance feels far fairer than a surprise at the table.",
@@ -666,22 +404,11 @@
   {
     "id": "turn_handheld_ordering",
     "topic": "turn_tables",
-    "venues": [
-      "full_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "handhelds",
-      "handheld pos",
-      "order tablets",
-      "server tablets",
-      "faster ordering",
-      "tableside ordering",
-      "order pads",
-      "pay at table",
-      "servers walking",
-      "more tables per server"
+      "handhelds", "handheld pos", "order tablets", "server tablets", "faster ordering", "tableside ordering",
+      "order pads", "pay at table", "servers walking", "more tables per server"
     ],
     "move": "If servers walk every order to a terminal, try handheld devices that send orders straight to the kitchen and take payment at the table.",
     "why": "Orders reach the kitchen sooner and servers stay on the floor, so each server can cover more tables and the meal moves faster.",
@@ -698,30 +425,12 @@
   {
     "id": "check_suggest_named_item",
     "topic": "check_average",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "upsell",
-      "upselling",
-      "check average",
-      "average check",
-      "spend per head",
-      "suggestive selling",
-      "sell more",
-      "add ons",
-      "bigger checks",
-      "server sales",
-      "more tips",
-      "bigger tips",
-      "order more",
-      "another round",
-      "next round",
-      "second drink",
-      "spend more",
-      "buy more",
-      "stay for another"
+      "upsell", "upselling", "check average", "average check", "spend per head", "suggestive selling", "sell more",
+      "add ons", "bigger checks", "server sales", "more tips", "bigger tips", "order more", "another round",
+      "next round", "second drink", "spend more", "buy more", "stay for another"
     ],
     "move": "Train staff to suggest 1 named item that fits the order, such as a side or a drink, instead of asking if guests want anything else.",
     "why": "A specific suggestion gives guests an easy yes, while a vague question invites a quick no.",
@@ -739,22 +448,10 @@
   {
     "id": "check_register_addon",
     "topic": "check_average",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "register",
-      "counter",
-      "impulse buys",
-      "add on",
-      "cookies",
-      "pastry",
-      "small items",
-      "checkout",
-      "grab items",
+      "register", "counter", "impulse buys", "add on", "cookies", "pastry", "small items", "checkout", "grab items",
       "counter sales"
     ],
     "move": "Keep small treats by the register and have staff offer 1 that fits the order, like a cookie with a coffee.",
@@ -772,22 +469,11 @@
   {
     "id": "check_show_dessert",
     "topic": "check_average",
-    "venues": [
-      "full_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "dessert",
-      "desserts",
-      "dessert sales",
-      "after dinner",
-      "coffee and dessert",
-      "sweet",
-      "pastry case",
-      "dessert menu",
-      "nobody orders dessert",
-      "end of meal"
+      "dessert", "desserts", "dessert sales", "after dinner", "coffee and dessert", "sweet", "pastry case",
+      "dessert menu", "nobody orders dessert", "end of meal"
     ],
     "move": "Show every table the dessert menu or a dessert tray instead of asking if they saved room.",
     "why": "Guests turn down a question about dessert far more easily than a dessert they can see.",
@@ -796,8 +482,7 @@
     "watch": "At times when guests are waiting for tables, a slow dessert course can cost a turn, so offer it to go.",
     "follow_up": "Which desserts sell best?",
     "basis": [
-      "https://averoinc.com/?p=1593",
-      "https://pos.toasttab.com/blog/on-the-line/increase-customer-spend",
+      "https://averoinc.com/?p=1593", "https://pos.toasttab.com/blog/on-the-line/increase-customer-spend",
       "https://www.stlmag.com/dining/ask-george/ask-george-is-it-better-for-a-restaurant-to-push-the-dessert-course-or-attempt-an-additional-table-turn"
     ],
     "basis_note": "Avero (2015): always drop a dessert menu and point to a favorite. Toast: present dessert before the check and track dessert attachment. St. Louis Magazine 2024: in busy mid priced rooms an extra 30 minutes for dessert can earn less than another turn. Practitioner advice, no controlled test."
@@ -805,21 +490,11 @@
   {
     "id": "check_table_appetizer",
     "topic": "check_average",
-    "venues": [
-      "full_service",
-      "bar"
-    ],
+    "venues": ["full_service", "bar"],
     "alcohol": false,
     "cues": [
-      "appetizers",
-      "shareables",
-      "small plates",
-      "for the table",
-      "snacks",
-      "appetizer sales",
-      "bar snacks",
-      "shared plates",
-      "sides"
+      "appetizers", "shareables", "small plates", "for the table", "snacks", "appetizer sales", "bar snacks",
+      "shared plates", "sides"
     ],
     "move": "Have servers suggest 1 shareable appetizer for the table right after the drink order.",
     "why": "A shared appetizer is eaten while mains cook, so it adds to the check without slowing the table.",
@@ -835,21 +510,11 @@
   {
     "id": "check_online_prompts",
     "topic": "check_average",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "online ordering",
-      "kiosk",
-      "app orders",
-      "online menu",
-      "digital ordering",
-      "modifiers",
-      "order online",
-      "add on prompts",
-      "website orders",
-      "qr ordering"
+      "online ordering", "kiosk", "app orders", "online menu", "digital ordering", "modifiers", "order online",
+      "add on prompts", "website orders", "qr ordering"
     ],
     "move": "Set your online ordering and any kiosk to suggest 1 relevant extra with each main item.",
     "why": "A prompt appears on every order without fail, and guests often add more when they can browse without a line behind them.",
@@ -866,23 +531,11 @@
   {
     "id": "check_combo",
     "topic": "check_average",
-    "venues": [
-      "quick_service",
-      "cafe",
-      "bakery"
-    ],
+    "venues": ["quick_service", "cafe", "bakery"],
     "alcohol": false,
     "cues": [
-      "combo",
-      "meal deal",
-      "bundle",
-      "value meal",
-      "lunch deal",
-      "coffee and pastry",
-      "sandwich combo",
-      "package",
-      "bundling",
-      "set price"
+      "combo", "meal deal", "bundle", "value meal", "lunch deal", "coffee and pastry", "sandwich combo", "package",
+      "bundling", "set price"
     ],
     "move": "Build a combo that joins a main with a side and a drink at a small saving over buying them separately.",
     "why": "Many guests pick a combo even for a small saving, and it adds a higher margin side and drink to orders that would have been a main alone.",
@@ -900,21 +553,11 @@
   {
     "id": "pricing_small_steps",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "raise prices",
-      "price increase",
-      "prices",
-      "costs going up",
-      "menu prices",
-      "rising costs",
-      "charge more",
-      "price hike",
-      "pricing",
-      "when to raise prices"
+      "raise prices", "price increase", "prices", "costs going up", "menu prices", "rising costs", "charge more",
+      "price hike", "pricing", "when to raise prices"
     ],
     "move": "Raise prices by small amounts more often, a few items at a time, instead of 1 large jump across the whole menu.",
     "why": "Small steps keep pace with costs while guests barely notice, whereas a big jump sends regulars comparing.",
@@ -932,29 +575,12 @@
   {
     "id": "pricing_from_plate_cost",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "how to price",
-      "menu pricing",
-      "plate cost",
-      "food cost percentage",
-      "markup",
-      "price a dish",
-      "cost per plate",
-      "pricing formula",
-      "what to charge",
-      "margins",
-      "should i charge",
-      "how much to charge",
-      "how much should i charge",
-      "charge for",
-      "price a special",
-      "price a new",
-      "tasting menu",
-      "price a menu"
+      "how to price", "menu pricing", "plate cost", "food cost percentage", "markup", "price a dish",
+      "cost per plate", "pricing formula", "what to charge", "margins", "should i charge", "how much to charge",
+      "how much should i charge", "charge for", "price a special", "price a new", "tasting menu", "price a menu"
     ],
     "move": "Cost each dish down to the oil and herbs, then set its price so the plate cost lands near your target food cost percentage.",
     "why": "Pricing from cost keeps every item paying its share, and most restaurants aim for food cost near 28 to 35% of the menu price.",
@@ -972,21 +598,11 @@
   {
     "id": "pricing_selective",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "which prices to raise",
-      "guests notice prices",
-      "raise prices carefully",
-      "price sensitive",
-      "signature dish price",
-      "sides price",
-      "raise some prices",
-      "menu prices",
-      "costs up",
-      "price change"
+      "which prices to raise", "guests notice prices", "raise prices carefully", "price sensitive",
+      "signature dish price", "sides price", "raise some prices", "menu prices", "costs up", "price change"
     ],
     "move": "When costs rise, raise prices most on signature dishes guests cannot find elsewhere, and least on the familiar staples that bring people in.",
     "why": "Guests know what a common dish costs around town, so those prices draw notice, while a dish only you make has more room to move.",
@@ -1003,21 +619,11 @@
   {
     "id": "pricing_plain_numbers",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu design",
-      "dollar signs",
-      "price format",
-      "menu layout",
-      "printed menu",
-      "prices on menu",
-      "menu psychology",
-      "how to show prices",
-      "menu board",
-      "price display"
+      "menu design", "dollar signs", "price format", "menu layout", "printed menu", "prices on menu",
+      "menu psychology", "how to show prices", "menu board", "price display"
     ],
     "move": "Print menu prices as plain numbers, such as 14 rather than $14.00, without dollar signs.",
     "why": "Dollar signs remind guests they are paying, and plain numbers can nudge spending up a little.",
@@ -1034,25 +640,11 @@
   {
     "id": "pricing_charge_extras",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "extras",
-      "add ons",
-      "modifiers",
-      "extra cheese",
-      "extra shot",
-      "substitutions",
-      "free extras",
-      "charge for extras",
-      "extra sauce",
-      "add protein",
-      "oat milk",
-      "alt milk",
-      "plant milk",
-      "charge for oat milk",
+      "extras", "add ons", "modifiers", "extra cheese", "extra shot", "substitutions", "free extras",
+      "charge for extras", "extra sauce", "add protein", "oat milk", "alt milk", "plant milk", "charge for oat milk",
       "dairy free milk"
     ],
     "move": "Put a price on every extra that costs you money, such as an extra shot, added protein or extra sauce.",
@@ -1071,21 +663,11 @@
   {
     "id": "pricing_check_nearby",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "competitors",
-      "competition",
-      "what others charge",
-      "price comparison",
-      "nearby prices",
-      "market price",
-      "too expensive",
-      "too cheap",
-      "priced right",
-      "local prices"
+      "competitors", "competition", "what others charge", "price comparison", "nearby prices", "market price",
+      "too expensive", "too cheap", "priced right", "local prices"
     ],
     "move": "Before any price change, write down what 3 nearby places charge for items like your 5 best sellers.",
     "why": "Guests compare you with the places they could walk to, and those prices show where you have room.",
@@ -1102,21 +684,11 @@
   {
     "id": "pricing_menu_not_fees",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "surcharge",
-      "service fee",
-      "add a fee",
-      "kitchen fee",
-      "fees on check",
-      "extra charge",
-      "hidden fees",
-      "cost recovery fee",
-      "fee or price increase",
-      "guests upset by fees"
+      "surcharge", "service fee", "add a fee", "kitchen fee", "fees on check", "extra charge", "hidden fees",
+      "cost recovery fee", "fee or price increase", "guests upset by fees"
     ],
     "move": "When costs rise, build the increase into your menu prices rather than adding a surcharge or fee at the bottom of the check.",
     "why": "Guests read the menu price as the price, so a fee they meet at payment feels like a surprise and can cost you their goodwill.",
@@ -1131,21 +703,11 @@
   {
     "id": "pricing_offpeak_savings",
     "topic": "pricing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "off peak pricing",
-      "weekday prices",
-      "early bird",
-      "time of day pricing",
-      "dynamic pricing",
-      "surge pricing",
-      "weekend prices",
-      "price by day",
-      "peak pricing",
-      "happy hour prices"
+      "off peak pricing", "weekday prices", "early bird", "time of day pricing", "dynamic pricing", "surge pricing",
+      "weekend prices", "price by day", "peak pricing", "happy hour prices"
     ],
     "move": "If your prices differ by day or hour, present the gap as a saving at quiet times rather than a surcharge at busy times.",
     "why": "Guests accept a lower price at quiet times far more readily than a higher price at busy times, even when the gap is the same.",
@@ -1161,21 +723,11 @@
   {
     "id": "menu_sort_margin_sales",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu engineering",
-      "menu analysis",
-      "which dishes make money",
-      "profitable items",
-      "menu mix",
-      "best sellers",
-      "stars",
-      "dogs",
-      "item profitability",
-      "what to cut"
+      "menu engineering", "menu analysis", "which dishes make money", "profitable items", "menu mix", "best sellers",
+      "stars", "dogs", "item profitability", "what to cut"
     ],
     "move": "Pull 3 months of item sales and plate costs, then sort each dish by how often it sells and how much it earns after food cost.",
     "why": "Popular dishes that earn little and slow sellers that earn a lot need different fixes, and this sort shows which is which.",
@@ -1192,21 +744,11 @@
   {
     "id": "menu_margin_dollars_over_percent",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "food cost percentage",
-      "contribution margin",
-      "profit per plate",
-      "which dish to push",
-      "high food cost item",
-      "low food cost",
-      "margin dollars",
-      "most profitable dish",
-      "cheap dishes",
-      "steak or chicken"
+      "food cost percentage", "contribution margin", "profit per plate", "which dish to push", "high food cost item",
+      "low food cost", "margin dollars", "most profitable dish", "cheap dishes", "steak or chicken"
     ],
     "move": "When you choose which dishes to push, compare the dollars each plate leaves after food cost rather than its food cost percentage.",
     "why": "A pricier dish with a higher food cost percentage often leaves more money per plate than a cheap dish with a low percentage.",
@@ -1223,21 +765,11 @@
   {
     "id": "menu_start_or_end",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu placement",
-      "where to put items",
-      "menu order",
-      "sell more of",
-      "push a dish",
-      "menu position",
-      "top of menu",
-      "bottom of menu",
-      "menu sections",
-      "item placement"
+      "menu placement", "where to put items", "menu order", "sell more of", "push a dish", "menu position",
+      "top of menu", "bottom of menu", "menu sections", "item placement"
     ],
     "move": "Put the dish you most want to sell at the start or end of its menu section.",
     "why": "Items at the start and end of a list get noticed and ordered more often than those buried in the middle.",
@@ -1253,29 +785,12 @@
   {
     "id": "menu_cut_low_sellers",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "too many items",
-      "menu too big",
-      "cut menu",
-      "remove items",
-      "slow sellers",
-      "menu size",
-      "simplify menu",
-      "dead items",
-      "long menu",
-      "what to drop",
-      "menu is too big",
-      "menu too long",
-      "cut the menu",
-      "shorter menu",
-      "too big",
-      "menu is too long",
-      "menu is long",
-      "menu is huge"
+      "too many items", "menu too big", "cut menu", "remove items", "slow sellers", "menu size", "simplify menu",
+      "dead items", "long menu", "what to drop", "menu is too big", "menu too long", "cut the menu", "shorter menu",
+      "too big", "menu is too long", "menu is long", "menu is huge"
     ],
     "move": "Remove dishes that both sell rarely and earn little, starting with any that need ingredients nothing else uses.",
     "why": "Each slow dish ties up stock, prep time and line space, so cutting it reduces waste and speeds the kitchen.",
@@ -1292,21 +807,11 @@
   {
     "id": "menu_taste_words",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu descriptions",
-      "menu writing",
-      "dish names",
-      "describe dishes",
-      "menu copy",
-      "sell a dish",
-      "menu words",
-      "vegetable dishes",
-      "item descriptions",
-      "menu wording"
+      "menu descriptions", "menu writing", "dish names", "describe dishes", "menu copy", "sell a dish", "menu words",
+      "vegetable dishes", "item descriptions", "menu wording"
     ],
     "move": "Describe the dishes you want to sell by how they taste and how they are made, instead of a plain list of ingredients.",
     "why": "Guests order with their appetite, so naming flavors and cooking methods makes a dish more tempting than a dry list of ingredients.",
@@ -1322,30 +827,12 @@
   {
     "id": "menu_new_items_no_fix",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "new dishes",
-      "add items",
-      "sales down",
-      "fewer guests",
-      "traffic down",
-      "new menu",
-      "menu refresh",
-      "bring people in",
-      "adding items",
-      "fewer customers",
-      "sales are down",
-      "traffic is down",
-      "business is down",
-      "sales dropped",
-      "sales are dropping",
-      "fewer people",
-      "less customers",
-      "less people",
-      "losing customers"
+      "new dishes", "add items", "sales down", "fewer guests", "traffic down", "new menu", "menu refresh",
+      "bring people in", "adding items", "fewer customers", "sales are down", "traffic is down", "business is down",
+      "sales dropped", "sales are dropping", "fewer people", "less customers", "less people", "losing customers"
     ],
     "move": "When traffic falls, find out who stopped coming and why before you add new dishes to the menu.",
     "why": "A new dish adds stock, prep and room for errors, and it only pays off if it brings in guests you were not already getting.",
@@ -1361,21 +848,11 @@
   {
     "id": "menu_review_often",
     "topic": "menu_engineering",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu review",
-      "menu update",
-      "costs changed",
-      "supplier prices",
-      "seasonal menu",
-      "update menu",
-      "menu costing",
-      "margin check",
-      "review menu",
-      "menu changes"
+      "menu review", "menu update", "costs changed", "supplier prices", "seasonal menu", "update menu",
+      "menu costing", "margin check", "review menu", "menu changes"
     ],
     "move": "Rerun your item sales and margin sort at least every 6 months, and again whenever a key ingredient price jumps 10% or more.",
     "why": "Costs and tastes move, so a dish that earned well last season can quietly turn into a loss.",
@@ -1392,21 +869,11 @@
   {
     "id": "food_cost_recipe_cards",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "food cost",
-      "recipe cost",
-      "recipe costing",
-      "cost per plate",
-      "plate cost",
-      "ingredient costs",
-      "costing",
-      "recipe cards",
-      "true cost",
-      "what a dish costs"
+      "food cost", "recipe cost", "recipe costing", "cost per plate", "plate cost", "ingredient costs", "costing",
+      "recipe cards", "true cost", "what a dish costs"
     ],
     "move": "Cost every recipe on a written card down to the oil and the herbs on top, and update it whenever a supplier price changes.",
     "why": "You cannot price or control a dish whose true cost you do not know, and small items add up across many plates.",
@@ -1424,21 +891,11 @@
   {
     "id": "food_cost_weekly_count",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "inventory",
-      "stock count",
-      "food cost too high",
-      "actual vs theoretical",
-      "variance",
-      "counting stock",
-      "weekly inventory",
-      "food cost percentage",
-      "missing food",
-      "shrinkage"
+      "inventory", "stock count", "food cost too high", "actual vs theoretical", "variance", "counting stock",
+      "weekly inventory", "food cost percentage", "missing food", "shrinkage"
     ],
     "move": "Count inventory at the same time each week and compare what you actually used with what your sales say you should have used.",
     "why": "The gap between actual and expected use reveals waste, heavy portions or loss that a monthly total hides.",
@@ -1455,21 +912,11 @@
   {
     "id": "food_cost_portion_tools",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "portions",
-      "portion control",
-      "portion size",
-      "scales",
-      "scoops",
-      "overportioning",
-      "consistency",
-      "plate photos",
-      "spec sheets",
-      "ladles"
+      "portions", "portion control", "portion size", "scales", "scoops", "overportioning", "consistency",
+      "plate photos", "spec sheets", "ladles"
     ],
     "move": "Give every station scales, scoops and ladles sized to each recipe, and post a photo of each finished plate.",
     "why": "Small overportions on popular dishes add up to real money over a week.",
@@ -1479,29 +926,18 @@
     "follow_up": "How do I get cooks to portion consistently?",
     "basis": [
       "https://www.fsrmagazine.com/feature/why-you-should-take-portion-control-seriously/",
-      "https://gfs.com/en-us/?p=44210",
-      "https://blog.clover.com/how-to-design-a-restaurant-recipe-card-and-share-it"
+      "https://gfs.com/en-us/?p=44210", "https://blog.clover.com/how-to-design-a-restaurant-recipe-card-and-share-it"
     ],
     "basis_note": "FSR: color coded scoops give portion control and speed, plus scale checks. Gordon Food Service: over portioning cheese by $0.20 a plate at 50 plates a day loses $3,650 a year. Clover: recipe cards should include plating notes and a photo of the finished dish."
   },
   {
     "id": "food_cost_waste_log",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "waste",
-      "food waste",
-      "throwing food away",
-      "spoilage",
-      "overprep",
-      "trash",
-      "waste log",
-      "leftovers",
-      "binning food",
-      "wasted food"
+      "waste", "food waste", "throwing food away", "spoilage", "overprep", "trash", "waste log", "leftovers",
+      "binning food", "wasted food"
     ],
     "move": "Keep a waste log beside each bin where staff note what gets thrown out and why, and review it every week.",
     "why": "Tracking shows the few repeat causes, like overprep or spoilage, and fixing them usually pays back many times what it costs.",
@@ -1518,26 +954,12 @@
   {
     "id": "food_cost_bake_to_leftovers",
     "topic": "food_cost",
-    "venues": [
-      "bakery",
-      "cafe"
-    ],
+    "venues": ["bakery", "cafe"],
     "alcohol": false,
     "cues": [
-      "leftover pastries",
-      "day old",
-      "overbaking",
-      "bake amounts",
-      "end of day waste",
-      "pastry case",
-      "unsold bread",
-      "how much to bake",
-      "bakery waste",
-      "production planning",
-      "how much should i bake",
-      "bake each day",
-      "how much to make each day",
-      "baking amounts"
+      "leftover pastries", "day old", "overbaking", "bake amounts", "end of day waste", "pastry case", "unsold bread",
+      "how much to bake", "bakery waste", "production planning", "how much should i bake", "bake each day",
+      "how much to make each day", "baking amounts"
     ],
     "move": "Write down what is left in the case at close each day, and bake less of anything that keeps coming back.",
     "why": "End of day leftovers are the clearest sign of overproduction, and trimming those batches cuts waste without emptying the case.",
@@ -1553,21 +975,11 @@
   {
     "id": "food_cost_ask_before_freebies",
     "topic": "food_cost",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "free bread",
-      "chips and salsa",
-      "bread service",
-      "complimentary",
-      "freebies",
-      "table bread",
-      "plate waste",
-      "automatic sides",
-      "uneaten food",
-      "bread basket"
+      "free bread", "chips and salsa", "bread service", "complimentary", "freebies", "table bread", "plate waste",
+      "automatic sides", "uneaten food", "bread basket"
     ],
     "move": "Ask guests whether they want bread, chips or an automatic side before bringing it, instead of putting it on every table.",
     "why": "Items set down by default often go uneaten, and asking ahead cuts that waste without taking anything away from guests who want it.",
@@ -1583,32 +995,13 @@
   {
     "id": "food_cost_supplier_quotes",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "suppliers",
-      "vendors",
-      "supplier prices",
-      "distributor",
-      "negotiate",
-      "purchasing",
-      "quotes",
-      "price creep",
-      "ordering from suppliers",
-      "supplier orders",
-      "ordering stock",
-      "buying stock",
-      "buying ingredients",
-      "food orders from suppliers",
-      "prices from suppliers",
-      "prices from my suppliers",
-      "better prices from",
-      "supplier pricing",
-      "vendor prices",
-      "negotiate prices",
-      "cheaper supplier"
+      "suppliers", "vendors", "supplier prices", "distributor", "negotiate", "purchasing", "quotes", "price creep",
+      "ordering from suppliers", "supplier orders", "ordering stock", "buying stock", "buying ingredients",
+      "food orders from suppliers", "prices from suppliers", "prices from my suppliers", "better prices from",
+      "supplier pricing", "vendor prices", "negotiate prices", "cheaper supplier"
     ],
     "move": "Get prices from at least 2 suppliers on your 10 biggest spend items every few months.",
     "why": "Prices drift upward when nobody compares them, and a small saving on your biggest items adds up fast.",
@@ -1617,8 +1010,7 @@
     "watch": "Compare cost per usable portion, since trimmed product can cost more per pound but less per plate.",
     "follow_up": "How do I negotiate with my supplier?",
     "basis": [
-      "https://xtrachef.com/?p=5299",
-      "https://www.lightspeedhq.com/blog/how-to-calculate-restaurant-food-costs/",
+      "https://xtrachef.com/?p=5299", "https://www.lightspeedhq.com/blog/how-to-calculate-restaurant-food-costs/",
       "https://food.unl.edu/sites/unl.edu.ianr.extension.food/files/media/file/restaurant-editable-checklist.pdf"
     ],
     "basis_note": "xtraCHEF: target your most purchased items for competitive bids, prices for the same item vary widely. Lightspeed: compare suppliers and negotiate. UNL Extension checklist: send requests for proposals and verify prices against past orders. FSR 2016 notes pre trimmed chicken costs more per pound but removes trim waste."
@@ -1626,26 +1018,12 @@
   {
     "id": "food_cost_check_deliveries",
     "topic": "food_cost",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "receiving",
-      "invoices",
-      "short deliveries",
-      "wrong prices",
-      "shorted",
-      "delivery check",
-      "invoice errors",
-      "credits",
-      "receiving orders",
-      "supplier deliveries",
-      "check deliveries",
-      "checking deliveries",
-      "deliveries from suppliers",
-      "delivery invoices",
-      "receiving deliveries"
+      "receiving", "invoices", "short deliveries", "wrong prices", "shorted", "delivery check", "invoice errors",
+      "credits", "receiving orders", "supplier deliveries", "check deliveries", "checking deliveries",
+      "deliveries from suppliers", "delivery invoices", "receiving deliveries"
     ],
     "move": "Check every delivery against the invoice for weights, counts and prices before anyone signs for it.",
     "why": "Short weights and wrong prices are easy to miss, and you pay for them unless someone checks.",
@@ -1662,50 +1040,16 @@
   {
     "id": "labor_schedule_from_forecast",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "labor cost",
-      "scheduling",
-      "schedule",
-      "too many staff",
-      "overstaffed",
-      "understaffed",
-      "staffing levels",
-      "how many staff",
-      "forecast",
-      "labor too high",
-      "second barista",
-      "another barista",
-      "add a barista",
-      "extra server",
-      "another server",
-      "add a server",
-      "more staff",
-      "add staff",
-      "how many servers",
-      "how many people should i",
-      "cut labor",
-      "reduce labor",
-      "lower labor",
-      "labor without",
-      "money on labor",
-      "bleeding money on labor",
-      "too many servers",
-      "servers on",
-      "staff on",
-      "labor is killing",
-      "staffing for",
-      "holiday staffing",
-      "staff for the holiday",
-      "staff the holiday",
-      "how many bartenders",
-      "how many cooks",
-      "how many baristas",
-      "bartenders on a",
-      "servers on a"
+      "labor cost", "scheduling", "schedule", "too many staff", "overstaffed", "understaffed", "staffing levels",
+      "how many staff", "forecast", "labor too high", "second barista", "another barista", "add a barista",
+      "extra server", "another server", "add a server", "more staff", "add staff", "how many servers",
+      "how many people should i", "cut labor", "reduce labor", "lower labor", "labor without", "money on labor",
+      "bleeding money on labor", "too many servers", "servers on", "staff on", "labor is killing", "staffing for",
+      "holiday staffing", "staff for the holiday", "staff the holiday", "how many bartenders", "how many cooks",
+      "how many baristas", "bartenders on a", "servers on a"
     ],
     "move": "Build each schedule from expected sales by hour, using the same day in recent weeks, instead of copying last week's schedule.",
     "why": "A schedule tied to expected covers stops you paying for idle hours on slow shifts and running short on busy shifts.",
@@ -1722,21 +1066,11 @@
   {
     "id": "labor_stagger_starts",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "shift times",
-      "staggered shifts",
-      "start times",
-      "staff standing around",
-      "idle staff",
-      "labor hours",
-      "rush coverage",
-      "shift planning",
-      "overstaffed",
-      "staggering"
+      "shift times", "staggered shifts", "start times", "staff standing around", "idle staff", "labor hours",
+      "rush coverage", "shift planning", "overstaffed", "staggering"
     ],
     "move": "Stagger start and end times so staff arrive as covers build and leave as they fall off.",
     "why": "Bringing everyone in at the same time pays for standing around before the rush and after it.",
@@ -1753,21 +1087,11 @@
   {
     "id": "labor_sales_per_hour",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "sales per labor hour",
-      "splh",
-      "productivity",
-      "labor efficiency",
-      "staff productivity",
-      "labor ratio",
-      "labor numbers",
-      "overstaffing",
-      "labor per shift",
-      "labor by daypart"
+      "sales per labor hour", "splh", "productivity", "labor efficiency", "staff productivity", "labor ratio",
+      "labor numbers", "overstaffing", "labor per shift", "labor by daypart"
     ],
     "move": "Divide sales by labor hours for each daypart to get sales per labor hour, and staff each block to that number.",
     "why": "Sales per labor hour shows which shifts are over or under staffed in a way a monthly labor total cannot.",
@@ -1784,21 +1108,11 @@
   {
     "id": "labor_cross_train",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "cross training",
-      "cross train",
-      "short staffed",
-      "call outs",
-      "coverage",
-      "flexible staff",
-      "lean crew",
-      "small team",
-      "staff skills",
-      "multiple roles"
+      "cross training", "cross train", "short staffed", "call outs", "coverage", "flexible staff", "lean crew",
+      "small team", "staff skills", "multiple roles"
     ],
     "move": "Cross train each staffer on 2 stations, such as host and runner or prep and dish.",
     "why": "Cross trained staff let you run a leaner crew on slow shifts and cover gaps without calling in extra people.",
@@ -1815,21 +1129,11 @@
   {
     "id": "labor_lull_staffing",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "slow periods",
-      "lull",
-      "afternoon lull",
-      "between rushes",
-      "overstaffed",
-      "quiet hours",
-      "downtime",
-      "shift overlap",
-      "idle staff",
-      "midday lull"
+      "slow periods", "lull", "afternoon lull", "between rushes", "overstaffed", "quiet hours", "downtime",
+      "shift overlap", "idle staff", "midday lull"
     ],
     "move": "Schedule fewer people through the lull between your busy periods, and have the outgoing shift set up the line so the next crew can start later.",
     "why": "Paying a full crew through a predictable lull is a common labor leak, and a ready line lets the next shift start closer to the rush.",
@@ -1845,21 +1149,11 @@
   {
     "id": "labor_cost_benchmark",
     "topic": "labor",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "labor percentage",
-      "labor cost percent",
-      "payroll percentage",
-      "labor too high",
-      "labor benchmark",
-      "normal labor cost",
-      "labor vs sales",
-      "staff costs",
-      "wage costs",
-      "labor target"
+      "labor percentage", "labor cost percent", "payroll percentage", "labor too high", "labor benchmark",
+      "normal labor cost", "labor vs sales", "staff costs", "wage costs", "labor target"
     ],
     "move": "Work out labor cost as a percentage of sales every week and compare it with the typical range for your type of venue.",
     "why": "Most counter service places aim for labor near 25 to 30% of sales and full service rooms near 30 to 35%, so check anything well above that.",
@@ -1876,21 +1170,11 @@
   {
     "id": "staff_preshift",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "preshift",
-      "pre shift",
-      "lineup",
-      "staff meeting",
-      "huddle",
-      "team meeting",
-      "before service",
-      "briefing",
-      "specials briefing",
-      "daily meeting"
+      "preshift", "pre shift", "lineup", "staff meeting", "huddle", "team meeting", "before service", "briefing",
+      "specials briefing", "daily meeting"
     ],
     "move": "Hold a short huddle before every shift, 5 to 15 minutes, covering the specials, items that are out, and 1 thing to focus on.",
     "why": "Staff who know the plan sell the specials with confidence and stop promising dishes the kitchen has run out of.",
@@ -1907,21 +1191,11 @@
   {
     "id": "staff_specific_praise",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "recognition",
-      "praise",
-      "morale",
-      "appreciation",
-      "motivate staff",
-      "thank staff",
-      "keep staff happy",
-      "team morale",
-      "staff motivation",
-      "good work"
+      "recognition", "praise", "morale", "appreciation", "motivate staff", "thank staff", "keep staff happy",
+      "team morale", "staff motivation", "good work"
     ],
     "move": "Thank staff for specific things you saw them do, during the shift and in front of the team.",
     "why": "Recognition costs nothing, and staff who feel noticed tend to stay, which saves the cost of hiring and training replacements.",
@@ -1938,21 +1212,11 @@
   {
     "id": "staff_schedule_ahead",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "staff schedule",
-      "schedule changes",
-      "posting schedule",
-      "predictable hours",
-      "staff complaints",
-      "staff quitting",
-      "shift swaps",
-      "consistent shifts",
-      "schedule in advance",
-      "last minute changes"
+      "staff schedule", "schedule changes", "posting schedule", "predictable hours", "staff complaints",
+      "staff quitting", "shift swaps", "consistent shifts", "schedule in advance", "last minute changes"
     ],
     "move": "Post schedules 2 weeks ahead and keep each person's shifts as steady as you can from week to week.",
     "why": "Predictable hours make it easier for staff to plan their lives, and people with steady schedules tend to stay longer.",
@@ -1969,21 +1233,11 @@
   {
     "id": "staff_buddy_training",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "training",
-      "new hires",
-      "onboarding",
-      "new staff",
-      "training plan",
-      "shadowing",
-      "new employee",
-      "trainee",
-      "staff turnover",
-      "quits early"
+      "training", "new hires", "onboarding", "new staff", "training plan", "shadowing", "new employee", "trainee",
+      "staff turnover", "quits early"
     ],
     "move": "Match each new hire with a strong staffer for their early shifts, using a written list of what they need to learn.",
     "why": "Many new hires leave in their early weeks, and a structured start keeps more of them, saving the cost of hiring again.",
@@ -2000,21 +1254,11 @@
   {
     "id": "staff_hire_for_warmth",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "hiring",
-      "who to hire",
-      "interview",
-      "job candidates",
-      "hiring servers",
-      "staff attitude",
-      "good staff",
-      "hiring tips",
-      "finding staff",
-      "what to look for"
+      "hiring", "who to hire", "interview", "job candidates", "hiring servers", "staff attitude", "good staff",
+      "hiring tips", "finding staff", "what to look for"
     ],
     "move": "When hiring, look for warmth, curiosity and work ethic, and plan to teach the technical skills on the job.",
     "why": "Technical skills can be taught on the job, while natural warmth toward guests is far harder to train.",
@@ -2031,21 +1275,11 @@
   {
     "id": "staff_menu_tastings",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "menu knowledge",
-      "staff tasting",
-      "training on menu",
-      "new dish",
-      "describe dishes",
-      "server knowledge",
-      "family meal",
-      "product knowledge",
-      "tasting",
-      "menu training"
+      "menu knowledge", "staff tasting", "training on menu", "new dish", "describe dishes", "server knowledge",
+      "family meal", "product knowledge", "tasting", "menu training"
     ],
     "move": "Have staff taste every new dish before it goes on the menu, and let them describe it in their own words.",
     "why": "Staff recommend what they have tasted with more confidence, and their descriptions sound real to guests.",
@@ -2062,21 +1296,11 @@
   {
     "id": "staff_stay_talks",
     "topic": "staff",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "retention",
-      "keep staff",
-      "staff leaving",
-      "turnover",
-      "why staff quit",
-      "good employees",
-      "stay interview",
-      "staff feedback",
-      "losing staff",
-      "keep good people"
+      "retention", "keep staff", "staff leaving", "turnover", "why staff quit", "good employees", "stay interview",
+      "staff feedback", "losing staff", "keep good people"
     ],
     "move": "Ask your best staff every few months what keeps them here and what would make them leave.",
     "why": "Replacing a good worker costs far more in hiring, training and lost speed than keeping them, so their reasons for staying are worth knowing.",
@@ -2093,21 +1317,11 @@
   {
     "id": "res_confirm_remind",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "no shows",
-      "no show",
-      "reservations",
-      "bookings",
-      "reminders",
-      "confirmations",
-      "cancellations",
-      "empty reserved tables",
-      "booking reminders",
-      "late cancels"
+      "no shows", "no show", "reservations", "bookings", "reminders", "confirmations", "cancellations",
+      "empty reserved tables", "booking reminders", "late cancels"
     ],
     "move": "Send a confirmation when a booking is made and a reminder the day before, with an easy way to cancel.",
     "why": "Many no shows simply forgot or changed plans, and an easy cancel gives you time to rebook the table.",
@@ -2124,21 +1338,11 @@
   {
     "id": "res_card_hold",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "deposits",
-      "credit card hold",
-      "cancellation fee",
-      "large parties",
-      "no show fee",
-      "big groups",
-      "holding tables",
-      "booking policy",
-      "card on file",
-      "prepay"
+      "deposits", "credit card hold", "cancellation fee", "large parties", "no show fee", "big groups",
+      "holding tables", "booking policy", "card on file", "prepay"
     ],
     "move": "Ask for a card to hold bookings for large parties and your busiest slots, with a clear cancellation window.",
     "why": "A hold makes guests take the booking seriously, and a no show on a big table leaves a lot of seats empty.",
@@ -2155,21 +1359,11 @@
   {
     "id": "res_notify_list",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "booked out",
-      "fully booked",
-      "booking waitlist",
-      "cancellations",
-      "last minute cancel",
-      "notify list",
-      "fill cancellations",
-      "sold out",
-      "empty after cancel",
-      "late cancellations"
+      "booked out", "fully booked", "booking waitlist", "cancellations", "last minute cancel", "notify list",
+      "fill cancellations", "sold out", "empty after cancel", "late cancellations"
     ],
     "move": "Keep a notify list for booked out times and offer each canceled table to it right away.",
     "why": "A table that cancels late is lost unless someone is ready to take it.",
@@ -2186,21 +1380,11 @@
   {
     "id": "res_hold_for_walkins",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "walk ins",
-      "walk in tables",
-      "fully booked",
-      "hold tables",
-      "bar seats",
-      "reserve tables",
-      "turning people away",
-      "no tables",
-      "booking all tables",
-      "spontaneous guests"
+      "walk ins", "walk in tables", "fully booked", "hold tables", "bar seats", "reserve tables",
+      "turning people away", "no tables", "booking all tables", "spontaneous guests"
     ],
     "move": "Keep some tables out of the booking system for walk ins, especially at the counter or bar.",
     "why": "Walk ins make up a good share of guests at many places, and a fully booked room turns all of them away.",
@@ -2217,21 +1401,11 @@
   {
     "id": "res_ask_occasion",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "birthday",
-      "anniversary",
-      "celebration",
-      "special occasion",
-      "occasions",
-      "celebrating",
-      "special requests",
-      "booking notes",
-      "date night",
-      "guest notes"
+      "birthday", "anniversary", "celebration", "special occasion", "occasions", "celebrating", "special requests",
+      "booking notes", "date night", "guest notes"
     ],
     "move": "Ask guests when they book whether they are celebrating anything, and pass it to the team before they arrive.",
     "why": "A celebration changes what guests expect, from a slower pace to a small touch, and knowing in advance lets the team get it right.",
@@ -2248,21 +1422,11 @@
   {
     "id": "res_durations_by_size",
     "topic": "reservations",
-    "venues": [
-      "full_service"
-    ],
+    "venues": ["full_service"],
     "alcohol": false,
     "cues": [
-      "booking length",
-      "table duration",
-      "how long to book",
-      "reservation slots",
-      "party size",
-      "turn times",
-      "booking intervals",
-      "seating times",
-      "how long parties stay",
-      "table time"
+      "booking length", "table duration", "how long to book", "reservation slots", "party size", "turn times",
+      "booking intervals", "seating times", "how long parties stay", "table time"
     ],
     "move": "Set booking lengths by party size from how long each size really stays, instead of 1 length for every table.",
     "why": "Small parties usually finish sooner than big parties, so matching durations fits more bookings into the same room.",
@@ -2279,21 +1443,11 @@
   {
     "id": "wait_quote_honest",
     "topic": "waitlist",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "wait time",
-      "waitlist",
-      "quote time",
-      "long wait",
-      "how long a wait",
-      "guests leaving",
-      "wait quote",
-      "host stand",
-      "wait list",
-      "quoting waits"
+      "wait time", "waitlist", "quote time", "long wait", "how long a wait", "guests leaving", "wait quote",
+      "host stand", "wait list", "quoting waits"
     ],
     "move": "Quote waits honestly, leaning a few minutes long, and seat guests before the time you gave.",
     "why": "Guests judge a wait against what they were told, so beating a fair quote feels good while running past a short quote feels like a broken promise.",
@@ -2310,23 +1464,11 @@
   {
     "id": "wait_text_ready",
     "topic": "waitlist",
-    "venues": [
-      "full_service",
-      "cafe",
-      "quick_service"
-    ],
+    "venues": ["full_service", "cafe", "quick_service"],
     "alcohol": false,
     "cues": [
-      "text when ready",
-      "waitlist app",
-      "pager",
-      "buzzer",
-      "crowded entrance",
-      "waiting area",
-      "guests waiting",
-      "text alert",
-      "table ready",
-      "notify guests"
+      "text when ready", "waitlist app", "pager", "buzzer", "crowded entrance", "waiting area", "guests waiting",
+      "text alert", "table ready", "notify guests"
     ],
     "move": "Take a phone number and text guests when their table is ready so they can wait nearby instead of at the door.",
     "why": "Guests free to wait somewhere comfortable feel the wait less than guests standing at the door, and your entrance stays clear.",
@@ -2343,21 +1485,11 @@
   {
     "id": "wait_menus_in_line",
     "topic": "waitlist",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "waiting guests",
-      "menus while waiting",
-      "order while waiting",
-      "wait feels long",
-      "impatient guests",
-      "waiting in line",
-      "pre order",
-      "line menus",
-      "bored waiting",
-      "long line"
+      "waiting guests", "menus while waiting", "order while waiting", "wait feels long", "impatient guests",
+      "waiting in line", "pre order", "line menus", "bored waiting", "long line"
     ],
     "move": "Hand menus to waiting guests so they choose while they wait and can order as soon as they sit.",
     "why": "Idle waits feel longer than occupied waits, and guests who have already chosen order sooner, which shortens the meal.",
@@ -2373,21 +1505,11 @@
   {
     "id": "wait_explain_delays",
     "topic": "waitlist",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "running late",
-      "wait running over",
-      "delays",
-      "angry waiting guests",
-      "quoted time passed",
-      "update guests",
-      "wait longer than quoted",
-      "behind schedule",
-      "apologize for wait",
-      "late tables"
+      "running late", "wait running over", "delays", "angry waiting guests", "quoted time passed", "update guests",
+      "wait longer than quoted", "behind schedule", "apologize for wait", "late tables"
     ],
     "move": "When a wait runs over, tell guests why and give them a new time instead of leaving them guessing.",
     "why": "Unexplained and open ended waits feel longer, and a quick update keeps guests from walking out.",
@@ -2404,23 +1526,11 @@
   {
     "id": "wait_join_online",
     "topic": "waitlist",
-    "venues": [
-      "full_service",
-      "cafe",
-      "quick_service"
-    ],
+    "venues": ["full_service", "cafe", "quick_service"],
     "alcohol": false,
     "cues": [
-      "online waitlist",
-      "join waitlist",
-      "remote waitlist",
-      "call ahead",
-      "virtual line",
-      "no reservations",
-      "walk in only",
-      "line management",
-      "join from home",
-      "waitlist software"
+      "online waitlist", "join waitlist", "remote waitlist", "call ahead", "virtual line", "no reservations",
+      "walk in only", "line management", "join from home", "waitlist software"
     ],
     "move": "Let guests join your waitlist online before they leave home, with an honest estimate of the wait.",
     "why": "Guests who join from home arrive closer to their table time, which shrinks the crowd at the door.",
@@ -2437,23 +1547,11 @@
   {
     "id": "wait_count_walkaways",
     "topic": "waitlist",
-    "venues": [
-      "full_service",
-      "cafe",
-      "quick_service"
-    ],
+    "venues": ["full_service", "cafe", "quick_service"],
     "alcohol": false,
     "cues": [
-      "walkaways",
-      "guests leaving",
-      "lost guests",
-      "people leave the line",
-      "walkouts",
-      "lost covers",
-      "left before seated",
-      "waitlist drop off",
-      "losing guests",
-      "gave up waiting"
+      "walkaways", "guests leaving", "lost guests", "people leave the line", "walkouts", "lost covers",
+      "left before seated", "waitlist drop off", "losing guests", "gave up waiting"
     ],
     "move": "Have the host mark every party that leaves the waitlist before being seated, along with the time they were quoted.",
     "why": "Walkaways are covers you lose without seeing it, and counting them shows whether long quotes or too few seats are the problem.",
@@ -2471,21 +1569,11 @@
   {
     "id": "regulars_guest_notes",
     "topic": "regulars",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "regulars",
-      "repeat guests",
-      "remember guests",
-      "guest notes",
-      "usual order",
-      "loyal customers",
-      "recognize regulars",
-      "guest preferences",
-      "know my guests",
-      "returning guests"
+      "regulars", "repeat guests", "remember guests", "guest notes", "usual order", "loyal customers",
+      "recognize regulars", "guest preferences", "know my guests", "returning guests"
     ],
     "move": "Keep short notes on regulars in your POS or booking system, like their usual order or favorite table, and share them before service.",
     "why": "Being remembered is what many guests value most, and notes let any staffer greet them like a regular.",
@@ -2493,8 +1581,7 @@
     "watch": "Keep notes about preferences only, and never write anything you would not want the guest to read.",
     "follow_up": "What should guest notes include?",
     "basis": [
-      "https://blog.resy.com/newsroom/the-regulars-report-2026-resy-toast/",
-      "https://keyt.com/?p=1472466",
+      "https://blog.resy.com/newsroom/the-regulars-report-2026-resy-toast/", "https://keyt.com/?p=1472466",
       "https://fortune.com/2016/09/29/sevenrooms-nightclub-restaurant/"
     ],
     "basis_note": "Resy and Toast Regulars Report 2026: 48% of surveyed diners say being remembered by staff makes them feel most valued, and only 30% say they consistently get it (KEYT reports the same survey). Fortune 2016: guest profiles let even a new employee greet a guest by name. Stored guest data falls under privacy rules, which is why the watch keeps notes to preferences."
@@ -2502,26 +1589,11 @@
   {
     "id": "regulars_loyalty_card",
     "topic": "regulars",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "loyalty program",
-      "punch card",
-      "rewards",
-      "points",
-      "stamp card",
-      "frequent customer",
-      "repeat visits",
-      "loyalty card",
-      "free coffee",
-      "rewards program",
-      "loyalty",
-      "loyalty app",
-      "rewards app"
+      "loyalty program", "punch card", "rewards", "points", "stamp card", "frequent customer", "repeat visits",
+      "loyalty card", "free coffee", "rewards program", "loyalty", "loyalty app", "rewards app"
     ],
     "move": "Start a simple stamp card that earns a free item, and hand out new cards with 2 stamps already filled in.",
     "why": "Guests visit more often as a reward gets closer, and a card that starts partly filled feels closer to the goal.",
@@ -2531,31 +1603,18 @@
     "follow_up": "What reward should my loyalty program give?",
     "basis": [
       "https://home.uchicago.edu/ourminsky/Goal-Gradient_Illusionary_Goal_Progress.pdf",
-      "https://www.fsrmagazine.com/forward/node/241042",
-      "https://keyt.com/?p=1472466"
+      "https://www.fsrmagazine.com/forward/node/241042", "https://keyt.com/?p=1472466"
     ],
     "basis_note": "Kivetz, Urminsky and Zheng (Journal of Marketing Research 2006, a university cafe): purchases sped up about 20% approaching the reward, and a 12 stamp card with 2 stamps prefilled was finished faster than a plain 10 stamp card needing the same purchases. Paytronix via FSR: members spend about 6% more per visit (vendor, members self select). Toast via KEYT 2026: enrollment lifted 90 day return rate from about 7% to nearly 30%."
   },
   {
     "id": "regulars_bring_new_back",
     "topic": "regulars",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "come back",
-      "return visits",
-      "bring guests back",
-      "repeat business",
-      "2nd visit",
-      "retention",
-      "never came back",
-      "win back",
-      "new customers back",
-      "first time guests",
-      "first timers",
-      "one time visitors",
+      "come back", "return visits", "bring guests back", "repeat business", "2nd visit", "retention",
+      "never came back", "win back", "new customers back", "first time guests", "first timers", "one time visitors",
       "come back again"
     ],
     "move": "Give new guests a reason to come back soon, such as a card for a dish on their next visit within 30 days.",
@@ -2572,21 +1631,11 @@
   {
     "id": "regulars_surprise_gestures",
     "topic": "regulars",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "reward regulars",
-      "thank regulars",
-      "comps",
-      "freebies",
-      "regular discount",
-      "appreciate customers",
-      "surprise",
-      "loyal guests",
-      "on the house",
-      "treat regulars"
+      "reward regulars", "thank regulars", "comps", "freebies", "regular discount", "appreciate customers",
+      "surprise", "loyal guests", "on the house", "treat regulars"
     ],
     "move": "Give staff a small weekly allowance of free items to hand to regulars at their discretion, instead of a standing discount.",
     "why": "A surprise from someone who knows them feels personal and costs little, while a standing discount soon feels like the normal price.",
@@ -2603,21 +1652,11 @@
   {
     "id": "regulars_repeat_rate",
     "topic": "regulars",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "repeat rate",
-      "returning customers",
-      "retention rate",
-      "how many come back",
-      "repeat customers",
-      "guest frequency",
-      "customer retention",
-      "regular count",
-      "visit frequency",
-      "loyalty data"
+      "repeat rate", "returning customers", "retention rate", "how many come back", "repeat customers",
+      "guest frequency", "customer retention", "regular count", "visit frequency", "loyalty data"
     ],
     "move": "Check each month what share of your guests are repeat visitors, using your POS or loyalty data.",
     "why": "A small share of regulars drives a large share of sales, and a falling repeat rate can warn of a problem before total sales show it.",
@@ -2626,45 +1665,21 @@
     "follow_up": "How do I get more guests to come back?",
     "basis": [
       "https://bloomintelligence.com/blog/restaurant-customer-retention-2026-guide/",
-      "https://thewisemarketer.com/?p=45793",
-      "https://blog.resy.com/newsroom/the-regulars-report-2026-resy-toast/"
+      "https://thewisemarketer.com/?p=45793", "https://blog.resy.com/newsroom/the-regulars-report-2026-resy-toast/"
     ],
     "basis_note": "Bloom Intelligence: measure the share of guests who make each next visit every 3 months, and in its data 5% of new guests who reached 5 visits made 43% of visits. Paytronix via The Wise Marketer: the top 10% of loyalty members made over 50% of loyalty spend. Resy citing Toast: up to 50% of order volume can come from 7% of guests. Benchmarks are vendor defined, so none is given to owners."
   },
   {
     "id": "mkt_listing_current",
     "topic": "marketing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "online listing",
-      "maps listing",
-      "hours wrong",
-      "business profile",
-      "search listing",
-      "photos online",
-      "get found",
-      "local search",
-      "show up in search",
-      "map listing",
-      "find us",
-      "people find us",
-      "more people to find",
-      "discover us",
-      "nobody knows",
-      "visibility",
-      "spend on marketing",
-      "marketing budget",
-      "how much on marketing",
-      "spend on ads",
-      "new customers",
-      "attract new customers",
-      "find new customers",
-      "reach new customers",
-      "get new customers",
-      "new guests"
+      "online listing", "maps listing", "hours wrong", "business profile", "search listing", "photos online",
+      "get found", "local search", "show up in search", "map listing", "find us", "people find us",
+      "more people to find", "discover us", "nobody knows", "visibility", "spend on marketing", "marketing budget",
+      "how much on marketing", "spend on ads", "new customers", "attract new customers", "find new customers",
+      "reach new customers", "get new customers", "new guests"
     ],
     "move": "Check your map and search listings each month for correct hours, special hours and menu link, and add fresh photos regularly.",
     "why": "Many guests look you up before visiting, and wrong hours or stale photos send them to the place next door.",
@@ -2681,30 +1696,12 @@
   {
     "id": "mkt_real_photos",
     "topic": "marketing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "social media",
-      "posting",
-      "photos",
-      "what to post",
-      "content",
-      "food photos",
-      "followers",
-      "marketing ideas",
-      "posts",
-      "reels",
-      "custom orders",
-      "custom cakes",
-      "cake orders",
-      "show our work",
-      "instagram",
-      "tiktok",
-      "facebook",
-      "insta posts",
-      "social"
+      "social media", "posting", "photos", "what to post", "content", "food photos", "followers", "marketing ideas",
+      "posts", "reels", "custom orders", "custom cakes", "cake orders", "show our work", "instagram", "tiktok",
+      "facebook", "insta posts", "social"
     ],
     "move": "Post a clear phone photo of a specific best seller on social media shortly before people decide where to eat.",
     "why": "Clear, informative food photos tend to do more than polished shots, and a specific dish gives followers a concrete reason to come in.",
@@ -2721,21 +1718,11 @@
   {
     "id": "mkt_email_list",
     "topic": "marketing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "email list",
-      "newsletter",
-      "text club",
-      "sms marketing",
-      "email marketing",
-      "stay in touch",
-      "promotions list",
-      "mailing list",
-      "customer list",
-      "marketing emails"
+      "email list", "newsletter", "text club", "sms marketing", "email marketing", "stay in touch", "promotions list",
+      "mailing list", "customer list", "marketing emails"
     ],
     "move": "Collect opt in emails at the counter and with online orders, and send 1 short note a month with 1 reason to visit.",
     "why": "A list reaches guests who already like you at almost no cost, without depending on social media reach.",
@@ -2751,30 +1738,12 @@
   {
     "id": "mkt_neighbor_partners",
     "topic": "marketing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "partnerships",
-      "local businesses",
-      "cross promotion",
-      "neighbors",
-      "gym",
-      "office",
-      "collaborate",
-      "local partners",
-      "nearby businesses",
-      "community",
-      "students",
-      "student",
-      "college",
-      "campus",
-      "university",
-      "nearby events",
-      "events nearby",
-      "people from nearby events",
-      "event crowds"
+      "partnerships", "local businesses", "cross promotion", "neighbors", "gym", "office", "collaborate",
+      "local partners", "nearby businesses", "community", "students", "student", "college", "campus", "university",
+      "nearby events", "events nearby", "people from nearby events", "event crowds"
     ],
     "move": "Team up with a nearby business, such as a gym or a theater, to trade a small offer for each other's customers.",
     "why": "A neighbor's customers already pass your door, and a shared offer reaches them without paying for ads.",
@@ -2790,29 +1759,12 @@
   {
     "id": "mkt_sampling",
     "topic": "marketing",
-    "venues": [
-      "bakery",
-      "cafe",
-      "quick_service"
-    ],
+    "venues": ["bakery", "cafe", "quick_service"],
     "alcohol": false,
     "cues": [
-      "samples",
-      "free samples",
-      "sampling",
-      "tasting",
-      "new product",
-      "try before buy",
-      "get people in",
-      "foot traffic",
-      "new item",
-      "promote item",
-      "walking past",
-      "walk past",
-      "people walking by",
-      "passersby",
-      "come in off the street",
-      "walk in off the street"
+      "samples", "free samples", "sampling", "tasting", "new product", "try before buy", "get people in",
+      "foot traffic", "new item", "promote item", "walking past", "walk past", "people walking by", "passersby",
+      "come in off the street", "walk in off the street"
     ],
     "move": "Hand out small samples of 1 item at the door or counter during your quiet hours.",
     "why": "Tasting removes the risk of trying something new, and a good sample often turns into a full purchase.",
@@ -2828,19 +1780,10 @@
   {
     "id": "mkt_menu_as_text",
     "topic": "marketing",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "website",
-      "online menu",
-      "menu online",
-      "pdf menu",
-      "mobile site",
-      "menu on website",
-      "web menu",
-      "menu page",
+      "website", "online menu", "menu online", "pdf menu", "mobile site", "menu on website", "web menu", "menu page",
       "phone menu"
     ],
     "move": "Put your full menu with prices on your website as text instead of a PDF, so it loads fast and reads well on a phone.",
@@ -2858,21 +1801,11 @@
   {
     "id": "rev_reply_calmly",
     "topic": "reviews",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "bad review",
-      "negative review",
-      "respond to reviews",
-      "reviews",
-      "1 star",
-      "reply to review",
-      "online reviews",
-      "angry review",
-      "review response",
-      "complaint online"
+      "bad review", "negative review", "respond to reviews", "reviews", "1 star", "reply to review", "online reviews",
+      "angry review", "review response", "complaint online"
     ],
     "move": "Reply to reviews within a few days, thanking good reviews briefly and answering bad reviews calmly with what you fixed.",
     "why": "Future guests read your replies, and a calm fix shows them a problem would be handled well.",
@@ -2889,21 +1822,11 @@
   {
     "id": "rev_invite_all_guests",
     "topic": "reviews",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "get more reviews",
-      "ask for reviews",
-      "review count",
-      "few reviews",
-      "more reviews",
-      "review requests",
-      "happy customers",
-      "star rating",
-      "review links",
-      "encourage reviews"
+      "get more reviews", "ask for reviews", "review count", "few reviews", "more reviews", "review requests",
+      "happy customers", "star rating", "review links", "encourage reviews"
     ],
     "move": "Invite all guests the same way to share honest feedback on review sites that allow requests, and never offer anything in return.",
     "why": "An even request adds reviews from ordinary visits, and review sites remove reviews that were rewarded or gathered only from fans.",
@@ -2920,33 +1843,13 @@
   {
     "id": "rev_fix_patterns",
     "topic": "reviews",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "complaints",
-      "common complaints",
-      "review themes",
-      "what guests say",
-      "feedback",
-      "slow service complaints",
-      "cold food",
-      "guest complaints",
-      "review patterns",
-      "recurring issues",
-      "reviews say",
-      "reviews saying",
-      "reviews mention",
-      "people complain",
-      "guests complain",
-      "keep getting complaints",
-      "complaining about",
-      "reviews complain",
-      "reviews keep saying",
-      "reviews keep mentioning",
-      "keep saying",
-      "reviews say the same"
+      "complaints", "common complaints", "review themes", "what guests say", "feedback", "slow service complaints",
+      "cold food", "guest complaints", "review patterns", "recurring issues", "reviews say", "reviews saying",
+      "reviews mention", "people complain", "guests complain", "keep getting complaints", "complaining about",
+      "reviews complain", "reviews keep saying", "reviews keep mentioning", "keep saying", "reviews say the same"
     ],
     "move": "Go through the 50 most recent reviews, list every complaint that shows up more than 2 times, and fix the cause behind the most common.",
     "why": "Repeated complaints point to real problems in service or food that are costing you return visits.",
@@ -2962,21 +1865,11 @@
   {
     "id": "rev_rating_counts",
     "topic": "reviews",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "star rating",
-      "rating",
-      "ratings dropping",
-      "average rating",
-      "review score",
-      "low rating",
-      "improve rating",
-      "stars",
-      "online reputation",
-      "reputation"
+      "star rating", "rating", "ratings dropping", "average rating", "review score", "low rating", "improve rating",
+      "stars", "online reputation", "reputation"
     ],
     "move": "Treat your average star rating as a sales number and go over the newest reviews with your team each month.",
     "why": "For independent places, a higher star rating tends to bring in more guests and revenue.",
@@ -2993,23 +1886,11 @@
   {
     "id": "rev_check_back_early",
     "topic": "reviews",
-    "venues": [
-      "full_service",
-      "cafe",
-      "bar"
-    ],
+    "venues": ["full_service", "cafe", "bar"],
     "alcohol": false,
     "cues": [
-      "table check",
-      "check back",
-      "unhappy guests",
-      "complaints at table",
-      "fix problems",
-      "guest satisfaction",
-      "table visits",
-      "how is everything",
-      "service recovery",
-      "prevent bad reviews"
+      "table check", "check back", "unhappy guests", "complaints at table", "fix problems", "guest satisfaction",
+      "table visits", "how is everything", "service recovery", "prevent bad reviews"
     ],
     "move": "Check on each table soon after the food arrives with a specific question, so problems get fixed before guests leave.",
     "why": "A problem fixed at the table rarely turns into a bad review, while a problem found online is too late to fix.",
@@ -3025,21 +1906,11 @@
   {
     "id": "rev_link_on_receipt",
     "topic": "reviews",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "qr code",
-      "review link",
-      "receipt",
-      "table card",
-      "review qr",
-      "leave a review",
-      "review card",
-      "review sign",
-      "review prompt",
-      "link to reviews"
+      "qr code", "review link", "receipt", "table card", "review qr", "leave a review", "review card", "review sign",
+      "review prompt", "link to reviews"
     ],
     "move": "Print a short link or code to your review page on receipts or a small table card.",
     "why": "Making a review easy to leave brings in more reviews from ordinary visits.",
@@ -3056,24 +1927,11 @@
   {
     "id": "events_ticketed",
     "topic": "events",
-    "venues": [
-      "full_service",
-      "cafe",
-      "bakery",
-      "bar"
-    ],
+    "venues": ["full_service", "cafe", "bakery", "bar"],
     "alcohol": false,
     "cues": [
-      "ticketed event",
-      "special dinner",
-      "tasting",
-      "chef's table",
-      "prepaid",
-      "event tickets",
-      "dinner series",
-      "supper club",
-      "wine dinner",
-      "pairing dinner"
+      "ticketed event", "special dinner", "tasting", "chef's table", "prepaid", "event tickets", "dinner series",
+      "supper club", "wine dinner", "pairing dinner"
     ],
     "move": "Sell tickets in advance for a special dinner or tasting with a fixed menu and a fixed headcount.",
     "why": "Prepaid tickets give you cash up front and an exact count, so you prep precisely and no shows cost you nothing.",
@@ -3090,24 +1948,11 @@
   {
     "id": "events_private_minimum",
     "topic": "events",
-    "venues": [
-      "full_service",
-      "bar",
-      "club",
-      "cafe"
-    ],
+    "venues": ["full_service", "bar", "club", "cafe"],
     "alcohol": false,
     "cues": [
-      "private events",
-      "private party",
-      "buyout",
-      "rent the space",
-      "party booking",
-      "event minimum",
-      "group events",
-      "private dining",
-      "host a party",
-      "party room"
+      "private events", "private party", "buyout", "rent the space", "party booking", "event minimum", "group events",
+      "private dining", "host a party", "party room"
     ],
     "move": "Offer your space for private events with a food and drink minimum, and set lower minimums on your slow days.",
     "why": "A private event can fill the room in 1 booking, and lower slow day minimums win parties you would otherwise lose.",
@@ -3124,31 +1969,12 @@
   {
     "id": "events_holiday_set",
     "topic": "events",
-    "venues": [
-      "full_service",
-      "cafe",
-      "bakery"
-    ],
+    "venues": ["full_service", "cafe", "bakery"],
     "alcohol": false,
     "cues": [
-      "holidays",
-      "mother's day",
-      "valentine's day",
-      "holiday menu",
-      "holiday bookings",
-      "thanksgiving",
-      "new year's eve",
-      "holiday preorders",
-      "busy holidays",
-      "holiday pies",
-      "halloween",
-      "christmas",
-      "valentines",
-      "easter",
-      "new years",
-      "mothers day",
-      "fathers day",
-      "super bowl"
+      "holidays", "mother's day", "valentine's day", "holiday menu", "holiday bookings", "thanksgiving",
+      "new year's eve", "holiday preorders", "busy holidays", "holiday pies", "halloween", "christmas", "valentines",
+      "easter", "new years", "mothers day", "fathers day", "super bowl"
     ],
     "move": "Plan a set menu for the big holidays in your area and take bookings or preorders weeks ahead, with a deposit.",
     "why": "A set menu speeds the kitchen on days when demand peaks, and deposits cut no shows when every seat counts.",
@@ -3165,23 +1991,11 @@
   {
     "id": "events_weekly_night",
     "topic": "events",
-    "venues": [
-      "full_service",
-      "bar",
-      "cafe"
-    ],
+    "venues": ["full_service", "bar", "cafe"],
     "alcohol": false,
     "cues": [
-      "trivia",
-      "trivia night",
-      "live music",
-      "game night",
-      "open mic",
-      "bingo",
-      "events",
-      "weekly event",
-      "entertainment",
-      "karaoke"
+      "trivia", "trivia night", "live music", "game night", "open mic", "bingo", "events", "weekly event",
+      "entertainment", "karaoke"
     ],
     "move": "Host a weekly music, comedy or open mic night on your slow day, at the same time every week.",
     "why": "Many diners find live music a draw, and a fixed weekly slot gives people a plan they can repeat.",
@@ -3197,23 +2011,11 @@
   {
     "id": "events_classes",
     "topic": "events",
-    "venues": [
-      "bakery",
-      "cafe",
-      "full_service"
-    ],
+    "venues": ["bakery", "cafe", "full_service"],
     "alcohol": false,
     "cues": [
-      "classes",
-      "workshop",
-      "cooking class",
-      "baking class",
-      "latte art",
-      "coffee class",
-      "teach",
-      "hands on",
-      "pasta class",
-      "experiences"
+      "classes", "workshop", "cooking class", "baking class", "latte art", "coffee class", "teach", "hands on",
+      "pasta class", "experiences"
     ],
     "move": "Teach a small paid class in your quiet hours, such as bread baking or coffee brewing, and sell your products afterward.",
     "why": "Classes earn money from your space and skills when the room is empty, and students often turn into regulars.",
@@ -3229,32 +2031,13 @@
   {
     "id": "delivery_commission_math",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "delivery apps",
-      "delivery companies",
-      "commission",
-      "delivery fees",
-      "delivery margin",
-      "app fees",
-      "delivery worth it",
-      "delivery commission",
-      "delivery platforms",
-      "app orders",
-      "ubereats",
-      "uber eats",
-      "doordash",
-      "grubhub",
-      "add delivery",
-      "adding delivery",
-      "start delivery",
-      "offer delivery",
-      "do delivery",
-      "delivery or not",
-      "fees will kill"
+      "delivery apps", "delivery companies", "commission", "delivery fees", "delivery margin", "app fees",
+      "delivery worth it", "delivery commission", "delivery platforms", "app orders", "ubereats", "uber eats",
+      "doordash", "grubhub", "add delivery", "adding delivery", "start delivery", "offer delivery", "do delivery",
+      "delivery or not", "fees will kill"
     ],
     "move": "Before joining a delivery app, work out each item's margin after the commission, which typically runs 15 to 30% of the order.",
     "why": "A dish that earns well in the room can barely break even after a commission that size.",
@@ -3263,8 +2046,7 @@
     "watch": "Count card processing, ads and promotions on top of the commission, since they raise the real cost of each app order.",
     "follow_up": "Should I be on delivery apps at all?",
     "basis": [
-      "https://merchants.doordash.com/en-us/products",
-      "https://merchants.ubereats.com/us/en/pricing/",
+      "https://merchants.doordash.com/en-us/products", "https://merchants.ubereats.com/us/en/pricing/",
       "https://get.chownow.com/blog/how-chownow-turns-delivery-app-customers-into-direct-regulars/"
     ],
     "basis_note": "DoorDash US plans charge 15%, 25% or 30% on delivery (6% on pickup). Uber Eats US charges 20%, 25% or 30% (Lite starts at 15% in some capped cities). ChowNow and Toast both put marketplace commissions at 15 to 30%. Card processing, ads and promotions are extra."
@@ -3272,29 +2054,12 @@
   {
     "id": "delivery_app_prices",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "delivery prices",
-      "app menu prices",
-      "mark up delivery",
-      "delivery pricing",
-      "higher prices on apps",
-      "price for delivery",
-      "app markup",
-      "delivery menu prices",
-      "cover commission",
-      "delivery costs",
-      "doordash",
-      "uber eats",
-      "grubhub",
-      "on doordash",
-      "on uber eats",
-      "on grubhub",
-      "doordash prices",
-      "prices on the app",
+      "delivery prices", "app menu prices", "mark up delivery", "delivery pricing", "higher prices on apps",
+      "price for delivery", "app markup", "delivery menu prices", "cover commission", "delivery costs", "doordash",
+      "uber eats", "grubhub", "on doordash", "on uber eats", "on grubhub", "doordash prices", "prices on the app",
       "prices on doordash"
     ],
     "move": "Price items on delivery apps above your counter prices to cover the commission and packaging.",
@@ -3312,21 +2077,11 @@
   {
     "id": "delivery_direct_ordering",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "online ordering",
-      "direct orders",
-      "own website orders",
-      "commission free",
-      "order direct",
-      "pickup orders",
-      "own delivery",
-      "website ordering",
-      "avoid app fees",
-      "direct ordering"
+      "online ordering", "direct orders", "own website orders", "commission free", "order direct", "pickup orders",
+      "own delivery", "website ordering", "avoid app fees", "direct ordering"
     ],
     "move": "Offer your own online ordering for pickup, and point regulars to it on receipts, bag inserts, signs and your website.",
     "why": "Direct orders keep the commission with you and let you reach those guests again.",
@@ -3343,21 +2098,11 @@
   {
     "id": "delivery_travel_menu",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "delivery menu",
-      "soggy food",
-      "cold food",
-      "food travels",
-      "bad delivery reviews",
-      "takeout menu",
-      "delivery quality",
-      "refunds",
-      "delivery complaints",
-      "travel well"
+      "delivery menu", "soggy food", "cold food", "food travels", "bad delivery reviews", "takeout menu",
+      "delivery quality", "refunds", "delivery complaints", "travel well"
     ],
     "move": "Before listing a dish for delivery, let it sit wrapped for 30 minutes and taste it, and leave off anything that fails.",
     "why": "Soggy or cold food brings bad ratings and refunds that cost more than the sale.",
@@ -3373,21 +2118,11 @@
   {
     "id": "delivery_packaging",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "packaging",
-      "containers",
-      "to go boxes",
-      "soggy fries",
-      "sauce on side",
-      "takeout containers",
-      "packaging costs",
-      "vented containers",
-      "leaks",
-      "presentation"
+      "packaging", "containers", "to go boxes", "soggy fries", "sauce on side", "takeout containers",
+      "packaging costs", "vented containers", "leaks", "presentation"
     ],
     "move": "Use vented containers for crispy food and pack sauces and dressings on the side.",
     "why": "Good packaging keeps food closer to how it left the kitchen, which protects ratings and repeat orders.",
@@ -3404,26 +2139,11 @@
   {
     "id": "delivery_family_bundle",
     "topic": "takeout_delivery",
-    "venues": [
-      "full_service",
-      "quick_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "quick_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "family meal",
-      "bundle",
-      "takeout bundle",
-      "family pack",
-      "feeds 4",
-      "group order",
-      "family dinner",
-      "takeout deal",
-      "bulk order",
-      "meal for 4",
-      "families",
-      "family",
-      "kids"
+      "family meal", "bundle", "takeout bundle", "family pack", "feeds 4", "group order", "family dinner",
+      "takeout deal", "bulk order", "meal for 4", "families", "family", "kids"
     ],
     "move": "Offer a takeout bundle that feeds a family, such as a main, 2 sides and a dessert, at 1 set price.",
     "why": "Bundles raise the order size and are easy for the kitchen to prep in batches.",
@@ -3441,21 +2161,11 @@
   {
     "id": "delivery_pause_at_peak",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "too many orders",
-      "pause orders",
-      "order throttling",
-      "kitchen overwhelmed",
-      "late orders",
-      "delivery delays",
-      "dine in suffering",
-      "busy kitchen",
-      "pickup times",
-      "order pacing"
+      "too many orders", "pause orders", "order throttling", "kitchen overwhelmed", "late orders", "delivery delays",
+      "dine in suffering", "busy kitchen", "pickup times", "order pacing"
     ],
     "move": "Pause or slow online orders when the kitchen is slammed, and quote pickup times you can actually hit.",
     "why": "Late orders bring bad ratings and refunds, and they slow down the guests already in your room.",
@@ -3472,21 +2182,11 @@
   {
     "id": "delivery_menu_photos",
     "topic": "takeout_delivery",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "delivery photos",
-      "menu photos",
-      "app menu",
-      "item descriptions",
-      "online menu photos",
-      "delivery listing",
-      "food pictures",
-      "app listing",
-      "photos on app",
-      "delivery sales"
+      "delivery photos", "menu photos", "app menu", "item descriptions", "online menu photos", "delivery listing",
+      "food pictures", "app listing", "photos on app", "delivery sales"
     ],
     "move": "Add a clear photo and a short description to every item on your delivery and online menus.",
     "why": "Guests ordering on a phone cannot see or smell the food, so photos and plain descriptions help them choose.",
@@ -3502,26 +2202,11 @@
   {
     "id": "bev_pour_cost",
     "topic": "beverage",
-    "venues": [
-      "full_service",
-      "bar",
-      "club"
-    ],
+    "venues": ["full_service", "bar", "club"],
     "alcohol": true,
     "cues": [
-      "pour cost",
-      "bar costs",
-      "liquor cost",
-      "beverage cost",
-      "bar inventory",
-      "bar margins",
-      "drink costs",
-      "bar profit",
-      "liquor inventory",
-      "beer cost",
-      "margin on cocktails",
-      "cocktail margins",
-      "cocktail margin",
+      "pour cost", "bar costs", "liquor cost", "beverage cost", "bar inventory", "bar margins", "drink costs",
+      "bar profit", "liquor inventory", "beer cost", "margin on cocktails", "cocktail margins", "cocktail margin",
       "drink margins"
     ],
     "move": "If you serve alcohol, count bar stock weekly and work out pour cost for spirits, beer and wine separately.",
@@ -3539,22 +2224,11 @@
   {
     "id": "bev_wine_glass_price",
     "topic": "beverage",
-    "venues": [
-      "full_service",
-      "bar"
-    ],
+    "venues": ["full_service", "bar"],
     "alcohol": true,
     "cues": [
-      "wine by the glass",
-      "wine pricing",
-      "glass price",
-      "wine list",
-      "wine markup",
-      "open bottles",
-      "wine waste",
-      "wine program",
-      "pricing wine",
-      "house wine"
+      "wine by the glass", "wine pricing", "glass price", "wine list", "wine markup", "open bottles", "wine waste",
+      "wine program", "pricing wine", "house wine"
     ],
     "move": "If you pour wine by the glass, set each glass price near what the whole bottle costs you wholesale.",
     "why": "Opened bottles can turn before they are finished, and this pricing protects your margin when some goes unsold.",
@@ -3572,23 +2246,11 @@
   {
     "id": "bev_measured_pours",
     "topic": "beverage",
-    "venues": [
-      "full_service",
-      "bar",
-      "club"
-    ],
+    "venues": ["full_service", "bar", "club"],
     "alcohol": true,
     "cues": [
-      "overpouring",
-      "free pour",
-      "jigger",
-      "pour spouts",
-      "bartenders pouring",
-      "heavy pours",
-      "liquor loss",
-      "measured pours",
-      "bar waste",
-      "drink consistency"
+      "overpouring", "free pour", "jigger", "pour spouts", "bartenders pouring", "heavy pours", "liquor loss",
+      "measured pours", "bar waste", "drink consistency"
     ],
     "move": "If you have a bar, measure every pour with a jigger or a metered spout, and spot check pours during service.",
     "why": "Free pours tend to run over, and small extra pours across a week add up to bottles you never charge for.",
@@ -3606,21 +2268,11 @@
   {
     "id": "bev_zero_proof",
     "topic": "beverage",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "mocktails",
-      "non alcoholic",
-      "spirit free",
-      "sober guests",
-      "no alcohol drinks",
-      "na drinks",
-      "drinks for non drinkers",
-      "alcohol free",
-      "sober curious",
-      "house sodas"
+      "mocktails", "non alcoholic", "spirit free", "sober guests", "no alcohol drinks", "na drinks",
+      "drinks for non drinkers", "alcohol free", "sober curious", "house sodas"
     ],
     "move": "Add 2 or 3 house made nonalcoholic drinks made with the same care as your other drinks, and price them as real drinks.",
     "why": "More guests now drink less or not at all, and a well made nonalcoholic drink earns money from guests who would otherwise order water.",
@@ -3637,28 +2289,12 @@
   {
     "id": "bev_coffee_cost_each_drink",
     "topic": "beverage",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "coffee pricing",
-      "drink costs",
-      "latte price",
-      "cost per cup",
-      "coffee margins",
-      "price coffee drinks",
-      "coffee menu",
-      "drink pricing",
-      "cup cost",
-      "milk costs",
-      "coffee costs",
-      "coffee cost",
-      "bean prices",
-      "milk prices",
-      "price of a latte"
+      "coffee pricing", "drink costs", "latte price", "cost per cup", "coffee margins", "price coffee drinks",
+      "coffee menu", "drink pricing", "cup cost", "milk costs", "coffee costs", "coffee cost", "bean prices",
+      "milk prices", "price of a latte"
     ],
     "move": "Cost every drink on your board, counting beans, milk, syrup and the cup, and price each so it covers those with room to spare.",
     "why": "Milk, syrups and cups add up drink by drink, and a popular drink priced by guesswork can quietly earn very little.",
@@ -3675,52 +2311,28 @@
   {
     "id": "bev_coffee_blend_for_milk_drinks",
     "topic": "beverage",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "coffee beans",
-      "espresso blend",
-      "origin coffee",
-      "bean costs",
-      "coffee supplier",
-      "flavored lattes",
-      "milk drinks",
-      "coffee quality",
-      "roaster",
-      "house blend"
+      "coffee beans", "espresso blend", "origin coffee", "bean costs", "coffee supplier", "flavored lattes",
+      "milk drinks", "coffee quality", "roaster", "house blend"
     ],
     "move": "Use a steady, moderately priced blend for milk and flavored drinks, and save your priciest beans for straight espresso and filter.",
     "why": "Milk and syrup cover the finer notes of expensive beans, so a solid blend holds cost down where guests will not taste the difference.",
     "money": "cost",
     "watch": "Taste the blend in your most popular milk drink before switching, since a flat blend can hurt your best seller.",
     "follow_up": "How do I choose a house blend?",
-    "basis": [
-      "https://perfectdailygrind.com/2025/04/coffee-roasters-strategise-menu-pricing/"
-    ],
+    "basis": ["https://perfectdailygrind.com/2025/04/coffee-roasters-strategise-menu-pricing/"],
     "basis_note": "Perfect Daily Grind 2025: shops use consistent, moderately priced coffees for flavored and milk drinks and keep higher scoring origin coffees for espresso and filter, since blends hold up to syrups and control ingredient cost."
   },
   {
     "id": "day_hourly_sales",
     "topic": "dayparts",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "dayparts",
-      "slow hours",
-      "hourly sales",
-      "busy times",
-      "sales by hour",
-      "quiet times",
-      "when am i busy",
-      "traffic patterns",
-      "peak hours",
-      "empty hours"
+      "dayparts", "slow hours", "hourly sales", "busy times", "sales by hour", "quiet times", "when am i busy",
+      "traffic patterns", "peak hours", "empty hours"
     ],
     "move": "Pull sales by hour for each day of the week from your POS and mark the blocks that sit well below the rest.",
     "why": "Seeing your empty hours tells you where an offer or a schedule change will pay, instead of guessing.",
@@ -3736,24 +2348,11 @@
   {
     "id": "day_afternoon_lull",
     "topic": "dayparts",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service",
-      "full_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service", "full_service"],
     "alcohol": false,
     "cues": [
-      "afternoon",
-      "afternoon lull",
-      "mid afternoon",
-      "dead afternoon",
-      "after lunch",
-      "slow afternoon",
-      "snack time",
-      "between lunch and dinner",
-      "afternoon slump",
-      "quiet afternoon"
+      "afternoon", "afternoon lull", "mid afternoon", "dead afternoon", "after lunch", "slow afternoon", "snack time",
+      "between lunch and dinner", "afternoon slump", "quiet afternoon"
     ],
     "move": "Give your afternoon lull its own offer, like a coffee and pastry deal or a small snack menu, at a set time each day.",
     "why": "Afternoon guests lean toward snacks and cold drinks, and a simple offer turns empty hours into sales while staff are already on.",
@@ -3770,22 +2369,11 @@
   {
     "id": "day_brunch",
     "topic": "dayparts",
-    "venues": [
-      "full_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "brunch",
-      "breakfast",
-      "weekend mornings",
-      "new daypart",
-      "morning service",
-      "add breakfast",
-      "brunch menu",
-      "sunday brunch",
-      "late breakfast",
-      "morning sales"
+      "brunch", "breakfast", "weekend mornings", "new daypart", "morning service", "add breakfast", "brunch menu",
+      "sunday brunch", "late breakfast", "morning sales"
     ],
     "move": "If your area has people out and about in late morning on their days off, test a short brunch menu on 1 of those days.",
     "why": "Brunch draws guests at hours when your room may be closed or empty, and breakfast staples cost relatively little to make.",
@@ -3802,23 +2390,11 @@
   {
     "id": "day_grab_and_go",
     "topic": "dayparts",
-    "venues": [
-      "cafe",
-      "bakery",
-      "quick_service"
-    ],
+    "venues": ["cafe", "bakery", "quick_service"],
     "alcohol": false,
     "cues": [
-      "grab and go",
-      "commuters",
-      "morning rush",
-      "to go case",
-      "quick breakfast",
-      "in a hurry",
-      "ready made",
-      "fridge case",
-      "breakfast on the go",
-      "speed"
+      "grab and go", "commuters", "morning rush", "to go case", "quick breakfast", "in a hurry", "ready made",
+      "fridge case", "breakfast on the go", "speed"
     ],
     "move": "Set up a grab and go case near the door with ready items for morning guests in a hurry.",
     "why": "Ready items need no work during the rush and let commuters buy without waiting at the counter.",
@@ -3834,22 +2410,11 @@
   {
     "id": "day_office_lunch_days",
     "topic": "dayparts",
-    "venues": [
-      "full_service",
-      "cafe"
-    ],
+    "venues": ["full_service", "cafe"],
     "alcohol": false,
     "cues": [
-      "lunch",
-      "office workers",
-      "quick lunch",
-      "lunch crowd",
-      "express lunch",
-      "lunch special",
-      "weekday lunch",
-      "work lunch",
-      "lunch hour",
-      "fast lunch"
+      "lunch", "office workers", "quick lunch", "lunch crowd", "express lunch", "lunch special", "weekday lunch",
+      "work lunch", "lunch hour", "fast lunch"
     ],
     "move": "If you count on office lunch traffic, track lunch covers by weekday and put your lunch specials and staff on the days offices are fullest.",
     "why": "Many office workers now come in only some days, so lunch demand bunches up on those days.",
@@ -3865,21 +2430,11 @@
   {
     "id": "day_catering",
     "topic": "dayparts",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "catering",
-      "office orders",
-      "large orders",
-      "corporate catering",
-      "meeting food",
-      "group orders",
-      "platters",
-      "catering menu",
-      "bulk orders",
-      "office lunches"
+      "catering", "office orders", "large orders", "corporate catering", "meeting food", "group orders", "platters",
+      "catering menu", "bulk orders", "office lunches"
     ],
     "move": "Offer catering for nearby offices and meetings, ordered a day ahead and prepped during your quiet hours.",
     "why": "Catering adds large orders without using seats, and the prep fits into hours when staff are already on.",
@@ -3896,30 +2451,12 @@
   {
     "id": "day_test_first",
     "topic": "dayparts",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "new daypart",
-      "extend hours",
-      "open earlier",
-      "add lunch",
-      "add breakfast",
-      "new service",
-      "longer hours",
-      "open more days",
-      "test hours",
-      "trial period",
-      "serve food",
-      "add food",
-      "start serving food",
-      "add a kitchen",
-      "sell coffee",
-      "add coffee",
-      "beer and wine",
-      "add beer",
-      "should we sell"
+      "new daypart", "extend hours", "open earlier", "add lunch", "add breakfast", "new service", "longer hours",
+      "open more days", "test hours", "trial period", "serve food", "add food", "start serving food", "add a kitchen",
+      "sell coffee", "add coffee", "beer and wine", "add beer", "should we sell"
     ],
     "move": "Before adding a new daypart, test it on 2 or 3 days a week for a set period with a short menu.",
     "why": "A new daypart costs labor and prep before it has a crowd, and a short test limits the loss if it does not catch on.",
@@ -3936,25 +2473,11 @@
   {
     "id": "weather_forecast_plan",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "weather",
-      "rain",
-      "snow",
-      "forecast",
-      "heat wave",
-      "storm",
-      "bad weather",
-      "cold snap",
-      "weather slow",
-      "weather affects sales",
-      "rainy days",
-      "rainy day",
-      "when it rains",
-      "weather days"
+      "weather", "rain", "snow", "forecast", "heat wave", "storm", "bad weather", "cold snap", "weather slow",
+      "weather affects sales", "rainy days", "rainy day", "when it rains", "weather days"
     ],
     "move": "Check the forecast each morning and adjust prep and staffing for rain, heat or snow.",
     "why": "Weather shifts walk ins and delivery in patterns you can learn, and planning for it cuts both waste and short staffing.",
@@ -3963,64 +2486,35 @@
     "follow_up": "How does weather change my sales?",
     "basis": [
       "https://www.restaurantdive.com/news/fair-weather-diners-how-temperature-influences-consumer-cravings/549897/",
-      "https://www.7shifts.com/blog/restaurant-forecasting-guide/",
-      "https://site.extension.uga.edu/climate/?p=18038"
+      "https://www.7shifts.com/blog/restaurant-forecasting-guide/", "https://site.extension.uga.edu/climate/?p=18038"
     ],
     "basis_note": "Restaurant Dive 2019 on Ohio State (Bujisic): temperature was the top weather factor at 1 restaurant, rain did not cut sales there, combine POS with weather data to forecast. 7shifts: weather effects vary by concept. UGA climate blog: quick service is less weather sensitive than casual dining. Effects differ by venue, so the move says learn your own pattern."
   },
   {
     "id": "weather_rainy_day_mood",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "rainy day",
-      "rain",
-      "grumpy guests",
-      "bad weather",
-      "stormy day",
-      "wet weather",
-      "rainy day service",
-      "bad reviews",
-      "cold day",
-      "gloomy day",
-      "it rains",
-      "when it rains",
-      "rainy days",
-      "cold weather"
+      "rainy day", "rain", "grumpy guests", "bad weather", "stormy day", "wet weather", "rainy day service",
+      "bad reviews", "cold day", "gloomy day", "it rains", "when it rains", "rainy days", "cold weather"
     ],
     "move": "On rainy days, tell staff before service that guests may arrive in a worse mood, and add a small comfort like upbeat music or a warm drink.",
     "why": "Guests are more likely to leave a harsh review on a rainy day, and small comforts help the visit end well.",
     "money": "covers",
     "watch": "Compare review scores on rainy days with dry days over a season to see whether the extra care helps.",
     "follow_up": "How do I keep guests happy in bad weather?",
-    "basis": [
-      "https://news.osu.edu/was-the-restaurant-really-that-bad--or-was-it-just-the-rain/"
-    ],
+    "basis": ["https://news.osu.edu/was-the-restaurant-really-that-bad--or-was-it-just-the-rain/"],
     "basis_note": "Ohio State (Bujisic and Bogicevic, Journal of Hospitality and Tourism Research): the odds of very negative versus very positive comments were 2.9 times greater on rainy days, and the researchers suggest briefing staff and offering a free drink or upbeat music."
   },
   {
     "id": "weather_patio",
     "topic": "weather_season",
-    "venues": [
-      "full_service",
-      "cafe",
-      "bar"
-    ],
+    "venues": ["full_service", "cafe", "bar"],
     "alcohol": false,
     "cues": [
-      "patio",
-      "outdoor seating",
-      "heaters",
-      "terrace",
-      "outdoor dining",
-      "sidewalk seating",
-      "shade",
-      "patio season",
-      "outside tables",
-      "garden"
+      "patio", "outdoor seating", "heaters", "terrace", "outdoor dining", "sidewalk seating", "shade", "patio season",
+      "outside tables", "garden"
     ],
     "move": "Keep a staffing plan for days the patio is open and another for days it is closed, and pick from the forecast each morning.",
     "why": "Patio seats are often your most profitable space in good weather, and staffing them on a washout day wastes labor.",
@@ -4036,24 +2530,11 @@
   {
     "id": "weather_seasonal_items",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "seasonal menu",
-      "limited time",
-      "seasonal special",
-      "pumpkin",
-      "summer menu",
-      "fall menu",
-      "seasonal drinks",
-      "new seasonal",
-      "limited time offer",
-      "holiday drinks",
-      "put on special",
-      "on special",
-      "daily special",
+      "seasonal menu", "limited time", "seasonal special", "pumpkin", "summer menu", "fall menu", "seasonal drinks",
+      "new seasonal", "limited time offer", "holiday drinks", "put on special", "on special", "daily special",
       "specials board"
     ],
     "move": "Run a limited time seasonal item for a few weeks, and announce its end date when you launch it.",
@@ -4070,21 +2551,11 @@
   {
     "id": "weather_slow_season",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "slow season",
-      "off season",
-      "winter slump",
-      "january",
-      "summer slump",
-      "seasonal slowdown",
-      "quiet months",
-      "cash flow",
-      "slow months",
-      "low season"
+      "slow season", "off season", "winter slump", "january", "summer slump", "seasonal slowdown", "quiet months",
+      "cash flow", "slow months", "low season"
     ],
     "move": "Use your slow season for deep cleaning, menu testing and training, and set cash aside in busy months to carry you through it.",
     "why": "Slow months are predictable, and doing that work when it costs you fewer sales protects the busy months.",
@@ -4101,21 +2572,11 @@
   {
     "id": "weather_gift_card_bonus",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "gift cards",
-      "holiday gift cards",
-      "bonus card",
-      "gift card promo",
-      "holiday sales",
-      "january sales",
-      "gift certificate",
-      "holiday promotion",
-      "stocking stuffer",
-      "gift card deal"
+      "gift cards", "holiday gift cards", "bonus card", "gift card promo", "holiday sales", "january sales",
+      "gift certificate", "holiday promotion", "stocking stuffer", "gift card deal"
     ],
     "move": "In the holiday season, give a bonus card with each gift card bought, valid only in your slow months.",
     "why": "You collect cash in a busy month and bring guests back in quiet months, when they usually spend beyond the bonus.",
@@ -4133,20 +2594,10 @@
   {
     "id": "weather_hot_days",
     "topic": "weather_season",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "hot day",
-      "heat",
-      "summer",
-      "heat wave",
-      "iced drinks",
-      "cold drinks",
-      "frozen drinks",
-      "ice",
-      "hot weather",
+      "hot day", "heat", "summer", "heat wave", "iced drinks", "cold drinks", "frozen drinks", "ice", "hot weather",
       "summer menu"
     ],
     "move": "On hot days, move iced drinks and cold items to the top of your board, and have extra ice and cold brew ready.",
@@ -4164,21 +2615,11 @@
   {
     "id": "hosp_greet_fast",
     "topic": "hospitality",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "greeting",
-      "welcome",
-      "host stand",
-      "guests ignored",
-      "hospitality",
-      "good impression",
-      "greet guests",
-      "welcoming",
-      "front door",
-      "acknowledge guests"
+      "greeting", "welcome", "host stand", "guests ignored", "hospitality", "good impression", "greet guests",
+      "welcoming", "front door", "acknowledge guests"
     ],
     "move": "Make sure every guest is acknowledged within moments of walking in, even with a nod and a quick word when the team is slammed.",
     "why": "Guests accept a wait far more easily when they know they have been seen.",
@@ -4195,21 +2636,11 @@
   {
     "id": "hosp_recover_well",
     "topic": "hospitality",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "complaint",
-      "mistake",
-      "wrong order",
-      "angry guest",
-      "unhappy guest",
-      "comp",
-      "service recovery",
-      "apology",
-      "bad experience",
-      "make it right"
+      "complaint", "mistake", "wrong order", "angry guest", "unhappy guest", "comp", "service recovery", "apology",
+      "bad experience", "make it right"
     ],
     "move": "When something goes wrong, own it, apologize, fix it fast, and then add a small extra the guest did not expect.",
     "why": "A mistake handled generously can win a guest back, and it often decides whether they return or post a bad review.",
@@ -4226,21 +2657,11 @@
   {
     "id": "hosp_tight_costs_generous_touches",
     "topic": "hospitality",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "hospitality budget",
-      "wow guests",
-      "surprise guests",
-      "guest experience",
-      "memorable",
-      "comps budget",
-      "stand out",
-      "make guests happy",
-      "special touches",
-      "hospitality ideas"
+      "hospitality budget", "wow guests", "surprise guests", "guest experience", "memorable", "comps budget",
+      "stand out", "make guests happy", "special touches", "hospitality ideas"
     ],
     "move": "Manage 95% of your spending tightly, and treat a small slice, around 5%, as a budget for surprising guests.",
     "why": "Tight control everywhere else pays for the moments guests remember, and those moments bring them back and get you talked about.",
@@ -4256,21 +2677,11 @@
   {
     "id": "hosp_notice_details",
     "topic": "hospitality",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "personal touch",
-      "small gestures",
-      "guest details",
-      "special touch",
-      "going above",
-      "wow moments",
-      "personalized service",
-      "listen to guests",
-      "make it special",
-      "remember details"
+      "personal touch", "small gestures", "guest details", "special touch", "going above", "wow moments",
+      "personalized service", "listen to guests", "make it special", "remember details"
     ],
     "move": "Train staff to listen for small details, like a guest mentioning a birthday or a dish they miss, and act on them with a small gesture.",
     "why": "Personal gestures cost little, and guests remember them long after the meal, which brings them back.",
@@ -4287,23 +2698,11 @@
   {
     "id": "hosp_read_the_table",
     "topic": "hospitality",
-    "venues": [
-      "full_service",
-      "cafe",
-      "bar"
-    ],
+    "venues": ["full_service", "cafe", "bar"],
     "alcohol": false,
     "cues": [
-      "pacing",
-      "service speed",
-      "reading guests",
-      "table needs",
-      "business lunch",
-      "date night",
-      "slow service",
-      "rushed service",
-      "guest needs",
-      "service style"
+      "pacing", "service speed", "reading guests", "table needs", "business lunch", "date night", "slow service",
+      "rushed service", "guest needs", "service style"
     ],
     "move": "Pace each table to its situation, moving briskly when guests are on a lunch break and letting dinner guests set the tempo.",
     "why": "Guests on a break welcome speed, but rushing a relaxed meal hurts satisfaction, and the right pace frees seats without upsetting anyone.",
@@ -4319,21 +2718,11 @@
   {
     "id": "hosp_strong_goodbye",
     "topic": "hospitality",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "goodbye",
-      "last impression",
-      "end of meal",
-      "farewell",
-      "thank guests",
-      "leaving",
-      "final touch",
-      "send off",
-      "exit",
-      "lasting impression"
+      "goodbye", "last impression", "end of meal", "farewell", "thank guests", "leaving", "final touch", "send off",
+      "exit", "lasting impression"
     ],
     "move": "Make the goodbye as warm as the welcome, with a thank you at the door and, now and then, a small treat to take home.",
     "why": "Guests remember the end of a visit strongly, so a good finish lifts how they rate the whole experience.",
@@ -4350,32 +2739,12 @@
   {
     "id": "costs_prime_weekly",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "prime cost",
-      "profit",
-      "margins",
-      "costs too high",
-      "not making money",
-      "losing money",
-      "cost control",
-      "food and labor",
-      "break even",
-      "profitability",
-      "cut costs",
-      "cut my costs",
-      "lower costs",
-      "reduce costs",
-      "save money",
-      "costs are too high",
-      "going under",
-      "lost money",
-      "in the red",
-      "cash flow",
-      "money tight"
+      "prime cost", "profit", "margins", "costs too high", "not making money", "losing money", "cost control",
+      "food and labor", "break even", "profitability", "cut costs", "cut my costs", "lower costs", "reduce costs",
+      "save money", "costs are too high", "going under", "lost money", "in the red", "cash flow", "money tight"
     ],
     "move": "Add up food, drink and labor costs every week and divide by sales to get your prime cost percentage.",
     "why": "Prime cost is the biggest share of what you can control, and most restaurants aim to keep it between 55 and 65% of sales.",
@@ -4392,21 +2761,11 @@
   {
     "id": "costs_card_fees",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "card fees",
-      "credit card fees",
-      "processing fees",
-      "payment processing",
-      "merchant fees",
-      "pos fees",
-      "card processing",
-      "swipe fees",
-      "transaction fees",
-      "processor"
+      "card fees", "credit card fees", "processing fees", "payment processing", "merchant fees", "pos fees",
+      "card processing", "swipe fees", "transaction fees", "processor"
     ],
     "move": "Each year, divide your total card fees by card sales to get your effective rate, and compare it with other processors' offers.",
     "why": "Card fees take a slice of nearly every sale, and a small difference in rate adds up over a year.",
@@ -4423,21 +2782,11 @@
   {
     "id": "costs_equipment_schedule",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "energy bill",
-      "utilities",
-      "electric bill",
-      "gas bill",
-      "power costs",
-      "equipment",
-      "energy costs",
-      "utility costs",
-      "high bills",
-      "save energy"
+      "energy bill", "utilities", "electric bill", "gas bill", "power costs", "equipment", "energy costs",
+      "utility costs", "high bills", "save energy"
     ],
     "move": "Turn on cooking equipment on a schedule as service needs it, instead of switching everything on at opening.",
     "why": "Ovens, fryers and grills left idling burn energy all day without cooking anything you sell.",
@@ -4453,21 +2802,11 @@
   {
     "id": "costs_water_valve",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "water bill",
-      "hot water",
-      "dish station",
-      "spray valve",
-      "water costs",
-      "leaks",
-      "dripping",
-      "dishwashing",
-      "water use",
-      "utility bills"
+      "water bill", "hot water", "dish station", "spray valve", "water costs", "leaks", "dripping", "dishwashing",
+      "water use", "utility bills"
     ],
     "move": "Swap an old pre rinse spray valve for a low flow model, and get dripping faucets fixed right away.",
     "why": "The dish station uses a lot of hot water, so saving water also cuts the energy spent heating it.",
@@ -4483,21 +2822,11 @@
   {
     "id": "costs_waste_hauling",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "waste hauling",
-      "dumpster",
-      "trash pickup",
-      "garbage costs",
-      "hauler",
-      "recycling",
-      "compost",
-      "trash costs",
-      "waste bill",
-      "fewer pickups"
+      "waste hauling", "dumpster", "trash pickup", "garbage costs", "hauler", "recycling", "compost", "trash costs",
+      "waste bill", "fewer pickups"
     ],
     "move": "Check how full your dumpster is at each pickup, and ask your hauler for a smaller bin or fewer pickups if it often goes out with room to spare.",
     "why": "You pay for hauling capacity whether or not you fill it, and cutting food waste can shrink that cost further.",
@@ -4513,24 +2842,11 @@
   {
     "id": "costs_comps_voids",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "comps",
-      "voids",
-      "discounts",
-      "missing money",
-      "theft",
-      "shrinkage",
-      "register short",
-      "pos reports",
-      "cash missing",
-      "loss",
-      "stealing",
-      "till",
-      "missing cash"
+      "comps", "voids", "discounts", "missing money", "theft", "shrinkage", "register short", "pos reports",
+      "cash missing", "loss", "stealing", "till", "missing cash"
     ],
     "move": "Review comps, voids and discounts in your POS each week, by staff member and by reason.",
     "why": "Unexplained comps and voids are a common way money leaks out, and watching POS data closely tends to cut theft.",
@@ -4546,21 +2862,11 @@
   {
     "id": "costs_coil_cleaning",
     "topic": "costs",
-    "venues": [
-      "all"
-    ],
+    "venues": ["all"],
     "alcohol": false,
     "cues": [
-      "refrigeration",
-      "walk in cooler",
-      "fridge",
-      "freezer",
-      "maintenance",
-      "equipment breakdown",
-      "repair costs",
-      "coils",
-      "cooler running",
-      "energy"
+      "refrigeration", "walk in cooler", "fridge", "freezer", "maintenance", "equipment breakdown", "repair costs",
+      "coils", "cooler running", "energy"
     ],
     "move": "Clean refrigeration condenser coils on a schedule and check door gaskets for gaps.",
     "why": "Dirty coils and worn seals make refrigeration run harder, which raises energy bills and the risk of a costly breakdown.",
@@ -4576,24 +2882,11 @@
   {
     "id": "pricing_cover_by_demand",
     "topic": "pricing",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "cover charge",
-      "how much should the cover be",
-      "charge a cover",
-      "cover price",
-      "cover fee",
-      "door charge",
-      "door price",
-      "entry fee",
-      "charge at the door",
-      "charge for entry",
-      "admission price",
-      "raise the cover"
+      "cover charge", "how much should the cover be", "charge a cover", "cover price", "cover fee", "door charge",
+      "door price", "entry fee", "charge at the door", "charge for entry", "admission price", "raise the cover"
     ],
     "move": "Charge a cover only on nights that fill without help, starting at the hour the line usually forms, and keep entry free on nights you still need to fill.",
     "why": "A cover on a packed night is paid by guests who were coming anyway, while a cover on a slow night turns away the people you need.",
@@ -4603,35 +2896,18 @@
     "follow_up": "How do I get people to come earlier?",
     "basis": [
       "https://www.chowhound.com/1984529/why-do-bars-have-a-cover-charge",
-      "https://thehoya.com/news/students-rally-against-new-fee-at-the-tombs",
-      "https://theithacan.org/?p=26810"
+      "https://thehoya.com/news/students-rally-against-new-fee-at-the-tombs", "https://theithacan.org/?p=26810"
     ],
     "basis_note": "Chowhound 2025: a cover helps pay for staff, security and entertainment and can keep crowds manageable, it runs from $5 to over $100 by venue and night, and a high cover can make a bar feel unwelcoming. The Hoya 2025: The Tombs added a $5 cover after 10:30 p.m. Thursday to Saturday on DJ nights once lines spilled onto the sidewalk, and over 680 students signed a petition against it. The Ithacan 2017: a bar charged $2 after 11 p.m. on weekends to bring people in earlier. Press reports, no sales data. State rules on posting a cover are not covered here."
   },
   {
     "id": "events_dj_by_bar_sales",
     "topic": "events",
-    "venues": [
-      "bar",
-      "club"
-    ],
+    "venues": ["bar", "club"],
     "alcohol": false,
     "cues": [
-      "dj",
-      "djs",
-      "dj every night",
-      "should we have a dj",
-      "dj fee",
-      "dj cost",
-      "pay the dj",
-      "is the dj worth it",
-      "dj worth it",
-      "dj nights",
-      "which dj",
-      "booking djs",
-      "live band",
-      "band",
-      "entertainment cost"
+      "dj", "djs", "dj every night", "should we have a dj", "dj fee", "dj cost", "pay the dj", "is the dj worth it",
+      "dj worth it", "dj nights", "which dj", "booking djs", "live band", "band", "entertainment cost"
     ],
     "move": "For each DJ or act, compare bar sales on their nights with the same night of the week without them, and keep the acts whose extra sales, less drink costs, beat their fee.",
     "why": "A busy room that buys little can still lose money, so comparing bar sales with the fee is the fairest test of an act.",
@@ -4648,26 +2924,12 @@
   {
     "id": "mkt_promoters_per_guest",
     "topic": "marketing",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "promoters",
-      "promoter",
-      "work with promoters",
-      "club promoters",
-      "pay promoters",
-      "how much to pay promoters",
-      "promoter deal",
-      "promoter pay",
-      "promoter list",
-      "guestlist",
-      "promoter code",
-      "party promoters",
-      "promoter commission",
-      "promoter guest list"
+      "promoters", "promoter", "work with promoters", "club promoters", "pay promoters", "how much to pay promoters",
+      "promoter deal", "promoter pay", "promoter list", "guestlist", "promoter code", "party promoters",
+      "promoter commission", "promoter guest list"
     ],
     "move": "Pay promoters for each guest who actually comes through the door, counted from their own list or code, rather than for the names they send in.",
     "why": "Paying on arrivals ties the cost to people who are in the room spending, and the counts show which promoters are worth keeping.",
@@ -4685,26 +2947,12 @@
   {
     "id": "rush_door_lanes",
     "topic": "handle_the_rush",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "line at the door",
-      "the line at the door is too long",
-      "door line",
-      "line outside",
-      "long line outside",
-      "people waiting outside",
-      "id check",
-      "checking ids",
-      "door is slow",
-      "slow door",
-      "entry line",
-      "getting in takes forever",
-      "line not moving",
-      "door backed up"
+      "line at the door", "the line at the door is too long", "door line", "line outside", "long line outside",
+      "people waiting outside", "id check", "checking ids", "door is slow", "slow door", "entry line",
+      "getting in takes forever", "line not moving", "door backed up"
     ],
     "move": "Split the door into 2 lanes, 1 for guests who prepaid or are on the list and 1 for guests paying at the door, with IDs checked in both.",
     "why": "Quick entries stop waiting behind slower payments, and a line that keeps moving loses fewer guests to the bar down the street.",
@@ -4722,27 +2970,12 @@
   {
     "id": "slow_hours_early_arrival",
     "topic": "fill_slow_days",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "crowd comes late",
-      "crowd shows up late",
-      "nobody comes until midnight",
-      "dead until midnight",
-      "club is dead until",
-      "bar is dead until",
-      "get people in earlier",
-      "come earlier",
-      "arrive earlier",
-      "get there earlier",
-      "early crowd",
-      "fill up earlier",
-      "room fills late",
-      "free before",
-      "early entry",
+      "crowd comes late", "crowd shows up late", "nobody comes until midnight", "dead until midnight",
+      "club is dead until", "bar is dead until", "get people in earlier", "come earlier", "arrive earlier",
+      "get there earlier", "early crowd", "fill up earlier", "room fills late", "free before", "early entry",
       "early in the night"
     ],
     "move": "Give guests a reason to arrive before your room usually fills, such as free entry or a lower cover before a set hour, and post the cutoff.",
@@ -4761,29 +2994,13 @@
   {
     "id": "events_program_leaving_hour",
     "topic": "events",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "people leave at midnight",
-      "leaving at midnight",
-      "people leave early",
-      "crowd leaves",
-      "everyone leaves",
-      "people go home early",
-      "keep people later",
-      "keep the crowd",
-      "crowd thins out",
-      "room empties",
-      "losing the crowd",
-      "people leave after midnight",
-      "dead after midnight",
-      "late night crowd",
-      "everyone is gone",
-      "gone by midnight",
-      "empty by midnight"
+      "people leave at midnight", "leaving at midnight", "people leave early", "crowd leaves", "everyone leaves",
+      "people go home early", "keep people later", "keep the crowd", "crowd thins out", "room empties",
+      "losing the crowd", "people leave after midnight", "dead after midnight", "late night crowd",
+      "everyone is gone", "gone by midnight", "empty by midnight"
     ],
     "move": "Find the hour your crowd starts to thin and put your strongest draw just before it, such as the main DJ set or a late food menu.",
     "why": "Guests stay for something they are waiting for, and every extra hour they stay is another round of sales.",
@@ -4801,28 +3018,12 @@
   {
     "id": "check_vip_table_minimums",
     "topic": "check_average",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": true,
     "cues": [
-      "bottle service",
-      "should we do bottle service",
-      "vip tables",
-      "vip table",
-      "vip",
-      "vip section",
-      "more vip tables booked",
-      "sell vip tables",
-      "vip bookings",
-      "table minimums",
-      "bottle minimums",
-      "minimum spend",
-      "table deposits",
-      "bottle packages",
-      "table packages",
-      "bottle sales"
+      "bottle service", "should we do bottle service", "vip tables", "vip table", "vip", "vip section",
+      "more vip tables booked", "sell vip tables", "vip bookings", "table minimums", "bottle minimums",
+      "minimum spend", "table deposits", "bottle packages", "table packages", "bottle sales"
     ],
     "move": "Set VIP table minimums by night and by section, and take a deposit at booking that holds the table only until a set arrival time.",
     "why": "Higher minimums on your busiest nights earn more from the same tables, and a table released at the hold time can still be sold that night.",
@@ -4839,26 +3040,12 @@
   {
     "id": "hosp_dance_floor_start",
     "topic": "hospitality",
-    "venues": [
-      "club",
-      "bar"
-    ],
+    "venues": ["club", "bar"],
     "alcohol": false,
     "cues": [
-      "dance floor",
-      "dancefloor",
-      "dancing",
-      "dance",
-      "get people dancing",
-      "people on the dance floor",
-      "nobody dances",
-      "no one dances",
-      "people won't dance",
-      "empty dance floor",
-      "fill the dance floor",
-      "more people dancing",
-      "floor is empty",
-      "start dancing"
+      "dance floor", "dancefloor", "dancing", "dance", "get people dancing", "people on the dance floor",
+      "nobody dances", "no one dances", "people won't dance", "empty dance floor", "fill the dance floor",
+      "more people dancing", "floor is empty", "start dancing"
     ],
     "move": "Keep the dance floor near the bar and DJ and small enough for the crowd you have, and have the DJ open with familiar songs early guests will dance to.",
     "why": "A few people dancing make the floor easy to join, while a large empty floor leaves guests feeling watched.",
@@ -4874,27 +3061,11 @@
   {
     "id": "bev_tap_keg_speed",
     "topic": "beverage",
-    "venues": [
-      "bar",
-      "full_service"
-    ],
+    "venues": ["bar", "full_service"],
     "alcohol": true,
     "cues": [
-      "what beers should i put on tap",
-      "taps",
-      "tap list",
-      "draft beer",
-      "draft list",
-      "beers on tap",
-      "kegs",
-      "keg",
-      "slow kegs",
-      "rotate taps",
-      "which beers",
-      "how many taps",
-      "stale beer",
-      "draft lines",
-      "craft beer",
+      "what beers should i put on tap", "taps", "tap list", "draft beer", "draft list", "beers on tap", "kegs", "keg",
+      "slow kegs", "rotate taps", "which beers", "how many taps", "stale beer", "draft lines", "craft beer",
       "beer selection"
     ],
     "move": "Write down the day each keg goes on and the day it runs out, and swap any beer that takes much longer than the rest for a faster seller.",
@@ -4913,26 +3084,11 @@
   {
     "id": "events_game_day_tables",
     "topic": "events",
-    "venues": [
-      "bar",
-      "full_service"
-    ],
+    "venues": ["bar", "full_service"],
     "alcohol": false,
     "cues": [
-      "game day",
-      "game day specials",
-      "game day package",
-      "big game",
-      "sports bar",
-      "watch party",
-      "football",
-      "sports",
-      "playoffs",
-      "march madness",
-      "world cup",
-      "fight night",
-      "super bowl",
-      "reserve tables for the game"
+      "game day", "game day specials", "game day package", "big game", "sports bar", "watch party", "football",
+      "sports", "playoffs", "march madness", "world cup", "fight night", "super bowl", "reserve tables for the game"
     ],
     "move": "For big games, sell a set number of reserved tables ahead of time, with an upfront payment that counts toward the food and drink bill.",
     "why": "Prepaid tables lock in sales before kickoff, and the payment covers you when a group does not show.",
@@ -4950,25 +3106,12 @@
   {
     "id": "mkt_wholesale_cafes",
     "topic": "marketing",
-    "venues": [
-      "bakery"
-    ],
+    "venues": ["bakery"],
     "alcohol": false,
     "cues": [
-      "wholesale",
-      "wholesale accounts",
-      "how do i get wholesale accounts",
-      "wholesale customers",
-      "wholesale pricing",
-      "wholesale price",
-      "sell to cafes",
-      "sell to coffee shops",
-      "supply cafes",
-      "bake for cafes",
-      "sell to restaurants",
-      "sell to other businesses",
-      "standing orders",
-      "standing order",
+      "wholesale", "wholesale accounts", "how do i get wholesale accounts", "wholesale customers",
+      "wholesale pricing", "wholesale price", "sell to cafes", "sell to coffee shops", "supply cafes",
+      "bake for cafes", "sell to restaurants", "sell to other businesses", "standing orders", "standing order",
       "sell wholesale"
     ],
     "move": "Take samples to a few nearby independent cafes and offer each a standing weekly order at a set wholesale price, delivered on fixed days.",
@@ -4987,27 +3130,12 @@
   {
     "id": "rush_drive_thru_stages",
     "topic": "handle_the_rush",
-    "venues": [
-      "quick_service"
-    ],
+    "venues": ["quick_service"],
     "alcohol": false,
     "cues": [
-      "drive thru",
-      "drive through",
-      "thru",
-      "drive thru lane",
-      "speed up the drive thru",
-      "drive thru speed",
-      "drive thru times",
-      "drive thru wait",
-      "drive thru line",
-      "drive through line",
-      "slow drive thru",
-      "drive thru window",
-      "pickup window",
-      "order window",
-      "cars in line",
-      "car line"
+      "drive thru", "drive through", "thru", "drive thru lane", "speed up the drive thru", "drive thru speed",
+      "drive thru times", "drive thru wait", "drive thru line", "drive through line", "slow drive thru",
+      "drive thru window", "pickup window", "order window", "cars in line", "car line"
     ],
     "move": "Time each car at the order point, the pay window and the pickup window during a few rushes, and fix the slowest stage first.",
     "why": "Cars can only leave as fast as the slowest stage lets them, so speeding up any other stage barely moves the line.",
@@ -5025,28 +3153,12 @@
   {
     "id": "turn_laptop_free_tables",
     "topic": "turn_tables",
-    "venues": [
-      "cafe",
-      "bakery"
-    ],
+    "venues": ["cafe", "bakery"],
     "alcohol": false,
     "cues": [
-      "laptops",
-      "laptop",
-      "laptop free",
-      "no laptops",
-      "limit laptops",
-      "laptop policy",
-      "camp on laptops",
-      "laptops all day",
-      "people camp",
-      "camping",
-      "sit all day",
-      "hog tables",
-      "tables taken all day",
-      "remote workers",
-      "outlets",
-      "laptop campers"
+      "laptops", "laptop", "laptop free", "no laptops", "limit laptops", "laptop policy", "camp on laptops",
+      "laptops all day", "people camp", "camping", "sit all day", "hog tables", "tables taken all day",
+      "remote workers", "outlets", "laptop campers"
     ],
     "move": "At your busiest hours, mark some tables laptop free with a sign guests see before they sit, and keep a few tables near outlets for laptop guests.",
     "why": "A laptop guest can hold a table for hours on a small spend, so freeing tables at the rush makes room for guests who are buying.",
@@ -5056,8 +3168,7 @@
     "follow_up": "Should I offer remote workers a weekday package?",
     "basis": [
       "https://blogto.com/eat_drink/2018/03/toronto-cafes-start-adopt-no-laptop-policies",
-      "https://themanual.com/food-and-drink/coffee-shops-laptop-ban",
-      "https://eastbayexpress.com/?p=65318"
+      "https://themanual.com/food-and-drink/coffee-shops-laptop-ban", "https://eastbayexpress.com/?p=65318"
     ],
     "basis_note": "BlogTO 2018: Toronto cafes mark certain tables laptop free with small signs, and 1 bars laptops on weekends from noon to 4 p.m. after laptop users took whole sections, with most customers reacting well. The Manual 2021: bans that are poorly posted cause arguments, and 1 cafe stopped enforcing after angry exchanges. East Bay Express 2010: a cafe covered all but 1 outlet and turned off wifi at lunch, another saw people empty out when it cut wifi on weekends, and a laptop user often spent about $5 or $6 over much of a day. Press reports, no sales data."
   }
