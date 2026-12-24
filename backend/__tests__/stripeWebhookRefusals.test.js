@@ -6,24 +6,14 @@ const assert = require('node:assert');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const express = require('express');
+const { envKeeper } = require('./helpers/toCapture');
 const Stripe = require('stripe');
 
 // Assembled at run time, so nothing in this file looks like a real key.
 const newSigningSecret = () => ['whsec', crypto.randomBytes(24).toString('hex')].join('_');
 const API_KEY = ['sk', 'test', crypto.randomBytes(12).toString('hex')].join('_');
 
-const saved = {};
-function setEnv(vars) {
-  for (const [k, v] of Object.entries(vars)) {
-    if (!(k in saved)) saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
-function resetEnv() {
-  for (const [k, v] of Object.entries(saved)) {
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
+const { setEnv, resetEnv } = envKeeper();
 
 const billing = require('../services/proBilling');
 const route = require('../routes/stripeWebhook');

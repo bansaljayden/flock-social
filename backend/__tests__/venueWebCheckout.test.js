@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const { envKeeper } = require('./helpers/toCapture');
 const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
@@ -184,18 +185,7 @@ const ON = {
   STRIPE_PRICE_ROOST_LEGACY: undefined,
   STRIPE_AUTOMATIC_TAX: undefined,
 };
-const saved = {};
-function setEnv(vars) {
-  for (const [k, v] of Object.entries(vars)) {
-    if (!(k in saved)) saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
-function resetEnv() {
-  for (const [k, v] of Object.entries(saved)) {
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-}
+const { setEnv, resetEnv } = envKeeper();
 
 const billing = require('../services/proBilling');
 const venueBilling = require('../services/venueBilling');
@@ -220,7 +210,6 @@ test.beforeEach(() => {
   billing.__test.resetStripe();
 });
 test.afterEach(() => resetEnv());
-test.after(() => { global.fetch = realFetch; });
 
 // The listing this venue's claim names.
 const PLACE = 'ChIJvenueWebCheckout001';
@@ -431,7 +420,6 @@ test('Manage billing is for a plan still running: active, trialing, past due or 
     assert.strictEqual(status.body.subscriptionStatus, null);
   } finally { db.restore(); }
 });
-
 
 function behindManyEnded(live) {
   const ended = Array.from({ length: 119 }, (_, i) => roostSub(`sub_ended_${i}`, 'incomplete_expired', 1700000000 - i));
@@ -749,7 +737,6 @@ test('a venue webhook event re-reads Stripe, writes the grant, and never reaches
       'one read to find the venue, one under its lock');
   } finally { restore(); }
 });
-
 
 function completedSession({ id = 'cs_done_1', paid = true, place = PLACE } = {}) {
   return {
