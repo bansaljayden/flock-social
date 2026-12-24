@@ -96,7 +96,6 @@ function revokeUserSessions(io, userId) {
 // Express's own path, never the query string.
 const UNVERIFIED_DENY = [
   // 1. Payment handles — routes/users.js
-  { method: 'PUT', pattern: /^\/api\/users\/venmo-username$/ },
   { method: 'PUT', pattern: /^\/api\/users\/payment-methods$/ },
   // 2. Friendships — routes/friends.js. `request` is included as well as
   //    `accept`: a squatter's outgoing request is half of an accepted edge, and

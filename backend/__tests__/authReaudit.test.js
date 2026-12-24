@@ -872,14 +872,14 @@ test('an un-verified row is back inside the accumulation gate', async () => {
   });
   const token = signUserToken(row);
   // Verified: payment handles are allowed.
-  assert.strictEqual((await call('PUT', '/api/users/venmo-username', { venmo_username: 'ok' }, token)).status, 200);
+  assert.strictEqual((await call('PUT', '/api/users/payment-methods', { venmo_username: 'ok' }, token)).status, 200);
 
   assert.strictEqual((await call('PUT', '/api/users/profile', {
     email: 'victim@gmail.com', current_password: PASSWORD,
   }, token)).status, 200);
 
   // Moved, therefore unproven, therefore gated again — with the same token.
-  const blocked = await call('PUT', '/api/users/venmo-username', { venmo_username: 'attacker-venmo' }, token);
+  const blocked = await call('PUT', '/api/users/payment-methods', { venmo_username: 'attacker-venmo' }, token);
   assert.strictEqual(blocked.status, 403);
   assert.strictEqual((await blocked.json()).emailVerificationRequired, true);
 });
