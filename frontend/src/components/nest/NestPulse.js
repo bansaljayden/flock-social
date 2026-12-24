@@ -1,10 +1,5 @@
-/**
- * Out tonight?: the reader's own answer, then the friends who said down.
- *
- * Add friends is a steel text link at the end of the heading, so a returning
- * person with friends has it on the first screen and not only in the footer:
- * friends are what make the rest of the page work.
- */
+/** The reader's own answer, then the friends who said down. Add friends sits at the end of the
+ *  heading, so it is on the first screen. */
 import React from 'react';
 import Icons from '../ui/Icons';
 import { FaceRow } from './Face';
@@ -13,7 +8,6 @@ import { useNow } from '../../lib/nestTime';
 import { pulseHeading } from '../../lib/pulse';
 import { PRESS_TRANSITION } from '../../lib/press';
 
-// Each answer with the fill and ink it takes once chosen.
 export const PULSE_OPTIONS = [
   { key: 'down', label: 'Down', bg: 'var(--accent-blush)', ink: 'var(--on-accent-blush)' },
   { key: 'maybe', label: 'Maybe', bg: 'var(--pulse-maybe-bg)', ink: 'var(--pulse-maybe-ink)' },
@@ -59,7 +53,7 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
       <div data-nest-pulse-track="" style={{ display: 'flex', gap: '2px', padding: '2px', minHeight: '48px', boxSizing: 'border-box', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)' }}>
         {PULSE_OPTIONS.map((opt, i) => {
           const on = active === opt.key;
-          // A hairline between two segments neither of which is chosen.
+          // Between two segments neither of which is chosen.
           const rule = i > 0 && !on && active !== PULSE_OPTIONS[i - 1].key;
           return (
             <button
@@ -72,8 +66,7 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
               style={{
                 position: 'relative',
                 flex: 1,
-                // 44pt minimum tappable height (Apple HIG): the most tapped
-                // control in the app.
+                // 44pt minimum tappable height.
                 minHeight: '44px',
                 padding: 0,
                 border: 'none',
@@ -84,8 +77,8 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
                 fontWeight: '600',
                 cursor: saving ? 'wait' : 'pointer',
                 opacity: saving ? 0.6 : 1,
-                // Its own colour change, and the shared press's release
-                // (an inline transition replaces index.css's whole list).
+                // An inline transition replaces index.css's whole list, so the shared press's
+                // release is repeated.
                 transition: `background-color 160ms var(--ease-out), color 160ms var(--ease-out), ${PRESS_TRANSITION}`,
               }}
             >
