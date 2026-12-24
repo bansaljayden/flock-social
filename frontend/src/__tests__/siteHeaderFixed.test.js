@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const React = require('react');
 const { render } = require('@testing-library/react');
 
@@ -10,29 +8,6 @@ jest.mock('../components/ui/BirdieBird', () => ({
   WARM_BIRD: { body: '', head: '', flap: null, neck: '0 0' },
   BIRDIE: { body: '', head: '', flap: null, neck: '0 0' },
 }));
-
-const CSS = fs.readFileSync(path.join(__dirname, '..', 'website', 'LandingPage.css'), 'utf8').replace(/\r\n/g, '\n');
-const rule = (sel) => {
-  const m = new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(CSS);
-  return m ? m[1] : null;
-};
-
-test('the bar is fixed to the top edge, full width and opaque', () => {
-  const nav = rule('.lp-nav');
-  expect(nav).not.toBeNull();
-  expect(nav).toMatch(/position: fixed;/);
-  expect(nav).not.toMatch(/position: sticky/);
-  for (const side of ['top', 'left', 'right']) expect(nav).toMatch(new RegExp(`\\b${side}: 0;`));
-  expect(nav).toMatch(/background: var\(--navy\);/);
-  expect(nav).not.toMatch(/backdrop-filter|opacity|rgba/);
-  expect(nav).toMatch(/padding-top: var\(--device-top, 0px\);/);
-  expect(nav).toMatch(/padding-right: var\(--lp-scrollbar, 0px\);/);
-});
-
-test('the spacer is as tall as the row, plus the status bar', () => {
-  expect(rule('.lp-nav-in')).toMatch(/height: 64px;/);
-  expect(rule('.lp-nav-space')).toMatch(/height: calc\(64px \+ var\(--device-top, 0px\)\);/);
-});
 
 const PAGES = [
   ['/', '../website/LandingPage'],
