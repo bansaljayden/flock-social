@@ -61,4 +61,4 @@ async function loadFlockPlan(flockId, userId, db = pool) {
   return { going, locked: null, venueSoFar: row.status === 'planning' ? venue : null, picks };
 }
 
-module.exports = { loadFlockPlan, planFlockId, PLAN_SQL, MAX_PICKS };
+module.exports = { loadFlockPlan };
