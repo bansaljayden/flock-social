@@ -36,14 +36,12 @@ const { rejectIfProfane, moderateText } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
 const { readInvite, placeHolder, openInvitedVenue } = require('../services/venueInvites');
 const { listedNightsAt } = require('../services/listedNights');
-// Shape before content — see validators/shape.js. Used ONLY where a sanitizer
-// runs ahead of rejectNonStringFields below; see the note there.
+// freeText only where a sanitizer runs ahead of rejectNonStringFields.
 const { freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-// Apple Sign In — pull rotating public keys from Apple's JWKS endpoint
-// to verify identity tokens. Cached for 24h per RFC.
+// Apple's rotating public keys, for checking identity tokens.
 const appleJwksClient = jwksClient({
   jwksUri: 'https://appleid.apple.com/auth/keys',
   cache: true,
@@ -62,12 +60,10 @@ const router = express.Router();
 
 const SALT_ROUNDS = 10;
 
-// Timing equaliser for /login. A real bcrypt hash at the same cost factor, so
-// comparing against it costs exactly what comparing against a user's hash does.
+// Compared against when /login finds no account, so an unknown address costs the same time.
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('flock-login-timing-equalizer', SALT_ROUNDS);
 
-// The same bounds as routes/users.js; authFieldBounds.test.js holds them together. The password one
-// is generous because bcrypt ignores everything past 72 bytes and longer ones may already exist.
+// The same bounds as routes/users.js, held together by authFieldBounds.test.js.
 const MAX_EMAIL = 255;
 const MAX_OAUTH_ID = 255;
 const MAX_NAME = 255;
@@ -81,8 +77,7 @@ const MAX_OAUTH_ACCESS_TOKEN = 2048;
 const MAX_PUSH_TOKEN = 1024;
 const MAX_REFRESH_TOKEN = 128;
 
-// canonicalEmail() is the one alphabet both sides are compared in. It mirrors
-// normalizeEmail()'s Gmail defaults and normalizedAddress() in routes/users.js.
+// Mirrors normalizeEmail()'s Gmail defaults and normalizedAddress() in routes/users.js.
 function canonicalEmail(addr) {
   if (typeof addr !== 'string') return '';
   const trimmed = addr.trim();
@@ -95,10 +90,8 @@ function canonicalEmail(addr) {
   return `${local}@${domain}`;
 }
 
-// The canonical form of the STORED column, as one SQL expression. Factored out because
-// routes/users.js needs the same expression for the email uniqueness check on PUT /profile and was
-// using a plain LOWER() match, which is the exact gap this alphabet exists to close — two copies of
-// it would drift, and the drift would silently reopen the shadow-account hole above.
+// The stored column in the same form. routes/users.js uses it too; a second copy that drifted would
+// allow shadow accounts.
 const EMAIL_CANONICAL_SQL = `(CASE
             WHEN split_part(LOWER(email), '@', 2) IN ('gmail.com', 'googlemail.com')
               THEN regexp_replace(split_part(split_part(LOWER(email), '@', 1), '+', 1), '\\.', '', 'g') || '@gmail.com'
@@ -121,9 +114,8 @@ async function findUserByEmail(email) {
   return result.rows[0] || null;
 }
 
-// Why an address has to be proved: otherwise somebody could register another person's address, add
-// their own payment handles and friends, and wait for the real person to sign in with Google or
-// Apple and take the account over as it stood.
+// Otherwise somebody could register another person's address, add payment handles, and wait for the
+// owner to sign in with Google or Apple.
 const VERIFICATION_TTL_HOURS = 24;
 
 const RESEND_MIN_GAP_MS = 60 * 1000;
@@ -132,8 +124,7 @@ const RESEND_MAX_PER_DAY_ACCOUNT = 10;
 // The per-IP number is deliberately loose.
 const RESEND_MAX_PER_HOUR_IP = 30;
 
-// A `.invalid` address is the deterministic placeholder the Apple path stores when Apple
-// omits the email (see /apple below).
+// `.invalid` is what the Apple path stores when Apple omits the email.
 function isMailableAddress(addr) {
   return emailServiceIsMailable(addr);
 }
@@ -149,8 +140,7 @@ function mintVerificationToken() {
   };
 }
 
-// Strict shape check before the token touches the database. The selector is a
-// fixed-width hex string, so anything else is rejected without a query.
+// Checked before any query. The selector is a fixed-width hex string.
 function parseVerificationToken(raw) {
   if (typeof raw !== 'string') return null;
   const t = raw.trim();
@@ -174,8 +164,7 @@ function verifierMatches(verifier, storedHash) {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-// `db` is the pool, or the client of the transaction that claimed the send
-// (claimVerificationSend).
+// `db` is the pool, or the client of claimVerificationSend's transaction.
 async function issueVerification(user, ip, db = pool) {
   const { selector, verifierHash, token } = mintVerificationToken();
   await db.query(
@@ -207,21 +196,17 @@ async function mailVerificationLink(user, token, { venue = false } = {}) {
     link,
     hours: VERIFICATION_TTL_HOURS,
   });
-  // Local development has no Resend key, so without this there is no way to finish a
-  // signup on a laptop.
+  // On a laptop with no Resend key this is the only way to finish a signup.
   if (result.skipped && process.env.NODE_ENV !== 'production') {
     console.log(`[auth] verification link for ${user.email}: ${link}`);
   }
-  // Awaited, so it is on the row before the caller answers and the request the
-  // person makes next reads it.
+  // Awaited, so the person's next request reads it.
   if (result.sent !== true) await markVerificationMailFailed(token);
   return result;
 }
 
 async function markVerificationMailFailed(token) {
   try {
-    // The row is found by the public half of its token, the way the link
-    // itself is looked up.
     const parsed = parseVerificationToken(token);
     if (!parsed) return;
     await pool.query(
@@ -233,8 +218,7 @@ async function markVerificationMailFailed(token) {
   }
 }
 
-// Both budgets in this file are counted in SQL over ROLLING windows, one an hour long and
-// one a DAY long, plus a fixed minimum gap between sends.
+// Rolling windows counted in SQL, plus a minimum gap between sends.
 function buildMailBudgetQuery(table, keyColumn, key, ip, legs) {
   const params = [];
   const bind = (value) => { params.push(value); return `$${params.length}`; };
@@ -243,8 +227,7 @@ function buildMailBudgetQuery(table, keyColumn, key, ip, legs) {
     if (!leg.exhausted) continue;
     const column = leg.scope === 'ip' ? 'request_ip' : keyColumn;
     const match = bind(leg.scope === 'ip' ? (ip || null) : key);
-    // How many rows have to age out before a slot exists. Zero when the count
-    // sits exactly on the limit, which is the ordinary case.
+    // How many rows have to age out before there is a slot.
     const offset = bind(Math.max(0, leg.count - leg.limit));
     parts.push(
       `(SELECT created_at FROM ${table}
@@ -253,8 +236,7 @@ function buildMailBudgetQuery(table, keyColumn, key, ip, legs) {
     );
   }
   if (parts.length === 0) return null;
-  // GREATEST ignores NULLs and answers NULL only when every argument is NULL,
-  // so a leg with no matching row simply does not vote.
+  // GREATEST ignores NULLs, so a leg with no matching row does not vote.
   return { sql: `SELECT GREATEST(${parts.join(', ')}) AS frees_at`, params };
 }
 
@@ -296,8 +278,7 @@ async function verificationSendBudget(userId, ip, db = pool) {
   };
 }
 
-// Which legs of the resend budget a reading has used up, and whether the sixty-second gap
-// is still running.
+// The used-up legs, and whether the sixty-second gap is still running.
 function verificationBudgetLegs(budget, now = Date.now()) {
   const tooSoon = Boolean(budget.accountLast && now - budget.accountLast < RESEND_MIN_GAP_MS);
   const legs = [
@@ -311,9 +292,8 @@ function verificationBudgetLegs(budget, now = Date.now()) {
   return { tooSoon, legs, capped: legs.some((l) => l.exhausted) };
 }
 
-// Signup's own send is not claimed this way: a new account has no sends to
-// count, so the only leg it checks is the loose per-IP one, which server.js's
-// /api/auth limiter already holds to a handful of requests a minute.
+// Signup's own send skips this: a new account has no sends to count, and authLimiter holds the
+// per-IP leg.
 async function claimVerificationSend(user, ip) {
   const client = await pool.connect();
   try {
@@ -351,38 +331,33 @@ async function consumeVerification(rawToken) {
   );
   const row = rows[0];
   if (!row) {
-    // Equal-cost comparison against a throwaway digest: an unknown selector
-    // must not answer faster than a known one.
+    // An unknown selector must not answer faster than a known one.
     verifierMatches(parsed.verifier, crypto.createHash('sha256').update('absent').digest('hex'));
     return { ok: false, reason: 'invalid' };
   }
   if (!verifierMatches(parsed.verifier, row.verifier_hash)) return { ok: false, reason: 'invalid' };
 
   if (row.used_at) {
-    // If the account is already verified, report the state rather than an error: the
-    // outcome the user wanted has happened, and nothing is re-verified here.
+    // Already verified is the outcome they wanted, so it is not an error.
     return row.email_verified === true
       ? { ok: true, alreadyVerified: true, userId: row.user_id }
       : { ok: false, reason: 'used' };
   }
   if (new Date(row.expires_at).getTime() <= Date.now()) return { ok: false, reason: 'expired' };
 
-  // A link proves ownership of the address it was MAILED to. If the account has
-  // since changed its address, this token says nothing about the new one.
+  // A link proves the address it was mailed to, not one the account changed to since.
   if (canonicalEmail(row.email) !== canonicalEmail(row.current_email)) {
     return { ok: false, reason: 'stale' };
   }
 
-  // Single-use, enforced by the database rather than by the read above: two
-  // simultaneous clicks both pass the checks, and exactly one wins here.
+  // Two clicks at once both pass the checks above; one wins here.
   const claimed = await pool.query(
     'UPDATE email_verifications SET used_at = NOW() WHERE id = $1 AND used_at IS NULL AND expires_at > NOW() RETURNING id',
     [row.id]
   );
   if (claimed.rowCount === 0) return { ok: false, reason: 'used' };
 
-  // The guard re-checks the address at write time so an edit that lands between the read
-  // and this write cannot get itself stamped as verified.
+  // Re-checks the address, so an edit landing in between is not stamped as verified.
   const updated = await pool.query(
     `UPDATE users SET email_verified = TRUE, verified_email = email, updated_at = NOW()
       WHERE id = $1 AND LOWER(email) = LOWER($2) RETURNING id`,
@@ -394,20 +369,16 @@ async function consumeVerification(rawToken) {
   return { ok: true, userId: row.user_id };
 }
 
-// For an audience that reinstalls phones and loses password managers, that is not an edge
-// case.
 const RESET_TTL_MINUTES = 60;
 const RESET_MIN_GAP_MS = 60 * 1000;
 const RESET_MAX_PER_HOUR_EMAIL = 3;
 const RESET_MAX_PER_DAY_EMAIL = 6;
 const RESET_MAX_PER_HOUR_IP = 20;
 
-// The one sentence this endpoint is allowed to say. It is deliberately not
-// "we sent you an email", because for an address with no account we did not.
+// Never "we sent you an email": for an address with no account we did not.
 const RESET_NEUTRAL_MESSAGE = "If there's an account for that address, we sent a link. Check your inbox, and your spam folder.";
 
-// Same pepper as the ban-evasion digests in routes/users.js, for the same
-// reason — an unkeyed SHA-256 of an email address is reversible with a wordlist.
+// Keyed, because a plain SHA-256 of an email address can be reversed with a wordlist.
 function resetBucketKey(email) {
   const pepper = process.env.BAN_TOMBSTONE_SECRET || process.env.JWT_SECRET || '';
   const canonical = canonicalEmail(email);
@@ -444,8 +415,7 @@ function resetBudgetExhausted(budget) {
     || budget.ipHour >= RESET_MAX_PER_HOUR_IP;
 }
 
-// Recorded for every request that gets past the budget, whether or not an
-// account was found. That is what makes the budget say nothing about existence.
+// Recorded whether or not an account was found, so the budget says nothing about which exist.
 async function recordResetRequest(emailKey, ip, db = pool) {
   await db.query(
     'INSERT INTO password_reset_requests (email_key, request_ip) VALUES ($1, $2)',
@@ -479,8 +449,7 @@ async function claimResetRequest(emailKey, ip) {
 const RESET_PURGE_INTERVAL_MS = 60 * 60 * 1000;
 const RESET_ROW_RETENTION_DAYS = 7;
 let lastResetPurge = 0;
-// In-flight sweep promises, tracked the same way pendingResetMail is and for
-// the same reason: the request never awaits them, tests can.
+// Not awaited by the request; tests wait on it.
 const pendingResetSweeps = new Set();
 function sweepInBackground(label, factory) {
   let p;
@@ -497,8 +466,7 @@ function maybePurgeResetRequests() {
   sweepInBackground('reset request', () => pool.query(
     "DELETE FROM password_reset_requests WHERE created_at < NOW() - INTERVAL '7 days'"
   ));
-  // Only rows that are already dead (used, or past expires_at) and old enough that the check screen
-  // is done with them, so this sweep cannot touch a live link.
+  // Only rows already used or expired, so it cannot touch a live link.
   sweepInBackground('reset token', () => pool.query(
     `DELETE FROM password_resets
       WHERE (used_at IS NOT NULL OR expires_at <= NOW())
@@ -507,12 +475,10 @@ function maybePurgeResetRequests() {
   ));
 }
 
-// Issue a link, retiring any older unused one for the account in the same
-// breath, so at most ONE live reset link exists per account at a time.
+// At most one live reset link per account.
 async function issueReset(user, ip) {
   const { selector, verifierHash, token } = mintVerificationToken();
-  // A missing row answers 'invalid', whose copy already says the true thing, that a newer
-  // link replaced this one and only the newest one works.
+  // A missing row answers 'invalid', whose copy says a newer link replaced this one.
   await pool.query(
     'DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL',
     [user.id]
@@ -525,8 +491,7 @@ async function issueReset(user, ip) {
   return token;
 }
 
-// Fire-and-forget mail, with the in-flight promises tracked so tests can wait for them
-// (see __testing.flushResetMail).
+// Not awaited; tests wait on it through __testing.flushResetMail.
 const pendingResetMail = new Set();
 function sendResetMailInBackground(label, factory) {
   let p;
@@ -539,17 +504,14 @@ function sendResetMailInBackground(label, factory) {
 
 // Decide what a found account gets, and mail it.
 function dispatchResetMail(user, ip) {
-  // A banned account gets nothing. A reset would not lift the ban (every
-  // request still 403s in middleware/auth.js) so the mail would be a lie, and
-  // "banned accounts can still generate Flock-branded mail on demand" is a
-  // budget an abuser would happily spend.
+  // A reset would not lift the ban, so the mail would be a lie, and one an abuser could send on
+  // demand.
   if (user.is_banned) {
     console.warn(`[auth] password reset requested for banned account ${user.id} — mailing nothing`);
     return;
   }
   if (!isMailableAddress(user.email)) {
-    // The Apple placeholder (@apple-signin.invalid) and evicted-squat
-    // tombstones (@unclaimed.invalid) can never receive mail.
+    // Placeholder addresses can never receive mail.
     return;
   }
   // OAuth accounts have no password.
@@ -583,7 +545,6 @@ function dispatchResetMail(user, ip) {
   });
 }
 
-// Read a reset token without spending it.
 async function inspectReset(rawToken) {
   const parsed = parseVerificationToken(rawToken);
   if (!parsed) return { ok: false, reason: 'invalid' };
@@ -601,19 +562,16 @@ async function inspectReset(rawToken) {
   );
   const row = rows[0];
   if (!row) {
-    // Equal-cost comparison against a throwaway digest: an unknown selector
-    // must not answer faster than a known one.
+    // An unknown selector must not answer faster than a known one.
     verifierMatches(parsed.verifier, crypto.createHash('sha256').update('absent').digest('hex'));
     return { ok: false, reason: 'invalid' };
   }
   if (!verifierMatches(parsed.verifier, row.verifier_hash)) return { ok: false, reason: 'invalid' };
   if (row.used_at) return { ok: false, reason: 'used' };
   if (new Date(row.expires_at).getTime() <= Date.now()) return { ok: false, reason: 'expired' };
-  // A link proves control of the address it was MAILED to. If the account has
-  // moved to another address since, this token says nothing about the account.
+  // A link proves the address it was mailed to, not one the account moved to since.
   if (canonicalEmail(row.email) !== canonicalEmail(row.current_email)) return { ok: false, reason: 'invalid' };
-  // Setting a password on an OAuth row here would be exactly the silent credential
-  // injection the OAuth branch above refuses to do.
+  // Setting a password on an OAuth row would add a credential its owner never chose.
   if (row.oauth_provider || !row.has_password) return { ok: false, reason: 'invalid' };
   if (row.is_banned) return { ok: false, reason: 'invalid' };
   return { ok: true, row };
@@ -625,8 +583,7 @@ async function consumeReset(rawToken, newPassword) {
   if (!found.ok) return found;
   const row = found.row;
 
-  // Single-use, enforced by the database rather than by the read above: two
-  // simultaneous submissions both pass the checks, and exactly one wins here.
+  // Two submissions at once both pass the checks above; one wins here.
   const claimed = await pool.query(
     'UPDATE password_resets SET used_at = NOW() WHERE id = $1 AND used_at IS NULL AND expires_at > NOW() RETURNING id',
     [row.id]
@@ -635,8 +592,8 @@ async function consumeReset(rawToken, newPassword) {
 
   const hashed = await bcrypt.hash(newPassword, SALT_ROUNDS);
 
-  // The payment handles go too. The owner may be taking their address back from somebody who
-  // registered it first, and that person's handles would receive the money from every bill.
+  // Payment handles go too: whoever registered the address first may have added theirs, and bills
+  // would pay them.
   const updated = await pool.query(
     `UPDATE users SET password = $1, token_version = token_version + 1,
             venmo_username = NULL, cashapp_cashtag = NULL, zelle_identifier = NULL,
@@ -664,25 +621,19 @@ async function consumeReset(rawToken, newPassword) {
 
 // 'claim' the row PROVED it owns this address.
 function claimDecision(existing, providerEmail) {
-  // A NOT NULL column, so anything other than a literal false is verified. Rows
-  // that predate migration 011 were grandfathered to TRUE.
+  // Rows older than migration 011 were set to TRUE.
   if (existing.email_verified === false) {
     return existing.verified_email ? 'refuse' : 'evict';
   }
-  // Grandfathered row with no recorded address: trust the address it holds,
-  // which is exactly the old behaviour.
+  // An older row with no recorded address: trust the one it holds.
   if (!existing.verified_email) return 'claim';
   return canonicalEmail(existing.verified_email) === canonicalEmail(providerEmail) ? 'claim' : 'refuse';
 }
 
 // Take the ADDRESS away from a never-verified row without taking its data.
 async function releaseSquattedAddress(existing, req) {
-  // The tombstone carries random bytes, not just the row id. users.email is
-  // UNIQUE, and `PUT /api/users/profile` accepts any well-formed address —
-  // including `released+42@unclaimed.invalid`. A predictable tombstone would
-  // therefore let anyone PARK the exact address a future eviction of user 42
-  // needs, turning that user's rightful owner's Google sign-in into a UNIQUE
-  // violation and a permanent 500. Unguessable removes the pre-image entirely.
+  // Random bytes, because PUT /api/users/profile accepts any address: a predictable tombstone could
+  // be parked and block the real owner's Google sign-in.
   const tombstone = `released+${existing.id}.${crypto.randomBytes(6).toString('hex')}@unclaimed.invalid`;
   const result = await pool.query(
     `UPDATE users
@@ -693,8 +644,7 @@ async function releaseSquattedAddress(existing, req) {
       RETURNING id`,
     [tombstone, existing.id]
   );
-  // Zero rows means the row verified itself between our read and this write.
-  // Losing that race must not displace a now-legitimate account.
+  // Zero rows means it verified itself in between, and it must not be displaced.
   if (result.rowCount === 0) return false;
   await pool.query(
     'UPDATE email_verifications SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL',
@@ -705,9 +655,8 @@ async function releaseSquattedAddress(existing, req) {
   return true;
 }
 
-// Holding something means a friendship, a plan, a message, or money (Pro, or a Stripe customer).
-// Evicting a row with money would leave a subscription on an account nobody can open, so that
-// caller is warned first. A row with none of these goes on the first tap.
+// Friends, a plan, a message or money. Evicting one with money would leave a subscription nobody
+// can open.
 const WARNED_EVICTION_TTL_MS = 10 * 60 * 1000;
 const WARNED_EVICTION_MAX_KEYS = 20000;
 const WARNED_EVICTION_LOW_WATER = Math.floor(WARNED_EVICTION_MAX_KEYS * 0.9);
@@ -726,8 +675,7 @@ function evictionWasWarned(key, now = Date.now()) {
   return true;
 }
 
-// Soonest-to-expire first down to a low water, the rule markOauthIdentityUsed
-// spells out: never a clear(), and never a sort on every write of a full map.
+// Never a clear(), and never a sort on every write of a full map.
 function rememberEvictionWarning(key, now = Date.now()) {
   if (warnedEvictions.size >= WARNED_EVICTION_MAX_KEYS) {
     for (const [k, v] of warnedEvictions) if (now >= v) warnedEvictions.delete(k);
@@ -742,8 +690,7 @@ function rememberEvictionWarning(key, now = Date.now()) {
   warnedEvictions.set(key, now + WARNED_EVICTION_TTL_MS);
 }
 
-// `is_premium IS TRUE` because migration 001 added the column nullable, and a
-// NULL is not Pro (services/entitlements.js reads only a literal true).
+// IS TRUE because the column is nullable.
 async function unconfirmedRowHoldsActivity(userId) {
   const { rows } = await pool.query(
     `SELECT EXISTS (SELECT 1 FROM friendships
@@ -781,8 +728,7 @@ function forgetEvictionWarning(provider, sub, userId) {
   warnedEvictions.delete(warnedEvictionKey(provider, sub, userId));
 }
 
-// A reconfirm never reaches it: the delete and export dialogs have no other button to
-// send anybody to (the delete and export dialogs on the Google route).
+// Not for a reconfirm: the delete and export dialogs have no other button to offer.
 const SIGNS_IN_WITH = {
   google: 'This email already has a Flock account that signs in with Google. Tap Continue with Google.',
   apple: 'This email already has a Flock account that signs in with Apple. Tap Continue with Apple.',
@@ -799,8 +745,7 @@ const NO_ACCOUNT_YET = {
   apple: 'No Flock account uses this Apple ID yet.',
 };
 
-// GIDSignIn restores the previous sign-in silently and, while the ID token it cached at
-// that sign-in is still fresh, hands back THAT token.
+// GIDSignIn hands back its cached ID token while that is still fresh.
 async function reconfirmReplayOwner(req, payload) {
   if (!req.body || req.body.reconfirm !== true) return null;
   const header = req.headers.authorization;
@@ -825,12 +770,8 @@ async function reconfirmReplayOwner(req, payload) {
   return row.id;
 }
 
-// server.js rate limits /api/auth at 10/min PER IP. That is a speed limit on
-// one attacker's connection, not on attempts against one account: a credential
-// stuffing run spread over a botnet (or a few hundred cloud IPs) gets an
-// unbounded number of guesses at a single password, and nothing anywhere
-// counts failures per account. Passwords here are 8 chars with one uppercase
-// and one digit, which is well inside range for that.
+// The /api/auth limiter is per IP, so without this a botnet could guess one account's password
+// without limit.
 const LOGIN_FAIL_LIMIT = 10;
 const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_FAIL_MAX_KEYS = 20000;
@@ -843,14 +784,10 @@ function loginLockedFor(key, now = Date.now()) {
   return entry.count >= LOGIN_FAIL_LIMIT ? entry.expiresAt - now : 0;
 }
 
-// Evict down to 90%, not to the ceiling: stopping exactly at the ceiling makes
-// a map held at the ceiling sort itself on every failed login, which is a CPU
-// lever an unauthenticated caller controls. Same low-water rule and the same
-// number as routes/publicCrowd.js and utils/probeBudget.js.
+// Down to 90%: a map held at its ceiling would sort itself on every failed login.
 const LOGIN_FAIL_LOW_WATER = Math.floor(LOGIN_FAIL_MAX_KEYS * 0.9);
 
-// Lowest count first, never clear(): clearing the map would let anyone reset a locked
-// account by failing on enough other addresses.
+// Never clear(): that would unlock an account by failing on enough other addresses.
 function evictLoginFailures(now) {
   for (const [k, v] of loginFailures) if (now >= v.expiresAt) loginFailures.delete(k);
   if (loginFailures.size <= LOGIN_FAIL_MAX_KEYS) return;
@@ -876,13 +813,7 @@ function clearLoginFailures(key) {
   loginFailures.delete(key);
 }
 
-// Reserved before the first await, not recorded after the last one. /login used
-// to read the lock, then await the user lookup and the bcrypt compare, and only
-// then record the failure. Every request of a parallel burst therefore read the
-// same unlocked counter, so a hundred guesses fired together were a hundred
-// guesses checked against the password, whatever LOGIN_FAIL_LIMIT said. The
-// attempt now takes its slot in the same synchronous step as the check, so the
-// request after the limit finds the address locked however many are in flight.
+// Reserved before the first await, or a parallel burst would all read the same unlocked counter.
 function reserveLoginAttempt(key, now = Date.now()) {
   const lockedMs = loginLockedFor(key, now);
   if (lockedMs > 0) return { lockedMs, slot: null };
@@ -902,9 +833,7 @@ function releaseLoginAttempt(key, slot) {
 
 // A provider's identity token works once. Google and Apple share one cache.
 const OAUTH_REPLAY_MAX_KEYS = 20000;
-// A token stays in the cache until its own `exp` plus the verifiers' clock skew. The cap is for a
-// token with no usable `exp`, so it has to cover the longest window either provider accepts:
-// Google's hour plus 5 minutes.
+// Covers the longest window either provider accepts: Google's hour plus 5 minutes.
 const OAUTH_VERIFIER_SKEW_MS = 5 * 60 * 1000;
 const OAUTH_REPLAY_MAX_TTL_MS = 70 * 60 * 1000;
 const OAUTH_REPLAY_MIN_TTL_MS = 60 * 1000;
@@ -923,8 +852,7 @@ function canonicalJwtSignature(rawToken) {
   return bytes.length > 0 ? bytes.toString('base64url') : segments[2];
 }
 
-// Returns null when the token cannot be identified at all - no `sub`, or not three
-// segments.
+// Null when there is no `sub` or not three segments.
 function oauthIdentityKey(provider, payload, rawToken) {
   if (!payload || typeof payload !== 'object') return null;
   const sub = payload.sub == null ? '' : String(payload.sub);
@@ -943,8 +871,7 @@ function oauthIdentityKey(provider, payload, rawToken) {
     .digest('hex');
 }
 
-// oauthIdentityKey above cannot key an access token: it is an opaque bearer string, not a
-// JWT, so there is no payload to read and no signature segment to canonicalise.
+// An access token is opaque, so oauthIdentityKey cannot key it.
 function googleAccessTokenKey(accessToken) {
   if (typeof accessToken !== 'string' || accessToken === '') return null;
   return crypto.createHash('sha256').update(`google:access_token:${accessToken}`).digest('hex');
@@ -974,8 +901,7 @@ function markOauthIdentityUsed(identityKey, expSeconds, now = Date.now()) {
       }
     }
   }
-  // `exp + skew`, not `exp`: the last instant the verifier still accepts this
-  // credential is the last instant the entry has to exist for.
+  // The verifier accepts it until exp + skew, so the entry has to last that long.
   const exp = Number(expSeconds);
   const acceptedUntil = Number.isFinite(exp)
     ? exp * 1000 + OAUTH_VERIFIER_SKEW_MS
@@ -984,8 +910,7 @@ function markOauthIdentityUsed(identityKey, expSeconds, now = Date.now()) {
   oauthTokensUsed.set(identityKey, now + ttl);
 }
 
-// Checks and records in one synchronous step. With an await between the two, several
-// copies of one captured credential sent together would all pass.
+// One synchronous step, or copies of one captured credential sent together would all pass.
 function claimOauthIdentity(identityKey, expSeconds, now = Date.now()) {
   if (!identityKey) return false;
   // No `await` between these two calls. That is the invariant.
@@ -999,13 +924,8 @@ function releaseOauthIdentityClaim(identityKey) {
   oauthTokensUsed.delete(identityKey);
 }
 
-// Server-issued OAuth nonces, shared by Apple and Google for the same reason
-// the replay cache above is shared: two stores drift. POST /api/auth/apple/nonce and POST /api/auth/google/nonce
-// both hand one out of this store; the client passes it to the provider (Apple
-// native SDKs want SHA-256 of it, Apple's JS SDK hashes it for you, Google
-// Identity Services echoes the raw value) and sends the raw value back with the
-// identity token. We accept either spelling in the token's `nonce` claim,
-// compared in constant time, and the nonce is spent on first use.
+// One store for Apple and Google. The client may send the nonce raw or as SHA-256; it is compared
+// in constant time and spent on first use.
 const OAUTH_NONCE_TTL_MS = 10 * 60 * 1000;
 const OAUTH_NONCE_MAX_KEYS = 20000;
 const OAUTH_NONCE_LOW_WATER = Math.floor(OAUTH_NONCE_MAX_KEYS * 0.9);
@@ -1014,8 +934,6 @@ const oauthNonces = new Map();
 function issueOauthNonce(now = Date.now()) {
   if (oauthNonces.size > OAUTH_NONCE_MAX_KEYS) {
     for (const [k, v] of oauthNonces) if (now >= v) oauthNonces.delete(k);
-    // Bounded eviction, soonest-to-expire first, for the same reason the replay cache
-    // above uses it.
     if (oauthNonces.size > OAUTH_NONCE_MAX_KEYS) {
       const bySoonest = [...oauthNonces.entries()].sort((a, b) => a[1] - b[1]);
       for (const [k] of bySoonest) {
@@ -1066,36 +984,21 @@ const { ageFromDob, yearEndDob, MIN_AGE } = require('../utils/age');
 const { isIOSAppRequest } = require('../utils/clientShell');
 const UNDERAGE_MSG = "We can't create a Flock account for you.";
 
-// The two refusals a person meets most on the email doors, each worded with
-// what to do next rather than only what went wrong: "Email already registered"
-// and "Invalid email or password" named the problem and left the fix to be
-// guessed. Neither says more than it did: the sign-up refusal already told the
-// caller the address had an account, and the sign-in one still does not say
-// which of the two fields was wrong (the enumeration rule above /login).
+// Each says what to do next. The sign-in one still does not say which field was wrong.
 const EMAIL_TAKEN_MSG = 'This email already has a Flock account. Sign in instead, and reset the password there if you need to.';
 const LOGIN_MISMATCH_MSG = 'That email and password do not match. Check them and try again, or reset your password.';
 
-// Keys are keyed HMAC digests, never plaintext, for the same reason
-// resetBucketKey digests its addresses — and more so here, because this map is
-// by construction a list of addresses children typed. The FAQ's safe harbor
-// for age-screen data is exactly "use it only to determine age, keep it no
-// longer than necessary": a digest can answer "is this a retry?" and nothing
-// else, and it expires. In-memory and bounded like the login throttle: per
-// process, reset on deploy, a real ceiling on the single-instance deployment.
+// Keyed digests, because this is a list of addresses children typed: it can say "is this a retry"
+// and nothing else, and it expires.
 const UNDERAGE_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
 const UNDERAGE_IP_TTL_MS = 15 * 60 * 1000;
 // The whole map's ceiling, and the only thing that triggers an eviction pass.
 const UNDERAGE_MAX_KEYS = 20000;
-// The two kinds of entry get SEPARATE budgets, and
-// the two shares add up to exactly UNDERAGE_MAX_KEYS.
+// The two shares add up to UNDERAGE_MAX_KEYS.
 const UNDERAGE_EMAIL_MAX_KEYS = 18000;
 const UNDERAGE_IP_MAX_KEYS = 2000;
-// Evict down to a low water rather than to the ceiling, for the reason
-// evictLoginFailures above spells out: a class held AT its ceiling sorts itself
-// on every refused signup, which is a CPU lever an unauthenticated caller
-// controls. The email class uses the house 90%. The IP class uses 50% instead,
-// because it is a tenth the size and a proportional gap would leave only 200
-// writes between full passes; at 50% there are at least a thousand.
+// Down to a low water, or a full class would sort itself on every refused signup. IP entries use
+// 50% because that class is a tenth the size.
 const UNDERAGE_EMAIL_LOW_WATER = Math.floor(UNDERAGE_EMAIL_MAX_KEYS * 0.9);
 const UNDERAGE_IP_LOW_WATER = Math.floor(UNDERAGE_IP_MAX_KEYS * 0.5);
 // The floor no flood can push the map below.
@@ -1120,14 +1023,12 @@ function underagePairKey(email, ip) {
   return `email:${underageDigest('email+ip', `${canonicalEmail(email)}\u0000${String(ip)}`)}`;
 }
 
-// Email and IP entries are counted, capped and evicted separately, so filling one cannot push out
-// the other. The two ceilings add up to the total, so a pass always has something to remove.
+// Counted and evicted separately, so filling one class cannot push out the other.
 function evictUnderageClass(prefix, maxKeys, lowWater) {
   const mine = [];
   for (const entry of underageAttempts) if (entry[0].startsWith(prefix)) mine.push(entry);
   if (mine.length <= maxKeys) return;
-  // Within one class every TTL is identical, so this is newest-first: the flooder's own
-  // writes, never the older block they are aimed at.
+  // Newest first: a flooder's own writes, never the older block they are aimed at.
   mine.sort((a, b) => b[1] - a[1]);
   let size = mine.length;
   for (const [k] of mine) {
@@ -1144,16 +1045,13 @@ function evictUnderageAttempts(now = Date.now()) {
   evictUnderageClass('ip:', UNDERAGE_IP_MAX_KEYS, UNDERAGE_IP_LOW_WATER);
 }
 
-// The address is blocked on its own only when its owner proved it. Otherwise one request
-// with a stranger's address and a child's birthday would shut that person out of every
-// way to sign up.
+// Blocked on its address only when the owner proved it, or anyone could shut a stranger out with a
+// child's birthday.
 function recordUnderageAttempt(email, ip, now = Date.now(), { addressProved = false } = {}) {
-  // Bounded: a spray of refused signups must not grow this without limit — and
-  // must never be able to EMPTY it. Never clear().
+  // Never clear(): a spray of refused signups must not empty it.
   if (underageAttempts.size > UNDERAGE_MAX_KEYS) evictUnderageAttempts(now);
   if (typeof email === 'string' && email.includes('@')) {
-    // Exactly one email-class entry per refusal, either way, so the class budget
-    // arithmetic above is unchanged.
+    // One email entry per refusal either way, or the budget above is wrong.
     if (addressProved) {
       underageAttempts.set(underageKey('email', email), now + UNDERAGE_EMAIL_TTL_MS);
     } else if (ip) {
@@ -1166,8 +1064,7 @@ function recordUnderageAttempt(email, ip, now = Date.now(), { addressProved = fa
 function underageBlocked(email, ip, now = Date.now()) {
   const keys = [];
   if (typeof email === 'string' && email.includes('@')) {
-    // Both spellings, because a mailbox can have been refused either way and the reader
-    // does not know which.
+    // Both spellings: the reader does not know which was refused.
     keys.push(underageKey('email', email));
     if (ip) keys.push(underagePairKey(email, ip));
   }
@@ -1181,15 +1078,11 @@ function underageBlocked(email, ip, now = Date.now()) {
   return false;
 }
 
-// `date_of_birth` reaches here straight off the body. Only /signup
-// validates it (isISO8601); the login and OAuth paths do not, so anything
-// Date() can parse — a number of milliseconds, an array — passed ageFromDob
-// and then went into a DATE column, where pg rejected it and the sign-in 500'd.
+// Only /signup validates date_of_birth; a number or an array would otherwise reach a DATE column
+// and 500.
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}([T ].*)?$/;
 
-// The one place a client-supplied date of birth becomes something safe to store: the trimmed
-// string, or null for "no usable date". `new Date` alone parses a number or an array, and the raw
-// value would then reach a DATE column.
+// The trimmed string, or null for no usable date.
 function suppliedDob(raw) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -1198,8 +1091,7 @@ function suppliedDob(raw) {
   return ageFromDob(trimmed) === null ? null : trimmed.slice(0, 10);
 }
 
-// Nothing sent for a date of birth: the key missing, JSON null, or an empty or all-blank
-// string.
+// Missing, null or blank.
 function dobAbsent(raw) {
   return raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
 }
@@ -1211,16 +1103,14 @@ async function enforceDobOnLogin(user, req, res, { persist = true } = {}) {
     return false;
   }
   if (user.date_of_birth) return true;
-  // A full date the app sends anyway (an older build that still asked) is judged below
-  // the same as the website's, under-13 freeze included.
+  // A date an older app still sends is judged like the website's, under-13 freeze included.
   if (isIOSAppRequest(req)) {
     const offered = req.body && req.body.dob_granularity !== 'year'
       ? suppliedDob(req.body.date_of_birth)
       : null;
     if (!offered) return true;
   }
-  // Account creation asks for a birth YEAR and the screens send December 31 of it, the
-  // conservative end, so a stranger who is under age is refused rather than admitted.
+  // The screens send December 31, so somebody who might be under age is refused.
   if (req.body && req.body.dob_granularity === 'year') {
     res.status(403).json({
       error: 'This account already exists and has no date of birth on file. Sign in to it and add your full date of birth there.',
@@ -1241,20 +1131,16 @@ async function enforceDobOnLogin(user, req, res, { persist = true } = {}) {
       [supplied, user.id]
     );
     revokeUserSessions(req.app.get('io'), user.id);
-    // PROVED only when the ROW proved its address. This runs after
-    // /login has checked the password, or after a provider token verified for
-    // this row, so the caller holds the account; but a password account that
-    // never confirmed its address holds a string somebody typed at signup.
+    // The caller holds the account, but an unconfirmed address is only what somebody typed at
+    // signup.
     recordUnderageAttempt(user.email, req.ip, Date.now(), { addressProved: user.email_verified === true });
     res.status(403).json({ error: UNDERAGE_MSG });
     return false;
   }
-  // A row the caller does not hold yet: the passing date waits for the call
-  // after the claim (see `persist` above this function).
+  // They do not hold this row yet, so the passing date is written after the claim.
   if (!persist) return true;
-  // Guarded on date_of_birth IS NULL, so of two sign-ins at once the first write wins and an
-  // under-13 date cannot be overwritten by a passing one. Losing it means a date landed between our
-  // read and this write, so read what landed and hold this sign-in to it.
+  // The first write wins, so a passing date cannot replace an under-13 one. If it loses, hold this
+  // sign-in to what landed.
   const persisted = await pool.query(
     'UPDATE users SET date_of_birth = $1 WHERE id = $2 AND date_of_birth IS NULL RETURNING date_of_birth',
     [supplied, user.id]
@@ -1275,10 +1161,8 @@ async function enforceDobOnLogin(user, req, res, { persist = true } = {}) {
 }
 const { isDisposableEmail } = require('../utils/disposableEmail');
 
-// Ban-evasion tombstones (migration 012, routes/users.js). Deleting a BANNED
-// account leaves keyed one-way digests of the email, phone and OAuth identity
-// it used; this file owns every account CREATION path, so this file is where
-// they have to be consulted or the whole control is inert.
+// Deleting a banned account leaves digests of its email, phone and OAuth identity; every creation
+// path here has to check them.
 function banTombstones() {
   return require('./users');
 }
@@ -1300,10 +1184,8 @@ function safeOAuthDisplayName(rawName, email, provider) {
   return placeholder;
 }
 
-// Refuses arrays and objects in these fields. Validators check an array element by element and
-// leave it an array, and bcrypt or Postgres would then answer 500. This runs after the validators,
-// so a field with a sanitizer needs freeText in its chain too: trim() turns an object into
-// "[object Object]".
+// The validators leave an array an array, and bcrypt or Postgres would answer 500. Runs after them,
+// so a trimmed field needs freeText too.
 function rejectNonStringFields(req, res, fields, message) {
   for (const field of fields) {
     const value = req.body?.[field];
@@ -1315,8 +1197,7 @@ function rejectNonStringFields(req, res, fields, message) {
   return false;
 }
 
-// Bounds the count and each length. The same rule as routes/users.js, compared by
-// authFieldBounds.test.js, because importing it would tie the two files together at boot.
+// The same rule as routes/users.js, compared by authFieldBounds.test.js.
 const interestsRule = body('interests').optional({ nullable: true }).custom((v) => {
   if (!Array.isArray(v)) throw new Error('Interests must be a list');
   if (v.length > MAX_INTERESTS) throw new Error(`Too many interests (max ${MAX_INTERESTS})`);
@@ -1329,10 +1210,8 @@ const interestsRule = body('interests').optional({ nullable: true }).custom((v) 
   return true;
 });
 
-// Validation rules
 const signupValidation = [
-  // The width is checked on both sides of normalizeEmail, because lowercasing can lengthen an
-  // address (U+0130 becomes two code points) past users.email VARCHAR(255).
+  // Checked on both sides: lowercasing can lengthen an address (U+0130) past VARCHAR(255).
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
     .isEmail().withMessage('Valid email required')
@@ -1346,8 +1225,7 @@ const signupValidation = [
     .matches(/[0-9]/).withMessage('Password must contain at least one number'),
   // freeText = shape -> trim -> stripHtml -> trim, the whole rule in one link.
   freeText(body('name'), 'name').isLength({ min: 1, max: MAX_NAME }).withMessage('Name is required'),
-  // sanitizeArray() returns a non-array untouched, so the shape is checked here, as PUT
-  // /api/users/profile does. Nullable, because a null already reads as "none given".
+  // sanitizeArray() returns a non-array untouched, so the shape is checked here.
   interestsRule,
   // Phone is deliberately NOT accepted at signup.
   body('date_of_birth')
@@ -1358,17 +1236,13 @@ const signupValidation = [
 ];
 
 const loginValidation = [
-  // Bounded the same way and in the same order as signup, so the two paths
-  // cannot disagree about which addresses exist. The message stays the generic
-  // one on this route: /login answers every bad input with one sentence.
+  // Bounded as in signup, with this route's one generic message.
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Valid email required')
     .isEmail().withMessage('Valid email required')
     .normalizeEmail(EMAIL_FORM)
     .isLength({ max: MAX_EMAIL }).withMessage('Valid email required'),
-  // This route only compares the password, and the compare reads at most 72 bytes, so a ceiling of
-  // 1024 changes nothing for a real sign-in. It keeps an unauthenticated caller from handing bcrypt
-  // a 64 KB string.
+  // bcrypt reads 72 bytes, so this only stops an unauthenticated 64 KB string.
   body('password').notEmpty().withMessage('Password is required')
     .isLength({ max: MAX_PASSWORD }).withMessage('Invalid email or password'),
 ];
@@ -1376,9 +1250,8 @@ const loginValidation = [
 const INVITE_OVER_MSG = 'That link has expired or part of it is missing.';
 const INVITED_PLACE_TAKEN_MSG = 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.';
 
-// POST /api/auth/venue-invite: { token }, the venue a link of its own opens (services/venueInvites.js).
-// `state` is open, account (its address has signed up already) or taken (another account holds the
-// place). An open one says which listed nights the account will start with (services/listedNights.js).
+// { token } is a venue's own link (services/venueInvites.js). `state` is open, account (its address
+// has signed up) or taken (another account holds the place).
 router.post('/venue-invite', async (req, res) => {
   try {
     const invite = readInvite(req.body?.token);
@@ -1394,8 +1267,7 @@ router.post('/venue-invite', async (req, res) => {
   }
 });
 
-// Opening the link proved the address the way a confirmation link does. Resolves to what changed on
-// the new account, or to null when nothing did and it goes on as any other sign-up.
+// Opening the link proved the address. Null means it goes on as an ordinary sign-up.
 async function acceptInvite(user, invite, ip) {
   try {
     const confirmed = await consumeVerification(await issueVerification(user, ip));
@@ -1413,9 +1285,8 @@ async function acceptInvite(user, invite, ip) {
   }
 }
 
-// POST /api/auth/accept-venue-invite: { token }, from somebody signed in: the link's venue for an
-// account that did not sign up through it. The link confirms the address it was mailed to. An
-// account at any other address has to be confirmed already, and its claim waits for a person.
+// For a signed-in account that did not sign up through the link. At any other address it must be
+// confirmed already, and the claim waits for a person.
 router.post('/accept-venue-invite', authenticate, async (req, res) => {
   try {
     const invite = readInvite(req.body?.token);
@@ -1438,10 +1309,8 @@ router.post('/accept-venue-invite', authenticate, async (req, res) => {
   }
 });
 
-// POST /api/auth/signup
 router.post('/signup', signupValidation, async (req, res) => {
   try {
-    // TYPE before CONTENT — see rejectNonStringFields.
     if (rejectNonStringFields(req, res, ['email', 'password', 'name', 'date_of_birth', 'venue_invite'],
       'Check the details you entered and try again.')) return;
 
@@ -1450,12 +1319,9 @@ router.post('/signup', signupValidation, async (req, res) => {
     const { email, password, name, interests, date_of_birth } = req.body;
     const safeInterests = sanitizeArray(interests || []).map((v) => String(v).trim());
 
-    // Display names are UGC shown in invites, messages, and search — the same
-    // screen profile edits already run.
     if (rejectIfProfane(res, name)) return;
 
-    // Moderators read these, so they are screened, after sanitizeArray: a tag inside a word hides it
-    // from the word list.
+    // After sanitizeArray: a tag inside a word hides it from the word list.
     for (const interest of safeInterests) {
       // Blank only AFTER stripping, i.e. an interest made entirely of markup.
       if (interest === '') {
@@ -1464,12 +1330,11 @@ router.post('/signup', signupValidation, async (req, res) => {
       if (rejectIfProfane(res, interest)) return;
     }
 
-    // Server-side age gate (C4): DOB is required, and under-13 is rejected regardless of
-    // the client gate.
+    // Required here whatever the client sent.
     const judgedDob = yearEndDob(date_of_birth);
     const age = judgedDob ? ageFromDob(judgedDob) : null;
-    // The iPhone app asks for no date (isIOSAppRequest), so a request from it with none
-    // has no age to judge: the two checks below are skipped and the row stores no date.
+    // The iPhone app asks for no date, so with none sent there is no age to judge and none is
+    // stored.
     const appSentNoDate = isIOSAppRequest(req) && dobAbsent(date_of_birth);
     if (age === null && !appSentNoDate) {
       return res.status(400).json({ error: 'Add your date of birth to create an account.', needsDob: true });
@@ -1488,7 +1353,6 @@ router.post('/signup', signupValidation, async (req, res) => {
       return res.status(410).json({ error: INVITE_OVER_MSG });
     }
 
-    // Check if email already exists.
     const existing = await findUserByEmail(email);
     if (existing) {
       return res.status(400).json({ error: EMAIL_TAKEN_MSG });
@@ -1497,14 +1361,12 @@ router.post('/signup', signupValidation, async (req, res) => {
       return res.status(409).json({ error: INVITED_PLACE_TAKEN_MSG });
     }
 
-    // Checked before the bcrypt hash so a blocked signup costs nothing, and before the
-    // INSERT so no row is created for an identity that is not allowed to have one.
+    // Before the hash and the INSERT, so a blocked signup costs nothing.
     if (await banTombstones().rejectIfBannedIdentity(res, { email })) return;
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
-    // The column DEFAULT is already FALSE after migration 011, but an INSERT that says so
-    // cannot be silently changed by a future default.
+    // Said here so a changed column default cannot alter it.
     const result = await pool.query(
       `INSERT INTO users (email, password, name, interests, terms_accepted_at, date_of_birth, email_verified)
        VALUES ($1, $2, $3, $4, NOW(), $5, FALSE)
@@ -1514,8 +1376,7 @@ router.post('/signup', signupValidation, async (req, res) => {
 
     const user = result.rows[0];
     linkWaitlistConversion(user.email, user.id);
-    // The unmetered first week is once per identity (migration 076): an
-    // address that already had an account does not get it again.
+    // Once per identity (migration 076).
     await banTombstones().forfeitGraceIfReturning(user.id, { email });
 
     const invited = invite && await acceptInvite(user, invite, req.ip);
@@ -1526,8 +1387,7 @@ router.post('/signup', signupValidation, async (req, res) => {
       });
     }
 
-    // The account exists and can sign in; it just cannot accumulate anything until the
-    // link is clicked (see UNVERIFIED_DENY in middleware/auth.js).
+    // It can sign in, but UNVERIFIED_DENY in middleware/auth.js holds until the link is opened.
     let verificationSent = false;
     let mailRefused = false;
     try {
@@ -1543,17 +1403,12 @@ router.post('/signup', signupValidation, async (req, res) => {
       console.error('[auth] verification send failed at signup:', mailErr.message);
     }
 
-    // The access token and the refresh credential that renews it (see
-    // services/refreshTokens.js).
     const session = await issueSession(user);
 
-    // mailRefused: the address is on the do-not-mail list (a bounce or a spam report on
-    // an earlier account).
+    // mailRefused: the address is on the do-not-mail list.
     res.status(201).json({ ...session, user, emailVerificationRequired: true, verificationSent, mailRefused });
   } catch (err) {
-    // Two signups for one address in the same moment: both pass the existence check
-    // above, one INSERT wins, and users.email is UNIQUE, so the other lands here with
-    // 23505.
+    // Two signups at once for one address: the loser lands here.
     if (err.code === '23505') {
       return res.status(400).json({ error: EMAIL_TAKEN_MSG });
     }
@@ -1562,8 +1417,7 @@ router.post('/signup', signupValidation, async (req, res) => {
   }
 });
 
-// POST /api/auth/verify-email  — { token }, the only thing that spends one
-// GET  /api/auth/verify-email?token=...  — links mailed before the link moved
+// The GET is for links mailed before the link moved.
 router.post('/verify-email', [
   body('token').isString().isLength({ max: MAX_LINK_TOKEN }),
 ], async (req, res) => {
@@ -1587,8 +1441,7 @@ router.post('/verify-email', [
 });
 
 router.get('/verify-email', (req, res) => {
-  // A token that is not even the right shape goes straight to the outcome the
-  // page would have reached, rather than carrying junk into a fragment.
+  // A malformed token goes straight to the outcome, not into a fragment.
   res.set('Cache-Control', 'no-store');
   const raw = typeof req.query.token === 'string' ? req.query.token.trim() : '';
   if (!parseVerificationToken(raw)) {
@@ -1597,10 +1450,7 @@ router.get('/verify-email', (req, res) => {
   return res.redirect(302, verificationLink(raw));
 });
 
-// POST /api/auth/resend-verification — authenticated, because the account that
-// wants a new link is the one holding the token signup handed it. Rate limited
-// per account (a minimum gap, plus hourly and daily caps) and per IP, both
-// counted in the database so a redeploy does not reset them.
+// Limits are counted in the database, so a deploy does not reset them.
 router.post('/resend-verification', authenticate, async (req, res) => {
   try {
     const userResult = await pool.query(
@@ -1664,12 +1514,8 @@ router.post('/forgot-password', [
     .isLength({ max: MAX_EMAIL }).withMessage('Enter the email you sign in with'),
 ], async (req, res) => {
   try {
-    // TYPE check before the validators' CONTENT check. Given
-    // `{"email": ["a@b.com"]}` express-validator runs per element, every
-    // element passes isEmail, and req.body.email is STILL an array afterwards
-    // (see the same trap in routes/users.js PUT /profile). An array reaching
-    // canonicalEmail would silently bucket every such request together, and
-    // reaching pg as a parameter for a text column is a 500.
+    // Type first: isEmail passes each element of an array and leaves it an array, which would share
+    // one bucket or 500 in pg.
     if (typeof req.body.email !== 'string') {
       return res.status(400).json({ error: 'Enter the email you sign in with' });
     }
@@ -1678,8 +1524,7 @@ router.post('/forgot-password', [
     const { email } = req.body;
     const emailKey = resetBucketKey(email);
 
-    // Budget first, and it is keyed on the ADDRESS, so it counts identically for
-    // addresses that have no account.
+    // Keyed on the address, so it counts the same with no account.
     const claim = await claimResetRequest(emailKey, req.ip);
     if (!claim.claimed) {
       const { budget } = claim;
@@ -1717,13 +1562,11 @@ router.post('/forgot-password', [
     res.json({ message: RESET_NEUTRAL_MESSAGE });
   } catch (err) {
     console.error('Forgot password error:', err);
-    // Even the failure is shaped the same way. A 500 on one branch and a 200 on
-    // the other would be the oracle this endpoint exists to close.
+    // The same answer on every branch, or a 500 would say the account exists.
     res.status(500).json({ error: 'Could not start a password reset. Try again in a moment.' });
   }
 });
 
-// POST /api/auth/reset-password/check — { token }
 router.post('/reset-password/check', [
   body('token').isString().isLength({ max: MAX_LINK_TOKEN }),
 ], async (req, res) => {
@@ -1745,19 +1588,10 @@ router.post('/reset-password/check', [
   }
 });
 
-// POST /api/auth/reset-password — { token, password }
-//
-// The password policy is the one signup enforces, character for character. A
-// recovery flow that accepts a weaker password than signup does is just signup
-// with the rules switched off.
+// The same password policy as signup.
 router.post('/reset-password', [
   body('token').isString().withMessage('This link is not valid. Ask for a new one.')
     .isLength({ max: MAX_LINK_TOKEN }).withMessage('This link is not valid. Ask for a new one.'),
-  // The same ceiling signup carries, for the same reason it carries a floor: a
-  // recovery flow that accepts a password signup would refuse is signup with the
-  // rules switched off, in either direction. See the bcrypt note on
-  // signupValidation — the bound is about who decides the width, not about the
-  // 72 bytes bcrypt reads.
   body('password')
     .isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
     .isLength({ max: MAX_PASSWORD }).withMessage('Password is too long')
@@ -1765,8 +1599,7 @@ router.post('/reset-password', [
     .matches(/[0-9]/).withMessage('Password must contain at least one number'),
 ], async (req, res) => {
   try {
-    // Same array-shaped-body trap as above; bcrypt.hash on a non-string is a
-    // 500 rather than a 400.
+    // An array here would make bcrypt answer 500.
     for (const field of ['token', 'password']) {
       if (typeof req.body[field] !== 'string') {
         return res.status(400).json({ error: 'This link is not valid. Ask for a new one.' });
@@ -1786,19 +1619,14 @@ router.post('/reset-password', [
       });
     }
 
-    // The token_version bump already killed every REST session; this drops the
-    // live Socket.io connections those tokens are holding, which authenticate
-    // once at the handshake and would otherwise keep receiving the account's
-    // DMs, flock messages and location until the recheck timer noticed.
+    // Live sockets authenticate once, so the token_version bump alone would leave them receiving
+    // DMs and locations.
     revokeUserSessions(req.app.get('io'), result.userId);
 
     // And lift the sign-in lockout on this address.
     clearLoginFailures(canonicalEmail(result.email));
 
-    // paymentHandlesCleared: consumeReset removed the Venmo, Cash App and
-    // Zelle details the row held (see the UPDATE there for why). Sent only
-    // when there were some, so the done screen can say to add them again
-    // rather than leave the first bill split to discover it.
+    // Only when consumeReset removed some, so the done screen can say to add them again.
     res.json({
       message: 'Password updated. Sign in with your new password.',
       ...(result.paymentHandlesCleared ? { paymentHandlesCleared: true } : {}),
@@ -1809,13 +1637,11 @@ router.post('/reset-password', [
   }
 });
 
-// POST /api/auth/login
 router.post('/login', loginValidation, async (req, res) => {
   // Outside the try so the catch can hand a reserved attempt back.
   let throttleKey = null;
   let loginSlot = null;
   try {
-    // TYPE before CONTENT — see rejectNonStringFields.
     if (rejectNonStringFields(req, res, ['email', 'password'], 'Invalid email or password')) return;
 
     if (rejectInvalid(req, res)) return;
@@ -1835,15 +1661,10 @@ router.post('/login', loginValidation, async (req, res) => {
     const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
     const user = result.rows[0] || null;
 
-    // The constant cost keeps an unknown address as slow as a known one, and bcrypt's
-    // native build pays it on a threadpool thread. The equal-work property is pinned by
-    // __tests__/loginThreadAndHashParity.test.js, which counts the compares an
-    // unknown address and a wrong password each provoke and asserts both spend
-    // one against a real hash of the same cost factor.
+    // An unknown address must spend one real compare too (loginThreadAndHashParity.test.js).
     const validPassword = await bcrypt.compare(password, user?.password || DUMMY_PASSWORD_HASH);
     if (!user || !user.password || !validPassword) {
-      // Already counted by the reservation above; counted again only if a
-      // concurrent success cleared that slot.
+      // Counted again only if a concurrent success cleared the slot.
       settleLoginFailure(throttleKey, loginSlot);
       loginSlot = null;
       const why = !user ? 'unknown email' : !user.password ? 'oauth account' : 'bad password';
@@ -1859,7 +1680,6 @@ router.post('/login', loginValidation, async (req, res) => {
     // Access token plus refresh credential; see the signup response.
     const session = await issueSession(user);
 
-    // Strip password from response
     const { password: _, apple_refresh_token: _art, token_version: _tv, ...safeUser } = user;
     // How this account signs in, derived the way GET /me derives it.
     safeUser.sign_in_method = user.oauth_provider || 'password';
@@ -1872,11 +1692,8 @@ router.post('/login', loginValidation, async (req, res) => {
   }
 });
 
-// server.js mounts authLimiter, 10 requests a minute per ADDRESS, in front of
-// this whole router. That is the right meter for the doors that take a
-// credential (login, signup, the Google and Apple sign-ins, the password
-// reset, the verification link): nobody is identified yet, so an address is
-// the only key there is, and it is the only bound on the bcrypt compare.
+// authLimiter is per IP, which is right for the credential doors. These run signed in, so they are
+// metered per account instead.
 const SIGNED_IN_ROUTES = new Set([
   'GET /me',
   'POST /logout',
@@ -1884,15 +1701,13 @@ const SIGNED_IN_ROUTES = new Set([
   'POST /resend-verification',
 ]);
 
-// The renewal (POST /refresh below) is the one exempt route that does not run behind
-// `authenticate`, because it exists for the moment the access token has run out.
+// Exempt without `authenticate`: it exists for when the access token has run out.
 const SESSION_RENEWAL_ROUTES = new Set([
   'POST /refresh',
 ]);
 
-// Matched the way Express routes: case insensitive, a trailing slash optional,
-// and HEAD answered by the GET handler. A spelling this misses is charged to
-// authLimiter, which is the safe direction to be wrong in.
+// Matched the way Express routes. A spelling this misses is charged to authLimiter, the safe
+// direction.
 function isSignedInRoute(req) {
   const method = req.method === 'HEAD' ? 'GET' : String(req.method || '').toUpperCase();
   let p = String(req.path || '').toLowerCase();
@@ -1901,11 +1716,7 @@ function isSignedInRoute(req) {
   return SIGNED_IN_ROUTES.has(key) || SESSION_RENEWAL_ROUTES.has(key);
 }
 
-// POST /api/auth/refresh — { refreshToken } -> { token, refreshToken }
-//
-// One refusal for every dead credential, whatever the reason, so the answer
-// says nothing about which credentials exist. The 403 is the ban, worded as
-// middleware/auth.js words it, so the app says the same thing either way.
+// One refusal for every dead credential, so the answer says nothing about which exist.
 router.post('/refresh', [
   body('refreshToken').isString().isLength({ max: MAX_REFRESH_TOKEN }),
 ], async (req, res) => {
@@ -1913,32 +1724,27 @@ router.post('/refresh', [
     if (rejectInvalid(req, res, 'Session expired, please sign in again')) return;
     const result = await exchangeRefreshToken(req.body.refreshToken);
     if (!result.ok) {
-      // The reason goes to the log and never into the answer, which is the same for every dead
-      // credential.
+      // The reason is logged, never answered.
       console.warn(`[auth] refresh refused: ${result.reason}${result.userId ? ` (user ${result.userId})` : ''}`);
       if (result.status === 403) {
         return res.status(403).json({ error: 'This account has been suspended for violating our community guidelines.' });
       }
       return res.status(401).json({ error: 'Session expired, please sign in again' });
     }
-    // Never cached anywhere between here and the device: both halves are live
-    // credentials.
+    // Both halves are live credentials.
     res.set('Cache-Control', 'no-store');
     res.json({ token: result.token, refreshToken: result.refreshToken });
   } catch (err) {
     console.error('Refresh session error:', err);
-    // A 500, never a 401: the credential may be perfectly good, and a 401 here
-    // would end a session over a database blip.
+    // Never a 401, which would end a good session over a database blip.
     res.status(500).json({ error: 'Could not renew your session. Try again in a moment.' });
   }
 });
 
-// GET /api/auth/me
 router.get('/me', authenticate, async (req, res) => {
   try {
     const result = await pool.query(
-      // bio is selected here because the app boots authUser from this route, and
-      // profileBio seeds from authUser.bio.
+      // bio is here because the app boots authUser from this route.
       `SELECT id, email, name, phone, interests, role, profile_image_url, bio, venmo_username, cashapp_cashtag, zelle_identifier, email_verified, created_at, updated_at, oauth_provider, birdie_ai_consent_at
        FROM users WHERE id = $1`,
       [req.user.id]
@@ -1959,13 +1765,8 @@ router.get('/me', authenticate, async (req, res) => {
   }
 });
 
-// POST /api/auth/logout
-// Single-device sign-out. Access tokens carry no per-session id, so the only
-// thing that can revoke one is revoking EVERY session at once (token_version),
-// and doing that here would sign a user out of their laptop every time they
-// signed out of their phone. So the access token stays advisory: the client
-// discards it and it runs out within the day. POST /api/auth/logout-all below
-// is the one that revokes everything.
+// One device only: access tokens carry no session id, so the client drops its own and it runs out
+// within the day. /logout-all revokes everything.
 const LOGOUT_DEVICE_DELETE_ATTEMPTS = 3;
 router.post('/logout', authenticateAllowExpired, [
   body('pushToken').optional({ values: 'null' }).isString().trim()
@@ -2016,8 +1817,7 @@ router.post('/logout-all', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
     revokeUserSessions(req.app.get('io'), req.user.id);
-    // An outstanding reset link survives this, and a reset link overwrites the password
-    // and re-revokes every session.
+    // An outstanding reset link could otherwise set a new password.
     pool.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [req.user.id])
       .catch((e) => console.error(`[auth] reset link retirement failed for user ${req.user.id}:`, e.message));
     console.warn(`[auth] all sessions revoked for user ${req.user.id} at ${new Date().toISOString()}`);
@@ -2030,17 +1830,14 @@ router.post('/logout-all', authenticate, async (req, res) => {
 
 // POST /api/auth/google — Google OAuth sign-in.
 
-// google-auth-library refuses a bad ID token with an Error whose message quotes the token or its
-// payload, address included, so the message is neither logged nor answered. Every refusal listed
-// here is a 401; failing to fetch Google's certificates is ours.
+// The library's message quotes the token or its payload, so it is neither logged nor answered.
+// Failing to fetch Google's certificates is a 500.
 const GOOGLE_CERT_FETCH_FAILURE = 'Failed to retrieve verification certificates';
 const GOOGLE_TOKEN_REFUSALS = Object.freeze([
   'Wrong number of segments in token',
   "Can't parse token envelope",
   "Can't parse token payload",
   'No pem found for envelope',
-  // "Invalid token signature" in 10.x; the shorter prefix is the one the
-  // handler's catch has always read as an expired sign-in.
   'Invalid token',
   'No issue time in token',
   'No expiration time in token',
@@ -2067,40 +1864,28 @@ function googleTokenRefusal(err) {
   return GOOGLE_TOKEN_REFUSALS.find((prefix) => message.startsWith(prefix)) || null;
 }
 
-// An unlisted failure, renamed so the 500's log line carries its class and
-// nothing it said.
+// Keeps the error's class in the log and nothing it said.
 function googleVerifyFault(err) {
   const name = err && typeof err.name === 'string' && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : 'Error';
   return new Error(`Google ID token check failed with an unlisted ${name}`);
 }
 
-// POST /api/auth/google/nonce — hand out a single-use nonce for the next Google
-// sign-in. The Apple twin below is the same endpoint over the same store; see
-// the oauthNonces block above for why this exists and why sending one is not
-// mandatory yet.
 router.post('/google/nonce', (req, res) => {
   res.json({ nonce: issueOauthNonce(), expiresInSeconds: OAUTH_NONCE_TTL_MS / 1000 });
 });
 
 router.post('/google', [
-  // `optional({ nullable: true })`: `optional()` skips only
-  // `undefined`, and the handler below already reads a missing credential as
-  // absent — `if (!req.body.credential && !req.body.access_token)` is what
-  // decides. A client that spells the unused half of this pair as an explicit
-  // null was answered "Invalid value" by the chain instead.
+  // Nullable, because a client may spell the unused half of the pair as null; the handler decides.
   body('credential').optional({ nullable: true }).isString()
     .isLength({ max: MAX_OAUTH_TOKEN }).withMessage('Google sign-in failed'),
   body('access_token').optional({ nullable: true }).isString()
     .isLength({ max: MAX_OAUTH_ACCESS_TOKEN }).withMessage('Google sign-in failed'),
-  // The nonce the client asked us for at POST
-  // /api/auth/google/nonce and then handed to Google. Same bound as the Apple
-  // twin, and optional for the same reason — no shipped client sends one yet.
+  // Optional: no shipped client sends one yet.
   body('nonce').optional({ nullable: true }).isString().isLength({ max: MAX_LINK_TOKEN }),
 ], async (req, res) => {
   let claimedIdentity = null;
   let identityClaimCommitted = false;
   try {
-    // TYPE before CONTENT — see rejectNonStringFields.
     if (rejectNonStringFields(req, res, ['credential', 'access_token', 'nonce', 'date_of_birth'],
       'Google sign-in failed')) return;
 
@@ -2113,8 +1898,7 @@ router.post('/google', [
     let credentialExp = null;
     let credentialIdentity = null;
 
-    // Google's `picture` claim is not read: storing it would skip the upload route's screen
-    // and metadata strip. A Google account starts with the initial.
+    // Google's `picture` is not read: it would skip the upload route's screen and metadata strip.
     let googleId, email, name, emailVerified;
     if (req.body.credential) {
       // The access_token branch below already fails closed via its aud comparison.
@@ -2126,7 +1910,6 @@ router.post('/google', [
       if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(req.body.credential)) {
         return res.status(401).json({ error: 'Google sign-in expired, please try again' });
       }
-      // Verify the Google ID token.
       let ticket;
       try {
         ticket = await googleClient.verifyIdToken({
@@ -2146,16 +1929,14 @@ router.post('/google', [
       emailVerified = gp.email_verified === true || gp.email_verified === 'true';
       credentialExp = gp.exp;
 
-      // The shape regex above is the pre-verify guard that still keeps malformed input
-      // away from the library.
       credentialIdentity = oauthIdentityKey('google', gp, req.body.credential);
       if (!credentialIdentity) {
         console.warn(`[auth] refused Google sign-in: credential cannot be made single-use (${req.ip})`);
         return res.status(401).json({ error: 'Google sign-in expired, please try again' });
       }
       if (!claimOauthIdentity(credentialIdentity, credentialExp)) {
-        // Build 53's Confirm-it's-you hands back the token its sign-in spent;
-        // reconfirmReplayOwner above says when that is accepted and why it is no weaker.
+        // Build 53's Confirm-it's-you hands back the token its sign-in spent
+        // (reconfirmReplayOwner).
         const replayOwner = await reconfirmReplayOwner(req, gp);
         if (replayOwner === null) {
           console.warn(`[auth] rejected replayed Google credential from ${req.ip}`);
@@ -2166,7 +1947,6 @@ router.post('/google', [
         claimedIdentity = credentialIdentity;
       }
 
-      // THE iOS SDK'S OWN NONCE (22 November 2026).
       {
         const tokenNonce = typeof gp.nonce === 'string' ? gp.nonce : '';
         if (suppliedNonce) {
@@ -2187,14 +1967,12 @@ router.post('/google', [
       }
     } else {
       const at = req.body.access_token;
-      // The flag makes nonce binding mandatory, and an access token carries no nonce, so this
-      // branch is closed while it is on. Refused before the fetch to Google.
+      // An access token carries no nonce, so this branch is closed while the flag is on.
       if (process.env.GOOGLE_REQUIRE_NONCE === 'true') {
         console.warn(`[auth] refused Google access-token sign-in: GOOGLE_REQUIRE_NONCE is on and an access token carries no nonce (${req.ip})`);
         return res.status(400).json({ error: 'Google sign-in failed' });
       }
-      // Sign-in blocked on Google with no deadline — a Google
-      // brownout parked login requests (and pg pool slots) for ~5 minutes.
+      // With no deadline a Google brownout would park sign-ins and their database connections.
       const infoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(at)}`, { signal: upstreamSignal('oauth') });
       if (!infoRes.ok) {
         return res.status(401).json({ error: 'Google sign-in expired, please try again' });
@@ -2203,10 +1981,8 @@ router.post('/google', [
       if (info.aud !== process.env.GOOGLE_CLIENT_ID) {
         return res.status(401).json({ error: 'Google sign-in failed' });
       }
-      // An access token is claimed once, like an ID token. Google re-checks it each time, but every
-      // session minted from it carries a fresh `iat`, and a fresh `iat` is what an account with no
-      // password proves itself with before deleting the account, changing the phone number or
-      // exporting its data (hasFreshSession in routes/users.js).
+      // Claimed once: each session minted from it has a fresh `iat`, which is what proves an
+      // account with no password (hasFreshSession in routes/users.js).
       const accessKey = googleAccessTokenKey(at);
       if (!accessKey) {
         return res.status(401).json({ error: 'Google sign-in expired, please try again' });
@@ -2239,14 +2015,12 @@ router.post('/google', [
     if (!email) {
       return res.status(400).json({ error: 'Google account has no email' });
     }
-    // An address wider than the column is a Postgres 22001, i.e. a 500 on a sign-in,
-    // rather than a refusal this route chose to make.
+    // Otherwise a Postgres 22001 and a 500.
     if (email.length > MAX_EMAIL || String(googleId).length > MAX_OAUTH_ID) {
       console.warn(`[auth] refused Google sign-in: provider identity is wider than the column that holds it`);
       return res.status(400).json({ error: 'Google account email is not usable' });
     }
 
-    // Check if user exists by oauth_id or email
     let result = await pool.query(
       `SELECT * FROM users WHERE oauth_provider = 'google' AND oauth_id = $1`,
       [googleId]
@@ -2255,25 +2029,19 @@ router.post('/google', [
     let user;
     let createdAccount = false;
     if (result.rows.length > 0) {
-      // Existing Google user — log in
       user = result.rows[0];
     } else {
-      // Whatever the address holds, the Google account picked is not the one this Flock
-      // account signs in with, and noAccount is the answer the dialog words as exactly
-      // that.
+      // The Google account picked is not the one this account signs in with.
       if (req.body && req.body.reconfirm === true) {
         return res.status(403).json({ error: 'No Flock account uses this Google account.', noAccount: true });
       }
-      // Rows already linked to another provider stay untouchable (no cross-provider
-      // takeover).
+      // Rows linked to another provider are never taken over.
       const existing = await findUserByEmail(email);
 
-      // An existing row only gets HANDED OVER if it proved it owns
-      // this mailbox. See claimDecision above for the three outcomes.
+      // See claimDecision for the three outcomes.
       let claimTarget = null;
       if (existing) {
-        // An Apple account on an address Google vouches the caller reads:
-        // say which button opens it (SIGNS_IN_WITH above).
+        // Say which button opens it (SIGNS_IN_WITH).
         if (existing.oauth_provider === 'apple' && emailVerified) {
           return res.status(409).json({ error: SIGNS_IN_WITH.apple, signInWith: 'apple' });
         }
@@ -2282,13 +2050,8 @@ router.post('/google', [
             error: 'An account with this email already exists. Sign in the way you originally signed up.',
           });
         }
-        // A claim of a BANNED row silently handed the ban to the
-        // address's real owner. Squat `victim@gmail.com`, earn a ban on it,
-        // and the victim's first Google sign-in welded their Google identity
-        // onto a suspended account: every request 403s, with no explanation
-        // and nothing they can do. Refuse the claim instead — and never lift
-        // the ban here, because "sign in with Google on the same address"
-        // would then be a one-click ban evasion for any password account.
+        // Claiming a banned row would hand the ban to the address's real owner. Never lift it here
+        // either, or this would be a one-click ban evasion.
         if (existing.is_banned) {
           console.warn(`[auth] refused Google claim of BANNED account ${existing.id} (${maskAddress(email)})`);
           return res.status(403).json({
@@ -2306,12 +2069,11 @@ router.post('/google', [
       }
 
       if (claimTarget) {
-        // The age gate runs before the handover below, which clears the password and every
-        // session: somebody who stopped at the date question would lose the account. A date that
-        // passes is written by the check below (see `persist` on enforceDobOnLogin).
+        // Before the handover, which clears the password and sessions: somebody who stops at the
+        // date question must not lose the account.
         if (!(await enforceDobOnLogin(claimTarget, req, res, { persist: false }))) return;
-        // The payment handles are cleared with the claim. Somebody else may have registered this address
-        // first, and their handles would receive the owner's money.
+        // The payment handles go too: whoever registered the address first would receive the
+        // owner's money.
         const claimed = await pool.query(
           `UPDATE users SET oauth_provider = 'google', oauth_id = $1, password = NULL,
              email_verified = TRUE, verified_email = email,
@@ -2325,16 +2087,12 @@ router.post('/google', [
           return res.status(503).json({ error: "Google sign-in didn't complete. Try again in a moment." });
         }
         user = claimed.rows[0];
-        // The bump kills REST sessions on the next request, but a
-        // Socket.io connection authenticates ONCE at the handshake. Without
-        // this the squatter's live socket stays in `user:{id}` and keeps
-        // receiving the real owner's DMs, flock messages and location the
-        // whole time. See revokeUserSessions in middleware/auth.js.
+        // A socket authenticates once, so without this the squatter's keeps receiving the owner's
+        // DMs and locations.
         revokeUserSessions(req.app.get('io'), claimTarget.id);
         console.warn(`[auth] Google verified-email claim of password account ${claimTarget.id} (${maskAddress(email)})`);
       } else {
-        // Reached either because nothing held this address, or because an unverified
-        // squat held it and is about to lose it.
+        // Nothing held the address, or an unverified squat is about to lose it.
         if (oauthIntent(req.body) === 'signin') {
           return res.status(409).json({ error: NO_ACCOUNT_YET.google, noAccount: true, canCreate: true });
         }
@@ -2344,7 +2102,6 @@ router.post('/google', [
         // A date it does send is judged below like the website's.
         const appSentNoDate = googleDob === null && isIOSAppRequest(req);
         if (dobAge === null && !appSentNoDate) {
-          // CREATION, not backfill, and the client has to be able to tell.
           return res.status(403).json({
             error: 'No Flock account yet. Add the year you were born, then tap Continue with Google again.',
             needsDob: true,
@@ -2370,20 +2127,18 @@ router.post('/google', [
         if (await banTombstones().rejectIfBannedIdentity(res, {
           email, oauthProvider: 'google', oauthId: googleId,
         })) return;
-        // The last gate before the eviction: a row with friends, plans or messages in it
-        // is warned about once before it is displaced (see
-        // warnBeforeEvictingUsedAccount).
+        // A row with friends, plans or messages is warned about once
+        // (warnBeforeEvictingUsedAccount).
         if (existing && (await warnBeforeEvictingUsedAccount(res, existing, 'google', googleId, 'Google'))) return;
         if (existing && !(await releaseSquattedAddress(existing, req))) {
-          // It verified itself in the last few milliseconds. Nothing has been
-          // changed; ask for a retry, which will now take the claim path.
+          // It verified itself just now, and nothing has been changed. A retry takes the claim
+          // path.
           return res.status(409).json({ error: 'Something changed on this account. Try signing in again.' });
         }
         if (existing) forgetEvictionWarning('google', googleId, existing.id);
         // The provider name is UGC and was stored unscreened here.
         const googleName = safeOAuthDisplayName(name, email, 'Google');
-        // email_verified TRUE: Google already proved this address and must not be asked
-        // again.
+        // Google already proved this address.
         result = await pool.query(
           `INSERT INTO users (email, name, oauth_provider, oauth_id, terms_accepted_at, date_of_birth, email_verified, verified_email)
            VALUES ($1, $2, 'google', $3, NOW(), $4, TRUE, $5)
@@ -2393,8 +2148,7 @@ router.post('/google', [
         user = result.rows[0];
         createdAccount = true;
         linkWaitlistConversion(user.email, user.id);
-        // First week once per identity (migration 076), by address and by
-        // Google subject.
+        // Once per identity (migration 076), by address and Google subject.
         await banTombstones().forfeitGraceIfReturning(user.id, {
           email, oauthProvider: 'google', oauthId: googleId,
         });
@@ -2403,11 +2157,9 @@ router.post('/google', [
 
         if (!(await enforceDobOnLogin(user, req, res))) return;
 
-    // Both branches commit. Keyed off `claimedIdentity`, so a new credential shape cannot
-    // take a claim and fail to keep it, which would make the credential replayable.
+    // Keyed off `claimedIdentity`, so no credential shape can take a claim and fail to keep it.
     if (claimedIdentity) identityClaimCommitted = true;
-    // The nonce belongs to the ID-token path alone; an access token never
-    // carries one, and spending an empty string is a no-op either way.
+    // An access token never carries a nonce.
     if (req.body.credential) {
       spendOauthNonce(suppliedNonce);
     }
@@ -2415,13 +2167,10 @@ router.post('/google', [
     // Access token plus refresh credential; see the signup response.
     const session = await issueSession(user);
     const { password: _, apple_refresh_token: _art, token_version: _tv, ...safeUser } = user;
-    // See the /login response: the field the profile form and the account
-    // sheets read, present from the first session rather than the second.
     safeUser.sign_in_method = user.oauth_provider || 'password';
     res.json({ ...session, user: safeUser, ...(createdAccount ? { created: true } : {}) });
   } catch (err) {
     console.error('Google OAuth error:', err);
-    // The same answer the pre-check gives when it is not raced.
     if (err.code === '23505') {
       return res.status(409).json({
         error: 'An account with this email already exists. Sign in the way you originally signed up.',
@@ -2432,14 +2181,11 @@ router.post('/google', [
     }
     res.status(500).json({ error: 'Google sign-in failed' });
   } finally {
-    // The release half.
     if (claimedIdentity && !identityClaimCommitted) releaseOauthIdentityClaim(claimedIdentity);
   }
 });
 
-// POST /api/auth/apple — Sign in with Apple (REQUIRED for App Store
-// submission whenever Google login is offered). Mirrors the /google
-// flow: verify the token, find-or-create the user, issue a Flock JWT.
+// Required for the App Store wherever Google sign-in is offered.
 router.post('/apple/nonce', (req, res) => {
   res.json({ nonce: issueOauthNonce(), expiresInSeconds: OAUTH_NONCE_TTL_MS / 1000 });
 });
@@ -2451,8 +2197,7 @@ const APPLE_WEB_CLIENT_ID = process.env.APPLE_WEB_CLIENT_ID || 'com.flockcorp.fl
 router.post('/apple', [
   body('identityToken').notEmpty().withMessage('Apple identityToken is required')
     .isLength({ max: MAX_OAUTH_TOKEN }).withMessage("Apple sign-in didn't complete. Try again in a moment."),
-  // Apple sends { givenName, familyName }, so this stays an object. Each half has to be a string and
-  // has a length limit.
+  // Apple sends { givenName, familyName }, so this stays an object.
   body('fullName').optional({ nullable: true }).isObject()
     .custom((v) => {
       for (const half of ['givenName', 'familyName']) {
@@ -2473,7 +2218,6 @@ router.post('/apple', [
   let claimedIdentity = null;
   let identityClaimCommitted = false;
   try {
-    // TYPE before CONTENT — see rejectNonStringFields.
     if (rejectNonStringFields(req, res, ['identityToken', 'nonce', 'authorizationCode', 'date_of_birth'],
       "Apple sign-in didn't complete. Try again in a moment.")) return;
 
@@ -2497,37 +2241,28 @@ router.post('/apple', [
       );
     });
 
-    // A website token's authorization code exchanges only as the website, and
-    // the refresh token it buys is stored with that client id so that account
-    // deletion revokes it as the website (routes/users.js). NULL is the app,
-    // which is what every token stored before the website had Apple was.
+    // The refresh token is stored with its client id, so account deletion revokes it as that client
+    // (routes/users.js). NULL is the app.
     const tokenAudiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     const fromAppleWeb = tokenAudiences.includes(APPLE_WEB_CLIENT_ID);
     const appleRefreshClientId = fromAppleWeb ? APPLE_WEB_CLIENT_ID : null;
 
     const appleId = payload.sub;
     const email = payload.email || null;
-    // Fail closed — an absent claim is not a vouched address, exactly as on the Google
-    // side.
+    // An absent claim is not a vouched address.
     const appleEmailVerified = payload.email_verified === true || payload.email_verified === 'true';
 
     if (!appleId) {
       return res.status(400).json({ error: 'Apple token missing user id' });
     }
-    // Provider data on a signature-verified token, so this is a backstop rather than a
-    // gate anybody can reach — an Apple sub is about 44 characters.
+    // A backstop: the token's signature is already verified.
     if (String(appleId).length > MAX_OAUTH_ID) {
       console.warn('[auth] refused Apple sign-in: provider identity is wider than users.oauth_id');
       return res.status(400).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
     }
 
-    // An identity token was accepted as many times as it was
-    // presented, for the ~10 minutes it stays valid. This sits
-    // after jwt.verify rather than before it: the old key was SHA-256 of the token string, and the
-    // last character of an RS256 signature has 16 spellings that all verify, so one captured
-    // token still bought 16 sign-ins here. The identity it keys on now only
-    // exists once the token is decoded. jwt.verify is itself the cheap
-    // pre-verify guard - a malformed token never gets past its parse.
+    // After jwt.verify, because the last character of an RS256 signature has 16 valid spellings, so
+    // the raw string cannot be the key.
     const identityKey = oauthIdentityKey('apple', payload, identityToken);
     if (!identityKey) {
       console.warn(`[auth] refused Apple sign-in: identity token cannot be made single-use (${req.ip})`);
@@ -2583,8 +2318,7 @@ router.post('/apple', [
       }
     }
 
-    // Set when an address-holding row is found that is NOT claimable, so the
-    // creation path below knows it has to release the address first.
+    // Held but not claimable, so the creation path has to release the address first.
     let existingByEmail = null;
     let claimExchanged = false;
     let claimRefreshToken = null;
@@ -2593,8 +2327,7 @@ router.post('/apple', [
       // Rows linked to another provider are never absorbed.
       existingByEmail = await findUserByEmail(email);
       if (existingByEmail) {
-        // The Google twin of the Apple sentence on the Google route: only for
-        // an address Apple vouches the caller reads (SIGNS_IN_WITH above).
+        // Only for an address Apple vouches the caller reads (SIGNS_IN_WITH).
         if (existingByEmail.oauth_provider === 'google' && appleEmailVerified) {
           return res.status(409).json({ error: SIGNS_IN_WITH.google, signInWith: 'google' });
         }
@@ -2603,8 +2336,7 @@ router.post('/apple', [
             error: 'An account with this email already exists. Sign in the way you originally signed up.',
           });
         }
-        // Same refusal as the Google branch — never hand a banned
-        // row to the address's verified owner, and never lift the ban here.
+        // As in the Google branch: no handover of a banned row, and no lifting the ban.
         if (existingByEmail.is_banned) {
           console.warn(`[auth] refused Apple claim of BANNED account ${existingByEmail.id} (${maskAddress(email)})`);
           return res.status(403).json({
@@ -2620,8 +2352,7 @@ router.post('/apple', [
           });
         }
         if (decision === 'claim') {
-          // The age gate before the handover, as at the Google claim above: a sign-in it
-          // refuses must not have converted the account first.
+          // Before the handover, as at the Google claim above.
           if (!(await enforceDobOnLogin(existingByEmail, req, res, { persist: false }))) return;
           if (authorizationCode) {
             const { exchangeAppleCode, isConfigured: appleConfigured } = require('../services/appleAuth');
@@ -2640,9 +2371,7 @@ router.post('/apple', [
             }
             claimExchanged = true;
           }
-          // A squat whose verification link the victim clicks arrives here loaded with
-          // the attacker's payout handles, and clearing the password does not remove
-          // them.
+          // Clearing the password alone would leave the squatter's payout handles.
           const claimed = await pool.query(
             `UPDATE users SET oauth_provider = 'apple', oauth_id = $1, password = NULL,
                email_verified = TRUE, verified_email = email,
@@ -2656,13 +2385,12 @@ router.post('/apple', [
             return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
           }
           user = claimed.rows[0];
-          // Kill the squatter's live Socket.io connection too — the
-          // token_version bump alone never reaches an already-open socket.
+          // The token_version bump never reaches an open socket.
           revokeUserSessions(req.app.get('io'), existingByEmail.id);
           console.warn(`[auth] Apple verified-email claim of password account ${existingByEmail.id} (${maskAddress(email)})`);
         }
-        // 'evict' falls through to creation below, which releases the address
-        // only after every remaining gate has passed.
+        // 'evict' falls through; the address is released only after every remaining gate has
+        // passed.
       }
     }
 
@@ -2684,13 +2412,11 @@ router.post('/apple', [
       if (oauthIntent(req.body) === 'signin') {
         return res.status(409).json({ error: NO_ACCOUNT_YET.apple, noAccount: true, canCreate: true });
       }
-      // A date of birth Apple never supplies.
       const appleDob = yearEndDob(suppliedDob(req.body.date_of_birth));
       const appleDobAge = appleDob ? ageFromDob(appleDob) : null;
       // A date either one sends is judged below exactly as before.
       const appSentNoDate = appleDob === null && isIOSAppRequest(req);
       if (appleDobAge === null && !appSentNoDate) {
-        // CREATION, not backfill, and the client has to be able to tell.
         return res.status(403).json({
           error: 'No Flock account yet. Add the year you were born, then tap Continue with Apple again.',
           needsDob: true,
@@ -2699,8 +2425,7 @@ router.post('/apple', [
       }
       // Same under-13 refusal + retry lockout as the other two creation paths.
       if (appleDobAge !== null && appleDobAge < MIN_AGE) {
-        // PROVED only when Apple actually gave us an address AND vouched for it,
-        // the same rule as the Google twin.
+        // Only when Apple gave an address and vouched for it.
         recordUnderageAttempt(email, req.ip, Date.now(), {
           addressProved: Boolean(email) && appleEmailVerified === true,
         });
@@ -2717,13 +2442,11 @@ router.post('/apple', [
         console.warn(`[auth] refused Apple account creation for an address Apple did not vouch for (${req.ip})`);
         return res.status(401).json({ error: 'Apple account email is not verified' });
       }
-      // The Apple sub is the durable half here: Apple's private relay means the address
-      // may be absent or rotated, but the sub is the same identity forever.
+      // The address may be absent or rotated by the private relay; the sub is not.
       if (await banTombstones().rejectIfBannedIdentity(res, {
         email, oauthProvider: 'apple', oauthId: appleId,
       })) return;
-      // A row with friends, plans or messages in it is warned about once before it is
-      // displaced (warnBeforeEvictingUsedAccount).
+      // As in the Google route (warnBeforeEvictingUsedAccount).
       if (existingByEmail && (await warnBeforeEvictingUsedAccount(res, existingByEmail, 'apple', appleId, 'Apple'))) return;
       // A refusal leaves nothing behind.
       let newAppleRefreshToken = null;
@@ -2743,8 +2466,7 @@ router.post('/apple', [
           }
         }
       }
-      // The last gate has now passed, so it is safe to take the
-      // address off an unverified squat. Nothing above this line writes.
+      // Every gate has passed; nothing above this line writes.
       if (existingByEmail && !(await releaseSquattedAddress(existingByEmail, req))) {
         return res.status(409).json({ error: 'Something changed on this account. Try signing in again.' });
       }
@@ -2766,15 +2488,13 @@ router.post('/apple', [
       user = result.rows[0];
       createdNow = true;
       linkWaitlistConversion(user.email, user.id);
-      // First week once per identity (migration 076). The Apple subject is the
-      // durable half, as it is for the ban tombstone above.
+      // Once per identity (migration 076).
       await banTombstones().forfeitGraceIfReturning(user.id, {
         email, oauthProvider: 'apple', oauthId: appleId,
       });
     }
 
-    // Existing accounts only: a just-created row already carries its token, and
-    // the single-use code it was bought with cannot be exchanged again.
+    // A new row already has its token, and the code cannot be exchanged twice.
     if (authorizationCode && !createdNow) {
       const { exchangeAppleCode, isConfigured: appleConfigured } = require('../services/appleAuth');
       try {
@@ -2800,23 +2520,16 @@ router.post('/apple', [
 
         if (!(await enforceDobOnLogin(user, req, res))) return;
 
-    // The sign-in is complete: KEEP the claim taken at the check above, and spend the
-    // nonce.
     identityClaimCommitted = true;
     spendOauthNonce(suppliedNonce);
 
     // Access token plus refresh credential; see the signup response.
     const session = await issueSession(user);
     const { password: _, apple_refresh_token: _art, token_version: _tv, ...safeUser } = user;
-    // See the /login response: the field the profile form and the account
-    // sheets read, present from the first session rather than the second.
     safeUser.sign_in_method = user.oauth_provider || 'password';
-    // `created: true` when this request INSERTed the row, as on the Google
-    // route; createdNow is set by that INSERT and by nothing else.
     res.json({ ...session, user: safeUser, ...(createdNow ? { created: true } : {}) });
   } catch (err) {
     console.error('Apple Sign In error:', err);
-    // The same answer the pre-check gives when it is not raced.
     if (err.code === '23505') {
       return res.status(409).json({
         error: 'An account with this email already exists. Sign in the way you originally signed up.',
@@ -2830,28 +2543,20 @@ router.post('/apple', [
     }
     res.status(500).json({ error: 'Apple sign-in failed' });
   } finally {
-    // The release half.
     if (claimedIdentity && !identityClaimCommitted) releaseOauthIdentityClaim(claimedIdentity);
   }
 });
 
 module.exports = router;
 
-// The one canonical-email alphabet, shared with routes/users.js so its email
-// uniqueness check compares in the same one this file's lookups do. Named
-// exports rather than __testing: routes/users.js is a caller, not a test.
+// routes/users.js uses these for its own uniqueness check.
 module.exports.canonicalEmail = canonicalEmail;
 module.exports.EMAIL_CANONICAL_SQL = EMAIL_CANONICAL_SQL;
-// server.js's authLimiter skips these (see SIGNED_IN_ROUTES above). A named
-// export for the same reason as the two above: server.js is a caller.
+// server.js's authLimiter skips these.
 module.exports.isSignedInRoute = isSignedInRoute;
 module.exports.SIGNED_IN_ROUTES = SIGNED_IN_ROUTES;
 module.exports.SESSION_RENEWAL_ROUTES = SESSION_RENEWAL_ROUTES;
 
-// Exported for backend/__tests__/authSurface.test.js. The SQL half of the
-// canonical match (EMAIL_MATCH_SQL) is verified by inspection against
-// canonicalEmail's unit tests, the same way routes' SQL is covered elsewhere
-// in this suite — no test here touches a real database.
 module.exports.__testing = {
   canonicalEmail,
   EMAIL_MATCH_SQL,
@@ -2877,13 +2582,9 @@ module.exports.__testing = {
   oauthIdentityKey,
   oauthIdentityWasUsed,
   markOauthIdentityUsed,
-  // Exported so __tests__/oauthReplayAtomicity.test.js can drive the claim and the
-  // release directly as well as through the two routes.
   claimOauthIdentity,
   releaseOauthIdentityClaim,
   clearOauthIdentityClaims: () => oauthTokensUsed.clear(),
-  // 2026-11-24: the once-only warning before an unconfirmed account that holds
-  // something is evicted. Test-only reset, the same shape as the one above.
   clearEvictionWarnings: () => warnedEvictions.clear(),
   WARNED_EVICTION_TTL_MS,
   googleAccessTokenKey,
@@ -2903,7 +2604,6 @@ module.exports.__testing = {
   RESEND_MAX_PER_HOUR_ACCOUNT,
   RESEND_MAX_PER_DAY_ACCOUNT,
   RESEND_MAX_PER_HOUR_IP,
-  // Password reset
   resetBucketKey,
   RESET_TTL_MINUTES,
   RESET_MIN_GAP_MS,
@@ -2911,8 +2611,6 @@ module.exports.__testing = {
   RESET_MAX_PER_DAY_EMAIL,
   RESET_MAX_PER_HOUR_IP,
   RESET_NEUTRAL_MESSAGE,
-  // Exported so __tests__/authFieldBounds.test.js
-  // drives each field from the route's own number instead of retyping it.
   MAX_EMAIL,
   MAX_OAUTH_ID,
   MAX_NAME,
