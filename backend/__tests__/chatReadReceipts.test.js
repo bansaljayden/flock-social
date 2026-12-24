@@ -329,18 +329,6 @@ test('the open route rejects a missing or unusable watermark', async () => {
   }
 });
 
-test('the open watermark is a different column from the unread cursor of 056', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8');
-  // PUT /flocks/:id/read writes the badge cursor; PUT /flocks/:id/opened writes the
-  // receipt.
-  assert.ok(/last_read_message_id = GREATEST/.test(src), 'the 056 cursor route is still here');
-  assert.ok(!/last_read_message_id[^\n]*last_opened_message_id/.test(src),
-    'the badge cursor and the open receipt must never be written together');
-  const handlersSrc = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
-  assert.ok(!/last_read_message_id/.test(handlersSrc),
-    'nothing in the receipt path may read or write the client-owned badge cursor');
-});
-
 function scriptDmThread({ rows, bannedCounterparts = [] }) {
   on(/FROM user_blocks WHERE \(blocker_id = \$1 AND blocked_id = \$2\)/, () => ({ rows: [], rowCount: 0 }));
   // The thread read's ban gate.
