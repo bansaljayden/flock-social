@@ -2,21 +2,11 @@
 // An SOS whose mail provider is slow, silent or refusing, and the all-clear that follows it.
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('sosLostMailRealDb');
-const DB_NAME = 'flock_sos_lost_mail_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('sosLostMailRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-sos-lost-mail-real-db';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -38,39 +28,22 @@ emailService.sendEmail = async (message) => {
 const alarms = () => mails.filter((m) => /Emergency Alert/.test(m.subject));
 const allClears = () => mails.filter((m) => / is OK$/.test(m.subject));
 
-let pg;
 let pool;
-let dataDir;
-let server;
 let base;
 let signUserToken;
 let safety;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-sos-lost-mail-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'sosLostMailRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   safety = require('../routes/safety');
   const app = express();
   app.use(express.json());
   app.use('/api/safety', safety);
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}/api/safety`;
+  base = `${await db.serve(app)}/api/safety`;
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'sosLostMailRealDb');
-});
+test.after(() => db.stop(pool));
 
 test.beforeEach(() => {
   mails = [];
