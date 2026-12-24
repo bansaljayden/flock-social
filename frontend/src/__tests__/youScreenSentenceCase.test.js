@@ -2,7 +2,8 @@
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
-const { render, screen, within } = require('@testing-library/react');
+const { render, screen } = require('@testing-library/react');
+const { profileProps: props } = require('./helpers/tools.cjs');
 
 // Plain functions, not jest.fn: the suite resets mock implementations before each test,
 // which would leave the reads the screen makes on mount answering undefined.
@@ -39,44 +40,7 @@ jest.mock('@capacitor-community/apple-sign-in', () => ({
 
 const ProfileSettings = require('../screens/ProfileSettings').default;
 
-const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'Toggle', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
-function props(over = {}) {
-  const p = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) p[name] = () => null;
-    else if (ARRAYS.has(name)) p[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) p[name] = jest.fn();
-    else p[name] = undefined;
-  }
-  return {
-    ...p,
-    authUser: { id: 42, name: 'Jay' },
-    colors: {},
-    styles: { card: {}, input: {}, gradientButton: {} },
-    entitlements: {},
-    PROFILE_SUBSCREEN_TITLES: {},
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    profileScreen: 'main',
-    profileName: 'Jay',
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-    flocksError: '',
-    ...over,
-  };
-}
-
-/** The four tiles, by their label. */
-const tile = (label) => screen.getByText(label, { selector: 'p' }).parentElement;
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 
