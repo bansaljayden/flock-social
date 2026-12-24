@@ -10,11 +10,9 @@ router.use(authenticate);
 // A phone, a tablet, a laptop, a couple of browsers.
 const MAX_TOKENS_PER_USER = 20;
 
-// POST /api/notifications/register — Register a device token for push notifications
 router.post('/register',
   [
-    // An FCM registration token is ~160-350 characters. The column is TEXT and
-    // was unbounded, so an authenticated client could park megabytes in it.
+    // An FCM token is about 160 to 350 characters, and the column is TEXT.
     body('token').isString().trim().isLength({ min: 8, max: 1024 })
       .withMessage('Token is required'),
     body('deviceType').optional({ values: 'null' }).isIn(['web', 'ios', 'android'])
@@ -35,11 +33,8 @@ router.post('/register',
       const rawZone = typeof req.body.timezone === 'string' ? req.body.timezone.trim() : '';
       const timezone = rawZone ? rawZone.slice(0, 64) : null;
 
-      // A device token belongs to exactly ONE account. The old
-      // delete-then-insert pair wasn't atomic — two concurrent registrations
-      // could both delete, then both insert, leaving the token on two
-      // accounts. UNIQUE(token) (migration 002) makes this single upsert a
-      // true ownership transfer.
+      // A device token is on one account. UNIQUE(token) (migration 002) makes this one upsert a
+      // transfer.
       const claim = await pool.query(
         `INSERT INTO device_tokens (user_id, token, device_type, timezone, signed_in_at, timezone_reported_at)
          VALUES ($1, $2, $3, $4::text, to_timestamp($5::double precision),
@@ -59,8 +54,7 @@ router.post('/register',
          RETURNING id`,
         [req.user.id, token, safeDeviceType, timezone, req.tokenIssuedAt ?? null]
       );
-      // Zero rows is the refusal above: a newer sign-in on this device holds the token,
-      // so this session is not the one using it.
+      // A newer sign-in on this device holds it.
       if (claim && claim.rowCount === 0) {
         return res.status(409).json({ error: 'This device is signed in to a newer session.' });
       }
@@ -86,13 +80,7 @@ router.post('/register',
   }
 );
 
-// DELETE /api/notifications/unregister — Remove a specific device token
-// A sign-out's second line. POST /api/auth/logout deletes the same row inside
-// the request that ends the session, and the client sends this one as well,
-// so the row goes if either request lands. It deletes THIS device's token and
-// leaves the user's other devices alone; /unregister-all is the "sign me out
-// everywhere" hammer and signing out of a laptop should not kill push on a
-// phone.
+// This device only. POST /api/auth/logout deletes the row too, so it goes if either request lands.
 router.delete('/unregister',
   [body('token').isString().trim().isLength({ min: 1, max: 1024 }).withMessage('Token is required')],
   async (req, res) => {
@@ -112,7 +100,6 @@ router.delete('/unregister',
   }
 );
 
-// DELETE /api/notifications/unregister-all — Remove all tokens for this user (logout)
 router.delete('/unregister-all', async (req, res) => {
   try {
     // A browser cannot own an iOS row, so it must not delete one.
