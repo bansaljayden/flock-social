@@ -1,21 +1,18 @@
-// Invite handoff — carrying an invite token across the auth round trip.
+// Carries an invite token across the sign-in.
 
 import { joinFlockByInviteToken } from './api';
 import { emitPushNavigation } from './pushNavigation';
 
 const KEY = 'flock_pending_invite';
 
-// A stashed invite is a promise to do something the moment an account exists, and a
-// promise with no expiry is a surprise.
+// Expires, so an old invite does not surprise anybody.
 const TTL_MS = 24 * 60 * 60 * 1000;
 
-// Mirrors the server's param('token').isLength({ min: 8, max: 64 }) in
-// backend/routes/guest.js.
+// As the server's param('token') check in backend/routes/guest.js.
 const TOKEN_MIN = 8;
 const TOKEN_MAX = 64;
 
-// Safari private mode, "block all cookies", and a corrupt value all throw or return
-// nonsense here.
+// Private mode, blocked cookies and a corrupt value all throw or return nonsense here.
 function read() {
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -40,7 +37,6 @@ export function forgetInvite() {
 const looksLikeToken = (t) =>
   typeof t === 'string' && t.length >= TOKEN_MIN && t.length <= TOKEN_MAX;
 
-/** Stash the invite this person is trying to accept. */
 const looksLikeGuestToken = (t) =>
   typeof t === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t);
 
@@ -49,17 +45,16 @@ export function rememberInvite(token, extra = {}) {
   write({
     token,
     at: Date.now(),
-    // Carried only so the app can say the flock's name while it is joining.
+    // So the app can say the flock's name while it joins.
     flockName: typeof extra.flockName === 'string' ? extra.flockName.slice(0, 80) : null,
-    // The guest identity this person used on the invite page, if they RSVPed by name
-    // before joining.
+    // The guest identity used on the invite page, if they RSVPed by name first.
     guestToken: looksLikeGuestToken(extra.guestToken) ? extra.guestToken : null,
   });
   return true;
 }
 
-// website/GuestInvite.js keeps one identity per invite link it answered, under
-// `flock_guest_<link token>`, as { guestToken, name, ...
+// website/GuestInvite.js keeps one identity per invite link it answered, as { guestToken, name, ...
+// }.
 const GUEST_KEY_PREFIX = 'flock_guest_';
 const MAX_CARRIED_GUEST_TOKENS = 20;
 
@@ -68,7 +63,7 @@ const wholeName = (name) => String(name || '').trim().toLowerCase().replace(/\s+
 export function storedGuestTokens({ name, linkToken } = {}) {
   const account = wholeName(name);
   const out = [];
-  // No name, or a first name alone: nothing here can say which person it is.
+  // A first name alone cannot say which person it is.
   if (!account || !account.includes(' ')) return out;
   try {
     const keys = [];
@@ -82,7 +77,7 @@ export function storedGuestTokens({ name, linkToken } = {}) {
       let entry = null;
       try { entry = JSON.parse(window.localStorage.getItem(key) || 'null'); } catch { entry = null; }
       if (!entry || typeof entry !== 'object' || !looksLikeGuestToken(entry.guestToken)) continue;
-      // Already retired by an earlier join, so there is nothing left for this one to retire.
+      // Retired by an earlier join.
       if (entry.joined === true) continue;
       if (wholeName(entry.name) !== account) continue;
       const token = entry.guestToken.toLowerCase();
@@ -94,7 +89,6 @@ export function storedGuestTokens({ name, linkToken } = {}) {
   return out;
 }
 
-/** The stashed invite, or null. Expired entries are cleaned up on the way out. */
 export function pendingInvite() {
   const saved = read();
   if (!saved || !looksLikeToken(saved.token)) {
@@ -115,10 +109,10 @@ export function pendingInvite() {
   };
 }
 
-// website/GuestInvite.js leaves the name a guest answered under in the tab that taps Join.
+// The name a guest answered under, left in the tab that taps Join (website/GuestInvite.js).
 const JOIN_NAME_KEY = 'flock_join_name';
 
-/** That name, for the sign-up form in the same tab, when it belongs to the stashed invite. */
+// For the sign-up form, when it belongs to the stashed invite.
 export function pendingGuestName() {
   const saved = pendingInvite();
   if (!saved || !saved.guestToken) return '';
@@ -131,12 +125,11 @@ export function pendingGuestName() {
   }
 }
 
-/** The sign-up form took the name: a later sign-up in this tab starts empty. */
+// A later sign-up in this tab starts empty.
 export function forgetGuestName() {
   try { window.sessionStorage.removeItem(JOIN_NAME_KEY); } catch { /* nothing kept */ }
 }
 
-/** Redeem a stashed invite, if there is one. */
 export async function redeemPendingInvite() {
   const saved = pendingInvite();
   if (!saved) return null;
@@ -158,8 +151,7 @@ export async function redeemPendingInvite() {
     if (!keep && (status === 404 || status === 409 || status === 429 || status === 400 || status === 403)) {
       forgetInvite();
     }
-    // The one refusal the person can do something about, and the sheet that
-    // offers it.
+    // The one refusal the person can act on.
     if (unverified) {
       return { needsEmailVerification: true, flockName: saved.flockName || null };
     }
@@ -175,7 +167,6 @@ export async function redeemPendingInvite() {
   }
 }
 
-/** Reuses the push-navigation bus rather than inventing a second way to open a flock. */
 export function openJoinedFlock(result) {
   if (!result || !Number.isInteger(result.flockId)) return false;
   emitPushNavigation({ screen: 'flock', flockId: result.flockId, type: 'invite_link' });

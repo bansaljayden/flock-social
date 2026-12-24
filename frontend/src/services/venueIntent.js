@@ -1,11 +1,11 @@
-/** The venue portal's flag lived in memory for one page load. */
+// Kept in storage, so it outlives the page load.
 const KEY = 'flock_venue_intent';
-// The name a set-up link came with (/app?venue=true&setup=1&find=<name>). The set-up searches for
-// it, and it outlives the sign-up and the email confirm in between.
+// The name from a set-up link (/app?venue=true&setup=1&find=<name>), kept through the sign-up and
+// the email confirm.
 const FIND_KEY = 'flock_venue_find';
 const FIND_MAX = 80;
-// The token of a venue's own link, for an owner who signs in or confirms an address somewhere other
-// than its page (components/auth/ClaimVenuePage.js). Good for a day, as long as the confirm link is.
+// The token of a venue's own link, for an owner who signs in elsewhere
+// (components/auth/ClaimVenuePage.js). Lasts as long as the confirm link.
 const CLAIM_KEY = 'flock_venue_claim';
 const CLAIM_MS = 24 * 60 * 60 * 1000;
 
