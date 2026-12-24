@@ -23,16 +23,12 @@ jest.mock('../services/api', () => ({
   userMessage: jest.requireActual('../services/api').userMessage,
 }));
 jest.mock('../services/userSettings', () => ({ queueSync: jest.fn() }));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
 import VenueDashboard from '../screens/VenueDashboard';
+import { dashboardStubs } from './helpers/tools.cjs';
 import VenueOnboarding from '../screens/VenueOnboarding';
 import { PromoModal, EventModal } from '../App';
 import { venueKeepsNights, venueClosingAsks } from '../lib/venueTime';
@@ -210,14 +206,6 @@ describe('venue setup', () => {
   });
 });
 
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUB_COMPONENTS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'BusyButton']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
-
 const BASE = {
   colors: new Proxy({}, { get: () => '#2d5a87' }),
   HOUR_BAR_WELL_PX: 50,
@@ -260,14 +248,8 @@ const BASE = {
 };
 
 function dashboard(category, extra) {
-  const props = {};
-  for (const name of PARAMS) {
-    if (STUB_COMPONENTS.has(name)) props[name] = () => null;
-    else if (FUNCTIONS.test(name)) props[name] = jest.fn();
-    else props[name] = undefined;
-  }
   const venueProfile = { business_name: 'Corner Cup', category, verification_status: 'verified', verified: true, google_place_id: 'place_1' };
-  return render(<VenueDashboard {...props} showToast={jest.fn()} onLogout={jest.fn()} {...BASE} venueProfile={venueProfile} {...extra} />);
+  return render(<VenueDashboard {...dashboardStubs()} {...BASE} venueProfile={venueProfile} {...extra} />);
 }
 const settle = () => act(async () => {});
 
