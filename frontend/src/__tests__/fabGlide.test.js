@@ -19,7 +19,7 @@ const slice = (from, to) => {
 };
 
 // The three drag handlers exactly as App.js writes them.
-const HANDLERS = slice('const handleFabPointerDown = useCallback(', '\n  // Interests.');
+const HANDLERS = slice('const handleFabPointerDown = useCallback(', 'const [userInterests, setUserInterests]');
 
 const FRAME = { left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844 };
 const SIZE = 52;
@@ -266,7 +266,7 @@ test('App.js switches the transition off in one place only, and every release go
   const down = slice('const handleFabPointerDown = useCallback(', 'const handleFabPointerMove');
   expect(down.indexOf('stopFabGlide(el);')).toBeGreaterThan(-1);
   expect(down.indexOf('stopFabGlide(el);')).toBeLessThan(down.indexOf("el.style.transition = 'none';"));
-  const up = slice('const handleFabPointerUp = useCallback(', '\n  // Interests.');
+  const up = slice('const handleFabPointerUp = useCallback(', 'const [userInterests, setUserInterests]');
   expect(up.indexOf('const dropped = wasDrag ? d.el.getBoundingClientRect() : null;')).toBeLessThan(up.indexOf("d.el.style.transform = '';"));
   expect(up).toContain('flushSync(() => setBirdieCorner(corner));');
   expect(up).toContain('flushSync(() => setSosCorner(sos));');

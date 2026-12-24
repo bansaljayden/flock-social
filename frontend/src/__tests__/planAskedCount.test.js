@@ -280,7 +280,7 @@ describe('somebody else invites more people while the plan is open', () => {
 // The plan read both loaders use, lifted from App.js, with its answers given by hand.
 describe('somebody joins, leaves or is asked while the plan is being read', () => {
   const start = app.indexOf('  const rosterNewsRef = useRef({});');
-  const src = app.slice(start, app.indexOf("  // One flock's roster, guests and momentum, refetched.", start));
+  const src = app.slice(start, app.indexOf('  const refreshFlockRoster = useCallback(', start));
 
   const plan = () => {
     const live = {};
@@ -374,7 +374,7 @@ describe('App.js keeps askedIds', () => {
     // One in refreshFlockRoster, one in the plan screen's own read.
     const refresh = app.slice(app.indexOf('const refreshFlockRoster = useCallback('), app.indexOf("const historyReadAtRef = useRef({});"));
     expect(refresh).toContain('askedIds: askedMemberIds(data.members, blockedIdsRef.current)');
-    const detail = app.slice(app.indexOf('// Fetch flock members + momentum when opening flock detail overview'), app.indexOf('// Listen for real-time messages via WebSocket'));
+    const detail = app.slice(app.indexOf("if (currentScreen === 'detail' && selectedFlockId) {"), app.indexOf('const unsub = onNewMessage('));
     expect(detail).toContain('askedIds: askedMemberIds(data.members, blockedIdsRef.current)');
   });
 

@@ -31,7 +31,7 @@ function region(startMarker, endMarker, source = APP) {
 
 describe('first-load heat', () => {
   it('scoring is one batch call per list, never one call per pin', () => {
-    const scorer = codeOnly(region('const requestCrowdScores = useCallback', '// Convert venues array to map pin format'));
+    const scorer = codeOnly(region('const requestCrowdScores = useCallback', 'const venuesToMapPins = useCallback('));
     expect(scorer).toContain('getCrowdBatch(');
     expect(scorer).not.toContain('getCrowdPrediction(');
     // And it dedupes against scores already in hand instead of re-asking.
@@ -41,7 +41,7 @@ describe('first-load heat', () => {
   it('resolved scores are written back into the pin list the map reads', () => {
     // Without this effect the heatmap stayed empty until a SECOND search
     // rebuilt the list. Guarded against looping: unchanged returns prev.
-    const sync = codeOnly(region('// Write freshly landed batch scores back into the pin list', '// Request user geolocation'));
+    const sync = codeOnly(region('// Write freshly landed batch scores back into the pin list', 'const requestUserLocation = useCallback('));
     expect(sync).toContain('setAllVenues(prev');
     expect(sync).toContain('return changed ? next : prev;');
     expect(sync).toContain('}, [crowdPredictions]);');

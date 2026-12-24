@@ -52,7 +52,7 @@ test('a photo arrives live as its thumbnail, and the sender keeps the photo it d
 });
 
 test('the typing indicator is reset when the open thread changes', () => {
-  const i = app.indexOf('// DM typing indicators');
+  const i = app.indexOf('const setDmTyping = (on, name) => {');
   const eff = app.slice(i, i + 900);
   // The name lives in dmTypingRef and is drawn from it; the reset clears
   // both halves at once on every thread change.

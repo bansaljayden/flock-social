@@ -20,7 +20,7 @@ const PULSES = slice('  const friendsPulseSeqRef = useRef(0);', '}, []);');
 const LISTENER = slice('const unsubscribe = onAvailabilityUpdated(', '\n    });');
 const OPEN = slice('  const openUserProfile = useCallback(', '}, [settleFromServer]);');
 const WRITER = slice('  const applyRelationship = useCallback(', '}, [refreshFriendCount]);');
-const CARD = slice('{/* Person card', '{/* Flock Pro paywall');
+const CARD = slice('{userProfileTarget && (', '{paywallTrigger && (');
 
 const userMessage = (err, fallback) => (err && (err.userFacing || err.isNetworkError || err.sessionExpired) && err.message ? err.message : fallback);
 const bo = { id: 2, name: 'Bo', image: 'bo.jpg' };

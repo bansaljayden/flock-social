@@ -82,7 +82,7 @@ function openOwnerCard() {
     setOwnerSensorStatus: (v) => { card.status = typeof v === 'function' ? v(card.status) : v; },
     ownerSensorRereadRef: { current: null },
   };
-  const effect = effectAfter('// Pull live sensor data + history for the dashboard analytics tab.', OWNER_NAMES);
+  const effect = effectAfter('const ownerSensorRereadRef = useRef(', OWNER_NAMES);
   effect(...OWNER_NAMES.map((n) => scope[n]));
   const trigger = effectAfter('const sensorRereadSeenRef = useRef(', TRIGGER_NAMES);
   const seen = { current: { tick: 0, visible: true } };
@@ -154,7 +154,7 @@ test('one place\'s count is never drawn under the next, nor is a check-in saved 
   const card = { data: null, history: [] };
   const setSensorData = (v) => { card.data = typeof v === 'function' ? v(card.data) : v; };
   const scope = { ...w.api, setSensorData, setSensorHistory: (v) => { card.history = typeof v === 'function' ? v(card.history) : v; }, sensorRereadRef: { current: null } };
-  const effect = effectAfter('// Sensor: fetch + subscribe when active venue changes', SHEET_NAMES);
+  const effect = effectAfter('const sensorRereadRef = useRef(', SHEET_NAMES);
   const openPlace = (place_id) => effect(...SHEET_NAMES.map((n) => (n === 'activeVenue' ? { place_id } : scope[n])));
   const leaveP = openPlace('P');
   await flush();
@@ -193,7 +193,7 @@ test('the venue sheet\'s card reads again on the same signal', () => {
   // So does a venue profile that did not load.
   expect(profile.current).toHaveBeenCalledTimes(1);
   // And the sheet's effect hands its read over.
-  const at = APP.indexOf('// Sensor: fetch + subscribe when active venue changes');
+  const at = APP.indexOf('const sensorRereadRef = useRef(');
   const sheetEffect = blockFrom(APP, APP.indexOf('useEffect(() => {', at));
   expect(sheetEffect).toMatch(/sensorRereadRef\.current = read;/);
 });

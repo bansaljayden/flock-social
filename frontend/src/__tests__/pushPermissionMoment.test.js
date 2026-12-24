@@ -15,8 +15,8 @@ const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 
 describe('startup registers, and never asks', () => {
   it('the boot effect in App.js does not ask either', () => {
     const boot = APP.slice(
-      APP.indexOf('Promise.all([getCurrentUser(), pullSettings()])'),
-      APP.indexOf('// Only an actual auth rejection ends the session')
+      APP.indexOf('const me = getCurrentUser();'),
+      APP.indexOf("if (err?.status === 401 || err?.status === 403) {")
     );
     expect(boot).toMatch(/syncPushRegistration\(\)/);
     expect(boot).not.toMatch(/requestNotificationPermission\(/);

@@ -425,7 +425,7 @@ describe('delivery is claimed by a history read and opening never is', () => {
   const flockLoader = () => between(
     APP_SOURCE,
     'const loadFlockMessages = useCallback',
-    '// The DM twin of loadFlockMessages',
+    'const loadDmMessages = useCallback',
   );
   const dmLoader = () => between(
     APP_SOURCE,
@@ -463,7 +463,7 @@ describe('delivery is claimed by a history read and opening never is', () => {
 });
 
 describe('an open receipt is only ever claimed for somebody who could see it', () => {
-  const flockOpen = () => between(APP_SOURCE, "const openPutRef = useRef('')", '// Load suggested users');
+  const flockOpen = () => between(APP_SOURCE, "const openPutRef = useRef('')", "if (currentScreen === 'create') loadSuggestedUsers();");
   const dmOpen = () => between(APP_SOURCE, "const dmOpenPutRef = useRef('')", '// Socket-sent DMs waiting');
 
   test('the flock effect gates on the screen, the thread and the tab being visible', () => {
@@ -505,7 +505,7 @@ describe('an open receipt is only ever claimed for somebody who could see it', (
 });
 
 describe('receipts arriving move the ladder one way only', () => {
-  const block = () => between(APP_SOURCE, '── RECEIPTS ARRIVING', '// Listen for typing indicators');
+  const block = () => between(APP_SOURCE, 'const departedSeatsRef = useRef(', 'const typingUsersRef = useRef(');
 
   test('a late delivery never walks an opened row back', () => {
     expect(block()).toContain("if (word === 'delivered' && m.status === 'opened') return m;");
@@ -542,7 +542,7 @@ describe('receipts arriving move the ladder one way only', () => {
 describe('the row mappers carry the receipt and never invent one', () => {
   test('both history mappers pass status straight through', () => {
     const dm = between(APP_SOURCE, 'const mapDmRow = (m, myId)', 'const mapFlockRow');
-    const flock = between(APP_SOURCE, 'const mapFlockRow = (m, myId)', '// Put an older page in front');
+    const flock = between(APP_SOURCE, 'const mapFlockRow = (m, myId)', 'const prependOlder =');
     expect(dm).toContain('status: m.status || null');
     expect(flock).toContain('status: m.status || null');
     expect(flock).toContain('openedBy: m.openedBy || null');

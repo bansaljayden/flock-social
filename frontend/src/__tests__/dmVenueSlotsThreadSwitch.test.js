@@ -196,7 +196,7 @@ describe('a failed unpin', () => {
 });
 
 test('the DM screen reads its pin and tally through readDmVenueSlots', () => {
-  const effect = APP.slice(APP.indexOf('  // Load messages when opening a DM conversation'), APP.indexOf('  // ── OPENED, the DM twin'));
+  const effect = APP.slice(APP.indexOf("if (currentScreen === 'dmDetail' && selectedDmId) {"), APP.indexOf('const dmOpenPutRef = useRef('));
   expect(effect).toMatch(/readDmVenueSlots\(selectedDmId\);/);
   expect(effect).not.toMatch(/getDmPinnedVenue\(/);
   expect(effect).toMatch(/\}, \[currentScreen, selectedDmId, loadDmMessages, readDmVenueSlots\]\);/);

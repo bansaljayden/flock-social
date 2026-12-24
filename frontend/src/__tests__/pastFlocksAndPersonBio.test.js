@@ -92,7 +92,7 @@ describe('own bio editing', () => {
 describe('person card bio', () => {
   const open = region('const openUserProfile = useCallback', 'const closeUserProfile');
   const openCode = codeOnly(open);
-  const sheet = region('{/* Person card', '{/* Flock Pro paywall');
+  const sheet = region('{userProfileTarget && (', '{paywallTrigger && (');
 
   it('a failed or missing card renders nothing extra: no toast, no error state', () => {
     // The catch resolves to bio null and NOTHING else — a missing bio is not

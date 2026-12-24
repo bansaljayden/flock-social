@@ -360,7 +360,7 @@ describe('every type the app declares has somewhere to go', () => {
         .filter((m) => m[1].length === indent).map((m) => m[2]);
       const gates = [
         ...gatesOf(APP.slice(from, toast), 10), ...gatesOf(APP.slice(from, toast), 6),
-        ...gatesOf(APP.slice(toast, APP.indexOf('// Why a live session ended, in words.')), 6),
+        ...gatesOf(APP.slice(toast, APP.indexOf('const SESSION_END_COPY = {')), 6),
       ].filter((name) => APP.includes(`const [${name}, `));
       expect(gates).toEqual(expect.arrayContaining(['userProfileTarget', 'paywallTrigger', 'showSearchResults', 'eventDetail', 'qrScannerOpen', 'showCameraViewfinder', 'showPaymentPicker', 'venueDetailModal', 'showAttendanceModal']));
       const closerOf = {
