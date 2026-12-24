@@ -12,6 +12,8 @@ const SRC_DIR = path.resolve(__dirname, '..');
 const APP_SRC = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8')
   + fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(SRC_DIR, 'services', 'api.js'), 'utf8');
+const CARDS_SRC = fs.readFileSync(path.join(SRC_DIR, 'components', 'VenueInsightCards.js'), 'utf8');
+
 // The server's own sentences, copied from backend/utils/verificationCopy.js and
 // routes/venueProfile.js. If these drift, the copy pin below is what notices.
 const UNREQUESTED_REASON = 'Not verified yet. Request verification and we confirm you own this venue. Forecasts turn on once that clears.';
@@ -74,10 +76,39 @@ describe('The wiring behind the button', () => {
     // because a reply is published as the business.
     expect(DASH_SRC).toContain('{!review.replied && venueIsVerified && replyingToReview !== review.id && (');
   });
+
+  test('the label is exactly Request verification, and no turnaround time is promised', () => {
+    for (const src of [APP_SRC, CARDS_SRC]) {
+      // No "within N days" / "in 24 hours" style promise anywhere near the flow.
+      expect(src).not.toMatch(/within \d+\s*(business\s*)?(hours?|days?)/i);
+      expect(src).not.toMatch(/\d+\s*[-–]?\s*\d*\s*business days/i);
+    }
+    // No em dash in what either file renders.
+    expect(CARDS_SRC.includes('—')).toBe(false);
+  });
 });
 
 describe('A request the server settles at once', () => {
+  const APP_ONLY = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8').replace(/\r\n/g, '\n');
   const DASH = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
+  const handler = APP_ONLY.slice(APP_ONLY.indexOf('const requestVerificationNow = async () => {'), APP_ONLY.indexOf('const handleRequestVerification = async () => {'));
+
+  test('a verified answer is said in a toast and leaves no pending note behind', () => {
+    expect(handler).toContain("const verifiedNow = res?.verification_status === 'verified';");
+    expect(handler).toContain('setVerificationRequestNote(verifiedNow ? null : (res?.message || null));');
+    expect(handler).toContain("showToast(res?.message || 'Your venue is verified.');");
+    expect(handler).toContain('verification_requested_at: verifiedNow ? null : (res?.verification_requested_at ?? prev.verification_requested_at),');
+  });
+
+  test('what the tab read while unverified goes, and the reads run again on the new status', () => {
+    for (const drop of ['setVenueIntel(null);', 'setVenueBusyNow(null);', 'setVenueStrip(null);', 'setVenueThisWeek(null);']) {
+      expect(handler).toContain(drop);
+    }
+    // Dropped before the profile says verified, so no render pairs the new status with an old refusal.
+    expect(handler.indexOf('setVenueIntel(null);')).toBeLessThan(handler.indexOf('setVenueProfile('));
+    expect(APP_ONLY).toContain('}, [venueTab, venueProfile?.google_place_id, venueProfile?.verification_status, venueTier, venueTierKnown]);');
+  });
+
   test("Roost's cards and questions mount again when the venue's verified state changes", () => {
     expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'cards-verified' : 'cards-unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
     expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'questions-verified' : 'questions-unverified'} fetchQuestions={getAdvisorQuestions}");
