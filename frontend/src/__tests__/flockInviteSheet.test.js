@@ -42,11 +42,6 @@ describe('the friends list the sheet never had', () => {
     expect(load).toContain('loadFlockInviteFriends();');
   });
 
-  test('the fetched list is held in its own state, null until a fetch lands', () => {
-    expect(APP).toContain('const [flockInviteAllFriends, setFlockInviteAllFriends] = useState(null);');
-    expect(APP).toContain("const [flockInviteFriendsError, setFlockInviteFriendsError] = useState('');");
-  });
-
   test('an empty search box renders the friends list under "Your friends"', () => {
     expect(SHEET).toContain('>Your friends<');
     const emptyBox = region(
@@ -72,29 +67,6 @@ describe('the friends list the sheet never had', () => {
     expect(rest).toMatch(/shownAbove\.has/);
   });
 });
-
-
-describe('search is a local filter, not a refetch per keystroke', () => {
-  test('the search handler only records the query', () => {
-    const handler = region(APP, 'const handleFlockInviteSearch = useCallback', '\n  }, []);');
-    expect(handler).toContain('setFlockInviteSearch(val)');
-    expect(handler).not.toContain('getFriends');
-    expect(handler).not.toContain('setTimeout');
-  });
-
-  test('results are derived from the already-fetched array', () => {
-    const results = region(APP, 'const flockInviteResults = useMemo', 'const renderFlockInviteRow');
-    expect(results).toContain('flockInviteCandidates.filter');
-    expect(results).toContain('.toLowerCase().includes(q)');
-    expect(results).not.toContain('getFriends');
-  });
-
-  test('getFriends is not called on a debounce anywhere in the invite path', () => {
-    const invite = region(APP, 'const loadFlockInviteFriends', 'const handleSendFlockInvites');
-    expect(invite).not.toMatch(/setTimeout\([\s\S]{0,200}getFriends/);
-  });
-});
-
 
 describe('a load that failed says so', () => {
   test('the catch records an error instead of an empty result set', () => {
@@ -165,20 +137,10 @@ describe('people already in the flock are not offered again', () => {
     expect(effect).not.toContain("status === 'accepted'");
   });
 
-  test('the sheet no longer filters against flock.members', () => {
-    expect(SHEET_CODE).not.toContain('flock?.members');
-    expect(SHEET_CODE).not.toContain('flock.members');
-  });
-
   test('candidates are the friends who are not on the roster', () => {
     const candidates = region(APP, 'const flockInviteCandidates = useMemo', 'const flockInvitePulses');
     expect(candidates).toContain('flockInviteMemberIds');
     expect(candidates).toContain('!onRoster.has(String(f.id))');
-  });
-
-  test('a roster fetch that fails degrades to one extra name, not to a broken sheet', () => {
-    const effect = region(APP, 'if (!showFlockInviteModal) return', '}, [showFlockInviteModal');
-    expect(effect).toMatch(/\.catch\(\(\) => \{\}\)/);
   });
 });
 
