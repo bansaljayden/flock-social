@@ -2,22 +2,12 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 
 const { corpusPool } = require('./corpusPool');
 const { CITIES, sleep } = require('./config');
+const { mapTmEventType } = require('../../services/eventFeatures');
 
 const pool = corpusPool();
 
 const API_KEY = process.env.TICKETMASTER_API_KEY;
 const TM_BASE = 'https://app.ticketmaster.com/discovery/v2/events.json';
-
-// Map Ticketmaster segment to simple event type
-function mapEventType(classifications) {
-  if (!classifications || !classifications.length) return 'other';
-  const seg = (classifications[0].segment?.name || '').toLowerCase();
-  if (seg.includes('music')) return 'music';
-  if (seg.includes('sport')) return 'sports';
-  if (seg.includes('arts') || seg.includes('theatre')) return 'arts';
-  if (seg.includes('family')) return 'family';
-  return 'other';
-}
 
 // Estimate attendance from venue capacity or classification
 function estimateAttendance(event) {
@@ -30,7 +20,7 @@ function estimateAttendance(event) {
   }
 
   // Estimate from classification
-  const type = mapEventType(event.classifications);
+  const type = mapTmEventType(event.classifications);
   const venueName = (venues[0]?.name || '').toLowerCase();
 
   // Check for large venues
@@ -128,7 +118,7 @@ async function insertEvents(events, cityKey) {
 
     const localTime = e.dates?.start?.localTime || '19:00:00';
     const startHour = parseInt(localTime.split(':')[0], 10) || 19;
-    const type = mapEventType(e.classifications);
+    const type = mapTmEventType(e.classifications);
     const endHour = estimateEndHour(startHour, type);
     const attendance = estimateAttendance(e);
 

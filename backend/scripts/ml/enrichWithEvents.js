@@ -2,6 +2,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 
 const { corpusPool } = require('./corpusPool');
 const { CITIES } = require('./config');
+const { distanceKm } = require('../../services/eventFeatures');
 
 const pool = corpusPool();
 
@@ -9,17 +10,6 @@ const DISTANCE_THRESHOLD_KM = 2;
 // ~0.018 degrees latitude ≈ 2km (rough filter before real distance calc)
 const LAT_DELTA = 0.018;
 const LNG_DELTA = 0.025; // slightly larger for longitude at typical latitudes
-
-// Haversine distance in km
-function distanceKm(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 // Weekly rows are a synthetic "typical week" with no observation date, so no specific
 // one-off event can be attributed to them.

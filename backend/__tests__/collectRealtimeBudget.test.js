@@ -214,10 +214,10 @@ test('the collector means by "nearby" what the corpus and the model mean', () =>
 });
 
 test('one event-type vocabulary, the one the model was trained on', () => {
-  assert.match(eventSvc, /if \(seg\.includes\('music'\)\) return 'music';/);
-  assert.match(eventSvc, /if \(seg\.includes\('family'\)\) return 'family';/);
-  assert.doesNotMatch(eventSvc, /return 'concert';/);
-  assert.doesNotMatch(eventSvc, /return 'film';/);
+  assert.match(eventSvc, /type: mapTmEventType\(e\.classifications\)/);
+  const { mapTmEventType } = require('../services/eventFeatures');
+  const typeOf = (name) => mapTmEventType([{ segment: { name } }]);
+  assert.deepEqual(['Music', 'Sports', 'Arts & Theatre', 'Family', 'Film'].map(typeOf), ['music', 'sports', 'arts', 'family', 'other']);
 });
 
 test('a row is stamped with the hour it was observed, not the hour the sweep began', () => {

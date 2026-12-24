@@ -5,6 +5,7 @@ if (require.main === module) require('dotenv').config({ path: require('path').jo
 
 const { corpusPool } = require('./corpusPool');
 const { priceLevelToNum, sleep, withCorpusWriteLock } = require('./config');
+const { distanceKm } = require('../../services/eventFeatures');
 
 const pool = corpusPool();
 
@@ -16,22 +17,13 @@ const PA_CITIES = {
 };
 const MAX_KM = 80;
 
-function kmBetween(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a = Math.sin(dLat / 2) ** 2
-    + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-
 // The market rule, in one place: the nearest centroid of `markets`, or no city at all
 // when the point is more than MAX_KM from every one.
 function nearestMarket(lat, lon, markets) {
   let cityKey = null;
   let best = Infinity;
   for (const [key, city] of Object.entries(markets)) {
-    const d = kmBetween(lat, lon, city.lat, city.lon);
+    const d = distanceKm(lat, lon, city.lat, city.lon);
     if (d < best) { best = d; cityKey = key; }
   }
   return { cityKey: best > MAX_KM ? null : cityKey, km: best };
@@ -313,7 +305,7 @@ async function main() {
 }
 
 module.exports = {
-  PA_CITIES, MAX_KM, kmBetween, nearestMarket, nearestPaCity,
+  PA_CITIES, MAX_KM, kmBetween: distanceKm, nearestMarket, nearestPaCity,
   MISSING_DEMAND_SQL, HARVESTED_DEMAND_SQL, HARVESTED_STATUS, promotionReport, exactCategoryFor, categoryFor,
 };
 

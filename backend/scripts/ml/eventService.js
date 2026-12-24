@@ -1,7 +1,7 @@
 // Event Data Service — Ticketmaster + SeatGeek Enriches ML training data with nearby
 // event signals.
 
-const { buildEventResult, HOUR_MS: EVENT_HOUR_MS } = require('../../services/eventFeatures');
+const { buildEventResult, distanceKm, mapTmEventType, HOUR_MS: EVENT_HOUR_MS } = require('../../services/eventFeatures');
 
 // The answer is computed here from the same listing entries, with the same function, and
 // storeReading writes it.
@@ -10,28 +10,6 @@ function servedEventValues(tmEvents, venueLat, venueLon, at) {
   if (!tmEvents.every((e) => e && e.raw && typeof e.raw === 'object')) return null;
   const when = at instanceof Date && Number.isFinite(at.getTime()) ? at : new Date();
   return buildEventResult(tmEvents.map((e) => e.raw), venueLat, venueLon, Math.floor(when.getTime() / EVENT_HOUR_MS));
-}
-
-// Haversine distance in km
-function distanceKm(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-// The model's vocabulary, not a third one.
-function mapEventType(classification) {
-  if (!classification) return 'other';
-  const seg = (classification.segment?.name || '').toLowerCase();
-  if (seg.includes('music')) return 'music';
-  if (seg.includes('sport')) return 'sports';
-  if (seg.includes('arts') || seg.includes('theatre')) return 'arts';
-  if (seg.includes('family')) return 'family';
-  return 'other';
 }
 
 // The corpus and the serving path both mean this by "nearby": 2 km, and an event whose
@@ -111,7 +89,7 @@ async function fetchTicketmasterPage(lat, lon, radiusKm = NEARBY_KM, at = new Da
     return {
       events: events.map(e => ({
         name: e.name,
-        type: mapEventType(e.classifications?.[0]),
+        type: mapTmEventType(e.classifications),
         lat: parseFloat(e._embedded?.venues?.[0]?.location?.latitude || 0),
         lon: parseFloat(e._embedded?.venues?.[0]?.location?.longitude || 0),
         startTime: e.dates?.start?.dateTime || null,
