@@ -110,7 +110,6 @@ module.exports = {
   NIGHT_ROLL_HOUR,
   REPORT_CLOSE_HOUR,
   PLAN_REPORT_FLOOR_MS,
-  MIN_ACCEPTED_MEMBERS,
   DEVICE_ZONE_TOLERANCE_HOURS,
   noonAfterNightMs,
   planReportClosesAtMs,

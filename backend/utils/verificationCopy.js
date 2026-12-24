@@ -27,8 +27,6 @@ function __copyStrings() {
 module.exports = {
   unverifiedReason,
   liveNumberRefusal,
-  REASON_NOT_REQUESTED,
-  REASON_PENDING,
   LIVE_NUMBER_NOT_REQUESTED,
   LIVE_NUMBER_PENDING,
   __copyStrings,

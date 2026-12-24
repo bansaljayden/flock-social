@@ -213,7 +213,6 @@ module.exports = {
   wallClockInstants,
   instantForWallClock,
   clockInZone,
-  nextHourStart,
   serverWallDate,
   zoneHourSlots,
   HOUR_MS,

@@ -97,7 +97,4 @@ module.exports = {
   discoveryDigest,
   phoneDiscoveryHash,
   normalizePhoneList,
-  DISCOVERY_NAMESPACE,
-  MIN_E164_DIGITS,
-  MAX_E164_DIGITS,
 };

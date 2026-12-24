@@ -72,12 +72,9 @@ function clearKnownVenueCache() {
 module.exports = {
   PLACE_ID_RE,
   isPlaceIdShaped,
-  // routes/checkin.js calls its copy `validPlaceId`; same function, so the
-  // adopting diff can be a one-line require with no call-site churn.
   validPlaceId: isPlaceIdShaped,
   isKnownVenue,
   clearKnownVenueCache,
-  KNOWN_VENUE_TTL_MS,
   KNOWN_VENUE_MAX_ENTRIES,
 };
 
