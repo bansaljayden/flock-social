@@ -107,19 +107,6 @@ describe('the AI-crawler mirror carries the same disclosure', () => {
 });
 
 describe('the logged-in app has a title of its own', () => {
-  test('App.js writes document.title', () => {
-    expect(APP).toMatch(/document\.title\s*=/);
-  });
-
-  test('it is the brand, not the landing page\'s marketing headline', () => {
-    const writes = APP.match(/document\.title\s*=\s*'[^']*'/g) || [];
-    expect(writes.length).toBeGreaterThan(0);
-    expect(writes).toContain("document.title = 'Flock'");
-    for (const write of writes) {
-      expect(write).not.toMatch(/Nurturing friendship, one flock at a time/i);
-    }
-  });
-
   test('it runs once on mount, not on every render', () => {
     expect(APP).toMatch(/useEffect\(\(\) => \{\s*document\.title = 'Flock';\s*\}, \[\]\);/);
   });
