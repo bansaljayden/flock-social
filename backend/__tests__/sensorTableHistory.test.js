@@ -1017,10 +1017,6 @@ test('the public summary routes have a limiter of their own in server.js, mounte
   const router = src.indexOf("app.use('/api/sensors', apiLimiter, sensorRoutes);");
   assert.ok(batch > 0 && one > 0 && router > 0, 'the three mounts are in server.js');
   assert.ok(batch < router && one < router, 'the limiter is mounted ahead of the sensors router, so it is charged first');
-  const { LIMITERS } = require('../utils/cacheKeyInventory');
-  const row = LIMITERS.find((l) => l.name === 'tablesPublicLimiter');
-  assert.ok(row, 'the limiter has its inventory row');
-  assert.deepStrictEqual(row.mounts.slice().sort(), ['/api/sensors/:placeId/tables/summary', '/api/sensors/tables/summaries']);
 });
 
 // --- The arithmetic, on its own -------------------------------------------------------

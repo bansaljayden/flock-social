@@ -921,7 +921,7 @@ function usualDayNote(source, dayName, busiest) {
 }
 const USUAL_DAY_NONE_NOTE = 'There is no crowd level or forecast for that day yet, and no usual pattern for this venue on that weekday. Say you can\'t see that night\'s crowd yet, and give no level and no hour for it.';
 
-// A frozen table, not a Map: it is a constant, not a cache (cacheKeyInventory).
+// A frozen table, not a Map: it is a constant, not a cache.
 const ASKED_DAY_WORDS = Object.freeze({ today: 0, tonight: 0, tomorrow: 1 });
 const dayWordAhead = (word) => (Object.prototype.hasOwnProperty.call(ASKED_DAY_WORDS, word) ? ASKED_DAY_WORDS[word] : null);
 const ASKED_DATE_UNSURE = 'Nothing here knows the date at this venue, so that day cannot be told apart from today and there is no crowd answer for it. Say you can\'t see that day\'s crowd yet, with no number, level or hour. If they meant right now, look it up again without date.';

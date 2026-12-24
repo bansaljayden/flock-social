@@ -7,36 +7,47 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 
-const { LIMITERS, UNLIMITED_MOUNTS } = require('../utils/cacheKeyInventory');
-
 const BACKEND = path.join(__dirname, '..');
 const SRC = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
 
-const HOWTO = `
-  ────────────────────────────────────────────────────────────────────────────
-  ADD YOUR LIMITER TO THE LIMITERS LIST IN backend/utils/cacheKeyInventory.js.
+const APP_WIDE = '(app-wide)';
 
-  A rate limiter is a security control and a cost control, and the three things
-  worth writing down about one are not its existence:
+// server.js counts in this process's memory, so every ceiling below resets on a deploy and is
+// per instance. keyKind is 'ip' only where the caller has no account yet: a school shares one.
+const MINUTE = 60 * 1000;
+const LIMITERS = [
+  // The sum of every other row's 15-minute allowance, rounded up to the next hundred.
+  { name: 'globalBackstopLimiter', windowMs: 15 * MINUTE, max: 11600, keyKind: 'account', message: 'Too many requests, please try again later', mounts: [APP_WIDE] },
+  {
+    name: 'apiLimiter', windowMs: 15 * MINUTE, max: 3000, keyKind: 'ip', message: 'Too many requests, please try again later',
+    mounts: [
+      '/api/auth',
+      '/api/flocks', '/api/guest', '/api/badge', '/api/sensors', '/api/checkin',
+      '/api/waitlist', '/api/public', '/api/users', '/api', '/api/stories',
+      '/api/friends', '/api/safety', '/api/crowd', '/api/feedback', '/api/weather',
+      '/api/budget', '/api/billing', '/api/events', '/api/entitlements',
+      '/api/notifications', '/api/admin', '/api/availability', '/api/calendar',
+    ],
+  },
+  // The only bound on the bcrypt compare, which spends the one thread.
+  { name: 'authLimiter', windowMs: MINUTE, max: 10, keyKind: 'ip', message: 'Too many login attempts, please try again later', mounts: ['/api/auth'] },
+  { name: 'venueSearchLimiter', windowMs: MINUTE, max: 120, keyKind: 'ip', message: 'Too many venue searches, please try again later', mounts: ['/api/venues'] },
+  { name: 'venueNameLimiter', windowMs: MINUTE, max: 60, keyKind: 'ip', message: 'Too many requests, please try again later', mounts: ['/api/venues/public-name'] },
+  { name: 'imageSpendLimiter', windowMs: MINUTE, max: 10, keyKind: 'account', message: 'Slow down a moment.', mounts: [APP_WIDE] },
+  { name: 'aiLimiter', windowMs: MINUTE, max: 30, keyKind: 'account', message: 'Too many AI requests, please slow down', mounts: ['/api/ai'] },
+  { name: 'proLimiter', windowMs: MINUTE, max: 30, keyKind: 'account', message: 'Too many requests. Wait a minute and try again.', mounts: ['/api/pro', '/api/venue-billing'] },
+  { name: 'advisorLimiter', windowMs: MINUTE, max: 20, keyKind: 'account', message: 'Too many advisor requests, please slow down', mounts: ['/api/venue/advisor'] },
+  { name: 'advisorQuestionLimiter', windowMs: 60 * MINUTE, max: 10, keyKind: 'account', message: 'That is a lot of questions in one hour. Give it a little while and ask again.', mounts: [APP_WIDE] },
+  { name: 'venueDashboardLimiter', windowMs: MINUTE, max: 120, keyKind: 'account', message: 'Too many dashboard requests, please slow down', mounts: ['/api/venue-dashboard'] },
+  { name: 'venueProfileLimiter', windowMs: MINUTE, max: 30, keyKind: 'account', message: 'Too many profile requests, please slow down', mounts: ['/api/venue-profile'] },
+  { name: 'tablesPublicLimiter', windowMs: MINUTE, max: 120, keyKind: 'account', message: 'Too many table lookups, please slow down', mounts: ['/api/sensors/tables/summaries', '/api/sensors/:placeId/tables/summary'] },
+  { name: 'digestOptOutLimiter', windowMs: MINUTE, max: 20, keyKind: 'ip', message: 'Too many requests, please try again later', mounts: ['/api/venue-digest', '/api/unsubscribe', '/api/key-approval'] },
+  { name: 'clientCrashLimiter', windowMs: 60 * MINUTE, max: 10, keyKind: 'ip', message: 'That is a lot of crash reports from here in one hour. Try again later.', mounts: ['/api/client-crash'] },
+];
 
-    keyKind / key   WHAT IT KEYS ON. An address is rotatable and is shared by
-                    everyone behind one NAT, so it punishes a school or a bar
-                    for one member. An account is not rotatable, but it does not
-                    exist yet at the signup and login doors. Say which problem
-                    you took.
-    message         WHAT THE CALLER SEES, verbatim, and it has to describe THIS
-                    window. A 429 naming a wait shorter than the real one is
-                    worse than a bare refusal: the user retries on its advice,
-                    is refused again, and concludes the feature is broken.
-    protects        WHAT IS ACTUALLY BEHIND IT. A request ceiling in front of a
-                    per-token or per-call money meter is a brake, not a cap, and
-                    the two are not substitutes.
-
-  If the route genuinely should have no limiter, say so in UNLIMITED_MOUNTS in
-  the same file, with the reason. That is a legitimate answer — two of the four
-  entries there are signed webhooks we must not refuse — but it is an answer,
-  not a silence.
-  ────────────────────────────────────────────────────────────────────────────`;
+// Only the backstop covers these: the webhooks are signed or hold a shared secret and a
+// refused event is lost, and the health answer is cached.
+const UNLIMITED_MOUNTS = ['/api/stripe-webhook', '/api/revenuecat', '/api/email-events', '/api/health'];
 
 // ── Reading server.js ───────────────────────────────────────────────────────
 
@@ -114,102 +125,42 @@ const declared = readLimiters();
 const mounts = readMounts();
 const byName = new Map(LIMITERS.map((l) => [l.name, l]));
 
-// ── 1. Nothing new may land unenumerated ────────────────────────────────────
+// ── 1. Every limiter is listed, and the row is true ─────────────────────────
 
-test('every rateLimit() in server.js has a row in LIMITERS', () => {
-  assert.ok(declared.length >= 10,
-    `the scanner found ${declared.length} limiters in server.js, which means it is broken rather than the file being empty`);
-
-  const missing = declared.filter((d) => !byName.has(d.name)).map((d) => d.name);
-  assert.deepStrictEqual(missing, [],
-    `${missing.length} rate limiter(s) in server.js are not in LIMITERS:\n`
-    + missing.map((n) => `    const ${n} = ... rateLimit({ ... })`).join('\n') + '\n' + HOWTO);
+test('LIMITERS names exactly the rate limiters server.js declares', () => {
+  assert.deepStrictEqual(declared.map((d) => d.name).sort(), LIMITERS.map((l) => l.name).sort());
 });
 
-test('no LIMITERS row names a limiter that has been deleted or renamed', () => {
-  const live = new Set(declared.map((d) => d.name));
-  const stale = LIMITERS.filter((l) => !live.has(l.name)).map((l) => l.name);
-  assert.deepStrictEqual(stale, [],
-    'LIMITERS describes limiters that no longer exist in server.js. A stale row is worse '
-    + 'than no row: the next reader reasons from a ceiling that is gone. Delete the row '
-    + 'in the same change that deletes the limiter.');
-});
-
-// ── 2. The row has to be TRUE, not merely present ───────────────────────────
-
-test('every row states the windowMs, max and message server.js actually uses', () => {
+test('every row states the windowMs, max, message and key kind server.js actually uses', () => {
   for (const d of declared) {
-    const row = byName.get(d.name);
-    if (!row) continue; // reported by the test above
-    assert.strictEqual(d.windowMs, row.windowMs,
-      `${d.name}: server.js uses windowMs ${d.windowMs}, the inventory row says ${row.windowMs}.\n`
-      + 'A ceiling that moves without its row moving is how the comment block this list replaced '
-      + 'came to be wrong about half the limiters in the file.');
-    assert.strictEqual(d.max, row.max,
-      `${d.name}: server.js allows ${d.max} per window, the inventory row says ${row.max}.`);
-    assert.strictEqual(d.message, row.message,
-      `${d.name}: server.js answers ${JSON.stringify(d.message)}, the row says ${JSON.stringify(row.message)}.\n`
-      + 'The message is the only part of a limiter a user ever sees, so it is the part most '
-      + 'worth pinning: a sentence that names a window the limiter does not have sends people '
-      + 'back on advice that cannot work.');
+    const { windowMs, max, message, keyKind } = byName.get(d.name);
+    assert.deepStrictEqual(
+      { windowMs: d.windowMs, max: d.max, message: d.message, keyKind: d.hasKeyGenerator ? 'account' : 'ip' },
+      { windowMs, max, message, keyKind }, d.name);
   }
 });
 
-test('a row claiming an account key is backed by a keyGenerator, and one claiming an address key is not', () => {
-  for (const d of declared) {
-    const row = byName.get(d.name);
-    if (!row) continue;
-    if (row.keyKind === 'account') {
-      assert.ok(d.hasKeyGenerator,
-        `${d.name} is recorded as ACCOUNT-keyed but declares no keyGenerator, so it is keyed on `
-        + 'req.ip — a meter IP rotation defeats, on a route where a real identity exists.');
-    } else {
-      assert.strictEqual(d.hasKeyGenerator, false,
-        `${d.name} is recorded as ADDRESS-keyed but declares a keyGenerator. One of the two is wrong, `
-        + 'and which one matters: an address key shares a bucket across a whole NAT.');
-    }
-  }
-});
+// ── 2. No mount may land with no ceiling and no argument ────────────────────
 
-// ── 3. Coverage — no mount may land with no ceiling and no argument ─────────
+const names = (m, limiter) => new RegExp(`\\b${limiter}\\b`).test(m.args);
 
 test('every mounted path in server.js either names a limiter or is on the unlimited list', () => {
-  const allowed = new Set(UNLIMITED_MOUNTS.map((u) => u.path));
-  const limiterNames = [...byName.keys()];
-
-  const uncovered = mounts.filter((m) => {
-    if (limiterNames.some((n) => new RegExp(`\\b${n}\\b`).test(m.args))) return false;
-    return !allowed.has(m.path);
-  });
-
-  assert.deepStrictEqual(uncovered.map((m) => `app.${m.verb}('${m.path}', ...)`), [],
-    `${uncovered.length} mount(s) in server.js have no rate limiter and no written reason for `
-    + 'having none.\n' + HOWTO);
+  const uncovered = mounts.filter((m) => !UNLIMITED_MOUNTS.includes(m.path) && !LIMITERS.some((l) => names(m, l.name)));
+  assert.deepStrictEqual(uncovered.map((m) => `app.${m.verb}('${m.path}', ...)`), []);
 });
 
-test('every path a row claims to be mounted on really is mounted with that limiter', () => {
+test('every row is mounted where it says it is', () => {
   for (const row of LIMITERS) {
     for (const p of row.mounts) {
-      // Parenthetical entries describe an app-wide mount with no literal path
-      // (`app.use(globalBackstopLimiter)`), which readMounts deliberately skips.
-      if (p.startsWith('(')) continue;
-      const found = mounts.some((m) => m.path === p && new RegExp(`\\b${row.name}\\b`).test(m.args));
-      assert.ok(found,
-        `${row.name} claims to be mounted on ${p}, and server.js does not mount it there. `
-        + 'A row that describes a mount that moved is a row the next reader trusts and should not.');
+      const found = p === APP_WIDE
+        ? new RegExp(`app\\.use\\([^'\\n]*\\b${row.name}\\b`).test(SRC)
+        : mounts.some((m) => m.path === p && names(m, row.name));
+      assert.ok(found, `server.js does not mount ${row.name} on ${p}`);
     }
   }
 });
 
-test('an app-wide row says so, and is genuinely mounted app-wide', () => {
-  for (const row of LIMITERS) {
-    if (!row.mounts.some((m) => m.startsWith('('))) continue;
-    assert.ok(new RegExp(`app\\.use\\([^'\\n]*\\b${row.name}\\b`).test(SRC),
-      `${row.name} records an app-wide mount but server.js has no path-less app.use for it.`);
-  }
-});
-
-// ── 4. The backstop has to be a backstop ────────────────────────────────────
+// ── 3. The backstop has to be a backstop ────────────────────────────────────
 
 test('the backstop allows at least as much as everything it backs', () => {
   const backstop = byName.get('globalBackstopLimiter');
@@ -410,7 +361,7 @@ test('the backstop key function answers every hostile Authorization header witho
   }
 });
 
-// ── 5. One request, one unit ────────────────────────────────────────────────
+// ── 4. One request, one unit ────────────────────────────────────────────────
 
 test('one request charges a limiter exactly one unit, whatever the mount order or the spelling', async () => {
   const fn = /function countOncePerRequest\(limiter, label\) \{[\s\S]*?\n\}/.exec(SRC);
@@ -474,7 +425,7 @@ test('one request charges a limiter exactly one unit, whatever the mount order o
   }
 });
 
-// ── 6. The address every ip-keyed row rests on ──────────────────────────────
+// ── 5. The address every ip-keyed row rests on ──────────────────────────────
 
 // Every `keyKind: 'ip'` row above is worth exactly what req.ip is worth, and req.ip is
 // decided by one line: `app.set('trust proxy', 1)`.
@@ -517,33 +468,4 @@ test('the socket handshake derives the client address the same way Express does'
     'socketClientIp no longer takes the LAST forwarded hop. Taking the first is taking the one the '
     + 'client wrote; taking none is putting every user behind Railway\'s proxy into one 10-per-minute '
     + 'bucket, where one reconnect loop locks everybody out.');
-});
-
-// ── 7. Every row has to actually say something ──────────────────────────────
-
-test('every LIMITERS row answers the questions, and no row is a shrug', () => {
-  const REQUIRED = ['name', 'windowMs', 'max', 'keyKind', 'key', 'message', 'mounts', 'protects', 'verdict', 'why'];
-  for (const l of LIMITERS) {
-    for (const f of REQUIRED) {
-      assert.ok(l[f] !== undefined && l[f] !== null && String(l[f]).length > 0,
-        `${l.name} is missing "${f}".\n${HOWTO}`);
-    }
-    assert.ok(['ip', 'account'].includes(l.keyKind),
-      `${l.name} has keyKind "${l.keyKind}"; use 'ip' or 'account'.`);
-    assert.ok(Array.isArray(l.mounts) && l.mounts.length > 0, `${l.name} lists no mounts.`);
-    assert.ok(['SAFE', 'OPEN'].includes(l.verdict), `${l.name} has verdict "${l.verdict}".`);
-    assert.ok(l.why.length >= 40,
-      `${l.name} has a "why" too short to be an argument: "${l.why}"\n`
-      + 'Say what the key costs a caller to rotate, or what the ceiling is really protecting.' + HOWTO);
-  }
-});
-
-test('every UNLIMITED_MOUNTS entry carries a reason, not just a path', () => {
-  assert.ok(UNLIMITED_MOUNTS.length > 0, 'the unlimited list is empty, which is only true if every mount is limited');
-  for (const u of UNLIMITED_MOUNTS) {
-    assert.ok(typeof u.path === 'string' && u.path.length > 0, 'an UNLIMITED_MOUNTS entry has no path');
-    assert.ok(typeof u.why === 'string' && u.why.length >= 60,
-      `${u.path} is allowed to have no limiter with a reason too short to check: "${u.why}"\n`
-      + 'Say what would break if it were limited, or what bounds it instead.');
-  }
 });
