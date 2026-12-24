@@ -141,11 +141,12 @@ describe('App.js: all nine sheets carry the error and the note', () => {
 
   test('every loader that resolves to a sheet hands it the error', () => {
     for (const [name] of SHEETS) {
-      expect(APP).toContain(`return { default: chunkFallback(${name}, err) };`);
+      expect(APP).toMatch(new RegExp(`\\.catch\\(insteadOf\\('[^']+', \\(\\) => ${name}\\)\\);`));
       expect(APP).not.toContain(`return { default: ${name} };`);
     }
     // And there is no tenth, bare, one.
     expect(APP).not.toMatch(/return \{ default: \w+Unavailable \};/);
+    expect(APP).toContain('return { default: chunkFallback(sheet(), err) };');
     expect(APP).toMatch(/const WithChunkError = \(props\) => <Sheet \{\.\.\.props\} chunkError=\{chunkError\} \/>;/);
   });
 
