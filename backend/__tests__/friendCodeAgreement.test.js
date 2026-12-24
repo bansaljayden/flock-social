@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'friend-code-issuer-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -145,17 +146,8 @@ test.beforeEach(() => {
   friendsRouter.__resetBudgets();
 });
 
-async function call(method, pathname, asUser, payload) {
-  const res = await fetch(`${base}${pathname}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signUserToken(users[asUser])}` },
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-  });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body };
-}
+const call = (method, pathname, asUser, payload) =>
+  jsonRequest(method, `${base}${pathname}`, payload, { token: signUserToken(users[asUser]) });
 
 const assertModelled = () =>
   assert.deepStrictEqual(unknown, [], 'the fixture did not model a statement the route ran');

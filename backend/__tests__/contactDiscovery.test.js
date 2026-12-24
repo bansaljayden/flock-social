@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'test-secret-for-contact-discovery';
 delete process.env.CONTACT_DISCOVERY_SECRET;
@@ -201,17 +202,8 @@ test.beforeEach(() => {
   friendsRouter.__resetBudgets();
 });
 
-async function find(phones) {
-  const res = await fetch(`${base}/api/friends/find-by-phone`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signUserToken(ME)}` },
-    body: JSON.stringify({ phones }),
-  });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body };
-}
+const find = (phones) =>
+  jsonRequest('POST', `${base}/api/friends/find-by-phone`, { phones }, { token: signUserToken(ME) });
 
 test('somebody who has not opted in is not findable, even by their real number', () => {
   // Dee gave Flock her number.
@@ -341,17 +333,8 @@ test('a 200-number address book is one statement, not two hundred', async () => 
 });
 
 
-async function setDiscovery(enabled) {
-  const res = await fetch(`${base}/api/users/phone-discovery`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signUserToken(ME)}` },
-    body: JSON.stringify({ enabled }),
-  });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body };
-}
+const setDiscovery = (enabled) =>
+  jsonRequest('PUT', `${base}/api/users/phone-discovery`, { enabled }, { token: signUserToken(ME) });
 
 test('turning discovery ON is the moment the digest is written, and it is a digest', async () => {
   const res = await setDiscovery(true);

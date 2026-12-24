@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'friend-discovery-bans-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -150,17 +151,8 @@ test.beforeEach(() => {
   friendsRouter.__resetBudgets();
 });
 
-async function call(method, pathname, payload) {
-  const res = await fetch(`${base}${pathname}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signUserToken(ME)}` },
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-  });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body };
-}
+const call = (method, pathname, payload) =>
+  jsonRequest(method, `${base}${pathname}`, payload, { token: signUserToken(ME) });
 
 
 test('a friend request at a banned account is refused, and no row is written', async () => {
