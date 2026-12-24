@@ -21,10 +21,10 @@ jest.mock('../services/api', () => ({
 
 const FlockDetail = require('../screens/FlockDetail').default;
 const { notGoingPeople } = require('../lib/planAsked');
+const { flockDetailProps } = require('./helpers/screenProps.cjs');
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
-const DETAIL_SRC = read('screens', 'FlockDetail.js');
 const APP = read('App.js');
 const region = (text, from, to) => {
   const i = text.indexOf(from);
@@ -33,13 +33,6 @@ const region = (text, from, to) => {
   expect(j).toBeGreaterThan(i);
   return text.slice(i, j + to.length);
 };
-
-const PARAMS = (() => {
-  const from = DETAIL_SRC.indexOf('export default function FlockDetail({');
-  const to = DETAIL_SRC.indexOf('}) {', from);
-  return DETAIL_SRC.slice(from, to).split('\n').slice(1).map((l) => l.replace(/\/\/.*$/, '').trim())
-    .filter(Boolean).flatMap((l) => l.split(',')).map((w) => w.trim()).filter(Boolean);
-})();
 
 const NOW = new Date(2026, 10, 3, 12, 0, 0);
 const AT = new Date(2026, 10, 5, 20, 0, 0);
@@ -64,39 +57,11 @@ const plan = (extra = {}) => ({
   ...extra,
 });
 
-const props = (flock) => {
-  const p = {};
-  for (const name of PARAMS) p[name] = jest.fn();
-  return Object.assign(p, {
-    DialogBehavior: () => null,
-    MissingFlockPanel: () => null,
-    authUser: { id: 9 },
-    checkinSaving: false,
-    colors: {},
-    confirmingPlan: false,
-    crowdPredictions: {},
-    feedbackState: { crowdLevel: null, priceWorth: null, rating: null },
-    feedbackSubmitting: false,
-    getSelectedFlock: () => flock,
-    recapSharing: false,
-    rerunningFlockId: null,
-    resolveEventTime: () => new Date(AT),
-    rosterError: null,
-    savingEventTime: false,
-    showTimeEditor: false,
-    slideFillRef: { current: null },
-    slidePctRef: { current: 0 },
-    slideRef: { current: null },
-    slideStage: 'idle',
-    slideThumbRef: { current: null },
-    slidingRef: { current: false },
-    styles: { card: {} },
-    submittedFeedback: new Set(),
-    timeEditDay: 'Tonight',
-    timeEditHour: '9 PM',
-    voteTotal: (v) => (v.voters || []).length,
-  });
-};
+const props = (flock) => flockDetailProps(flock, {
+  authUser: { id: 9 },
+  resolveEventTime: () => new Date(AT),
+  voteTotal: (v) => (v.voters || []).length,
+});
 
 beforeEach(() => {
   jest.useFakeTimers();
