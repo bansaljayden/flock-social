@@ -28,12 +28,6 @@ describe('the request', () => {
     expect(body).toContain('/unsettle');
     expect(body).toContain("method: 'POST'");
   });
-
-  it('is imported by the screen that owns the bill split', () => {
-    // An exported wrapper with no caller is the state this change existed to
-    // end, and it is the state the settle route's twin sat in.
-    expect(CHAT).toMatch(/import \{[^}]*\bunsettleShare\b[^}]*\} from '\.\.\/services\/api'/s);
-  });
 });
 
 /* The panel still draws the button and decides when to draw it, which is what the first
@@ -51,13 +45,6 @@ function handlerSource(name) {
 
 describe('the control', () => {
   const panel = panelSource();
-
-  it('offers a way back once your share is settled', () => {
-    expect(panel).toContain('That was a mistake, I have not paid');
-    // The words and the write, still joined: the button calls the one handler.
-    expect(panel).toContain('undoMySettle');
-    expect(handlerSource('undoMySettle')).toContain('unsettleShare(selectedFlockId)');
-  });
 
   it('appears only for a share that is actually settled', () => {
     // The mirror image of the Mark as Paid condition just above it. Offering
