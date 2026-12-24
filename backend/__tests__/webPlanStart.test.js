@@ -25,30 +25,10 @@ let signUserToken;
 let seq = 0;
 
 // `from` is the address the platform's proxy would append for this caller.
-function call(method, url, { token, body, from } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = http.request(base + url, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(from ? { 'x-forwarded-for': from } : {}),
-        ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {}),
-      },
-    }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, headers: res.headers });
-      });
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+const call = (method, url, { token, body, from } = {}) => db.call(method, url, body, {
+  ...(token ? { authorization: `Bearer ${token}` } : {}),
+  ...(from ? { 'x-forwarded-for': from } : {}),
+});
 
 const inDays = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 const VENUE = { placeId: `ChIJ${'x'.repeat(23)}`, name: 'The Copper Finch', address: '12 Main St' };
@@ -390,7 +370,7 @@ test('a limit of plans an hour from one address', async () => {
   assert.match(res.body.error, tooManyThisHour());
   assert.ok(res.body.retryAfterSeconds > 0 && res.body.retryAfterSeconds <= 3600);
   assert.ok(res.body.resetsAt);
-  assert.ok(Number(res.headers['retry-after']) > 0);
+  assert.ok(Number(res.headers.get('retry-after')) > 0);
   // A plan that is deleted or taken down gives nothing back.
   await pool.query('DELETE FROM flocks WHERE web_ip_hash IS NOT NULL');
   assert.strictEqual((await start()).status, 429);
