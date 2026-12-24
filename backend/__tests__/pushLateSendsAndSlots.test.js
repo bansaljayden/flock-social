@@ -4,6 +4,7 @@ const { mock } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'push-late-sends-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -16,18 +17,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 140)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 const firebaseService = require('../services/firebaseService');
 const pushHelper = require('../services/pushHelper');
