@@ -343,8 +343,7 @@ function adoptRefreshedToken() {
   }
 }
 
-// Join is an intent, not a one-shot emit: it is remembered so the reconnect
-// handler above can re-enter the room. See the room registry note.
+// Remembered, so a reconnect re-enters the room.
 export function joinFlock(flockId) {
   if (flockId == null) return;
   joinedFlocks.set(String(flockId), flockId);
@@ -353,18 +352,12 @@ export function joinFlock(flockId) {
 
 export function leaveFlock(flockId) {
   if (flockId == null) return;
-  // Forget it even while offline.
   joinedFlocks.delete(String(flockId));
   if (socket?.connected) socket.emit('leave_flock', flockId);
 }
 
-// --- Venue rooms (live sensor + check-in feed) ---
-
-/**
- * `venue:{placeId}` is joined by two independent effects in App.js, the map's bottom sheet and the
- * owner's dashboard, so joins are counted: an owner who taps their own venue and then opens the
- * dashboard holds the room twice, and leaving one must not drop the other.
- */
+// Counted: the map's sheet and the owner's dashboard can both hold one venue, and leaving one must
+// not drop the other.
 export function joinVenueRoom(placeId) {
   if (!placeId) return;
   joinedVenues.set(placeId, (joinedVenues.get(placeId) || 0) + 1);
@@ -378,19 +371,13 @@ export function leaveVenueRoom(placeId) {
     joinedVenues.set(placeId, held - 1);
     return;
   }
-  // Forgotten even while offline, for the reason leaveFlock gives: a room let go
-  // during an outage must not be re-entered by the next replay.
+  // Forgotten even while offline, so the next replay does not re-enter it.
   joinedVenues.delete(placeId);
   if (held === 1 && socket?.connected) socket.emit('leave_venue', { placeId });
 }
 
-// `venue:{placeId}` is the crowd feed: joined from the map bottom sheet and
-// from the venue owner's own dashboard. `venue_content:{placeId}` is the set of
-// screens holding the PUBLIC reviews and promotions a moderator takedown has to
-// retract from, and the venue detail card that holds them also opens from a
-// flock card, a search result and a chat share, with no map pin involved.
-// backend/sockets/handlers.js explains at length why merging the two would both
-// miss viewers and reach people who hold none of that state.
+// `venue:` is the crowd feed. `venue_content:` is every screen holding the public reviews and
+// promotions a takedown retracts. backend/sockets/handlers.js has why they stay apart.
 export function joinVenueContentRoom(placeId) {
   if (!placeId) return;
   joinedVenueContent.set(placeId, (joinedVenueContent.get(placeId) || 0) + 1);
@@ -416,7 +403,6 @@ export function onVenueCheckin(callback) {
   return register('venue_checkin', callback);
 }
 
-// A message carries text, an image, or both.
 export function sendMessage(flockId, messageText, opts = {}) {
   if (!socket?.connected) return false;
   socket.emit('send_message', {
@@ -427,8 +413,6 @@ export function sendMessage(flockId, messageText, opts = {}) {
     image_url: opts.image_url || null,
     thumb_url: opts.thumb_url || null,
     reply_to_id: opts.reply_to_id || null,
-    // This send's own id, handed back on the sender's echo so App.js settles exactly the
-    // bubble that sent it.
     ...(opts.client_id ? { client_id: opts.client_id } : {}),
   });
   return true;
@@ -458,34 +442,27 @@ export function onUserStoppedTyping(callback) {
   return register('user_stopped_typing', callback);
 }
 
-/**
- * The server's refusals: moderation, rate limits, a photo that is too large. Each is a sentence
- * written for a person, so it becomes a toast, as the same refusal over REST does.
- */
+// The server's refusals, each a sentence written for a person.
 export function onSocketError(callback) {
   return register('error', callback);
 }
 
-/** The connection going away, on whichever instance is current. */
+// On whichever instance is current.
 export function onSocketDisconnect(callback) {
   return register('disconnect', callback);
 }
-
-// --- Direct messages ---
 
 export function socketSendDm(receiverId, messageText, opts = {}) {
   if (!socket?.connected) return false;
   socket.emit('send_dm', {
     receiverId,
-    // `|| ''` for the same reason as sendMessage above: message_text is NOT
-    // NULL on both tables, and api.js's sendDM already normalises it this way.
+    // message_text is NOT NULL.
     message_text: messageText || '',
     message_type: opts.message_type || 'text',
     venue_data: opts.venue_data || null,
     image_url: opts.image_url || null,
     thumb_url: opts.thumb_url || null,
     reply_to_id: opts.reply_to_id || null,
-    // See sendMessage above.
     ...(opts.client_id ? { client_id: opts.client_id } : {}),
   });
   return true;
@@ -515,29 +492,21 @@ export function onDmUserStoppedTyping(callback) {
   return register('dm_user_stopped_typing', callback);
 }
 
-// The names are the wire event names with a `send` in front, so grepping
-// either half of a receipt finds the other: `dm_open` here, `dm_open` in
-// backend/sockets/handlers.js, `PUT /api/dm/:userId/opened` in
-// backend/routes/messages.js.
+// The wire event is `dm_open` in backend/sockets/handlers.js; over HTTP it is PUT
+// /api/dm/:userId/opened.
 
-/**
- * `upToId` is optional and absent means "everything from this person", which
- * is what a catch-up ack means and exactly what GET /api/dm/:userId already
- * claims on the server when it answers a thread read.
- */
+// Without `upToId` this means everything from this person.
 export function sendDmAck(withUserId, upToId) {
   if (!socket?.connected) return false;
   socket.emit('dm_ack', {
     withUserId,
-    // Written this way rather than `upToId: upToId || undefined` because 0 is not a
-    // message id and a falsy check would silently widen a bounded ack to the whole
-    // thread.
+    // A falsy check would widen a bounded ack to the whole thread.
     ...(upToId == null ? {} : { upToId }),
   });
   return true;
 }
 
-/** "A person has this DM thread on screen." OPENED. */
+// A person has this thread on screen.
 export function sendDmOpen(withUserId, upToId) {
   if (!socket?.connected) return false;
   socket.emit('dm_open', {
@@ -547,7 +516,7 @@ export function sendDmOpen(withUserId, upToId) {
   return true;
 }
 
-/** The flock twin of sendDmAck. */
+// The flock twin of sendDmAck.
 export function sendFlockAck(flockId, upToId) {
   if (!socket?.connected) return false;
   if (upToId == null) return false;
@@ -555,7 +524,7 @@ export function sendFlockAck(flockId, upToId) {
   return true;
 }
 
-/** "A person has this flock's chat on screen." OPENED. */
+// A person has this flock's chat on screen.
 export function sendFlockOpen(flockId, upToId) {
   if (!socket?.connected) return false;
   if (upToId == null) return false;
@@ -563,10 +532,7 @@ export function sendFlockOpen(flockId, upToId) {
   return true;
 }
 
-/**
- * `dm_delivered` / `dm_opened`: `{ withUserId, messageIds }`, and they reach the SENDER's
- * room alone.
- */
+// `{ withUserId, messageIds }`, to the sender's room alone.
 export function onDmDelivered(callback) {
   return register('dm_delivered', callback);
 }
@@ -575,22 +541,16 @@ export function onDmOpened(callback) {
   return register('dm_opened', callback);
 }
 
-/**
- * `flock_read`: `{ flockId, userId, name?, lastDeliveredMessageId, lastOpenedMessageId }`, one
- * member's pair of watermarks. `name` is often absent (the send-time sweep in
- * backend/sockets/handlers.js has only ids), so merge on `userId` against the roster GET
- * /api/flocks/:id/messages gave.
- */
+// `{ flockId, userId, name?, lastDeliveredMessageId, lastOpenedMessageId }`. `name` is often
+// absent, so merge on `userId`.
 export function onFlockRead(callback) {
   return register('flock_read', callback);
 }
 
-/* The pin list changed (migration 068). */
 export function onFlockPinsChanged(callback) {
   return register('flock_pins_changed', callback);
 }
 
-// DM reactions
 export function onDmReactionAdded(callback) {
   return register('dm_reaction_added', callback);
 }
@@ -599,7 +559,6 @@ export function onDmReactionRemoved(callback) {
   return register('dm_reaction_removed', callback);
 }
 
-// The caller needs the answer, so it gets one.
 export function dmVoteVenue(receiverId, venueName, venueId) {
   if (!socket?.connected) return false;
   socket.emit('dm_vote_venue', { receiverId, venue_name: venueName, venue_id: venueId });
@@ -610,9 +569,7 @@ export function onDmNewVote(callback) {
   return register('dm_new_vote', callback);
 }
 
-// DM pinned venue
-// False means nothing left the device, and the
-// caller persists over REST instead of letting the pin revert on the next load.
+// False means nothing left the device, and the caller saves over REST.
 export function dmPinVenue(receiverId, venueData) {
   if (!socket?.connected) return false;
   socket.emit('dm_pin_venue', { receiverId, venue_name: venueData.name, venue_address: venueData.addr, venue_id: venueData.place_id, venue_rating: venueData.rating, venue_photo_url: venueData.photo_url });
@@ -623,7 +580,6 @@ export function onDmVenuePinned(callback) {
   return register('dm_venue_pinned', callback);
 }
 
-// DM location sharing
 export function dmShareLocation(receiverId, lat, lng) {
   if (socket?.connected) socket.emit('dm_share_location', { receiverId, lat, lng });
 }
@@ -644,15 +600,12 @@ export function onBlockedBy(callback) {
   return register('blocked_by', callback);
 }
 
-// The reverse of blocked_by, to both sides: the thread that closed on the
-// block reopens without leaving the screen.
+// To both sides, so the thread reopens.
 export function onUnblockedBy(callback) {
   return register('unblocked_by', callback);
 }
 
-// --- Live location sharing ---
-
-// `travel` is optional: { intent, mode, seats } as lib/travel.js defines them.
+// `travel` is optional: { intent, mode, seats } (lib/travel.js).
 export function emitLocation(flockId, lat, lng, travel) {
   if (socket?.connected) {
     socket.emit('update_location', { flockId, lat, lng, ...travelFields(travel) });
@@ -673,8 +626,6 @@ export function onMemberStoppedSharing(callback) {
   return register('member_stopped_sharing', callback);
 }
 
-// --- Friend requests ---
-
 export function onFriendRequestReceived(callback) {
   return register('friend_request_received', callback);
 }
@@ -683,14 +634,9 @@ export function onFriendRequestResponded(callback) {
   return register('friend_request_responded', callback);
 }
 
-// --- Availability pulses ---
-
-// A friend setting or clearing their "down tonight" pulse.
 export function onAvailabilityUpdated(callback) {
   return register('availability_updated', callback);
 }
-
-// --- Flock invites ---
 
 export function onFlockInviteReceived(callback) {
   return register('flock_invite_received', callback);
@@ -700,19 +646,13 @@ export function onFlockInviteResponded(callback) {
   return register('flock_invite_responded', callback);
 }
 
-// --- Flock venue votes (real-time) ---
-
 export function onNewVote(callback) {
   return register('new_vote', callback);
 }
 
-// --- Venue confirmed ---
-
 export function onVenueSelected(callback) {
   return register('venue_selected', callback);
 }
-
-// --- Flock message reactions (real-time) ---
 
 export function onFlockReactionAdded(callback) {
   return register('flock_reaction_added', callback);
@@ -722,9 +662,7 @@ export function onFlockReactionRemoved(callback) {
   return register('flock_reaction_removed', callback);
 }
 
-// routes/safety.js emits this to each qualifying member's own user room after
-// it has already emailed their trusted contacts, so by the time this arrives
-// the external half has been done and this is the people in the room.
+// To each member's own room, after their trusted contacts were emailed.
 export function onSafetyAlertCancelled(callback) {
   return register('safety_alert_cancelled', callback);
 }
@@ -732,8 +670,6 @@ export function onSafetyAlertCancelled(callback) {
 export function onSafetyAlert(callback) {
   return register('safety_alert', callback);
 }
-
-// --- Flock lifecycle events ---
 
 export function onFlockDeleted(callback) {
   return register('flock_deleted', callback);
@@ -758,16 +694,11 @@ export function onFlockMembersInvited(callback) {
   return register('flock_members_invited', callback);
 }
 
-// routes/flocks.js POST /:id/attendance emits this to each scored member's
-// user room, carrying the fresh score. Until this listener existed the emit
-// reached the client and fell on the floor: the profile's reliability number
-// stayed whatever it was at boot until the next full relaunch.
+// The fresh score, from POST /api/flocks/:id/attendance.
 export function onReliabilityUpdated(callback) {
   return register('reliability_updated', callback);
 }
 
-// Unsend fan-outs: the flock one respects block filtering server-side, the
-// DM one goes to exactly the two participants.
 export function onFlockMessageUnsent(callback) {
   return register('flock_message_unsent', callback);
 }
@@ -776,20 +707,13 @@ export function onDmMessageUnsent(callback) {
   return register('dm_message_unsent', callback);
 }
 
-// Guest RSVPs come in from the public share link, so they never originate in a member's
-// client.
+// From the public share link.
 export function onGuestRsvp(callback) {
   return register('guest_rsvp', callback);
 }
 
-// --- Moderation takedowns ---
-
-/**
- * A moderator took a piece of content down, or put it back: { contentType, contentId, flockId },
- * with no moderator, reason or reporter. Sent by backend/routes/admin.js after the takedown
- * commits. A venue's review, deal or event also goes to every open card of that venue
- * (venue_content:{placeId}).
- */
+// { contentType, contentId, flockId }, with no moderator, reason or reporter. A venue's review,
+// deal or event also goes to venue_content:{placeId}.
 export function onContentRemoved(callback) {
   return register('content_removed', callback);
 }
@@ -802,13 +726,10 @@ export function onContentRestored(callback) {
   return register('content_restored', callback);
 }
 
-// Subscribe to send the user back to sign-in instead of leaving them on a screen that has
-// quietly gone read-only.
+// Subscribe to send the user back to sign-in.
 export function onSessionRevoked(callback) {
   return register('session_revoked', callback);
 }
-
-// --- Budget events ---
 
 export function onBudgetUpdated(callback) {
   return register('budget_updated', callback);
@@ -822,8 +743,6 @@ export function onBudgetReminder(callback) {
   return register('budget_reminder', callback);
 }
 
-// --- Billing events ---
-
 export function onBillCreated(callback) {
   return register('bill_created', callback);
 }
@@ -832,7 +751,6 @@ export function onShareSettled(callback) {
   return register('share_settled', callback);
 }
 
-// The report taken back, from the unsettle route.
 export function onShareUnsettled(callback) {
   return register('share_unsettled', callback);
 }
@@ -841,13 +759,12 @@ export function onBillFullySettled(callback) {
   return register('bill_fully_settled', callback);
 }
 
-// Sent to each member who still owes, to their personal room, so it arrives wherever in
-// the app they are.
+// To each member who still owes, wherever in the app they are.
 export function onBillReminder(callback) {
   return register('bill_reminder', callback);
 }
 
-// The tally over every row after a settlement moved.
+// After a settlement moved.
 export function onBillTally(callback) {
   return register('bill_tally', callback);
 }
