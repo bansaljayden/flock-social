@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -129,7 +128,6 @@ function assertAnonymousInsert(q, why = 'the row must not be attributed to anyon
   assert.strictEqual(q.params.length, 2, why);
   assert.ok(!q.params.some((p) => typeof p === 'number'), why);
 }
-
 
 test('a repeated GET tap writes one row, emits once and answers the same', async () => {
   // A client opt-out is not a fix; the repeat has to be a no-op server-side.
@@ -317,7 +315,6 @@ test('a signature is never echoed back to the caller', async () => {
   assert.ok(!JSON.stringify(res.body).includes(sig), 'the response must not carry the signature');
 });
 
-
 test('a venue is "known" only on evidence WE created, never on a flock', async () => {
   reset();
   let asked = null;
@@ -466,7 +463,6 @@ test('an identified tap emits the count and nothing about the person', async () 
   assert.deepStrictEqual(Object.keys(emits[0].payload).sort(), ['created_at', 'venue_place_id']);
 });
 
-
 test('attendance is only ever credited to an accepted member, in the event window', async () => {
   // Reliability scoring reads this column. Crediting a flock the user is not in
   // (or one happening next week) made the score inflatable above 100%.
@@ -523,7 +519,6 @@ test('a failing attendance update never fails the check-in', async () => {
   await new Promise((r) => setImmediate(r));
   assert.strictEqual(res.status, 200, 'presence is recorded even if scoring is not');
 });
-
 
 test('one account cannot spray check-ins across thousands of venues', async () => {
   // The dedupe is per venue, so it says nothing about how many DISTINCT venues one
