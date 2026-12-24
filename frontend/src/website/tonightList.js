@@ -41,6 +41,9 @@ export const inTown = (town) => {
   return /^(East Village|West Village|Financial District)$/.test(town) ? `in the ${town}` : `in ${town}`;
 };
 
+/** A place as the start form takes it: "The Copper Finch, Bethlehem, PA". */
+export const whereOf = (area, place) => `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`;
+
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
 
@@ -52,7 +55,7 @@ export const startHref = (area, place, [day, at, what]) => `/start#${new URLSear
   plan: PLAN_NAMES[what] || what,
   on: day,
   at,
-  where: `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`,
+  where: whereOf(area, place),
 })}`;
 
 /** An area with the nights that owners have changed since the site was built (ownersNights.js). */

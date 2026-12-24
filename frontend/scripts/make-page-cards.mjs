@@ -108,6 +108,19 @@ const CARDS = [
   },
   {
     // Its area pages share it too.
+    route: '/things-to-do',
+    name: 'things-to-do',
+    title: 'Things to do with friends near&nbsp;you',
+    line: 'Bowling, skating, climbing and more. Pick up to four and your friends vote.',
+    alt: 'Things to do with friends near you. A vote between bowling, ice skating, an escape room and mini golf.',
+    panel: `<div class="panel navy nights">
+      <b>Saturday</b>
+      ${[['4 votes', 'Bowling'], ['3 votes', 'Ice skating'], ['1 vote', 'Escape room'], ['1 vote', 'Mini golf']]
+    .map(([votes, what]) => `<div class="night"><span>${votes}</span>${what}</div>`).join('')}
+    </div>`,
+  },
+  {
+    // Its area pages share it too.
     route: '/new-years-eve',
     name: 'new-years-eve',
     title: "New Year's Eve near&nbsp;you",

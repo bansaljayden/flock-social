@@ -8,7 +8,8 @@ const AREA_IDS = require('../website/newYearsEveAreas.json');
 const TONIGHT = require('../website/tonight.json');
 const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
-const { PICKS_MAX, groupsOf, headOf, planHref } = require('../website/newYearsEveList');
+const { PICKS_MAX } = require('../website/PlanPicks');
+const { groupsOf, headOf, planHref } = require('../website/newYearsEveList');
 const { forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsEve = require('../website/NewYearsEve').default;
 const Tonight = require('../website/Tonight').default;
@@ -130,13 +131,13 @@ describe('/new-years-eve', () => {
   test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/new-years-eve');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("New Year's Eve 2026 near you");
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual(AREA_IDS.map((id) => `/new-years-eve/${id}`).sort());
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...AREA_IDS.map((id) => `/new-years-eve/${id}`), '/things-to-do', '/tonight'].sort());
     expect(container.querySelector('.tn-row')).toBeNull();
   });
 
   test('so does an area that is not one', () => {
     const { container } = open('/new-years-eve/atlantis');
-    expect(container.querySelectorAll('.tn-area')).toHaveLength(AREA_IDS.length);
+    expect(container.querySelectorAll('.tn-area[href^="/new-years-eve/"]')).toHaveLength(AREA_IDS.length);
   });
 });
 
@@ -227,11 +228,11 @@ describe('/new-years-eve/<area>', () => {
   test('a link to one kind of night keeps the picks on its own entry too', () => {
     open('/new-years-eve/lehigh-valley');
     add(0);
-    const kept = window.history.state.eve;
+    const kept = window.history.state.picks;
     expect(kept).toHaveLength(1);
     window.history.pushState(null, '', '#party');
     fireEvent(window, new Event('hashchange'));
-    expect(window.history.state.eve).toEqual(kept);
+    expect(window.history.state.picks).toEqual(kept);
   });
 
   test('the page-view question waits while the plan is at the foot of the page', () => {

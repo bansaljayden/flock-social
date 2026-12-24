@@ -2,9 +2,8 @@
 // Every night opens the start form with the place, the day and the hour filled in.
 import React, { useEffect, useMemo, useState } from 'react';
 import DATA from './tonight.json';
-import EVE_AREAS from './newYearsEveAreas.json';
-import NightsPage, { AreaLinks, AreasByState } from './NightsPage';
-import { eveAhead, nightNow } from './tonightNow';
+import NightsPage, { AreaLinks, AreasByState, EveLink, OtherLists } from './NightsPage';
+import { nightNow } from './tonightNow';
 import { useOwners } from './ownersNights';
 import { asOwnersSay, headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
 
@@ -78,23 +77,13 @@ function AreaNights({ area }) {
   );
 }
 
-// The way to New Year's Eve's own page until the night is over. The served file has it whatever
-// the day, and functions/_lib/tonight.js takes it out afterwards.
-function EveLink({ area }) {
-  if (!eveAhead() || (area && !EVE_AREAS.includes(area.id))) return null;
-  return (
-    <p className="tn-eve">
-      <a href={area ? `/new-years-eve/${area.id}` : '/new-years-eve'}>{`New Year's Eve ${area ? `in ${area.short || area.in || area.name}` : 'near you'}`}</a>
-    </p>
-  );
-}
-
 export default function Tonight() {
   const area = useMemo(() => areaAt(window.location.pathname), []);
   return (
     <NightsPage head={headOf(area)} path={area ? `/tonight/${area.id}` : '/tonight'} card="/tonight" fix={FIX}>
       <EveLink area={area} />
       {area ? <AreaNights area={area} /> : <AreasByState base="/tonight" areas={DATA.areas} />}
+      <OtherLists area={area} here="/tonight" />
       {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" areas={area.near.map((id) => DATA.areas.find((a) => a.id === id))} all />}
     </NightsPage>
   );
