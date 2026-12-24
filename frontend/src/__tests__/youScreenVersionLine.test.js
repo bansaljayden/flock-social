@@ -8,30 +8,11 @@ const { buildIdDefaults, envReadsIn } = require('../../scripts/build');
 const React = require('react');
 const fs = require('fs');
 const path = require('path');
-const { render, screen } = require('@testing-library/react');
+const { render } = require('@testing-library/react');
 const { profileProps: props } = require('./helpers/tools.cjs');
 
-// Plain functions, not jest.fn: the suite resets mock implementations before each test,
-// which would leave the reads the screen makes on mount answering undefined.
-jest.mock('../services/api', () => ({
-  deleteAccount: () => Promise.resolve(),
-  trackNotificationPermission: () => {},
-  updatePaymentMethods: () => Promise.resolve(),
-  logoutAll: () => Promise.resolve(),
-  getCurrentUser: () => Promise.resolve({}),
-  clearLocalSession: () => {},
-  getProStatus: () => Promise.resolve({}),
-  openProPortal: () => Promise.resolve(),
-  cancelProSubscription: () => Promise.resolve(),
-  resumeProSubscription: () => Promise.resolve(),
-  appleLogin: () => Promise.resolve(),
-  googleLogin: () => Promise.resolve(),
-  googleLoginWithToken: () => Promise.resolve(),
-  getAnalyticsChoice: () => Promise.resolve({ optOut: false }),
-  setAnalyticsChoice: () => Promise.resolve(),
-  knownAnalyticsChoice: () => null,
-  currentAccount: () => null,
-}));
+// Plain functions: the suite resets jest.fn implementations before each test.
+jest.mock('../services/api', () => require('./helpers/tools.cjs').profileApi);
 jest.mock('../services/firebase', () => ({
   getNotificationStatus: () => 'granted',
   requestNotificationPermission: () => Promise.resolve(),
