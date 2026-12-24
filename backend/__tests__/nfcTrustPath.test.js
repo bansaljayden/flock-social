@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { scriptPool } = require('./helpers/toScriptPool');
@@ -46,34 +46,10 @@ app.set('io', io);
 app.use('/api/checkin', checkinRouter);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
+const api = serve(app);
 
-function call(method, reqPath, { token, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const headers = {};
-    if (token) headers.authorization = `Bearer ${token}`;
-    let payload = null;
-    if (body !== undefined) {
-      payload = JSON.stringify(body);
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path: reqPath, method, headers }, (res) => {
-      let data = '';
-      res.on('data', (c) => { data += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(data); } catch { parsed = data; }
-        resolve({ status: res.statusCode, body: parsed, headers: res.headers });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== null) req.write(payload);
-    req.end();
-  });
-}
+const call = (method, path, { token, body } = {}) => (
+  api.call(method, path, body, token ? { authorization: `Bearer ${token}` } : {}));
 
 const VENUE_A = 'ChIJnfcVenueAlpha001';
 const VENUE_B = 'ChIJnfcVenueBravo001';
@@ -436,7 +412,7 @@ test('HEAD is not a signature oracle', async () => {
 
   for (const res of [withValid, withGarbage, withNone]) {
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers['cache-control'], 'no-store');
+    assert.strictEqual(res.headers.get('cache-control'), 'no-store');
   }
   assert.strictEqual(insertQueries().length, 0, 'and none of the probes wrote anything');
 });
