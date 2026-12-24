@@ -237,11 +237,11 @@ const stylesheetIn = (out) => (href) => {
 // The shell with no stylesheet to wait for, and with `preload` asked for beside main.js instead
 // of after it has run. The hints follow the main.js <script> at its priority, so the script that
 // draws the loading screen is not queued behind a larger chunk.
-function shellPage(html, { css = () => null, preload = [] } = {}) {
+function shellPage(html, { css = () => null, preload = [], last = '' } = {}) {
   const hints = preload.filter((url) => !html.includes('href="' + url + '"')).map((url) => (url.endsWith('.css')
     ? '<link rel="preload" as="style" href="' + url + '">'
     : '<link rel="preload" as="script" href="' + url + '" fetchpriority="low">')).join('');
-  return inlineStylesheets(html, css).replace('</head>', () => hints + '</head>');
+  return inlineStylesheets(html, css).replace('</head>', () => hints + last + '</head>');
 }
 
 // The shell's copy for a page people are sent straight to, with that page's own title and link
@@ -267,7 +267,8 @@ function withHead(html, route) {
 
 // What the pages people are sent links to draw first, in the file itself, so a slow phone is not
 // shown a blank page until main.js has run. Nothing here needs a script: a tap or a word typed
-// before then would be lost. Each needs its stylesheet beside it, or it would be drawn bare.
+// before then would be lost. One with a stylesheet of its own (`css`) needs it beside it, or it
+// would be drawn bare.
 const START = SHELL_HEADS['/start'];
 const LETTERHEAD = '<p class="gi-brand"><a class="gi-mark hit44" href="/">'
   + '<img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true">Flock</a>'
@@ -276,7 +277,22 @@ const INVITE_OPENING = '<main class="gi"><a class="gi-skip" href="#gi-content">S
   + LETTERHEAD + '<div id="gi-content" tabindex="-1"><p class="gi-sr" role="status">Loading the plan.</p>'
   + ['h1', 'meta', 'row', 'row', 'block'].map((bar) => '<span class="gi-skel gi-skel-' + bar + '"></span>').join('')
   + '</div></div></main>';
+// A sign-in screen's (src/components/auth/AuthOpening.js). The file holds every one its address
+// could open, and cloudflare/auth-opening.js shows one of them to somebody with no session.
+const AUTH_OPENINGS = require('../src/components/auth/authOpenings.json');
+const authOpening = (screen) => {
+  const { title, line, terms, rest } = AUTH_OPENINGS[screen];
+  return '<div class="auth-root auth-opening" data-opening-for="' + screen + '"><div class="auth-col"><header class="auth-hero">'
+    + '<div class="auth-bg" aria-hidden="true"></div><img class="auth-mark" src="/logo192.png" alt="" loading="lazy" aria-hidden="true">'
+    + '<h1 class="auth-h1">' + title + '</h1>' + (line ? '<p class="auth-sub">' + line + '</p>' : '') + '</header>'
+    + '<div class="auth-sheet" aria-hidden="true">' + (terms ? '<div class="auth-wait-terms"></div>' : '')
+    + '<div class="auth-wait"></div><div class="auth-wait"></div><div style="height:' + rest + 'px"></div></div>'
+    + '<div class="auth-wait-bar" aria-hidden="true"><div class="auth-wait"></div></div></div>'
+    + '<p class="sr-only" role="status">Loading Flock.</p></div>';
+};
 const OPENINGS = {
+  '/app': { auth: true, html: ['login', 'venue', 'setup'].map(authOpening).join('') },
+  '/signup': { auth: true, html: authOpening('signup') },
   '/start': {
     css: 'guestinvite',
     html: '<main class="gi gi-start"><div class="gi-wrap">' + LETTERHEAD
@@ -289,20 +305,41 @@ const OPENINGS = {
 
 function withOpening(html, route, out) {
   const opening = OPENINGS[route];
-  const css = opening && chunkFile(manifestUrls(out) || [], opening.css, 'css');
-  if (!css || !fs.existsSync(path.join(out, css)) || !html.includes('<div id="root"></div>')) return html;
-  return html.replace('</head>', () => '<link href="' + css + '" rel="stylesheet"></head>')
-    .replace('<div id="root"></div>', () => '<div id="root" data-prerendered="">' + opening.html + '</div>');
+  if (!opening || !html.includes('<div id="root"></div>')) return html;
+  let head = html;
+  if (opening.auth) {
+    if (!hidesAuthOpenings(out)) return html;
+  } else {
+    const css = chunkFile(manifestUrls(out) || [], opening.css, 'css');
+    if (!css || !fs.existsSync(path.join(out, css))) return html;
+    head = html.replace('</head>', () => '<link href="' + css + '" rel="stylesheet"></head>');
+  }
+  return head.replace('<div id="root"></div>', () => '<div id="root" data-prerendered="">' + opening.html + '</div>');
+}
+
+// The main stylesheet keeps every sign-in opening hidden until one is picked. Without that rule
+// they would all be on the page at once, so none is written.
+function hidesAuthOpenings(out) {
+  const css = (manifestUrls(out) || []).find((u) => /^\/static\/css\/main\.[0-9a-f]+\.css$/.test(u));
+  return Boolean(css) && /\[data-opening-for\]\{display:none\}/.test(stylesheetIn(out)(css) || '');
+}
+
+// The script tag that picks one. The last thing in the head: Chrome asks for nothing past a script
+// it is waiting on, so main.js and the hints have to come first.
+function openingScript(route, out) {
+  if (!OPENINGS[route] || !OPENINGS[route].auth || !hidesAuthOpenings(out)) return '';
+  const venue = chunkFile(manifestUrls(out) || [], 'venuelogin', 'js');
+  return '<script src="' + authOpeningScript().url + '"' + (venue ? ' data-venue="' + venue + '"' : '') + '></script>';
 }
 
 // What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
-// them and the build holds them. The chunks it shares come too on a page with an opening. On the
-// others the loading screen would wait behind them.
+// them and the build holds them. The chunks it shares come too on a page with an opening of its
+// own. On the app's pages they would only hold main.js back.
 function shellPreloads(out, route) {
   const named = SHELL_CHUNKS.find((s) => s.route === route);
   const urls = named && manifestUrls(out);
   if (!urls) return [];
-  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js'), ...(OPENINGS[route] ? sharedChunks(out, urls, named.chunk) : [])]
+  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js'), ...(OPENINGS[route] && !OPENINGS[route].auth ? sharedChunks(out, urls, named.chunk) : [])]
     .filter((url) => url && fs.existsSync(path.join(out, url)));
 }
 
@@ -322,13 +359,15 @@ function sharedChunks(out, urls, name) {
   return group.filter((other) => other !== id).map((other) => chunkFile(urls, names.get(other) || other, 'js'));
 }
 
-// cloudflare/paint-first.js under a name that changes with its bytes, since
+// A script of cloudflare/ under a name that changes with its bytes, since
 // /static/ is cached for a year as immutable.
-function paintFirst() {
-  const source = textOf(path.join(CONFIG, 'paint-first.js'));
+function siteScript(name) {
+  const source = textOf(path.join(CONFIG, name + '.js'));
   const hash = require('crypto').createHash('sha256').update(source).digest('hex').slice(0, 8);
-  return { source, file: path.join('static', 'js', 'paint-first.' + hash + '.js'), url: '/static/js/paint-first.' + hash + '.js' };
+  return { source, file: path.join('static', 'js', name + '.' + hash + '.js'), url: '/static/js/' + name + '.' + hash + '.js' };
 }
+const paintFirst = () => siteScript('paint-first');
+const authOpeningScript = () => siteScript('auth-opening');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -557,15 +596,20 @@ function finishOutput(out, { prerendered = [] } = {}) {
   // index.html is rewritten too: it answers every app path that has no file of its own.
   const plain = fs.readFileSync(index, 'utf8');
   const css = stylesheetIn(out);
-  const shell = (file, preload = [], html = plain) => {
+  const shell = (file, preload = [], html = plain, last = '') => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, shellPage(html, { css, preload }));
+    fs.writeFileSync(file, shellPage(html, { css, preload, last }));
   };
   shell(index);
   for (const { file } of PRERENDER) {
     if (!fs.existsSync(path.join(out, file))) shell(path.join(out, file));
   }
-  for (const route of APP_ROUTES) shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route), withOpening(withHead(plain, route), route, out));
+  const picks = authOpeningScript();
+  fs.mkdirSync(path.join(out, path.dirname(picks.file)), { recursive: true });
+  fs.writeFileSync(path.join(out, picks.file), picks.source);
+  for (const route of APP_ROUTES) {
+    shell(path.join(out, route.slice(1) + '.html'), shellPreloads(out, route), withOpening(withHead(plain, route), route, out), openingScript(route, out));
+  }
   shell(path.join(out, '404.html'));
 
   const headers = joinHeaderBlocks(headersFile(), routePreloads(out, prerendered));
@@ -589,7 +633,7 @@ function finishOutput(out, { prerendered = [] } = {}) {
 
 module.exports = {
   outputDir, checkHeaders, headersFile, checkRoutes, appSiteAssociation, finishOutput, routePreloads, joinHeaderBlocks,
-  servableSnapshot, shellPage, paintFirst, prerender, ROUTE_CHUNKS, SHELL_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
+  servableSnapshot, shellPage, paintFirst, authOpeningScript, prerender, ROUTE_CHUNKS, SHELL_CHUNKS, DISPLAY_FONT, PRERENDER, MAX_HEADER_RULES, MAX_HEADER_LINE,
   APP_ROUTES, withHead, OPENINGS, parseRedirects, pagesAnswer, checkRedirects, servedFiles,
 };
 

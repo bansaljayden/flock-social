@@ -79,7 +79,7 @@ test('while the bar is open the document carries its footprint, and it is gone o
 test('the auth column pads its bottom by that footprint, so the footer links stay tappable', () => {
   const fs = require('fs');
   const path = require('path');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'AuthShell.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'authFrame.css'), 'utf8');
   expect(src).toMatch(/\.auth-col \{[\s\S]*?padding-bottom: calc\(var\(--cb-height, 0px\)[^;]*\);/);
   const bar = fs.readFileSync(require.resolve('../components/ConsentBanner.js'), 'utf8');
   expect(bar).toMatch(/style\.setProperty\(HEIGHT_VAR/);

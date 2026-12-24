@@ -1,0 +1,106 @@
+/* The frame of every sign-in screen: the navy with the logo and the title on it, and the sheet the
+   form stands on. In the first stylesheet, so AuthOpening can draw it before the screens' own file
+   is there. The rest of their styles are in AuthShell.js. */
+
+/* Fraunces at the headings' one weight, letters and figures only: 9 KB where the whole file is 67,
+   which would otherwise download beside the form. Anything it lacks comes from the whole file. */
+@font-face {
+  font-family: 'Fraunces Title';
+  src: url('../../fonts/Fraunces-title.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+.auth-root {
+  position: relative;
+  height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: calc(var(--kb-pad, 0px) + 160px);
+  scroll-padding-top: calc(var(--safe-top) + 32px);
+  background: #080d18;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+@supports (height: 100dvh) { .auth-root { height: 100dvh; } }
+.auth-bg {
+  position: absolute; left: 0; right: 0; top: 0; bottom: -64px;
+  overflow: hidden; pointer-events: none; background: #0b1a2e; z-index: 0;
+}
+
+/* Padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad, useKeyboardPad
+   and useAppKeys in AuthShell.js), both zero most of the time, so "Create an account" stays above
+   them. */
+.auth-col {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 440px; margin: 0 auto;
+  min-height: 100%;
+  display: flex; flex-direction: column;
+  padding-bottom: calc(var(--cb-height, 0px) + var(--kb-pad, 0px));
+}
+/* No minimum height: on a form taller than the screen it is only as tall as its own words, and the
+   form gets the rest. */
+.auth-hero {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: calc(var(--safe-top) + 36px) 24px 30px;
+}
+.auth-mark, .auth-h1, .auth-sub { position: relative; z-index: 1; }
+.auth-mark {
+  width: 56px; height: 56px; border-radius: 50%; display: block;
+  margin: 0 0 18px; object-fit: cover;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+}
+.auth-h1 {
+  font-family: 'Fraunces Title', var(--font-display);
+  font-size: 34px; font-weight: 600; line-height: 1.05; letter-spacing: -0.005em;
+  color: #f4efe3; margin: 0; text-wrap: balance;
+}
+.auth-sub {
+  margin: 10px 0 0; max-width: 13.5em;
+  font-size: 15px; line-height: 1.5; color: #c8c3b2; text-wrap: pretty;
+}
+
+/* Above the navy, which reaches 64px down behind its round corners. */
+.auth-sheet {
+  position: relative; z-index: 1;
+  background: rgba(11,18,32,0.97);
+  border-top: 1px solid rgba(244,239,227,0.18);
+  border-radius: 26px 26px 0 0;
+  padding: 26px 22px 24px;
+}
+.auth-sheet:last-child { padding-bottom: calc(var(--safe-bottom) + 24px); }
+
+@media (max-height: 700px) {
+  .auth-hero { padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }
+  .auth-mark { width: 46px; height: 46px; margin-bottom: 12px; }
+  .auth-h1 { font-size: 29px; }
+}
+
+/* AuthOpening: a sheet as tall as the form that is coming, so the title does not move when it does,
+   with the places of its first buttons on it and the bar's at the bottom. */
+.auth-opening { overflow: hidden; }
+.auth-opening .auth-sheet { flex: none; padding-bottom: 0; }
+/* The line about the terms: three rows on a phone, two from 440px. */
+.auth-wait-terms { height: 90px; }
+@media (min-width: 440px) { .auth-wait-terms { height: 70px; } }
+.auth-wait {
+  height: 48px; margin-bottom: 10px; border-radius: 12px;
+  background: rgba(244,239,227,0.08);
+  animation: authWait 1.6s ease-in-out infinite;
+}
+.auth-wait-bar {
+  position: sticky; bottom: 0; z-index: 2;
+  padding: 12px 22px calc(var(--safe-bottom) + 16px); background: #0b1220;
+}
+.auth-wait-bar .auth-wait { height: 54px; margin: 0; border-radius: 14px; }
+@keyframes authWait { 50% { opacity: 0.45; } }
+
+/* The site's own files for /app and /signup hold every opening their address could need. None shows
+   until cloudflare/auth-opening.js has said which. */
+[data-opening-for] { display: none; }
+[data-opening="login"] [data-opening-for="login"],
+[data-opening="signup"] [data-opening-for="signup"],
+[data-opening="venue"] [data-opening-for="venue"],
+[data-opening="setup"] [data-opening-for="setup"] { display: block; }

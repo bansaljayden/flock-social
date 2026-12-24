@@ -10,6 +10,7 @@ import FloppyBird from './components/ui/FloppyBird';
 // The app route's loading screen, which App.js paints again while GET /me
 // answers. Small, and nothing in it reaches for services/api.js.
 import { SessionBootSkeleton } from './components/ui/Skeleton';
+import AuthOpening, { firstAuthScreen } from './components/auth/AuthOpening';
 // The website's analytics bar. The app routes do not mount it: there, the
 // signed-in account's own setting decides (followAccountForAnalytics below).
 import ConsentBanner from './components/ConsentBanner';
@@ -449,16 +450,13 @@ function DarkLoading() {
   );
 }
 
-// card, then cream again on every light-mode launch.
+// The screen App.js draws next: the signed-in person's own, or the sign-in this address opens.
 function AppLoading() {
   if (readStore('flockToken')) {
     return <SessionBootSkeleton pathname={path} search={rawSearch} savedMode={readStore('flockUserMode')} />;
   }
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0b1a2e' }}>
-      <p className="sr-only" role="status">Loading Flock.</p>
-    </div>
-  );
+  const first = firstAuthScreen(rawPath, rawSearch);
+  return <AuthOpening screen={isNativeShell && first === 'login' ? 'app' : first} />;
 }
 
 // Self-contained styles on purpose: GuestInvite.css ships inside the chunk

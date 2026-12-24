@@ -5,6 +5,8 @@ import { pendingInvite } from '../../services/inviteHandoff';
 import { listenForKeyboard } from '../../hooks/useKeyboardInset';
 import { isTextField, keyboardHeightNow, prefersReducedMotion } from '../../hooks/useScrollBoxKeyboard';
 import { KEYBOARD_EASE, KEYBOARD_SHOW_MS } from '../../lib/keyboardMotion';
+import { cameAfterOpening, openingIsOver } from './AuthOpening';
+import './authFrame.css';
 
 /* Auth shell — the shared surface behind Login and Signup. */
 
@@ -132,68 +134,10 @@ export const returnGoesOn = (e, ids) => {
   next.focus();
 };
 
-/* One stylesheet for both screens. */
-/* .auth-col is padded by the analytics bar's height (--cb-height) and the keyboard's (--kb-pad,
-   useKeyboardPad and useAppKeys), both zero most of the time, so "Create an account" stays above them.
-   .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
-   the placeholder colour instead of reading as already answered.
-   .auth-hero has no minimum height: on a form taller than the screen it is only as tall as its
-   own words, and the form gets the rest. */
+/* What stands on the frame (authFrame.css), one stylesheet for every screen. */
+/* .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
+   the placeholder colour instead of reading as already answered. */
 const AUTH_CSS = `
-.auth-root {
-  position: relative;
-  height: 100vh;
-  height: 100dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-padding-bottom: calc(var(--kb-pad, 0px) + 160px);
-  scroll-padding-top: calc(var(--safe-top) + 32px);
-  background: #080d18;
-  font-family: var(--font-body);
-  -webkit-font-smoothing: antialiased;
-}
-.auth-bg {
-  position: absolute; left: 0; right: 0; top: 0; bottom: -64px;
-  overflow: hidden; pointer-events: none; background: #0b1a2e; z-index: 0;
-}
-
-.auth-col {
-  position: relative; z-index: 1;
-  width: 100%; max-width: 440px; margin: 0 auto;
-  min-height: 100%;
-  display: flex; flex-direction: column;
-  padding-bottom: calc(var(--cb-height, 0px) + var(--kb-pad, 0px));
-}
-.auth-hero {
-  position: relative;
-  flex: 1 1 auto;
-  display: flex; flex-direction: column; justify-content: flex-end;
-  padding: calc(var(--safe-top) + 36px) 24px 30px;
-}
-.auth-mark, .auth-h1, .auth-sub { position: relative; z-index: 1; }
-.auth-mark {
-  width: 56px; height: 56px; border-radius: 50%; display: block;
-  margin: 0 0 18px; object-fit: cover;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-}
-.auth-h1 {
-  font-family: var(--font-display);
-  font-size: 34px; font-weight: 600; line-height: 1.05; letter-spacing: -0.005em;
-  color: ${AUTH.cream}; margin: 0; text-wrap: balance;
-}
-.auth-sub {
-  margin: 10px 0 0; max-width: 13.5em;
-  font-size: 15px; line-height: 1.5; color: ${AUTH.cream2}; text-wrap: pretty;
-}
-
-.auth-sheet {
-  background: rgba(11,18,32,0.97);
-  border-top: 1px solid rgba(244,239,227,0.18);
-  border-radius: 26px 26px 0 0;
-  padding: 26px 22px 24px;
-}
-.auth-sheet:last-child { padding-bottom: calc(var(--safe-bottom) + 24px); }
-
 .auth-actions {
   position: sticky;
   bottom: calc(var(--cb-height, 0px) + var(--kb-pad, 0px));
@@ -404,16 +348,11 @@ const AUTH_CSS = `
 }
 .auth-venue:hover span { text-decoration-color: ${AUTH.cream2}; }
 
-/* From just above 0: Chrome reports no largest paint for words whose first frame is at opacity 0. */
+/* The form and the button rise when one screen opens from another. The frame stays put, and a form
+   that takes the opening's place is just there. */
 @keyframes authRise { from { opacity: 0.01; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.auth-hero, .auth-sheet, .auth-actions { animation: authRise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.auth-sheet, .auth-actions { animation-delay: 0.06s; }
-
-@media (max-height: 700px) {
-  .auth-hero { min-height: 0; padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }
-  .auth-mark { width: 46px; height: 46px; margin-bottom: 12px; }
-  .auth-h1 { font-size: 29px; }
-}
+.auth-form, .auth-actions > * { animation: authRise 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.auth-still .auth-form, .auth-still .auth-actions > * { animation: none; }
 `;
 
 /* In a browser the measurement comes from the visual viewport, which is the one number that
@@ -467,6 +406,8 @@ const AuthShell = ({ hero, children, actions }) => {
   const rootRef = useRef(null);
   const keyboardPad = useKeyboardPad();
   const appKeys = useAppKeys();
+  const [still] = useState(cameAfterOpening);
+  useEffect(() => { openingIsOver(); }, []);
 
   // A browser scrolls the field being typed in above the keys. The app's web view does not know they are up.
   useEffect(() => {
@@ -485,7 +426,7 @@ const AuthShell = ({ hero, children, actions }) => {
   return (
   <div
     ref={rootRef}
-    className="auth-root"
+    className={still ? 'auth-root auth-still' : 'auth-root'}
     style={appKeys
       ? { '--kb-pad': `max(0px, calc(${appKeys}px - var(--safe-bottom)))`, '--kb-slack': '0px' }
       : { '--kb-pad': `${keyboardPad}px`, '--kb-slack': keyboardPad ? `${KB_STEP}px` : '0px' }}
@@ -497,7 +438,7 @@ const AuthShell = ({ hero, children, actions }) => {
         {hero}
       </header>
       <main className="auth-main">
-        <div className="auth-sheet">{children}</div>
+        <div className="auth-sheet"><div className="auth-form">{children}</div></div>
         {actions ? <div className="auth-actions">{actions}</div> : null}
       </main>
     </div>
