@@ -145,7 +145,6 @@ describe('GuestInvite: a vote is for somebody who is going', () => {
   });
 
   test('the tapped venue reads as theirs on the tap, before the server answers', async () => {
-    // It used to wait for the reply, while the RSVP above it moved at once.
     window.localStorage.setItem(KEY, JSON.stringify({ ...IDENTITY, status: 'in' }));
     let answer;
     mount({

@@ -143,8 +143,6 @@ describe('GuestInvite: the rebuilt screen', () => {
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
-    // The RSVP answers used to carry gi-btn-primary, which put a second
-    // ink-filled button on the page arguing with the real one.
     for (const btn of container.querySelectorAll('.gi-row .gi-btn')) {
       expect(btn.className).not.toMatch(/gi-btn-primary|gi-btn-strong/);
     }
@@ -469,7 +467,6 @@ describe('GuestInvite: the rebuilt screen', () => {
     const rows = [...locked.querySelectorAll('.gi-venue')].map((r) => r.textContent);
     expect(rows).toEqual([expect.stringMatching(/^GOOD DOG BAR.*Locked in/), expect.not.stringContaining('Locked in')]);
   });
-
 
   const silence = () => (url, opts) => new Promise((_, reject) => {
     const signal = opts && opts.signal;
@@ -888,8 +885,6 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
   });
 
   test('the verification result carries no flockId, so a caller that has not been taught it navigates nowhere', async () => {
-    // The change has to be inert for App.js until App.js opts in: the old code
-    // returned null here and the caller does `if (invite) openJoinedFlock(invite)`.
     handoff.rememberInvite(NEW_TOKEN);
     joinFlockByInviteToken.mockRejectedValue(fail(403, { emailVerificationRequired: true }));
     const result = await handoff.redeemPendingInvite();
@@ -1009,7 +1004,6 @@ describe('inviteHandoff: App.js wiring', () => {
     expect(block.indexOf('setFlocks(')).toBeLessThan(open);
   });
 });
-
 
 describe('a regenerated link does not strand a guest who already answered', () => {
   const fs = require('fs');
