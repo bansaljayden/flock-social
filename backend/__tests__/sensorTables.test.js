@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { signInByHeader, serveSensors, loggedLines } = require('./helpers/toSensors');
 const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'sensor-tables-test-secret';
@@ -154,13 +154,7 @@ pool.connect = async () => {
 
 // authenticate() is replaced BEFORE the router is required, because the router
 // destructures it at module load.
-const authMod = require('../middleware/auth');
-authMod.authenticate = (req, res, next) => {
-  const id = Number(req.headers['x-test-user']);
-  if (!id) return res.status(401).json({ error: 'Authentication required' });
-  req.user = { id, name: 'Owner', role: 'user' };
-  return next();
-};
+signInByHeader();
 
 const sensorRouter = require('../routes/sensors');
 const sensorTables = require('../services/sensorTables');
@@ -188,34 +182,7 @@ app.set('io', io);
 app.use('/api/sensors', sensorRouter);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
-
-function call(path, { apiKey, body, method = 'POST', user } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {};
-    if (payload !== undefined) {
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    if (apiKey !== undefined) headers['x-api-key'] = apiKey;
-    if (user !== undefined) headers['x-test-user'] = String(user);
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path, method, headers }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, raw });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== undefined) req.write(payload);
-    req.end();
-  });
-}
+const call = serveSensors(app);
 
 // --- Fixtures -------------------------------------------------------------
 
@@ -274,22 +241,6 @@ const floorOf = (deviceId = 'flux_tables_01') => tableStates
   .map((r) => `${r.table_no}:${r.people}:${r.state}`);
 const stateWrites = () => queryLog.filter((q) => TABLE_STATES_STATEMENT.test(q.sql));
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
-
-// Captures console.warn and console.error for the length of fn.
-async function capturingLogs(fn) {
-  const lines = [];
-  const realWarn = console.warn;
-  const realError = console.error;
-  console.warn = (...a) => lines.push(a.join(' '));
-  console.error = (...a) => lines.push(a.join(' '));
-  try {
-    await fn();
-  } finally {
-    console.warn = realWarn;
-    console.error = realError;
-  }
-  return lines;
-}
 
 // --- The parse ---------------------------------------------------------------
 
@@ -463,7 +414,7 @@ test('the four counts: occupied is seated plus waiting, and a reading with no ta
 test('a valid tables string is counted onto the reading, and the answer and the broadcast stay exactly as they were', async () => {
   reset();
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: EXAMPLE }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['recorded_at', 'success']);
   assert.strictEqual(readings.length, 1);
   assert.deepStrictEqual(countsOf(readings[0]), [4, 2, 1, 1]);
@@ -496,7 +447,7 @@ test('a reading without tables stores null counts and is otherwise untouched', a
   for (const body of [reading(), reading({ tables: null })]) {
     reset();
     const res = await call('/api/sensors/data', { apiKey: KEY, body });
-    assert.strictEqual(res.status, 201, res.raw);
+    assert.strictEqual(res.status, 201, res.text);
     assert.deepStrictEqual(countsOf(readings[0]), [null, null, null, null]);
   }
 });
@@ -515,7 +466,7 @@ test('every kind of invalid tables value is ignored: 201, the reading and its es
     const res = await call('/api/sensors/data', {
       apiKey: KEY, body: reading({ tables: value, occupancy: 14, occupancy_low: 12, occupancy_high: 16 }),
     });
-    assert.strictEqual(res.status, 201, `${what}: ${res.status} ${res.raw}`);
+    assert.strictEqual(res.status, 201, `${what}: ${res.status} ${res.text}`);
     assert.deepStrictEqual(Object.keys(res.body).sort(), ['recorded_at', 'success'], what);
     assert.strictEqual(readings.length, 1, `${what}: the reading was lost`);
     assert.deepStrictEqual(countsOf(readings[0]), [null, null, null, null], what);
@@ -539,17 +490,17 @@ test('an unauthenticated caller learns nothing about the tables field either', a
   reset();
   const res = await call('/api/sensors/data', { apiKey: 'not-a-key', body: reading({ tables: 'garbage' }) });
   assert.strictEqual(res.status, 401);
-  assert.ok(!/tables/.test(res.raw));
+  assert.ok(!/tables/.test(res.text));
 });
 
 test('an ignored value is logged once per device, names the problem and the device, and never repeats the value', async () => {
   reset();
   const secret = '7:7:z:7;SECRET-LOOKING-PAYLOAD';
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     for (let i = 0; i < 3; i += 1) {
       ageDevice('flux_tables_01');
       const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: secret }) });
-      assert.strictEqual(res.status, 201, res.raw);
+      assert.strictEqual(res.status, 201, res.text);
     }
     // A second unit gets its own line.
     const other = await call('/api/sensors/data', { apiKey: OTHER_KEY, body: reading({ tables: ['x'] }) });
@@ -581,7 +532,7 @@ test('the note comes back after an hour, and not before', () => {
 
 test('a valid string logs nothing', async () => {
   reset();
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: EXAMPLE }) });
   });
   assert.deepStrictEqual(lines.filter((l) => /tables/.test(l)), []);
@@ -600,7 +551,7 @@ test('a dry run with a bad tables value is still just a dry run', async () => {
 test('a live reading writes one row per table, each dated by its own seated or state timer', async () => {
   reset();
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: EXAMPLE }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.deepStrictEqual(floorOf(), ['1:0:f', '2:3:s', '3:2:w', '4:0:c']);
   const at = readings[0].recorded_at.getTime();
@@ -614,7 +565,7 @@ test('a reading from five minutes ago is still live: it writes the floor, at its
   reset();
   const stamp = ago(5 * 60 * 1000);
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ recorded_at: stamp, tables: '7:4:s:120' }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.deepStrictEqual(floorOf(), ['7:4:s']);
   assert.strictEqual(tableStates[0].updated_at.toISOString(), stamp);
@@ -626,7 +577,7 @@ test('a backfilled reading never touches the floor, though its counts are stored
   const res = await call('/api/sensors/data', {
     apiKey: KEY, body: reading({ recorded_at: ago(30 * 60 * 1000), tables: EXAMPLE }),
   });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.deepStrictEqual(countsOf(readings[0]), [4, 2, 1, 1], 'history keeps its counts');
   assert.deepStrictEqual(tableStates, []);
@@ -651,7 +602,7 @@ test('a live reading without tables leaves a fresh floor exactly as it was, and 
   for (const extra of [{}, { tables: null }, { tables: 'not-a-table-string' }]) {
     ageDevice();
     const res = await call('/api/sensors/data', { apiKey: KEY, body: reading(extra) });
-    assert.strictEqual(res.status, 201, res.raw);
+    assert.strictEqual(res.status, 201, res.text);
     await settle();
   }
   assert.strictEqual(JSON.stringify(tableStates), before);
@@ -683,7 +634,7 @@ test('ten minutes of silence about tables forgets the unit\'s rows; nine leaves 
   // Eleven minutes. An ignored string is not silence: the unit has tables and a bug.
   ageFloor('flux_tables_01', 11 * 60 * 1000);
   ageDevice();
-  await capturingLogs(async () => {
+  await loggedLines(async () => {
     assert.strictEqual((await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: 'junk' }) })).status, 201);
     await settle();
   });
@@ -698,7 +649,7 @@ test('ten minutes of silence about tables forgets the unit\'s rows; nine leaves 
   // the device's answer is what it always was.
   ageDevice();
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading() });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['recorded_at', 'success']);
   await settle();
   assert.deepStrictEqual(floorOf(), []);
@@ -748,7 +699,7 @@ test('a forgetting that fails is logged and changes neither the answer nor the s
     : realQuery(sql, params));
   try {
     let res;
-    const lines = await capturingLogs(async () => {
+    const lines = await loggedLines(async () => {
       res = await call('/api/sensors/data', { apiKey: KEY, body: reading() });
       await settle();
     });
@@ -793,7 +744,7 @@ test('a device clock running ahead cannot date a table in the future', async () 
   const res = await call('/api/sensors/data', {
     apiKey: KEY, body: reading({ recorded_at: new Date(Date.now() + 90 * 1000).toISOString(), tables: '1:2:s:0' }),
   });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.ok(tableStates[0].updated_at.getTime() <= Date.now(), 'updated_at is in the future');
   assert.ok(tableStates[0].state_since.getTime() <= Date.now(), 'state_since is in the future');
@@ -834,7 +785,7 @@ test('through the ingest, the longest legal list is stored whole: forty tables, 
   reset();
   const full = Array.from({ length: 40 }, (_, i) => `${i + 1}:30:w:86400:30`).join(';');
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: full }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.deepStrictEqual(countsOf(readings[0]), [40, 40, 40, 0]);
   assert.strictEqual(floorOf().length, 40);
@@ -847,7 +798,7 @@ test('a seat count out of range is ignored with the rest of the value: 201, null
   await settle();
   ageDevice();
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '1:0:c:5:31' }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.strictEqual(readings.length, 2);
   assert.deepStrictEqual(countsOf(readings[1]), [null, null, null, null]);
@@ -900,7 +851,7 @@ test('a floor write that fails is logged, rolled back and its client released, a
   reset();
   tableStatesImpl = () => Promise.reject(new Error('relation "sensor_table_states" is on fire'));
   let res;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: EXAMPLE }) });
     await settle();
   });
@@ -917,7 +868,7 @@ test('a floor write that throws before it ever returns a promise is caught the s
   reset();
   tableStatesImpl = () => { throw new Error('driver blew up synchronously'); };
   let res;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: EXAMPLE }) });
     await settle();
   });
@@ -981,11 +932,11 @@ test('an alert comes only from a recent reading: seven minutes old writes the fl
   // After an outage the box drains its buffer oldest first, so both readings
   // are stamped in order and both are inside the 15-minute live window.
   let res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ recorded_at: ago(8 * 60 * 1000), tables: '3:2:s:200' }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   ageDevice();
   res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ recorded_at: ago(7 * 60 * 1000), tables: '3:2:w:410' }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   assert.deepStrictEqual(floorOf(), ['3:2:w'], 'a buffered reading still writes the floor');
   assert.deepStrictEqual(pushes, [], 'a wait reported seven minutes late rang the phone');
@@ -1057,7 +1008,7 @@ test('forty tables flapping through seated, waiting and clearing ring the phone 
   for (const tables of [all('s'), all('w'), all('c')]) {
     ageDevice();
     const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables }) });
-    assert.strictEqual(res.status, 201, res.raw);
+    assert.strictEqual(res.status, 201, res.text);
     await settle();
   }
   assert.deepStrictEqual(pushes.map((p) => p.title), ['Table 1']);
@@ -1183,7 +1134,7 @@ test('a push that throws never fails the ingest, and the floor is still written'
   reset();
   pushBehaviour = async () => { throw new Error('FCM unreachable'); };
   let second;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '3:2:s:200' }) });
     await settle();
     ageDevice();
@@ -1201,7 +1152,7 @@ test('a push that throws never fails the ingest, and the floor is still written'
 test('a push that throws synchronously, or an owner lookup that fails, is caught the same way', async () => {
   reset();
   pushBehaviour = () => { throw new Error('push client blew up'); };
-  let lines = await capturingLogs(() => readings2('3:2:s:200;4:0:s:100', '3:2:w:410;4:0:c:5'));
+  let lines = await loggedLines(() => readings2('3:2:s:200;4:0:s:100', '3:2:w:410;4:0:c:5'));
   assert.strictEqual(pushes.length, 1, 'the push was attempted');
   assert.ok(lines.some((l) => /Table alert for flux_tables_01 table 3 failed: push client blew up/.test(l)), lines.join('\n'));
   assert.deepStrictEqual(floorOf(), ['3:2:w', '4:0:c']);
@@ -1210,7 +1161,7 @@ test('a push that throws synchronously, or an owner lookup that fails, is caught
   pushBehaviour = async () => ({ sent: 1, failed: 0 });
   openVenueWindow();
   ageDevice();
-  lines = await capturingLogs(async () => {
+  lines = await loggedLines(async () => {
     await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '3:0:c:5;4:0:c:35' }) });
     await settle();
   });
@@ -1224,7 +1175,7 @@ test('a push that throws synchronously, or an owner lookup that fails, is caught
     : realQuery(sql, params));
   try {
     let res;
-    const lines = await capturingLogs(async () => {
+    const lines = await loggedLines(async () => {
       await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '3:2:s:200' }) });
       await settle();
       ageDevice();
@@ -1330,7 +1281,7 @@ test('the floor: words for states, when each began, seats, in number order, fres
   const ingest = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '1:0:f:340;2:3:s:845:4;3:2:w:410;4:0:c:95:6' }) });
   await settle();
   const res = await get(FLOOR, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['next_free', 'stale', 'tables', 'updated_at']);
   const at = new Date(ingest.body.recorded_at).getTime();
   // likely_free_at is null on every table: the venue has no closed seatings yet, and
@@ -1344,7 +1295,7 @@ test('the floor: words for states, when each began, seats, in number order, fres
   assert.strictEqual(res.body.updated_at, new Date(at).toISOString());
   assert.strictEqual(res.body.stale, false);
   assert.strictEqual(res.body.next_free, 2, 'table 2 has been seated longest');
-  assert.ok(!/flux_tables|sensor_device|api_key|sha256/.test(res.raw), 'unit ids and keys stay on the server');
+  assert.ok(!/flux_tables|sensor_device|api_key|sha256/.test(res.text), 'unit ids and keys stay on the server');
 });
 
 test('next_free is the seated or waiting table whose party has sat longest; a tie goes to the lower number; none without a party', async () => {
@@ -1386,13 +1337,13 @@ test('the floor is every unit\'s tables together, in number order, and does not 
   await call('/api/sensors/data', { apiKey: OTHER_KEY, body: reading({ recorded_at: ago(10 * 1000), tables: '41:0:c:20;42:4:s:900:6' }) });
   await settle();
   const res = await get(FLOOR, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body.tables.map((t) => `${t.number}:${t.people}:${t.state}:${t.seats}/${t.party_max}`),
     ['1:2:seated:null/2', '2:0:free:null/null', '3:3:waiting:null/3', '41:0:needs_clearing:null/null', '42:4:seated:6/4']);
   assert.strictEqual(res.body.updated_at, tableStates.find((r) => r.table_no === 41).updated_at.toISOString(), 'the newest row, whichever unit wrote it');
   assert.strictEqual(res.body.stale, false);
   assert.strictEqual(res.body.next_free, 42, 'the party seated longest is in the back room');
-  assert.ok(!/flux_tables|sensor_device/.test(res.raw), 'unit ids stay on the server');
+  assert.ok(!/flux_tables|sensor_device/.test(res.text), 'unit ids stay on the server');
 
   // The front room pushes again: the same floor, the same order, nothing
   // swapped out from under the owner.
@@ -1418,12 +1369,12 @@ test('two units reporting the same table number: the newer row is shown, and the
   await call('/api/sensors/data', { apiKey: OTHER_KEY, body: reading({ recorded_at: ago(10 * 1000), tables: '2:4:w:400;3:0:c:9' }) });
   await settle();
   let res;
-  const lines = await capturingLogs(async () => {
+  const lines = await loggedLines(async () => {
     res = await get(FLOOR, OWNER_ID);
     await get(FLOOR, OWNER_ID);
     await get(FLOOR, OWNER_ID);
   });
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body.tables.map((t) => `${t.number}:${t.people}:${t.state}`),
     ['1:2:seated', '2:4:waiting', '3:0:needs_clearing'], 'table 2 is the back room\'s newer row');
   assert.strictEqual(res.body.next_free, 2);
@@ -1436,7 +1387,7 @@ test('two units reporting the same table number: the newer row is shown, and the
   ageDevice();
   await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables: '1:2:s:330;2:1:s:60' }) });
   await settle();
-  const after = await capturingLogs(async () => { res = await get(FLOOR, OWNER_ID); });
+  const after = await loggedLines(async () => { res = await get(FLOOR, OWNER_ID); });
   assert.deepStrictEqual(res.body.tables.map((t) => `${t.number}:${t.people}:${t.state}`), ['1:2:seated', '2:1:seated', '3:0:needs_clearing']);
   assert.deepStrictEqual(after, [], 'inside the hour the clash is not said again');
 
@@ -1463,10 +1414,10 @@ test('hours with two units: each unit\'s hour is averaged on its own and the uni
   // watches 12 tables with 9 in use, the back room 6 with 1, both twice.
   for (const [key, m, total, occupied] of [[KEY, 5, 12, 9], [KEY, 20, 12, 9], [OTHER_KEY, 10, 6, 1], [OTHER_KEY, 25, 6, 1]]) {
     const res = await call('/api/sensors/data', { apiKey: key, body: reading({ recorded_at: at(m), tables: floorOfSize(total, occupied) }) });
-    assert.strictEqual(res.status, 201, res.raw);
+    assert.strictEqual(res.status, 201, res.text);
   }
   const res = await get(HOURS, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { hours: [{ hour: new Date(lastHour).toISOString(), occupied: 10, total: 18 }], timeZone: null },
     'averaged across both units this read as 5 of 12');
 });
@@ -1488,10 +1439,10 @@ test('hours: the owner gets one row per hour with tables, oldest first, as numbe
     const res = await call('/api/sensors/data', {
       apiKey: KEY, body: reading(tables ? { recorded_at: stamp, tables } : { recorded_at: stamp }),
     });
-    assert.strictEqual(res.status, 201, res.raw);
+    assert.strictEqual(res.status, 201, res.text);
   }
   const res = await get(HOURS, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, {
     hours: [
       { hour: new Date(lastHour - 2 * HOUR).toISOString(), occupied: 1.5, total: 3 },
@@ -1519,7 +1470,7 @@ test('a failing read is a 500 with nothing in it but the error', async () => {
     ? Promise.reject(new Error('connection terminated'))
     : realQuery(sql, params));
   try {
-    const logged = await capturingLogs(async () => {
+    const logged = await loggedLines(async () => {
       for (const path of [FLOOR, HOURS]) {
         const res = await get(path, OWNER_ID);
         assert.strictEqual(res.status, 500, path);
@@ -1532,7 +1483,6 @@ test('a failing read is a 500 with nothing in it but the error', async () => {
     pool.query = realQuery;
   }
 });
-
 
 const UPGRADE = { error: 'This feature needs a venue plan upgrade.', code: 'UPGRADE_REQUIRED', requiredTier: 'pro' };
 const UNAVAILABLE = {
@@ -1562,7 +1512,7 @@ test('below Roost the table routes answer the gate\'s own refusal plus has_table
     assert.strictEqual(res.status, 403, path);
     assert.deepStrictEqual(res.body, { ...UPGRADE, has_tables: true }, path);
     assert.ok(!queryLog.some((q) => TABLE_DATA_READ.test(q.sql)), `${path}: table data was read for a venue below Roost`);
-    assert.ok(!/seated|waiting|needs_clearing|"since"/.test(res.raw), res.raw);
+    assert.ok(!/seated|waiting|needs_clearing|"since"/.test(res.text), res.text);
   }
 });
 
@@ -1597,7 +1547,7 @@ test('a plan lookup that fails is the gate\'s retryable refusal, never "not on t
   await settle();
   billingOn();
   tierLookupFails = true;
-  const logged = await capturingLogs(async () => {
+  const logged = await loggedLines(async () => {
     for (const path of [FLOOR, HOURS]) {
       queryLog = [];
       const res = await get(path, OWNER_ID);
@@ -1645,7 +1595,7 @@ test('no table alert below Roost or when the plan cannot be read, and no claim s
   reset();
   billingOn();
   tierLookupFails = true;
-  await capturingLogs(() => readings2('3:2:s:200', '3:2:w:410'));
+  await loggedLines(() => readings2('3:2:s:200', '3:2:w:410'));
   assert.deepStrictEqual(pushes, [], 'an unreadable plan sent a table alert');
   assert.strictEqual(claims.size, 0);
 
