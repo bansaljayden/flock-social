@@ -1785,6 +1785,13 @@ async function newAppContext(browser, { size, mode, token, userMode }) {
   return { context, page };
 }
 
+// What failureReport prints.
+function collectErrors(page) {
+  page.__consoleErrors = [];
+  page.on('console', (m) => { if (m.type() === 'error') page.__consoleErrors.push(m.text().slice(0, 200)); });
+  page.on('pageerror', (err) => page.__consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
+}
+
 const hideCaretCss = '*{caret-color:transparent!important}';
 
 // The app SYNCS theme to the server: the first logged-in pass pushes its local theme up,
@@ -1827,12 +1834,7 @@ async function captureAll(dbUrl, seeded) {
         const consumerScreens = screens.filter((s) => !OWNER_SCREENS.has(s.id) && !GUEST_SCREENS.has(s.id) && wantsSize(s, size));
         if (consumerScreens.length) {
           const { context, page } = await newAppContext(browser, { size, mode, token: userToken, userMode: 'user' });
-          /* Collected for the failure report above. */
-          page.__consoleErrors = [];
-          page.on('console', (m) => {
-            if (m.type() === 'error') page.__consoleErrors.push(m.text().slice(0, 200));
-          });
-          page.on('pageerror', (err) => page.__consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
+          collectErrors(page);
 
           /* Failed and non-2xx image requests are collected here and printed per screen,
              so the next silent fallback is one line in the log. */
@@ -1867,11 +1869,7 @@ async function captureAll(dbUrl, seeded) {
         const guestScreens = screens.filter((s) => GUEST_SCREENS.has(s.id) && wantsSize(s, size));
         if (guestScreens.length && seeded && seeded.night) {
           const { context, page } = await newAppContext(browser, { size, mode, token: null, userMode: 'user' });
-          page.__consoleErrors = [];
-          page.on('console', (m) => {
-            if (m.type() === 'error') page.__consoleErrors.push(m.text().slice(0, 200));
-          });
-          page.on('pageerror', (err) => page.__consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
+          collectErrors(page);
           try {
             for (const screen of guestScreens) {
               try {
@@ -2796,11 +2794,6 @@ async function captureSite(dbUrl, seeded) {
   const frames = new Map();
   const report = { audit: {}, anchors: {} };
   const failures = [];
-  const diagnose = (page) => {
-    page.__consoleErrors = [];
-    page.on('console', (m) => { if (m.type() === 'error') page.__consoleErrors.push(m.text().slice(0, 200)); });
-    page.on('pageerror', (err) => page.__consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
-  };
   try {
     for (const mode of modes) for (const pass of ['main', 'bill']) {
       const shots = wanted.filter((s) => s.pass === pass);
@@ -2811,7 +2804,7 @@ async function captureSite(dbUrl, seeded) {
       const drivers = [...new Set(shots.filter((s) => !s.owner).map((s) => s.driver))];
       if (drivers.length) {
         const { context, page } = await newAppContext(browser, { size, mode, token: userToken, userMode: 'user' });
-        diagnose(page);
+        collectErrors(page);
         try {
           for (const driver of drivers) {
             const mine = shots.filter((s) => s.driver === driver && !s.owner);
@@ -2839,7 +2832,7 @@ async function captureSite(dbUrl, seeded) {
       const owned = shots.filter((s) => s.owner);
       if (owned.length) {
         const { context, page } = await newAppContext(browser, { size, mode, token: ownerToken, userMode: 'venue' });
-        diagnose(page);
+        collectErrors(page);
         try {
           for (const shot of owned) {
             try {
