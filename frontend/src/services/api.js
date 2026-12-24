@@ -858,43 +858,32 @@ function buildHttpError(res, data, endpoint, hadToken) {
   let message = data && typeof data === 'object'
     ? (data.error || data.errors?.[0]?.msg)
     : data;
-  // A gateway 502/503/504 body is an HTML error page, not display copy.
+  // A gateway's HTML error page is not display copy.
   if (typeof message === 'string' && message.trim().startsWith('<')) message = null;
-  // Every unhandled 500 in the backend answers with the literal "Server error"
-  // (the catch block every route shares). That is an internal
-  // placeholder, not a sentence written for a person, so it is dropped the same
-  // way the gateway HTML is, and the honest fallback at the bottom speaks
-  // instead. Only the exact catch-all string is matched: a 500 that carries a
-  // real hand-written sentence (venue search says "hit a problem on our side")
-  // keeps it.
+  // The backend's catch-all placeholder, matched exactly: a 500 with a hand-written sentence keeps
+  // it.
   if (res.status === 500 && message === 'Server error') message = null;
-  // The same goes for the other internal wordings a server failure carries.
   if (res.status >= 500 && typeof message === 'string'
       && (/^Failed to\b/.test(message) || message === 'Internal server error')) message = null;
-  // A path this build calls that the server no longer has. The iOS bundle is
-  // fixed at build time while the API deploys on every push, so an older app
-  // can ask for a route that has moved; "Route not found" is the server's
-  // word for that, and the person's way out is an update.
+  // The iOS bundle is fixed at build time, so an older app can ask for a route that has moved. The
+  // way out is an update.
   if (res.status === 404 && message === 'Route not found') {
     message = 'This part of Flock needs an update. Update the app and try again.';
   }
-  // express-validator's own default for a check that names no message.
+  // express-validator's default for a check that names no message.
   const invalidDefault = typeof message === 'string' && /^Invalid value\.?$/.test(message);
   if (invalidDefault) message = null;
   const expired = res.status === 401 && handleSessionExpiry(endpoint, hadToken, data);
   if (expired) {
     message = SESSION_EXPIRED_COPY;
   } else if (RETRYABLE_STATUSES.includes(res.status) && !message) {
-    // A gateway status with nothing usable of its own gets the generic line.
     message = "Flock's servers are having a moment. Try again in a minute.";
   }
-  // 'UPGRADE_REQUIRED' from the Birdie free-tier meter) and err.status. The
-  // message alone is display copy and not a stable contract.
+  // err.code and err.status are the contract; the message is display copy.
   const err = new Error(message
     || (invalidDefault ? "That didn't look right. Check it and try again." : 'Something went wrong on our end. Try again.'));
   err.status = res.status;
-  // Whether err.message is a sentence written for this person (the server's own, or one
-  // chosen above for the case) rather than a generic line.
+  // Whether err.message is a sentence written for this person.
   err.userFacing = Boolean(message);
   if (expired) err.sessionExpired = true;
   if (data && typeof data === 'object') {
@@ -911,8 +900,7 @@ export function userMessage(err, fallback) {
   return fallback;
 }
 
-// An error marked `notSent` is one whose request the server cannot have acted on: it never left
-// this device, or was turned away unread (lib/sosFailure.js rests on it).
+// `notSent`: the server cannot have acted on it (lib/sosFailure.js rests on it).
 async function request(endpoint, options = {}) {
   const { changes = [], ...sent } = options;
   const trip = { out: false };
@@ -926,21 +914,17 @@ async function request(endpoint, options = {}) {
   }
 }
 
-// A list that changed while its answer was on the way is read again: the answer can be from
-// before, and drawing it undid what the person had just done.
+// A list that changed while its answer was on the way is read again.
 const readList = (list, endpoint) => readUntilQuiet(() => request(endpoint), () => changesTo(list));
 
 async function makeRequest(endpoint, options, trip) {
   const { timeout, retry, account, ...fetchOptions } = options;
   // Captured with nobody signed in, there is nobody to send it for.
   if (account === null) throw sessionEndedError();
-  // Nothing goes out from a tab whose account another tab has replaced, not even a
-  // renewal.
+  // Nothing goes out from a tab whose account another tab has replaced.
   const signingIn = SIGN_IN_DOORS.some((p) => endpoint.startsWith(p));
   if (!signingIn) refuseIfAccountMoved();
   const madeFor = signingIn ? null : (account !== undefined ? String(account) : accountOf(getToken()));
-  // Renew first when the token is nearly out,
-  // so the request goes out on a live one instead of earning a 401.
   const mayRenew = mayRenewBefore(endpoint);
   if (mayRenew && renewalIsDue()) await renewIfDue();
   let token = getToken();
@@ -956,18 +940,13 @@ async function makeRequest(endpoint, options, trip) {
   }
 
   const method = (fetchOptions.method || 'GET').toUpperCase();
-  // Reads only (see the reliability note above), and even a GET can opt out
-  // with retry: false when it has server-side effects (the NFC check-in tap).
   const canRetry = method === 'GET' && retry !== false;
   const timeoutMs = timeout || DEFAULT_TIMEOUT_MS;
-  // One renewal per request after a 401 "Token expired", and the request sent once more
-  // on the renewed token.
+  // One renewal per request after a 401 "Token expired".
   let renewedAfterExpiry = false;
 
   let attempt = 0;
   for (;;) {
-    // Fail fast when the device knows it has no network. The alternative is
-    // a spinner that runs the full timeout for a request that cannot succeed.
     if (isOffline()) throw connectionError();
 
     let res;
@@ -977,8 +956,7 @@ async function makeRequest(endpoint, options, trip) {
       // The body is read inside the deadline, not after it.
       ({ res, data } = await fetchWithTimeout(`${BASE_URL}${endpoint}`, { ...fetchOptions, headers }, timeoutMs));
     } catch (err) {
-      // Timeouts are excluded on purpose: one already cost the full 15s, and a stalled
-      // connection is not a blip.
+      // Not timeouts: one already cost the full 15s.
       if (canRetry && !err.isOffline && !err.isTimeout && attempt < RETRY_DELAYS_MS.length) {
         await sleep(RETRY_DELAYS_MS[attempt] * (0.75 + Math.random() * 0.5));
         attempt += 1;
@@ -994,8 +972,7 @@ async function makeRequest(endpoint, options, trip) {
       continue;
     }
 
-    // The access token ran out between the check above and the server (or this device
-    // could not renew ahead of time).
+    // The access token ran out between the check above and the server.
     if (res.status === 401 && token && mayRenew && !renewedAfterExpiry
       && data && data !== PARSE_FAILED && data.error === 'Token expired') {
       renewedAfterExpiry = true;
@@ -1013,8 +990,7 @@ async function makeRequest(endpoint, options, trip) {
 
     const guardErr = badResponseGuard(res, data, method);
     if (guardErr) {
-      // A truncated body on a GET is a blip worth one more shot. A captive
-      // portal is not: it answers the retry with the same login page.
+      // A truncated body is a blip; a captive portal answers the retry with the same login page.
       if (guardErr.isBadReply && canRetry && attempt < RETRY_DELAYS_MS.length) {
         await sleep(RETRY_DELAYS_MS[attempt] * (0.75 + Math.random() * 0.5));
         attempt += 1;
@@ -1027,7 +1003,6 @@ async function makeRequest(endpoint, options, trip) {
   }
 }
 
-// Auth Re-send the signup confirmation link.
 export async function resendVerificationEmail({ venue = hasVenueIntent() } = {}) {
   // A venue sign-up's new link says so, as its first one did. A caller that knows the load
   // came to run a venue passes `venue`; without it the stored intent decides.
