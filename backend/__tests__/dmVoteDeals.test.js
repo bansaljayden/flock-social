@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'dm-vote-deals-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -160,8 +161,8 @@ app.use((req, _res, next) => { req.app.set('io', io); next(); });
 app.use('/api', messagesRouter);
 const server = http.createServer(app);
 let base;
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); })));
-test.after(() => new Promise((resolve) => { server.close(() => resolve()); pool.end?.().catch(() => {}); }));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 test.beforeEach(() => { reset(); io = fakeIo(); });
 
 async function call(method, url, who, body) {
