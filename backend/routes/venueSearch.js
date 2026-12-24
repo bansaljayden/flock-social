@@ -4,45 +4,32 @@ const { query, validationResult } = require('express-validator');
 const { rejectInvalid } = require('../validators/shape');
 const { authenticate } = require('../middleware/auth');
 const { upstreamSignal } = require('../utils/upstream');
-// The one shape rule for a Google place id. routes/checkin.js, flocks.js,
-// feedback.js, venueProfile.js, venueDashboard.js, sockets/handlers.js and
-// routes/crowd.js all gate on this; /details was the last paid Places surface
-// that did not (see the block above it).
 const { isPlaceIdShaped } = require('../utils/places');
-// Google's `timeZone` off a place, as a validated IANA name or null. The same
-// read routes/crowd.js makes for the card. See the field mask note below.
+// A validated IANA name or null, read as the card reads it.
 const { placeTimeZone } = require('../utils/venueZone');
 // One row per place in a search answer.
 const { dedupeSearchRows } = require('../utils/searchRowDedupe');
-// Google's credit for a photo (author name and profile link, the photo's page on Google
-// Maps), which the app has to draw with it.
+// Google requires the credit to be drawn with the photo.
 const { photoCredit } = require('../utils/placePhotoCredit');
-// Per-user Places budget: 30/hour fresh calls, 3000/day globally. Shared with
-// crowd.js and ai.js so every paid Places fetch draws from the SAME pool. allowGlobalPlacesCall is
-// the door for surfaces with no authenticated user to charge — here, the public photo proxy.
+// One pool for every paid Places fetch. allowGlobalPlacesCall is for a caller with no account:
+// here, the photo proxy.
 const {
   allowPlacesSearch, allowGlobalPlacesCall, placesRetryAfter, globalPlacesRetryAfter,
   PER_USER_HOURLY, GLOBAL_DAILY,
 } = require('../utils/placesBudget');
-// Free outage detection, counted beside the spend it cannot see: a refused call costs
-// nothing, so the money watch stays quiet through a total outage.
 const { recordPlacesResult } = require('../utils/placesHealth');
 const {
   waitPhrase, refusalBody, retryAfterSeconds, resetsAtISO,
   msUntilUtcMidnight, msUntilUtcMonthStart,
 } = require('../utils/retryAfter');
-// One raw Place Details response per venue, shared with routes/crowd.js. The cache, the in-flight
-// sharing and the /details field mask live in services/placeDetailsCache.js; the charge and the
-// response shape are here.
+// One raw answer per venue, shared with routes/crowd.js. The charge and the response shape are
+// here.
 const {
   willCostUpstreamCall, fetchPlaceDetails,
-  // The photo proxy's heal reads a place's current photo names from the same
-  // module: a cached payload when there is one, else a photos-only ask. See
-  // healDeadPhoto below and PLACE_PHOTOS_FIELD_MASK there.
+  // For the heal of a dead photo name (healDeadPhoto).
   photosLookupWillCost, fetchPlacePhotos,
 } = require('../services/placeDetailsCache');
-// A glyph tapped on the Discover map, turned into a place id with one free
-// IDs-only Text Search. The cost note and the match rule live in that file.
+// One free IDs-only search. The match rule is in that file.
 const { lookupPoiPlace, normalizePoiName } = require('../services/poiPlaceResolver');
 const { placesOnFlockNear } = require('../services/venuesOnFlock');
 const { nightsNear } = require('../services/nightsNear');
@@ -64,8 +51,7 @@ const API_KEY = process.env.GOOGLE_PLACES_API_KEY;
 
 // The two limits on the UNAUTHENTICATED photo proxy, and which job each one has.
 const photoIpHits = new Map();
-// A person opening the app sees a few dozen venue cards, and on every subsequent load
-// those are hits, which are free and uncounted.
+// A person sees a few dozen venue cards, and after that they are free hits.
 const PHOTO_MISS_PER_IP_HOURLY = 100;
 function allowPhotoFetch(req) {
   const now = Date.now();
@@ -86,9 +72,6 @@ function photoFetchRetryMs(req) {
   return Math.max(1, hits[hits.length - PHOTO_MISS_PER_IP_HOURLY] + 3600_000 - now);
 }
 
-// Expired hits first, then the least used, down to a low-water mark so a full table does not sort
-// on every request. Never a clear: that would give every throttled address, the caller's own
-// included, a fresh hour.
 function prunePhotoIpHits(now, keepIp) {
   for (const [k, v] of photoIpHits) {
     const live = v.filter((t) => now - t < 3600_000);
@@ -104,15 +87,13 @@ function prunePhotoIpHits(now, keepIp) {
   }
 }
 
-// Places photos are the largest single line in this project's real spend, and this cache
-// is the only thing standing between a venue card and a billed Google call.
+// Photos are the largest line in our Google bill, and this is what stands between a card and a
+// billed call.
 const PHOTO_CACHE_TTL = PHOTO_CACHE_TTL_MS;
-// The cap is in BYTES now, because the entry count never bounded anything.
 const MAX_PHOTO_CACHE_BYTES = 32 * 1024 * 1024;
 const MAX_SINGLE_PHOTO_BYTES = 2 * 1024 * 1024;
 // Ten percent of headroom means that scan runs once per ~3 MB of new photos instead.
 const PHOTO_CACHE_LOW_WATER = Math.floor(MAX_PHOTO_CACHE_BYTES * 0.9);
-// In-memory photo cache (avoids re-fetching from Google on every page load).
 const photoCache = new Map();
 let photoCacheBytes = 0;
 
@@ -129,8 +110,6 @@ function storePhoto(cacheKey, entry) {
   photoCache.set(cacheKey, entry);
   photoCacheBytes += entry.buffer.length;
 
-  // Expired entries first: they are free to drop and dropping them may be
-  // enough. Then least recently used until the budget is met.
   if (photoCacheBytes <= MAX_PHOTO_CACHE_BYTES) return;
   const now = Date.now();
   for (const [k, v] of photoCache) {
@@ -147,7 +126,6 @@ function storePhoto(cacheKey, entry) {
   }
 }
 
-// Drop one entry and keep the byte counter honest.
 function dropPhotoEntry(cacheKey) {
   const entry = photoCache.get(cacheKey);
   if (!entry) return false;
@@ -168,8 +146,8 @@ function readPhotoMemory(cacheKey) {
   return null;
 }
 
-// The durable tier honours that on a timer — server.js runs prunePhotoStore() hourly, and
-// its comment there calls the deletion a terms obligation in as many words.
+// server.js runs prunePhotoStore() hourly for the durable copies: Google's terms require the
+// deletion.
 function prunePhotoMemory(now = Date.now()) {
   let dropped = 0;
   for (const [k, v] of photoCache) {
@@ -213,12 +191,8 @@ function isDeadPhotoRef(photoRef) {
 
 const PHOTO_GONE = { status: 404, gone: true, error: 'That photo is no longer available.' };
 
-// Every photo URL this proxy serves holds a Google photo name, and plans, venue cards and pins keep
-// that URL after Google has expired the name and answers 400 for it.
-// A dead name is replaced from the place's current ones (services/placeDetailsCache.js
-// fetchPlacePhotos): a cached venue card, or one photos-only Place Details request, which Google
-// bills at $0 and this app still charges to the per-address gate and the Places ledger. The bytes
-// then come through fetchPhotoOnce like any other photo.
+// Saved photo URLs outlive the Google name inside them. A dead name is replaced from the place's
+// current ones; that lookup is $0 at Google and still charged to our own gates.
 const HEALED_PLACE_TTL_MS = DEAD_PHOTO_REF_TTL_MS;
 const HEAL_RETRY_TTL_MS = 60 * 60 * 1000;
 const MAX_HEALED_PLACES = 5000;
@@ -228,8 +202,7 @@ const MAX_HEAL_SKIPS = 10;
 const healedPlaces = new Map();
 const healingKeys = new Set(); // cache keys of the flights healing right now
 
-// `places/{placeId}/photos/{photo}` -> placeId, or null when that segment is not
-// shaped like a place id (utils/places.js), so nothing else is ever looked up.
+// Null when it is not shaped like a place id, so nothing else is looked up.
 function placeIdOfPhotoRef(photoRef) {
   const m = /^places\/([^/]+)\/photos\//.exec(String(photoRef || ''));
   return m && isPlaceIdShaped(m[1]) ? m[1] : null;
@@ -252,8 +225,7 @@ function readHealedPlace(placeId) {
   return entry && Date.now() < entry.until ? entry : null;
 }
 
-// Hold the place for `ttlMs`, carrying its fault streak unless told otherwise,
-// and its skips always.
+// Carries its fault streak unless told otherwise, and its skips always.
 function rememberHealedPlace(placeId, keys, ttlMs = HEALED_PLACE_TTL_MS, faults = faultStreak(placeId)) {
   const now = Date.now();
   const until = now + ttlMs;
@@ -313,19 +285,15 @@ function forgetHealedPhoto(placeId) {
   if (entry) entry.keys = null;
 }
 
-// The flight for `cacheKey` if a heal may wait on it, or null. One that is
-// healing may be the waiter itself, or waiting on it.
+// Never one that is healing itself: it may be the waiter, or waiting on it.
 function joinableFlight(cacheKey) {
   return healingKeys.has(cacheKey) ? null : (photoInflight.get(cacheKey) || null);
 }
 
-// What Google said, bounded, for the log. The body is JSON with an
-// error.message on a 400; anything else is still worth a glance.
+// For the log. A 400 has error.message; anything else is still worth a glance.
 async function googleErrorText(res) {
   try {
     if (typeof res.text !== 'function') return '';
-    // Google's error bodies are a few hundred bytes of JSON; the slice is for
-    // the log line, not a defence, since the only upstream here is Google.
     const text = String(await res.text()).replace(/\s+/g, ' ').trim();
     return text.slice(0, 200);
   } catch {
@@ -342,9 +310,7 @@ function googleSaysNameIsBad(status, text) {
   return /photo|resource|name|not found|invalid/i.test(t);
 }
 
-// A photo name is exactly places/{place}/photos/{photo}, and it goes into a URL that carries our
-// key. A segment may not hold a slash, a query, a fragment, a backslash, a percent sign or a
-// space, because the URL parser reads some of those as a way out of the path.
+// It goes into a URL with our key, and the URL parser reads each of these as a way out of the path.
 const PHOTO_REF_RE = /^places\/[^/?#\\%\s\x00-\x1f\x7f]{1,128}\/photos\/[^/?#\\%\s\x00-\x1f\x7f]{1,2048}$/;
 function isPhotoRefShaped(ref) {
   if (typeof ref !== 'string' || !PHOTO_REF_RE.test(ref)) return false;
@@ -352,13 +318,11 @@ function isPhotoRefShaped(ref) {
   return !segments.includes('..') && !segments.includes('.');
 }
 
-// Said when the Places key is missing. The app shows the server's message as it stands, so it must
-// not name an environment variable. 500 and not 503, because services/api.js buildHttpError
-// replaces a 503's message with "try again in a minute", which would be false here.
+// The app shows this as it is, so it names no environment variable. 500, because services/api.js
+// replaces a 503's message with "try again".
 const SEARCH_OFF = "Venue search is turned off right now. We're on it.";
 const DETAILS_OFF = "Venue pages are turned off right now. We're on it.";
-// Google no longer has a listing under this venue's id (shapeDetails). Said
-// plainly, with no suggestion to retry, because a retry gets the same answer.
+// No suggestion to retry: a retry gets the same answer.
 const VENUE_GONE = 'This venue is no longer listed on Google, so its details cannot load.';
 const PHOTOS_OFF = 'Venue photos are turned off right now. Retrying will not bring them back.';
 const UPSTREAM_SICK = 'Venue search is not answering right now. Try again in a moment.';
@@ -367,14 +331,12 @@ const UPSTREAM_SICK = 'Venue search is not answering right now. Try again in a m
 function placesRefusal(res, userId, copy, cost = 1) {
   const { leg, ms } = placesRetryAfter(userId, cost);
   if (leg === 'global-day') return res.status(429).json(refusalBody(res, ms, copy.day(waitPhrase(ms))));
-  // Not a window at all: an unidentifiable caller is refused every time, so
-  // there is nothing honest to say about coming back later.
+  // Refused every time, so there is no "later" to name.
   if (leg === 'identity') return res.status(429).json({ error: copy.signedOut });
   return res.status(429).json(refusalBody(res, ms, copy.hour(waitPhrase(ms))));
 }
 
-// Photo proxy — streams image bytes through our server so the browser
-// never has to follow a cross-origin redirect (avoids CORP / 401 blocks).
+// Through our server, so the browser never follows a cross-origin redirect.
 router.get('/photo',
   query('ref').trim().isLength({ min: 1 }).withMessage('Photo ref is required')
     .bail()
@@ -382,16 +344,14 @@ router.get('/photo',
   async (req, res) => {
     try {
       const errors = validationResult(req);
-      // The validator's own message, so "missing" and "not a photo name" are
-      // distinguishable in a log instead of both reading as "Missing photo ref".
+      // So a log can tell "missing" from "not a photo name".
       if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
       if (!API_KEY) return res.status(500).json({ error: PHOTOS_OFF });
 
       const photoRef = req.query.ref;
       const requested = parseInt(req.query.maxwidth) || 400;
       const maxWidth = requested <= 200 ? 160 : 400;
-      // Google's Place Photos reference says in terms "You cannot cache a photo name",
-      // and this key is written to a database row, so it must not BE the name.
+      // Google does not allow a photo name to be stored, and this key is.
       const cacheKey = photoCacheKey(photoRef, maxWidth);
 
       const heldTag = heldPhotoEtag(req.headers['if-none-match'], cacheKey);
@@ -404,11 +364,9 @@ router.get('/photo',
       const cached = readPhotoMemory(cacheKey);
       if (cached) return sendPhoto(res, cached, cacheKey);
 
-      // Everything past L1 rides ONE flight per key: the L2 database read, the gates, and
-      // the Google call.
+      // One flight per key past L1: the database read, the gates and the Google call.
       const out = await photoFlight(photoRef, maxWidth, cacheKey, req, { heal: true });
       if (out.status !== 200) {
-        // The header, not only the body.
         if (out.retryMs) {
           res.set('Retry-After', String(retryAfterSeconds(out.retryMs)));
           return res.status(out.status).json({
@@ -428,14 +386,12 @@ router.get('/photo',
   }
 );
 
-// This route echoed an upstream `Content-Type` verbatim onto a response served from the
-// API origin, with no `X-Content-Type-Options`.
+// Never the upstream's type as it came: this is served from the API's origin.
 const ALLOWED_PHOTO_TYPES = new Set([
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
 ]);
 function photoContentType(raw) {
-  // Parameters (`; charset=...`) are not part of the type and have no meaning
-  // on an image; drop them rather than trying to validate them.
+  // Parameters mean nothing on an image.
   const base = String(raw || '').split(';')[0].trim().toLowerCase();
   return ALLOWED_PHOTO_TYPES.has(base) ? base : 'image/jpeg';
 }
@@ -455,8 +411,7 @@ function heldPhotoEtag(ifNoneMatch, cacheKey, now = Date.now()) {
     const m = PHOTO_ETAG_RE.exec(tag);
     if (!m || m[1] !== keyPart) continue;
     const fetchedAtMs = parseInt(m[2], 36) * 1000;
-    // A stamp from the future was not minted here; one from outside the window
-    // is exactly the copy that has to be looked at again.
+    // Not one of ours, or old enough to be looked at again.
     if (!Number.isFinite(fetchedAtMs) || fetchedAtMs > now + 60 * 1000) continue;
     if (now - fetchedAtMs >= PHOTO_CACHE_TTL) continue;
     return tag.startsWith('W/') ? tag : `W/${tag}`;
@@ -485,8 +440,7 @@ function sendPhoto(res, { buffer, contentType, ts, healed }, cacheKey) {
   if (healed) {
     setHealedPhotoHeaders(res);
   } else {
-    // No fetch time, no tag of ours: Express then falls back to its own
-    // body-hash ETag, which is what every photo carried before.
+    // Express then hashes the body for its own ETag.
     setPhotoCacheHeaders(res, cacheKey && Number.isFinite(ts) ? photoEtag(cacheKey, ts) : null);
   }
   res.send(buffer);
@@ -502,13 +456,10 @@ function photoFlight(photoRef, maxWidth, cacheKey, req, opts) {
   return flight;
 }
 
-// The worker behind the photo proxy. Never rejects: resolves to
-// { status: 200, buffer, contentType, ts } or { status, error }, so a failure
-// reaches every coalesced waiter as the same clean response and is never
-// written to photoCache — only a real image is.
+// Never rejects, so every waiter gets the same answer. Only a real image is cached.
 async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false } = {}) {
   try {
-    // Step 0: L2, the durable cache in Postgres.
+    // L2, the durable cache in Postgres.
     const stored = await readStoredPhoto(cacheKey);
     if (stored) {
       storePhoto(cacheKey, stored);
@@ -516,11 +467,10 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
       return { status: 200, buffer: stored.buffer, contentType: stored.contentType, ts: stored.ts };
     }
 
-    // Step 0-and-a-half: a name Google already refused today.
+    // A name Google already refused today.
     if (isDeadPhotoRef(photoRef)) return heal ? healInFlight(cacheKey, photoRef, maxWidth, req) : PHOTO_GONE;
 
-    // Step 0a: the abuse gate. Per address, on MISSES only, so one script cannot
-    // spend a budget everyone draws on. Nothing about money is decided here.
+    // Per address and on misses only, so one script cannot spend everybody's budget.
     if (!allowPhotoFetch(req)) {
       const ms = photoFetchRetryMs(req);
       return {
@@ -530,10 +480,9 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
       };
     }
 
-    // Step 0b: the shared paid-Places ledger.
+    // The shared paid-Places ledger.
     if (!allowGlobalPlacesCall(1, { photo: true })) {
-      // A shared UTC-day ceiling, not this address's doing, so the sentence
-      // does not describe the caller as having done anything.
+      // Everybody's ceiling, so it does not blame this address.
       const ms = globalPlacesRetryAfter(1).ms || msUntilUtcMidnight();
       return {
         status: 429,
@@ -542,13 +491,11 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
       };
     }
 
-    // A real count of billable Google fetches, in Postgres, derived from one annual
-    // dollar figure and surviving deploys and instances.
+    // Real fetches, counted in Postgres so deploys do not reset it.
     const charge = await chargePhotoFetch();
     if (!charge.allowed) {
-      // Each ceiling has its own answer. day-burst resets at 00:00 UTC and month-budget on the 1st.
-      // ledger-unavailable is a database fault, not a limit, so it is a 503 and never says "too
-      // often".
+      // day-burst resets at 00:00 UTC, month-budget on the 1st. ledger-unavailable is a database
+      // fault, so a 503.
       if (charge.reason === 'ledger-unavailable') {
         return {
           status: 503,
@@ -564,10 +511,7 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
       };
     }
 
-    // Step 1: ask Google for the actual CDN url (JSON response)
     const metaUrl = `https://places.googleapis.com/v1/${photoRef}/media?maxWidthPx=${maxWidth}&key=${API_KEY}&skipHttpRedirect=true`;
-    // Both legs of the photo proxy are outbound calls with no
-    // deadline of their own — see utils/upstream.js.
     const PHOTOS = { leg: 'photos' };
     let metaRes;
     try {
@@ -577,8 +521,7 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
       throw err;
     }
     if (!metaRes.ok) {
-      // The ref's length rides along with its prefix: a name Google rejects is usually a
-      // truncated or stale one, and sixty characters of prefix cannot show which.
+      // With the length, because a rejected name is usually cut short.
       const why = await googleErrorText(metaRes);
       console.error('[Photo Proxy] Google API error:', metaRes.status, 'for ref:', photoRef.slice(0, 60),
         `(${photoRef.length} chars)`, why);
@@ -588,21 +531,18 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
         return heal ? healInFlight(cacheKey, photoRef, maxWidth, req) : PHOTO_GONE;
       }
       recordPlacesResult(false, `HTTP ${metaRes.status}`, PHOTOS);
-      // A quota refusal (429) or a key or billing refusal (403) is Google saying no
-      // before doing anything, and it bills nothing, so the charge taken above goes back.
+      // Google refuses these before doing anything and bills nothing, so the charge goes back.
       if (metaRes.status === 429 || metaRes.status === 403) await refundPhotoFetch(charge.day);
       return { status: 502, error: 'That photo is not loading right now. Try again in a moment.' };
     }
     const meta = await metaRes.json();
     if (!meta.photoUri) {
-      // Google answered; it simply has no image for this name. `noImage` lets
-      // the heal tell this final answer from a fault (healDeadPhoto).
+      // A final answer, not a fault: `noImage` tells the heal so.
       recordPlacesResult(true, null, PHOTOS);
       console.error('[Photo Proxy] No photoUri in response for ref:', photoRef.slice(0, 60));
       return { status: 404, noImage: true, error: 'Photo not found' };
     }
 
-    // Step 2: fetch the actual image bytes from the CDN
     let imgRes;
     try {
       imgRes = await fetch(meta.photoUri, { signal: upstreamSignal('places') });
@@ -617,12 +557,10 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
     }
     recordPlacesResult(true, null, PHOTOS);
 
-    // Step 3: cache and return the image bytes
     const buffer = Buffer.from(await imgRes.arrayBuffer());
     const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
 
-    // L1 is byte-budgeted and least-recently-used (see MAX_PHOTO_CACHE_BYTES above); L2
-    // is what makes the purchase outlive this container.
+    // L1 is bounded in bytes; L2 outlives this container.
     const ts = Date.now();
     storePhoto(cacheKey, { buffer, contentType, ts });
     if (buffer.length <= MAX_SINGLE_PHOTO_BYTES) writeStoredPhoto(cacheKey, { buffer, contentType });
@@ -634,8 +572,7 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
   }
 }
 
-// What a heal answers with: the bytes, marked so sendPhoto gives them a day's
-// Cache-Control instead of 30 days of `immutable` (setHealedPhotoHeaders).
+// Marked, so it is cached for a day rather than as `immutable` for 30.
 const healedAnswer = (e) => ({
   status: 200, buffer: e.buffer, contentType: e.contentType, ts: e.ts, healed: true,
 });
@@ -649,8 +586,7 @@ async function healInFlight(cacheKey, photoRef, maxWidth, req) {
   }
 }
 
-// A healed place's current photo, from the tiers that cost nothing: L1, a purchase
-// already in flight that is not itself healing, then L2.
+// L1, a purchase under way that is not healing, then L2.
 async function heldHealedPhoto(keys, maxWidth) {
   for (const width of maxWidth === 160 ? [160, 400] : [400, 160]) {
     const key = keys[width];
@@ -674,15 +610,13 @@ async function heldHealedPhoto(keys, maxWidth) {
 // Every heal buys the current photo at the card width.
 const HEAL_WIDTH = 400;
 
-// The current photo's purchase: the ordinary flight for its key, joined when one is
-// already buying it and started without `heal` when none is.
+// Joined when one is under way, else started without `heal`.
 function healPurchase(photoRef, cacheKey, req) {
   if (healingKeys.has(cacheKey)) return null;
   return photoFlight(photoRef, HEAL_WIDTH, cacheKey, req);
 }
 
-// Answer a name Google has refused with the same place's CURRENT first photo, or
-// PHOTO_GONE.
+// The same place's current first photo, or PHOTO_GONE.
 async function healDeadPhoto(deadRef, maxWidth, req) {
   try {
     const placeId = placeIdOfPhotoRef(deadRef);
@@ -703,17 +637,15 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
     if (photosLookupWillCost(placeId)) {
       // Looked up, or healed, within the day: the once-a-day rule stands.
       if (healed) return PHOTO_GONE;
-      // The same two gates the metadata call passes. The unit is marked as
-      // the photo proxy's: the SKU is $0, and the cost panel prices every
-      // unmarked unit as Enterprise Place Details or Text Search.
+      // Marked as the photo proxy's: the SKU is $0, and the cost panel prices unmarked units as
+      // Place Details.
       if (!allowPhotoFetch(req) || !allowGlobalPlacesCall(1, { photo: true })) return PHOTO_GONE;
       rememberHealedPlace(placeId, null);
     }
     const out = await fetchPlacePhotos(placeId);
     if (!out.ok) return PHOTO_GONE;
 
-    // Read without changing the list, which may be a cached payload's own array, or a
-    // flight's shared answer.
+    // Without changing the list, which may be a cache's own array.
     const skipped = skippedPositions(placeId);
     const index = out.photos.findIndex((photo, i) => {
       const name = photo && photo.name;
@@ -764,12 +696,9 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
   }
 }
 
-// GET /api/venues/public-name/:placeId, before the sign-in gate: the name a venue goes by and what
-// is on there next, for the website's /plan/<place id> page, which a stranger opens from the venue's
-// QR code. An unchecked claim's name is the claimant's word, so a place no verified account holds
-// goes by what flockcorp.com/tonight and /new-years-eve say of it, or by nothing. No Places call.
-// daytime and afternoon tell the start form which hours to offer; neither means the evening ones.
-// Nobody here has said their age, so an event or a deal about drinks is left out.
+// Signed out: for the page a venue's QR code opens. An unverified claim's name is only the
+// claimant's word, so those places go by our own lists, or by nothing. No Places call, and nothing
+// about drinks.
 const PUBLIC_EVENTS_MAX = 5;
 const forAnybody = (events) => events.filter((e) => !venueEventIsOver21(e)).slice(0, PUBLIC_EVENTS_MAX).map(({ id, ...shown }) => shown);
 const publicEvents = async (placeId) => {
@@ -823,8 +752,7 @@ router.get('/public-name/:placeId', async (req, res) => {
   }
 });
 
-// GET /api/venues/public-nights, before the sign-in gate too: what the owners of the places on
-// flockcorp.com/tonight and /new-years-eve have changed since those pages were built.
+// Signed out: what owners changed since the static lists were built.
 router.get('/public-nights', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
@@ -835,12 +763,10 @@ router.get('/public-nights', async (req, res) => {
   }
 });
 
-// All other routes require authentication
 router.use(authenticate);
 
-// GET /api/venues/nights?lat=40.6&lng=-75.4: what is on near a point in the coming week, for the
-// Nest. The app rounds the point to a tenth of a degree. No Places call. An event about drinks shows
-// only when we know the viewer is 21.
+// What is on nearby in the coming week, for the Nest. The app rounds the point. No Places call.
+// Drinks events only for somebody known to be 21.
 router.get('/nights',
   [
     query('lat').isFloat({ min: -90, max: 90 }).withMessage('That spot is not on the map.'),
@@ -859,9 +785,8 @@ router.get('/nights',
     }
   });
 
-// Every write to this map is behind allowPlacesSearch, one unit per entry, so one account spending
-// its 30 an hour all day writes 720 entries, fewer than the cache holds, and cannot evict the
-// shared set. A test reads PER_USER_HOURLY from placesBudget to keep it so.
+// Each write costs a search unit, so one account cannot fill this in a day (a test holds the two
+// numbers together).
 const venueCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000;
 const VENUE_CACHE_MAX = 750;
@@ -878,34 +803,25 @@ function setCache(key, data) {
   // Delete first so a refreshed key moves to the END of insertion order.
   venueCache.delete(key);
   venueCache.set(key, { data, ts: Date.now() });
-  // Evict old entries if cache grows too large
   if (venueCache.size > VENUE_CACHE_MAX) {
     const now = Date.now();
     for (const [k, v] of venueCache) {
       if (now - v.ts > CACHE_TTL) venueCache.delete(k);
     }
-    // Fresh-but-oversized: evict oldest, down to a low-water mark rather than
-    // to exactly the ceiling. Stopping at the ceiling makes a full cache pay a
-    // full scan on every write, which is a CPU lever; same rule as
-    // utils/probeBudget.js and routes/publicCrowd.js.
+    // Down to a low-water mark: stopping at the ceiling would scan the whole cache on every write.
     while (venueCache.size > VENUE_CACHE_LOW_WATER) {
       venueCache.delete(venueCache.keys().next().value);
     }
   }
 }
 
-// So the fix for "the detail sheet asked for 600 and got 400" is NOT to add 600
-// to the snap set. That would give every venue a second cache key, a second
-// row, and a second billable Google fetch, for a photo already bought. The
-// photo proxy is the largest single line in this project's real spend (see
-// services/photoStore.js). If a bigger detail image is ever genuinely wanted,
-// change the 400 rather than adding a size next to it.
+// Another size would be a second key and a second billed fetch for a photo already bought. If
+// bigger is needed, change the 400.
 function photoUrl(photoName, maxWidth = 400) {
   return `/api/venues/photo?ref=${encodeURIComponent(photoName)}&maxwidth=${maxWidth}`;
 }
 
-// The field mask decides what Google bills for a search. utcOffsetMinutes is here so each result
-// is scored on the venue's clock, not the reader's.
+// The mask decides what Google bills. utcOffsetMinutes scores each result on the venue's clock.
 const SEARCH_FIELD_MASK = [
   'places.id', 'places.displayName', 'places.formattedAddress', 'places.rating',
   'places.userRatingCount', 'places.priceLevel', 'places.photos', 'places.types',
@@ -925,8 +841,7 @@ router.get('/resolve-poi',
   async (req, res) => {
     try {
       if (rejectInvalid(req, res)) return;
-      // `?name=a&name=b` arrives as an array, and so can either coordinate. Only
-      // scalars reach the lookup, and nothing malformed costs a unit.
+      // A repeated parameter arrives as an array. Nothing malformed costs a unit.
       if (typeof req.query.lat !== 'string' || typeof req.query.lng !== 'string') {
         return res.status(400).json({ error: 'That spot is not on the map.' });
       }
@@ -960,11 +875,8 @@ router.get('/resolve-poi',
   }
 );
 
-// GET /api/venues/search?query=restaurants+wildwood&location=lat,lng
 router.get('/search',
   [
-    // A message that contradicts what the user can see on screen is worse than a generic
-    // one.
     query('query').trim()
       .isLength({ min: 1 }).withMessage('Search query is required')
       .isLength({ max: 80 }).withMessage('That search is too long. Try just the name of the place.'),
@@ -993,8 +905,7 @@ router.get('/search',
         return res.status(400).json({ error: 'Search query is required' });
       }
 
-      // Location: "lat,lng", parsed ONCE and snapped to the same 2-decimal grid (~1.1 km)
-      // the cache key has always used.
+      // Snapped to the cache key's own grid, about 1.1 km.
       let coarse = null;
       const rawLoc = req.query.location;
       if (typeof rawLoc === 'string' && rawLoc.length > 0 && rawLoc.length <= 64) {
@@ -1015,9 +926,7 @@ router.get('/search',
 
       let flight = inflight.get(cacheKey);
       if (!flight) {
-        // allowPlacesSearch is PER_USER_HOURLY over a rolling 60 minutes, so the sentence says that
-        // and not "give it a few seconds". Every uncached search is one unit, and a pause in the
-        // middle of a word sends its own.
+        // The window is a rolling hour, so the sentence says so.
         if (!allowPlacesSearch(req.user.id)) {
           return placesRefusal(res, req.user.id, {
             hour: (w) => `Flock searches up to ${PER_USER_HOURLY} venues an hour, and this hour is used up. You can search again ${w}.`,
@@ -1065,19 +974,16 @@ function searchRow(place) {
     types: place.types || [],
     opening_hours: place.currentOpeningHours || null,
     location: place.location || null,
-    // camelCase on purpose: this is the exact key POST /api/crowd/batch
-    // whitelists off each body item, so the client forwards it untouched.
+    // The key POST /api/crowd/batch reads.
     utcOffsetMinutes: place.utcOffsetMinutes != null ? place.utcOffsetMinutes : null,
-    // The venue's IANA zone as a plain name ("America/New_York"), under the key the
-    // batch whitelists, or null when Google sends none.
+    // The key the batch reads, or null.
     timeZone: placeTimeZone(place),
   };
 }
 
 // The app's own two searches for what is around a person. Typed words get Google's answer alone.
 const AROUND_ME_SEARCHES = new Set(['popular restaurants cafes bars fast food', 'fun activities for groups']);
-// Verified venues near the point join after Google's first ten, so they never lead the list, and it
-// stays at the twenty the app asks for crowd levels on.
+// After Google's first ten, so they never lead, and within the twenty that get crowd levels.
 const ON_FLOCK_AFTER = 10;
 const LIST_LENGTH = 20;
 async function withPlacesOnFlock(result, searchQuery, at) {
@@ -1091,17 +997,14 @@ async function withPlacesOnFlock(result, searchQuery, at) {
   return { venues, total: venues.length };
 }
 
-// The worker behind GET /search.
 async function runTextSearch(searchQuery, coarse, cacheKey) {
   try {
-    // Use Places API (New) - Text Search
     const body = { textQuery: searchQuery };
     if (coarse) {
       body.locationBias = {
         circle: { center: { latitude: coarse.lat, longitude: coarse.lng }, radius: 20000.0 }
       };
-      // Nearest first for a short query (SHORT_QUERY_CHARACTERS has why). Only
-      // with a location: with none there is nothing to measure from.
+      // Only with a location to measure from (SHORT_QUERY_CHARACTERS).
       if (isShortQuery(searchQuery)) body.rankPreference = 'DISTANCE';
     }
 
@@ -1120,21 +1023,18 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
     const httpStatus = response.status;
     const data = await response.json();
 
-    // Please pass a valid API key.", "Requests to this API ...
     if (data && data.error) {
       console.error('Places API error:', data.error.status, data.error.message);
       recordPlacesResult(false, `error body ${data.error.status || ''}`.trim());
       return { status: 502, error: UPSTREAM_SICK };
     }
 
-    // The guards are the same three, in the same order, for the same reasons.
     if (httpStatus < 200 || httpStatus >= 300) {
       console.error('Places text search HTTP', httpStatus, 'with no error body');
       recordPlacesResult(false, `HTTP ${httpStatus}`);
       return { status: 502, error: UPSTREAM_SICK };
     }
-    // A 200 whose body is not an object at all, or whose `places` is present and is not a
-    // list.
+    // Not an answer: no object, or a `places` that is not a list.
     if (!data || typeof data !== 'object' || (data.places !== undefined && !Array.isArray(data.places))) {
       console.error('Places text search returned a body with no usable places list');
       recordPlacesResult(false, 'malformed body');
@@ -1144,17 +1044,14 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
     const venues = (data.places || []).map(searchRow);
 
     recordPlacesResult(true);
-    // One row per place, before the answer is cached (utils/searchRowDedupe.js):
-    // "tor" listed Tor Chimney & Fireplace twice in one answer.
+    // Google sometimes lists a place twice.
     const rows = dedupeSearchRows(venues);
     const result = { venues: rows, total: rows.length };
     setCache(cacheKey, result);
     return { status: 200, result };
   } catch (err) {
-    // frontend/src/services/api.js retries every GET that answers 502, 503 or
-    // 504, twice, with backoff (RETRYABLE_STATUSES). Each of those retries is
-    // a fresh request to this route, which is a fresh utils/placesBudget.js
-    // charge and a fresh PAID Google call, because a failure is never cached.
+    // The app retries 502, 503 and 504, and each retry would be another paid call, since a failure
+    // is never cached.
     const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
     console.error('Venue search upstream failure:', err && err.name, err && err.message);
     if (timedOut) {
@@ -1164,10 +1061,8 @@ async function runTextSearch(searchQuery, coarse, cacheKey) {
   }
 }
 
-// GET /api/venues/details?place_id=xxx - Get full details for a venue
 router.get('/details',
-  // isPlaceIdShaped (6 to 128 characters, [A-Za-z0-9_-]) before anything else: the id goes into a
-  // paid Place Details URL that carries our API key, and into the `detail:` cache key.
+  // It goes into a paid URL with our key.
   query('place_id').trim()
     .isLength({ min: 1, max: 200 }).withMessage('place_id is required')
     .bail()
@@ -1183,9 +1078,8 @@ router.get('/details',
 
       const placeId = req.query.place_id;
 
-      // The cache and the in-flight sharing live in services/placeDetailsCache.js. The app asks for
-      // GET /api/venues/details and GET /api/crowd/:placeId together, so whichever arrives first
-      // pays and the other shares its answer.
+      // The app asks for this and GET /api/crowd/:placeId together, so whichever is first pays
+      // (services/placeDetailsCache.js).
       if (willCostUpstreamCall(placeId) && !allowPlacesSearch(req.user.id)) {
         return placesRefusal(res, req.user.id, {
           hour: (w) => `Flock opens up to ${PER_USER_HOURLY} venue pages an hour, and this hour is used up. You can open another ${w}.`,
@@ -1203,10 +1097,7 @@ router.get('/details',
   }
 );
 
-// GET /details's PROJECTION of the shared raw payload. Pure: same Places
-// response in, same body out, no I/O and no cached state of its own — which is
-// what makes it safe for the raw entry to be shared with a consumer that
-// projects different fields from it (routes/crowd.js fetchVenueFromGoogle).
+// Pure, so the raw answer can be shared with routes/crowd.js, which shapes it differently.
 function shapeDetails(out) {
   if (!out.ok) {
     if (out.kind === 'not_found') {
@@ -1217,23 +1108,19 @@ function shapeDetails(out) {
       console.error('Places API error (details):', out.message);
       return { status: 502, error: 'That venue is not loading right now. Try again in a moment.' };
     }
-    // 'unconfigured' is not a failure of Google's and it is not transient, so it may not
-    // wear the sentence that says to try again.
+    // Not transient, so it does not say to try again.
     if (out.kind === 'unconfigured') {
       console.error('Venue details unavailable:', out.message);
       return { status: 500, error: DETAILS_OFF };
     }
-    // Everything else is a transport failure, a timeout, or a body that was not
-    // a place. "Failed to get venue details" told the user nothing and told an
-    // operator nothing either, so the words change here.
+    // Google not answering, a timeout, or a body that was not a place.
     console.error('Venue details upstream failure:', out.message);
     return { status: 500, error: 'That venue is not loading right now. Try again in a moment.' };
   }
   const p = out.place;
   const shown = (p.photos || []).slice(0, 5);
   const photos = shown.map(photo => photoUrl(photo.name, 600));
-  // One credit per photo, index for index, null where Google sent none. The
-  // sheet draws the credit of whichever photo is on screen.
+  // Index for index, null where Google sent none.
   const photoAttributions = shown.map(photo => photoCredit(photo));
 
   return {
@@ -1258,11 +1145,8 @@ function shapeDetails(out) {
         location: p.location || null,
         google_maps_url: p.googleMapsUri || null,
         menu_url: null,
-        // Same key the batch endpoint whitelists, same nullability. See the
-        // field mask note above.
         utcOffsetMinutes: p.utcOffsetMinutes != null ? p.utcOffsetMinutes : null,
-        // And the zone, the same way. Null for a payload cached before the
-        // details mask asked for it.
+        // Null for an answer cached before the mask asked for it.
         timeZone: placeTimeZone(p),
       },
     },
@@ -1271,12 +1155,7 @@ function shapeDetails(out) {
 
 module.exports = router;
 
-// The heap half of the photo expiry, for the hourly timer in server.js that
-// already runs prunePhotoStore() for the Postgres half. Exported the way
-// routes/stories.js exports purgeExpiredStories, and for the same reason: an
-// expiry that has to happen whether or not anybody asks for a photo needs a
-// caller that is not a route. Until that timer calls it, the only thing that
-// empties L1 of expired bytes is a read of that exact key or a 32 MB cache.
+// For the hourly timer in server.js: a photo nobody asks for again still has to expire.
 module.exports.prunePhotoMemory = prunePhotoMemory;
 
 // Production code must never reset a spending counter.
@@ -1301,8 +1180,6 @@ module.exports.__test = {
   // Per-address misses, read without spending one.
   photoIpAddresses: () => [...photoIpHits.keys()],
   photoIpHitCount: (ip) => (photoIpHits.get(ip) || []).length,
-  // The two sized-against-something numbers and the constants they
-  // are sized against, so the inequalities are pinned from one source.
   VENUE_CACHE_MAX,
   VENUE_CACHE_LOW_WATER,
   PHOTO_MISS_PER_IP_HOURLY,
@@ -1334,13 +1211,11 @@ module.exports.__test = {
   fetchPhotoOnce,
 };
 
-// A photo through the route's own path, for callers in this process that want one cached before
-// somebody asks for it.
+// For callers in this process that want one cached early.
 module.exports.warmPhoto = (photoRef, maxWidth, req) =>
   photoFlight(photoRef, maxWidth, photoCacheKey(photoRef, maxWidth), req);
 
-// What the photo proxy has spent, for the admin cost panel. The shared Places ledger is charged
-// before this one, so it can overcount photos; this one cannot.
+// The shared Places ledger is charged first and can overcount photos; this cannot.
 module.exports.photoProxyStatus = () => photoSpendStatus();
 module.exports.photoBudgetLimits = {
   budgetUsdPerYear: PHOTO_BUDGET_USD_PER_YEAR,
