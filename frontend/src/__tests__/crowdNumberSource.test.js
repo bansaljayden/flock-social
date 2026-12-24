@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  numberSourcePhrase, hourlySourcePhrase, stripRowMethod, demoNoteLead, hourlyTypicalOnly,
+  numberSourcePhrase, hourlySourcePhrase, stripRowMethod, demoNoteLead, hourlyTypicalWords,
 } = require('../lib/crowd');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
@@ -152,9 +152,6 @@ test('every surface that credits the crowd model reads the number source first',
 
   const insights = read('components/VenueInsightCards.js');
   const dashboard = read('screens/VenueDashboard.js');
-  const HELPER = /const hourlyTypicalWords = \(bars, modelVersion\) => \{\s*const phrase = hourlySourcePhrase\(bars\);\s*if \(phrase === null\) return modelVersion \? null : 'typical for your category';\s*if \(hourlyTypicalOnly\(bars\)\) return 'typical for your category';\s*return \/what is typical\/\.test\(phrase\) \? 'some hours typical for your category' : null;/;
-  expect(insights).toMatch(HELPER);
-  expect(dashboard).toMatch(HELPER);
   expect(insights).toMatch(/`Today hour by hour \(\$\{hourlyTypicalWords\(hourly, intel\?\.model\) \|\| 'projected'\}\)`/);
   expect(dashboard).toMatch(/`Today, hour by hour \(\$\{hourlyTypicalWords\(venueIntel\.todayHourly, venueIntel\.model\) \|\| 'projected'\}\)`/);
   // Every phrase that names an hour not measured here says "what is typical",
@@ -330,12 +327,13 @@ describe('the category table\'s number is typical for this kind of place, never 
     // An hour the rule engine made beside them is typical for a venue like
     // this too, so the same words are true of every bar.
     expect(hourlySourcePhrase([rule, typical, typical])).toBe(words);
-    expect(hourlyTypicalOnly([typical, typical])).toBe(true);
-    expect(hourlyTypicalOnly([rule, typical])).toBe(true);
+    expect(hourlyTypicalWords([typical, typical], 'v')).toBe('typical for your category');
+    expect(hourlyTypicalWords([rule, typical], 'v')).toBe('typical for your category');
     expect(hourlySourcePhrase([typical])).not.toMatch(NOT_THIS_VENUE);
     // With no category bar and no other source, the chart keeps its old caption.
     expect(hourlySourcePhrase([rule, rule])).toBeNull();
-    expect(hourlyTypicalOnly([rule, rule])).toBe(false);
+    expect(hourlyTypicalWords([rule, rule], 'v')).toBeNull();
+    expect(hourlyTypicalWords([rule, rule], null)).toBe('typical for your category');
   });
 
   test('beside bars measured at this venue its hours take the not-measured-here words, and the chart is not typical-only', () => {
@@ -345,9 +343,9 @@ describe('the category table\'s number is typical for this kind of place, never 
       .toBe("this venue's usual pattern, and in hours not measured here yet, what is typical for a venue like yours");
     expect(hourlySourcePhrase([pattern, typical], { reader: 'visitor' }))
       .toBe("this venue's usual pattern, and in hours not measured there yet, what is typical for a venue like this one");
-    expect(hourlyTypicalOnly([pattern, typical])).toBe(false);
-    expect(hourlyTypicalOnly([pattern])).toBe(false);
-    expect(hourlyTypicalOnly(null)).toBe(false);
+    expect(hourlyTypicalWords([pattern, typical], 'v')).toBe('some hours typical for your category');
+    expect(hourlyTypicalWords([pattern], 'v')).toBeNull();
+    expect(hourlyTypicalWords(null, 'v')).toBeNull();
   });
 });
 

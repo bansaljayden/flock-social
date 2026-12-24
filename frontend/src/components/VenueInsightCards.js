@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BirdNote, WARM_BIRD } from './ui/BirdieBird';
-import { hourlySourcePhrase, hourlyTypicalOnly } from '../lib/crowd';
+import { hourlyTypicalWords } from '../lib/crowd';
 import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 
@@ -10,7 +10,7 @@ import { isNativeShell } from '../lib/nativeShell';
 // unbranded. Every user-facing use goes through this constant.
 const FEATURE_NAME = 'Roost';
 
-const CARD_STYLE = {
+export const CARD_STYLE = {
   backgroundColor: 'var(--bg-card-solid)',
   borderRadius: 'var(--r-md)',
   padding: '12px',
@@ -21,15 +21,6 @@ const CARD_STYLE = {
 // The scrubber's hourly strip draws a score of 100 at 40px, so 40 is the smallest well no
 // hour can overflow.
 const HOUR_BAR_WELL_PX = 40;
-
-// Whether the hourly strip's bars are this venue's, for its title: null for the venue's
-// own estimates (titled projected), else what is typical for its category.
-const hourlyTypicalWords = (bars, modelVersion) => {
-  const phrase = hourlySourcePhrase(bars);
-  if (phrase === null) return modelVersion ? null : 'typical for your category';
-  if (hourlyTypicalOnly(bars)) return 'typical for your category';
-  return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
-};
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 

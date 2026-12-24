@@ -4,8 +4,8 @@ import { BirdieStill, BirdNote, BIRDIE, WARM_BIRD } from '../components/ui/Birdi
 import Icons from '../components/ui/Icons';
 import VenueInsightCards, { clearAdvisorCards } from '../components/VenueInsightCards';
 import VenueAdvisorChat from '../components/VenueAdvisorChat';
-import { hourlySourcePhrase, hourlyTypicalOnly, stripRowMethod } from '../lib/crowd';
-import VenueBillingControl, { VenueBillingStatus, roostPlanPriceLabel } from '../components/venue/VenueBillingControl';
+import { hourlyTypicalWords, stripRowMethod } from '../lib/crowd';
+import VenueBillingControl, { longDate, VenueBillingStatus, roostPlanPriceLabel } from '../components/venue/VenueBillingControl';
 // The Flux sensor's table zones, on a tab of their own.
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 // A build that does not sell on the web (REACT_APP_PURCHASES off, or iap, the App Store build) has
@@ -63,14 +63,6 @@ const QR_INK = '#1e293b';
 
 // An hour label from the forecast ("12 AM") as the owner reads it in a sentence.
 const spokenHourLabel = (label) => (label === '12 AM' ? 'midnight' : label === '12 PM' ? 'noon' : label);
-
-// Whether an hourly chart's bars are this venue's, said in the chart's title.
-const hourlyTypicalWords = (bars, modelVersion) => {
-  const phrase = hourlySourcePhrase(bars);
-  if (phrase === null) return modelVersion ? null : 'typical for your category';
-  if (hourlyTypicalOnly(bars)) return 'typical for your category';
-  return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
-};
 
 // When an incoming group is coming, from the row's event_time.
 const incomingWhen = (iso) => {
@@ -149,13 +141,6 @@ export function runningRoostPlan(profile, status) {
   return null;
 }
 
-function planDate(iso) {
-  const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime())
-    ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-    : null;
-}
-
 // The two lines the Subscription card shows for a Stripe plan: what it is,
 // and the date that matters. A trial names the day it is charged, a renewing
 // plan the day it renews, and a plan set to end the day it ends. Inside the
@@ -163,7 +148,7 @@ function planDate(iso) {
 // a card problem goes to the email route, like changing or cancelling.
 export function stripePlanLines(plan, { native = false } = {}) {
   if (!plan) return { line: 'Billed through Stripe.', date: null };
-  const ends = planDate(plan.cancelAt);
+  const ends = longDate(plan.cancelAt);
   if (ends) {
     return {
       line: plan.status === 'trialing' ? 'On the free trial. It ends without a charge.' : 'Billed through Stripe. Set to end, so nothing more is charged.',
@@ -171,7 +156,7 @@ export function stripePlanLines(plan, { native = false } = {}) {
     };
   }
   if (plan.status === 'trialing') {
-    const charge = planDate(plan.trialEnd);
+    const charge = longDate(plan.trialEnd);
     return { line: 'On the free trial.', date: charge ? `First charge on ${charge}` : null };
   }
   if (plan.status === 'past_due' || plan.status === 'unpaid') {
@@ -182,7 +167,7 @@ export function stripePlanLines(plan, { native = false } = {}) {
       date: null,
     };
   }
-  const renews = planDate(plan.currentPeriodEnd);
+  const renews = longDate(plan.currentPeriodEnd);
   return { line: 'Billed through Stripe.', date: renews ? `Renews on ${renews}` : null };
 }
 
@@ -191,13 +176,13 @@ export function roostPlanDateLine({ profile, plan, endsAt }) {
   const inWindow = profile?.tier_notice_window === true;
   if (plan) {
     if (inWindow && !plan.cancelAt) {
-      const first = planDate(plan.trialEnd || plan.currentPeriodEnd);
+      const first = longDate(plan.trialEnd || plan.currentPeriodEnd);
       if (first) return `First charge on ${first}`;
     }
     const { date } = stripePlanLines(plan);
     if (date) return date;
   }
-  const shown = planDate(inWindow ? profile?.tier_notice_until : endsAt);
+  const shown = longDate(inWindow ? profile?.tier_notice_until : endsAt);
   if (shown) return `Runs until ${shown}`;
   return inWindow ? 'We will email you at least 30 days before this changes' : 'No end date';
 }

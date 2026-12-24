@@ -5,20 +5,13 @@ import Icons from './ui/Icons';
 import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 import { landingTop, awayFromEnd } from '../lib/threadLanding';
+import { CARD_STYLE } from './VenueInsightCards';
 
 // Roost, the chat half of the venue advisor: a Q&A thread on the venue dashboard, below
 // the insight cards.
 
 const ADVISOR_NAME = 'Roost';
 const BLOCK_TITLE = 'Ask a question';
-
-const CARD_STYLE = {
-  backgroundColor: 'var(--bg-card-solid)',
-  borderRadius: 'var(--r-md)',
-  padding: '12px',
-  marginBottom: '12px',
-  boxShadow: 'var(--card-shadow-sm)',
-};
 
 const CHIP_STYLE = {
   display: 'inline-block',
