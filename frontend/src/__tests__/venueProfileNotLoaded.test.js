@@ -136,17 +136,18 @@ test('a profile that came without its plan: Analytics offers the retry, and Sett
 });
 
 /* The read itself, lifted from App.js and run against a server that answers as told. */
-function opened(answer, { role = 'venue_owner', stillOpen = true, editing = {} } = {}) {
+function opened(answer, { role = 'venue_owner', stillOpen = true, editing = {}, hasEvents = false } = {}) {
   const at = APP.indexOf('  // Load venue profile + all dashboard data when entering');
   const end = APP.indexOf('  }, [currentScreen, venueDashProfileLoaded, venueProfileAsk]);', at);
   const body = APP.slice(APP.indexOf('{\n', at) + 1, end);
   const none = APP.match(/const venueReadSaysNone = (.+);\n/)[1];
-  const state = { loaded: false, failed: null, onboarding: false, profile: null, errors: {}, info: { name: '', address: '', phone: '' }, hours: [], saves: [] };
+  const state = { tab: 'analytics', loaded: false, failed: null, onboarding: false, profile: null, errors: {}, info: { name: '', address: '', phone: '' }, hours: [], saves: [] };
   const set = (key) => (v) => { state[key] = typeof v === 'function' ? v(state[key]) : v; };
   const list = jest.fn(async () => true);
   const scope = {
     currentScreen: 'venueDashboard', venueDashProfileLoaded: false,
-    venueProfileReadRef: { current: 0 }, venueEditingRef: { current: editing }, venueDashOpenRef: { current: stillOpen }, venueFirstTabRef: { current: false }, setVenueTab: () => {},
+    venueProfileReadRef: { current: 0 }, venueEditingRef: { current: editing }, venueDashOpenRef: { current: stillOpen }, venueFirstTabRef: { current: false }, setVenueTab: set('tab'),
+    venueHasEvents: async () => hasEvents,
     authUser: { role }, venueOnboardingData: {},
     venueReadSaysNone: new Function(`return ${none};`)(),
     getVenueProfile: answer,
@@ -203,6 +204,15 @@ test('a profile with no plan in it counts as failed, and one with a plan does no
   expect(noPlan.state).toMatchObject({ failed: true, loaded: true });
   expect(whole.state).toMatchObject({ failed: false, loaded: true, errors: {} });
   expect(whole.list).toHaveBeenCalledTimes(4);
+});
+
+test('a free owner lands on the events already on their page, or on promotions; Roost stays on analytics', async () => {
+  const free = async () => ({ ...PROFILE, tier: 'free' });
+  const some = opened(free, { hasEvents: true });
+  const none = opened(free);
+  const roost = opened(async () => ({ ...PROFILE, tier: 'pro' }), { hasEvents: true });
+  await answers();
+  expect([some.state.tab, none.state.tab, roost.state.tab]).toEqual(['events', 'promotions', 'analytics']);
 });
 
 test('an answer that lands while the owner is typing leaves the open editor alone', async () => {

@@ -47,7 +47,7 @@ describe('the date is a date', () => {
     type('Event title', 'Live jazz');
     expect(create.disabled).toBe(true);
     pick(dayFromNow(4));
-    type('Event time', '9 PM');
+    type('Event time', '21:00');
     expect(create.disabled).toBe(false);
     await act(async () => { fireEvent.click(create); });
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -89,9 +89,47 @@ describe('an older event, typed as words', () => {
   test('a picked date replaces the words and puts the event on the card', async () => {
     const { onSave } = mount({ editing: OLD });
     pick(dayFromNow(3));
-    expect(screen.queryByText(/You wrote/)).toBeNull();
+    expect(screen.queryByText(/You wrote “this Friday”/)).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); });
     expect(onSave.mock.calls[0][0].date).toBe(dayFromNow(3));
+  });
+});
+
+describe('the time is a time', () => {
+  const day = () => dayFromNow(3);
+  const at = () => screen.getByLabelText('Event time');
+  const saved = async (onSave) => {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); });
+    return onSave.mock.calls[0][0].time;
+  };
+
+  test('picked off the clock, and kept the way the card and older phones say it', async () => {
+    const { onSave } = mount({ editing: { id: 9, title: 'Quiz', date: day(), time: '7:30 PM' } });
+    expect([at().getAttribute('type'), at().value]).toEqual(['time', '19:30']);
+    type('Event time', '18:00');
+    expect(at().value).toBe('18:00');
+    expect(await saved(onSave)).toBe('6 PM');
+  });
+
+  test('one kept as a clock time opens on it', () => {
+    mount({ editing: { id: 9, title: 'Quiz', date: day(), time: '20:00' } });
+    expect(at().value).toBe('20:00');
+  });
+
+  test('words typed before stay until a time is picked', async () => {
+    const { onSave } = mount({ editing: { id: 9, title: 'Quiz', date: day(), time: 'doors at 9' } });
+    expect(at().value).toBe('');
+    expect(screen.getByText('You wrote “doors at 9”. Pick when it starts so friends can make a plan for it.')).toBeTruthy();
+    expect(await saved(onSave)).toBe('doors at 9');
+  });
+
+  test('and picking one, or clearing it, replaces them', async () => {
+    const { onSave } = mount({ editing: { id: 9, title: 'Quiz', date: day(), time: 'doors at 9' } });
+    type('Event time', '21:00');
+    expect(screen.queryByText(/You wrote/)).toBeNull();
+    type('Event time', '');
+    expect(screen.queryByText(/You wrote/)).toBeNull();
+    expect(await saved(onSave)).toBe('');
   });
 });
 

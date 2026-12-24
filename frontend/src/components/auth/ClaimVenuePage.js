@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { openVenueInvite, signup, userMessage } from '../../services/api';
-import { rememberVenueIntent } from '../../services/venueIntent';
+import {
+  acceptVenueInvite, getCurrentUser, isLoggedIn, openVenueInvite, replaceSessionAtSignIn, signup, userMessage,
+} from '../../services/api';
+import { forgetVenueClaim, keepVenueClaim, rememberVenueIntent } from '../../services/venueIntent';
 import { eventWhenLine, weeklyWhenLine } from '../../lib/venueEvents';
+import WhenLoaded from '../../lib/whenLoaded';
 import AuthOpening from './AuthOpening';
-import AuthShell, { ageFromDob, AUTH, AuthError, AuthLabelRow, PasswordEye, returnGoesOn } from './AuthShell';
+import AuthShell, {
+  ageFromDob, AUTH, AuthError, AuthFieldError, AuthLabelRow, PasswordEye, returnGoesOn, useFormError,
+} from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import { withSupportAddress } from '../ui/SupportAddress';
 import Icons from '../ui/Icons';
@@ -11,6 +16,8 @@ import Icons from '../ui/Icons';
 /* A venue's own link, /claim#<token>, from the email Flock sent it (backend/services/venueInvites.js).
    Everything the set-up would ask is already known, so this asks for a person and a password. The
    token stays behind the #, which a browser sends to no server. */
+
+const loadSignIn = () => import(/* webpackChunkName: "claimsignin" */ './ClaimSignIn');
 
 // What the server mints. Found inside whatever a mail program made of the link's end.
 const TOKEN = /[1-9A-HJ-NP-Za-km-z]{22}/;
@@ -40,23 +47,57 @@ const StartsWith = ({ nights }) => (
   </section>
 );
 
-// The set-up with its search filled in, for an address the link was not sent to.
-const setUpPath = (invite, asked = '&setup=1') => `/app?venue=true${asked}${invite
+const FREE = [
+  'See the groups with you in their vote',
+  'Put a deal on your page',
+  'Answer your reviews',
+  'Get a QR code customers plan a visit from',
+];
+
+const FreeWithIt = ({ nights }) => (
+  <section aria-labelledby="claim-free" style={{ marginBottom: '22px' }}>
+    <h2 id="claim-free" className="auth-label" style={{ margin: 0 }}>Free with your account</h2>
+    <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
+      {[nights ? 'Change your nights, or take them off' : 'Post your events', ...FREE].map((line) => (
+        <li key={line} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: 'var(--t-body)', color: AUTH.cream }}>
+          <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0, color: AUTH.green }}>{Icons.check('currentColor', 16)}</span>
+          {line}
+        </li>
+      ))}
+    </ul>
+  </section>
+);
+
+const placeOf = (invite) => [invite.name, invite.town].filter(Boolean).join(', ');
+
+// The set-up with its search filled in, for an account the venue could not be given to here.
+const setUpPath = (invite, asked = '') => `/app?venue=true${asked}${invite
   ? `&find=${encodeURIComponent(`${invite.name} ${String(invite.town || '').split(',')[0]}`.trim().slice(0, 80))}` : ''}`;
+
+const signedInAs = async (email) => {
+  if (!isLoggedIn()) return false;
+  const me = await getCurrentUser().catch(() => null);
+  return String((me?.user || me)?.email || '').toLowerCase() === email.toLowerCase();
+};
 
 const ClaimVenuePage = () => {
   const [token, setToken] = useState(tokenHere);
   const [invite, setInvite] = useState(null);
-  // reading, then the server's word for the link (open, account, taken), over, or unreached.
+  // reading, then the server's word for the link (open, account, taken), other (for another address),
+  // busy (the account signed in to has a venue already), over, or unreached.
   const [view, setView] = useState('reading');
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [password, setPassword] = useState('');
   const [shown, setShown] = useState(false);
-  const [error, setError] = useState('');
+  const { error, setError, fail, problemAt, onChange } = useFormError();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => { document.title = 'Your venue on Flock'; }, []);
+  useEffect(() => {
+    replaceSessionAtSignIn(true);
+    return () => replaceSessionAtSignIn(false);
+  }, []);
 
   // A second link opened in this tab changes only what is after the #.
   useEffect(() => {
@@ -65,22 +106,44 @@ const ClaimVenuePage = () => {
     return () => window.removeEventListener('hashchange', follow);
   }, []);
 
+  // For somebody signed in: the link's venue becomes their account's. When it cannot yet, the set-up
+  // asks for it, and the link stays with them until their address is confirmed.
+  const takeUp = useCallback((found) => {
+    const say = (what) => { setInvite(found); setView(what); };
+    keepVenueClaim(token);
+    return acceptVenueInvite(token).then(
+      ({ opened }) => {
+        forgetVenueClaim();
+        if (opened) window.location.assign('/app?venue=true');
+        else say('busy');
+      },
+      (err) => {
+        if (err?.status === 409) { forgetVenueClaim(); say('taken'); return; }
+        rememberVenueIntent();
+        window.location.assign(setUpPath(found));
+      },
+    );
+  }, [token]);
+
   const read = useCallback(() => {
     let left = false;
     setView(token ? 'reading' : 'over');
     if (!token) return undefined;
     openVenueInvite(token).then(
-      (found) => { if (!left) { setInvite(found); setView(found.state); } },
+      async (found) => {
+        const theirs = found.state === 'taken' ? isLoggedIn() : found.state === 'account' && await signedInAs(found.email);
+        if (left) return;
+        if (theirs) { takeUp(found); return; }
+        // Kept, so the tab an emailed link opens ends on the venue too.
+        if (found.state !== 'taken') keepVenueClaim(token);
+        setInvite(found);
+        setView(found.state);
+      },
       (err) => { if (!left) setView(err?.status === 410 ? 'over' : 'unreached'); },
     );
     return () => { left = true; };
-  }, [token]);
+  }, [token, takeUp]);
   useEffect(() => read(), [read]);
-
-  const fail = (id, message) => {
-    setError(message);
-    document.getElementById(id)?.focus();
-  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -100,11 +163,12 @@ const ClaimVenuePage = () => {
     try {
       const { user } = await signup(name.trim(), invite.email, password, dob, { venue: true, venueInvite: token });
       if (user?.role === 'venue_owner') {
+        forgetVenueClaim();
         window.location.assign('/app?venue=true');
       } else {
         // The account was made and its listing was not, so the set-up asks for it.
         rememberVenueIntent();
-        window.location.assign(setUpPath(invite, ''));
+        window.location.assign(setUpPath(invite));
       }
     } catch (err) {
       setError(userMessage(err, 'That did not save. Try again in a moment.'));
@@ -119,20 +183,40 @@ const ClaimVenuePage = () => {
 
   if (view === 'reading') return <AuthOpening screen="claim" />;
 
+  if (view === 'account' || view === 'other') {
+    const another = view === 'other';
+    return (
+      <React.Suspense fallback={<AuthOpening screen="claim" />}>
+        <WhenLoaded key={view} load={loadSignIn} fallback={<AuthOpening screen="claim" />}>
+          {(SignIn) => (
+            <SignIn
+              startOnRegister={another}
+              initialEmail={another ? '' : invite.email}
+              onLoginSuccess={() => takeUp(invite)}
+              invited={another
+                ? { place: placeOf(invite), back: invite.state === 'open' && `Use ${invite.email}`, onBack: () => setView('open') }
+                : { place: placeOf(invite), note: `${invite.email} already has a Flock account.` }}
+            />
+          )}
+        </WhenLoaded>
+      </React.Suspense>
+    );
+  }
+
   const hero = (
     <>
       <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
       <h1 className="auth-h1">Your venue on Flock</h1>
-      {invite && <p className="auth-sub" style={{ maxWidth: 'none' }}>{[invite.name, invite.town].filter(Boolean).join(', ')}</p>}
+      {invite && <p className="auth-sub" style={{ maxWidth: 'none' }}>{placeOf(invite)}</p>}
     </>
   );
 
   if (view !== 'open') {
     const [words, label, go] = {
-      account: [`${invite?.email} already has a Flock account.`, 'Sign in', () => window.location.assign(setUpPath(invite, ''))],
       taken: [`${invite?.name} is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.`,
         'Sign in', () => window.location.assign('/app?venue=true')],
-      over: ['This link has expired, or part of it is missing.', 'Set up your venue', () => window.location.assign(setUpPath(null))],
+      busy: [`This account already has a venue on Flock, so ${invite?.name} needs one of its own.`, 'Use another email', () => { keepVenueClaim(token); setView('other'); }],
+      over: ['This link has expired, or part of it is missing.', 'Set up your venue', () => window.location.assign(setUpPath(null, '&setup=1'))],
       unreached: ['Flock could not be reached.', 'Try again', read],
     }[view] || [];
     return (
@@ -147,22 +231,24 @@ const ClaimVenuePage = () => {
       hero={hero}
       actions={(
         <button type="submit" form="claim-form" className="auth-primary" disabled={saving} aria-busy={saving || undefined}>
-          {saving ? 'Setting up…' : 'Put us on Flock'}
+          {saving ? 'Setting up…' : 'Claim our page'}
         </button>
       )}
     >
       <form
         id="claim-form"
         onSubmit={submit}
+        onChange={onChange}
         onKeyDown={(e) => returnGoesOn(e, ['claim-name', 'claim-year', 'claim-password'])}
         noValidate
       >
         {invite.nights?.length > 0 && <StartsWith nights={invite.nights} />}
+        <FreeWithIt nights={invite.nights?.length > 0} />
         <AuthError>{error}</AuthError>
         <div className="auth-field-row">
           <AuthLabelRow>
             <label className="auth-label" htmlFor="claim-email">Email</label>
-            <a className="auth-link hit44" href={setUpPath(invite)}>Use another one</a>
+            <button type="button" className="auth-link hit44" onClick={() => setView('other')}>Use another one</button>
           </AuthLabelRow>
           <input
             id="claim-email"
@@ -186,8 +272,11 @@ const ClaimVenuePage = () => {
             autoComplete="name"
             enterKeyHint="next"
             maxLength={255}
+            aria-invalid={problemAt('claim-name') ? true : undefined}
+            aria-describedby={problemAt('claim-name') ? 'claim-name-problem' : undefined}
             required
           />
+          <AuthFieldError id="claim-name-problem">{problemAt('claim-name')}</AuthFieldError>
         </div>
         <BirthYearField
           id="claim-year"
@@ -195,6 +284,7 @@ const ClaimVenuePage = () => {
           value={birthYear}
           onChange={setBirthYear}
           hint="Yours, not the venue's. We use it to check your age."
+          problem={problemAt('claim-year')}
         />
         <div className="auth-field-row">
           <label className="auth-label" htmlFor="claim-password">Choose a password</label>
@@ -209,11 +299,13 @@ const ClaimVenuePage = () => {
               placeholder="At least 8 characters"
               autoComplete="new-password"
               enterKeyHint="go"
-              aria-describedby="claim-password-rules"
+              aria-invalid={problemAt('claim-password') ? true : undefined}
+              aria-describedby={problemAt('claim-password') ? 'claim-password-problem claim-password-rules' : 'claim-password-rules'}
               required
             />
             <PasswordEye shown={shown} onToggle={() => setShown(!shown)} />
           </div>
+          <AuthFieldError id="claim-password-problem">{problemAt('claim-password')}</AuthFieldError>
           <ul id="claim-password-rules" aria-label="Password requirements" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '7px' }}>
             {PASSWORD_RULES.map(([label, met]) => {
               const ok = met(password);

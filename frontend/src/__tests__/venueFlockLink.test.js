@@ -12,6 +12,8 @@ jest.mock('qrcode.react', () => ({
     return require('react').createElement('svg', { 'data-testid': 'qr', 'aria-label': props.title });
   },
 }));
+const mockSaved = jest.fn();
+jest.mock('../lib/qrImage', () => ({ ...jest.requireActual('../lib/qrImage'), qrCardFile: async () => ({}), saveQrFile: (...a) => mockSaved(...a) }));
 jest.mock('../services/api', () => ({
   getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
   startVenueCheckout: jest.fn(),
@@ -111,7 +113,34 @@ describe("a claimed venue's plan-a-visit link", () => {
   test('the QR code has a Save button under it', async () => {
     dashboard();
     await settle();
-    expect(screen.getByRole('button', { name: 'Save QR code' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save QR code to print' })).toBeTruthy();
+  });
+
+  test('a saved card says where it went, and a shared one does not', async () => {
+    for (const [how, said] of [['saved', [['Saved to your downloads']]], ['shared', []]]) {
+      mockSaved.mockResolvedValueOnce(how);
+      const { unmount, props } = dashboard();
+      await settle();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save QR code to print' })); });
+      expect(props.showToast.mock.calls).toEqual(said);
+      unmount();
+    }
+  });
+
+  test('says the page has no name yet only while that is so', async () => {
+    const LINE = 'The page shows your name once your venue is verified.';
+    const waiting = { venueProfile: { business_name: 'Hoppers', verification_status: 'pending', google_place_id: PLACE } };
+    const real = global.fetch;
+    for (const [over, ok, shown] of [[waiting, false, true], [waiting, true, false], [undefined, false, false]]) {
+      global.fetch = jest.fn(async () => ({ ok, json: async () => ({ name: 'Hoppers', events: [] }) }));
+      const { unmount } = dashboard(over);
+      await settle();
+      await settle();
+      expect(screen.queryByText(LINE) !== null).toBe(shown);
+      expect(global.fetch).toHaveBeenCalledTimes(over ? 1 : 0);
+      unmount();
+    }
+    global.fetch = real;
   });
 
   test('the place id from onboarding stands in while the profile has none', async () => {

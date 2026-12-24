@@ -56,7 +56,7 @@ export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = 
 };
 
 // "20:00" reads "8 PM", like every other time in the app.
-const timeShown = (time) => {
+export const timeShown = (time) => {
   const typed = typeof time === 'string' ? time.trim() : '';
   return (/^\d{2}:\d{2}$/.test(typed) && choiceOfClock(typed)) || typed;
 };

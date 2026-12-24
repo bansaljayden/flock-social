@@ -168,7 +168,7 @@ describe('no prop is a copy of something that moves', () => {
 
 /** The platform names the screens are allowed to reach for. */
 const PLATFORM_GLOBALS = new Set([
-  'Array', 'Blob', 'Boolean', 'Date', 'Error', 'File', 'FileReader', 'Infinity',
+  'AbortController', 'Array', 'Blob', 'Boolean', 'Date', 'Error', 'File', 'FileReader', 'Infinity',
   'Intl', 'JSON', 'Map', 'Math', 'NaN', 'Number', 'Object', 'Promise', 'RegExp',
   'Set', 'String', 'Symbol', 'URL', 'URLSearchParams', 'WeakMap', 'WeakSet',
   'cancelAnimationFrame', 'clearInterval', 'clearTimeout', 'console',

@@ -12,7 +12,7 @@ import {
   stopAccountAnalytics,
 } from './analyticsConsent';
 import { lsGet, lsSet, lsRemove } from '../lib/storage';
-import { hasVenueIntent } from './venueIntent';
+import { forgetVenueClaim, hasVenueIntent, keepVenueClaim, venueClaim } from './venueIntent';
 // Which sign-in a token belongs to (lib/sessionIdentity.js): a renewal keeps
 // it, a sign-out or an account switch does not.
 import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
@@ -361,9 +361,19 @@ function refuseIfAccountMoved(token = getToken()) {
   throw accountSwitchedError();
 }
 
+// A venue's own link can be opened where somebody else is signed in, and what they kept here is
+// theirs. Its page turns this on, and signing in there takes their place.
+let signInReplaces = false;
+export const replaceSessionAtSignIn = (on) => { signInReplaces = on; };
+
 // What a sign-in, a sign-up and a password change answer with, stored as one
 // thing: the access token and the refresh credential that renews it.
 function storeSession(data) {
+  if (signInReplaces && getToken()) {
+    const claim = venueClaim();
+    clearLocalSession();
+    if (claim) keepVenueClaim(claim);
+  }
   setToken(data.token);
   setRefreshToken(data && data.refreshToken);
   endedSessionToken = null;
@@ -1173,8 +1183,6 @@ export async function signup(name, email, password, dateOfBirth, { venue = false
     if (authFailureIsRecordable(err)) track('signup_failed', { method: 'email', reason: authFailureReason(err) });
     throw err;
   }
-  // A venue's own link can be opened where somebody else is signed in, and what they kept here is theirs.
-  if (venueInvite && getToken()) clearLocalSession();
   storeSession(data);
   // Before the confirm email: the tab its link opens has none of this tab's own storage.
   bindPlanPlace(data && data.user && data.user.id);
@@ -1186,6 +1194,13 @@ export async function signup(name, email, password, dateOfBirth, { venue = false
 // The venue a link of its own opens, as { state, name, town, email } (backend/services/venueInvites.js).
 export async function openVenueInvite(token) {
   return request('/api/auth/venue-invite', { method: 'POST', body: JSON.stringify({ token }) });
+}
+
+// The same link, for the account that is signed in: its venue becomes theirs.
+export async function acceptVenueInvite(token) {
+  return request('/api/auth/accept-venue-invite', {
+    method: 'POST', changes: ['venueProfile', 'venueEvents'], body: JSON.stringify({ token }),
+  });
 }
 
 // Add report/block helpers next to the auth client so they share the request() wrapper.
@@ -1665,7 +1680,14 @@ export async function createVenueProfile(data) {
   return created;
 }
 
+// A venue's own link kept from its page (services/venueIntent.js) is taken up before the first read.
 export async function getVenueProfile() {
+  const claim = venueClaim();
+  if (claim) {
+    await acceptVenueInvite(claim).then(forgetVenueClaim, (err) => {
+      if (err?.status === 409 || err?.status === 410) forgetVenueClaim();
+    });
+  }
   return readList('venueProfile', '/api/venue-profile');
 }
 

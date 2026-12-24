@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 import { isNativeShell } from '../../lib/nativeShell';
 import { pendingInvite } from '../../services/inviteHandoff';
@@ -81,6 +81,26 @@ export const AuthError = ({ children }) => {
     ? <div className="auth-error" role="alert" tabIndex={-1} ref={ref}>{children}</div>
     : null;
 };
+
+/* A form's one message: beside the field it is about when it is about one (AuthFieldError), until
+   that field changes, else in the box on top. `onChange` goes on the form. */
+export const useFormError = () => {
+  const [said, setSaid] = useState({ text: '', field: '' });
+  const setError = useCallback((text) => setSaid({ text: text || '', field: '' }), []);
+  const fail = useCallback((field, text) => {
+    setSaid({ text, field });
+    document.getElementById(field)?.focus();
+  }, []);
+  const onChange = useCallback((e) => {
+    const { id } = e.target;
+    setSaid((was) => (was.field && was.field === id ? { text: '', field: '' } : was));
+  }, []);
+  return { error: said.field ? '' : said.text, setError, fail, problemAt: (id) => (said.field === id ? said.text : ''), onChange };
+};
+
+export const AuthFieldError = ({ id, children }) => (
+  children ? <p className="auth-field-error" id={id} role="alert">{children}</p> : null
+);
 
 /* The good-news counterpart to AuthError. */
 export const AuthNotice = ({ children }) => (
@@ -181,6 +201,8 @@ const AUTH_CSS = `
 }
 .auth-field[type="date"] { color-scheme: dark; }
 .auth-field[type="date"]:invalid { color: #9a978a !important; }
+.auth-field[aria-invalid="true"] { border-color: ${AUTH.red}; }
+.auth-field-error { margin: 7px 2px 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: ${AUTH.red}; }
 .auth-hint { margin: 7px 2px 0; font-size: 12.5px; line-height: 1.45; color: ${AUTH.cream2}; }
 
 .auth-pw-wrap { position: relative; }

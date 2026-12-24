@@ -79,7 +79,7 @@ import { socketRefusalToShow } from './lib/socketRefusals';
 import { sosFailure } from './lib/sosFailure';
 import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
 import { readPlanDraft, writePlanDraft } from './lib/planDraft';
-import { resolveEventTime } from './lib/planTime';
+import { choiceOfClock, clockOfChoice, resolveEventTime } from './lib/planTime';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 import { trackScreenView, trackLocationError, trackEmailVerified, trackFlockMessageSent, trackDmSent, getEntitlements, getVenueIntelligence, getVenueStrip, getFlockVotes, voteForVenue, clearVenueVote, getBlockedUsers, unblockUser, blockUser, saveFlockVenue, setFlockStatus, setFlockEventTime, getUserCard, getFlockHistory, rerunFlock, getProStatus, confirmProCheckout, confirmVenueCheckout, syncProFromStore } from './services/api';
@@ -94,7 +94,7 @@ import { readVenueBillingReturn, settleVenueCheckout } from './lib/venueBillingR
 // asks. Here it keeps Roost's price off every screen inside the app.
 import { isNativeShell } from './lib/nativeShell';
 import { DRINK_DEAL_LINE_PROMO, DRINK_EVENT_LINE } from './lib/drinkDeals';
-import { parseEventDay, eventPickerBounds, planDayChoice } from './lib/venueEvents';
+import { parseEventDay, eventPickerBounds, planDayChoice, timeShown } from './lib/venueEvents';
 import { hoursForVenue } from './lib/planHours';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, splitPromoChoice, joinPromoChoice } from './lib/promoChoice';
 import { MotionConfig, LazyMotion } from 'framer-motion';
@@ -2929,14 +2929,22 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
   );
 });
 
+// Whether the venue has events of its own. Waited for a moment only: the dashboard opens either way.
+const venueHasEvents = () => Promise.race([
+  getVenueEvents().then((d) => (d?.events || []).length > 0, () => false),
+  new Promise((resolve) => setTimeout(resolve, 1500, false)),
+]);
+
 export const EventModal = React.memo(function EventModal({ editing, onSave, onCancel, colors, category }) {
   const words = venueWords(category);
   // A date on the calendar, not a sentence: typed text cannot be put in order or retired. An older
   // event's typed date shows under the picker and is replaced only once a date is picked.
   const storedDate = editing ? String(editing.date || editing.event_date || '').trim() : '';
   const legacyDate = storedDate && !parseEventDay(storedDate) ? storedDate : '';
+  // Its typed time ("doors at 9") too, which is sent back as it was until one is picked.
+  const storedTime = editing ? timeShown(editing.time || editing.event_time) : '';
   const [form, setForm] = React.useState(() => editing
-    ? { title: editing.title || '', date: legacyDate ? '' : storedDate, time: editing.time || editing.event_time || '', capacity: (editing.capacity || '').toString(), weekly: editing.weekly === true }
+    ? { title: editing.title || '', date: legacyDate ? '' : storedDate, time: storedTime, capacity: (editing.capacity || '').toString(), weekly: editing.weekly === true }
     : { title: '', date: '', time: '', capacity: '', weekly: false });
   const [dateTouched, setDateTouched] = React.useState(false);
   const [saving, save] = useSaveInFlight(onSave);
@@ -2957,6 +2965,7 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
   // A new event needs its date, and so does an edit of one that has a calendar date
   // already. One that repeats every week is on its first date's weekday.
   const dateRequired = !editing || (!!storedDate && !legacyDate) || form.weekly;
+  const typedTime = form.time && !clockOfChoice(form.time) ? form.time : '';
   const canSave = !saving && !!form.title.trim() && !dateProblem && (!dateRequired || !!form.date);
   // undefined leaves the stored date alone (PUT /events keeps a field the edit
   // does not send), which is what an untouched older date needs.
@@ -2988,7 +2997,8 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
             <span style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-primary)' }}>Every week</span>
             <Toggle on={form.weekly} onChange={() => setForm(f => ({ ...f, weekly: !f.weekly }))} label="Every week" /></div>
           <div><label style={label} htmlFor="event-time">Time</label>
-            <input id="event-time" aria-label="Event time" type="text" maxLength={40} value={form.time} onChange={(e) => setForm(f => ({ ...f, time: e.target.value }))} placeholder={words.eventTime} style={input} /></div>
+            <input id="event-time" aria-label="Event time" type="time" value={clockOfChoice(form.time)} onChange={(e) => { const time = choiceOfClock(e.target.value) || ''; setForm(f => ({ ...f, time })); }} style={input} aria-describedby={typedTime ? 'event-time-note' : undefined} />
+            {typedTime && <p id="event-time-note" style={note}>{`You wrote “${typedTime}”. Pick when it starts so friends can make a plan for it.`}</p>}</div>
           <div><label style={label} htmlFor="event-capacity">Capacity</label>
             <input id="event-capacity" aria-label="Capacity" type="number" value={form.capacity} onChange={(e) => setForm(f => ({ ...f, capacity: e.target.value }))} placeholder="e.g., 60" style={input} /></div>
         </div>
@@ -3605,6 +3615,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // Check if venue profile already exists — skip onboarding if so
       const gen = venueRouteGenRef.current;
       getVenueProfile().then(p => {
+        // That read may have made this account an owner's (a venue's own link, services/venueIntent.js).
+        if (p && p.business_name && authUser?.role === 'user') patchSessionUser({ role: 'venue_owner' });
         // A screen the launch already chose stays (launchChoseScreenRef), and
         // so does one the person chose since this read started.
         if (launchChoseScreenRef.current || gen !== venueRouteGenRef.current) return;
@@ -15439,6 +15451,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueListErrors((prev) => ((prev.promotions || prev.events || prev.reviews || prev.incomingFlocks || prev.incomingFlocksLocked)
         ? { promotions: false, events: false, reviews: false, incomingFlocks: false, incomingFlocksLocked: false, incomingFlocksUnverified: prev.incomingFlocksUnverified === true } : prev));
       getVenueProfile().then(async (p) => {
+        // Analytics is Roost's, so a free owner's first look is their own events, or with none
+        // the tab with things to do. Settled before anything is drawn.
+        const firstTab = p?.tier === 'free' && !venueFirstTabRef.current && await venueHasEvents() ? 'events' : 'promotions';
         // A later read (a reload asked for while this one was out) owns the
         // answer: this one may describe the plan from before the purchase.
         if (read !== venueProfileReadRef.current) return;
@@ -15456,10 +15471,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           if (p.tier && ['free', 'premium', 'pro'].includes(p.tier)) {
             setVenueTier(p.tier);
             setVenueTierKnown(true);
-            // Analytics is Roost's, so a free owner's first look is the tab with things to do.
             if (!venueFirstTabRef.current) {
               venueFirstTabRef.current = true;
-              if (p.tier === 'free') setVenueTab((tab) => (tab === 'analytics' ? 'promotions' : tab));
+              if (p.tier === 'free') setVenueTab((tab) => (tab === 'analytics' ? firstTab : tab));
             }
           }
           setVenueTierEndsAt(p.tier_expires_at || null);

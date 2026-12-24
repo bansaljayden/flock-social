@@ -77,7 +77,6 @@ describe('the words, a cafe beside a bar', () => {
     ['dealDescription', 'e.g., 10% off for groups of four', 'e.g., 50% off all appetizers'],
     ['dealTime', 'e.g., 2 to 4pm', 'e.g., 5 to 7pm'],
     ['eventTitle', 'e.g., Saturday Workshop', 'e.g., Live Jazz Night'],
-    ['eventTime', 'e.g., 2 PM', 'e.g., 9 PM'],
     ['opens', '9:00 AM', '4:00 PM'],
     ['closes', '5:00 PM', '11:00 PM'],
     ['planCompare', 'How your projected day compares to the venues around you', 'How your projected night compares to the venues around you'],
@@ -366,11 +365,9 @@ describe('the deal and event editors', () => {
   test('a cafe gets an afternoon workshop, a bar keeps its jazz night', () => {
     const cafe = render(<EventModal editing={null} category={CAFE} colors={colors} onSave={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByLabelText('Event title').getAttribute('placeholder')).toBe('e.g., Saturday Workshop');
-    expect(screen.getByLabelText('Event time').getAttribute('placeholder')).toBe('e.g., 2 PM');
     cafe.unmount();
     render(<EventModal editing={null} category={BAR} colors={colors} onSave={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByLabelText('Event title').getAttribute('placeholder')).toBe('e.g., Live Jazz Night');
-    expect(screen.getByLabelText('Event time').getAttribute('placeholder')).toBe('e.g., 9 PM');
   });
 });
 

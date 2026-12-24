@@ -45,7 +45,7 @@ const {
 const { lookupPoiPlace, normalizePoiName } = require('../services/poiPlaceResolver');
 const { placesOnFlockNear } = require('../services/venuesOnFlock');
 const { nightsNear } = require('../services/nightsNear');
-const { nightsOfOwners } = require('../services/listedNights');
+const { listedNightsAt, listedPlace, nightsOfOwners } = require('../services/listedNights');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 // The photo cache and the photo money, both durable, both in Postgres.
@@ -763,14 +763,15 @@ async function healDeadPhoto(deadRef, maxWidth, req) {
 
 // GET /api/venues/public-name/:placeId, before the sign-in gate: the name a venue goes by and what
 // is on there next, for the website's /plan/<place id> page, which a stranger opens from the venue's
-// QR code. Verified venues only, since an unchecked claim's name is the claimant's word. No Places
-// call. daytime and afternoon tell the start form which hours to offer; neither means the evening
-// ones. Nobody here has said their age, so an event about drinks is left out.
+// QR code. An unchecked claim's name is the claimant's word, so a place no verified account holds
+// goes by what flockcorp.com/tonight and /new-years-eve say of it, or by nothing. No Places call.
+// daytime and afternoon tell the start form which hours to offer; neither means the evening ones.
+// Nobody here has said their age, so an event about drinks is left out.
 const PUBLIC_EVENTS_MAX = 5;
+const forAnybody = (events) => events.filter((e) => !venueEventIsOver21(e)).slice(0, PUBLIC_EVENTS_MAX).map(({ id, ...shown }) => shown);
 const publicEvents = async (placeId) => {
   try {
-    const events = await upcomingVenueEvents(placeId);
-    return events.filter((e) => !venueEventIsOver21(e)).slice(0, PUBLIC_EVENTS_MAX).map(({ id, ...shown }) => shown);
+    return forAnybody(await upcomingVenueEvents(placeId));
   } catch (err) {
     console.error('Venue public events error:', err);
     return [];
@@ -792,10 +793,11 @@ router.get('/public-name/:placeId', async (req, res) => {
         LIMIT 1`,
       [placeId],
     );
-    const name = rows.length ? String(rows[0].business_name || '').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    const listed = rows.length === 0 && listedPlace(placeId);
+    const name = String((listed ? listed.name : rows[0]?.business_name) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!name) return res.status(404).json({ error: 'Not found' });
-    const kind = rows[0].category;
-    const events = await publicEvents(placeId);
+    const kind = rows[0]?.category;
+    const events = listed ? forAnybody(listedNightsAt(placeId)) : await publicEvents(placeId);
     return res.json({
       name,
       ...(DAYTIME_KINDS.has(kind) ? { daytime: true } : {}),

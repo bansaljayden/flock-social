@@ -7,6 +7,7 @@ const path = require('path');
 
 const ClaimVenuePage = require('../components/auth/ClaimVenuePage').default;
 const { scrubUrlTokens } = require('../lib/scrubUrlTokens');
+const api = require('../services/api');
 const { APP_ROUTES, OPENINGS } = require('../../scripts/build-cloudflare.js');
 
 const read = (...at) => fs.readFileSync(path.join(__dirname, '..', '..', ...at), 'utf8').replace(/\r\n/g, '\n');
@@ -34,16 +35,28 @@ const openAt = (hash) => {
 };
 
 beforeEach(() => {
+  // This tab is nobody's, as on a fresh load.
+  api.clearLocalSession();
   localStorage.clear();
   sessionStorage.clear();
   calls = [];
-  answers = { invite: () => json(200, LANES), signup: () => json(201, { token: session(9), refreshToken: 'r', user: { id: 9, role: 'venue_owner', email: LANES.email }, emailVerificationRequired: false }) };
+  answers = {
+    invite: () => json(200, LANES),
+    signup: () => json(201, { token: session(9), refreshToken: 'r', user: { id: 9, role: 'venue_owner', email: LANES.email }, emailVerificationRequired: false }),
+    login: () => json(200, { token: session(9), refreshToken: 'r', user: { id: 9, role: 'user', email: LANES.email } }),
+    accept: () => json(200, { verified: true, opened: true }),
+    me: () => json(401, { error: 'No' }),
+  };
   global.fetch = jest.fn(async (url, options = {}) => {
     const at = String(url).replace(/^https?:\/\/[^/]+/, '');
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push([at, body]);
     if (at === '/api/auth/venue-invite') return answers.invite(body);
     if (at === '/api/auth/signup') return answers.signup(body);
+    if (at === '/api/auth/login') return answers.login(body);
+    if (at === '/api/auth/me') return answers.me();
+    if (at === '/api/auth/accept-venue-invite') return answers.accept(body);
+    if (at === '/api/auth/reset-password/check') return answers.check();
     return json(200, {});
   });
 });
@@ -56,8 +69,11 @@ const fill = ({ name = 'Lou', year = '1980', password = 'Password1' } = {}) => {
   if (year) fireEvent.change(field('Year of birth'), { target: { value: year } });
   if (password) fireEvent.change(field('Choose a password'), { target: { value: password } });
 };
-const send = () => fireEvent.click(screen.getByRole('button', { name: 'Put us on Flock' }));
-const signups = () => calls.filter(([at]) => at === '/api/auth/signup').map(([, body]) => body);
+const send = () => fireEvent.click(screen.getByRole('button', { name: 'Claim our page' }));
+const sentTo = (path) => calls.filter(([at]) => at === path).map(([, body]) => body);
+const signups = () => sentTo('/api/auth/signup');
+const accepts = () => sentTo('/api/auth/accept-venue-invite');
+const kept = () => (localStorage.getItem('flock_venue_claim') || '').split(' ')[1];
 
 test('it says whose link it is, and asks for a person and a password and nothing about the venue', async () => {
   openAt(`#${TOKEN}`);
@@ -100,6 +116,22 @@ test('it shows the nights the account starts with, four at most, and no list wit
   expect(document.querySelector('#claim-nights')).toBeNull();
 });
 
+test('it says what a free account does, starting with the nights when there are some', async () => {
+  const free = () => [...document.querySelectorAll('section[aria-labelledby="claim-free"] li')].map((li) => li.textContent);
+  openAt(`#${TOKEN}`);
+  const { unmount } = render(<ClaimVenuePage />);
+  expect(await screen.findByRole('region', { name: 'Free with your account' })).toBeInTheDocument();
+  expect(free()).toEqual([
+    'Post your events', 'See the groups with you in their vote', 'Put a deal on your page', 'Answer your reviews',
+    'Get a QR code customers plan a visit from',
+  ]);
+  unmount();
+  answers.invite = () => json(200, { ...LANES, nights: [{ title: 'Trivia night', event_date: '2027-01-05', event_time: '7 PM', starts_at: '19:00', repeats_weekly: true }] });
+  render(<ClaimVenuePage />);
+  await screen.findByRole('region', { name: 'Free with your account' });
+  expect(free()[0]).toBe('Change your nights, or take them off');
+});
+
 test('one button makes the account and opens the dashboard', async () => {
   openAt(`#${TOKEN}`);
   render(<ClaimVenuePage />);
@@ -125,11 +157,20 @@ test('each thing missing is named and sends nothing', async () => {
     [{ name: '', year: '1980', password: '' }, 'Choose a password.'],
     [{ name: '', year: '', password: 'password' }, 'Your password is missing a requirement listed below it.'],
   ];
+  const about = [];
   for (const [words, said] of steps) {
     fill(words);
     send();
     expect(screen.getByRole('alert')).toHaveTextContent(said);
+    // Beside its field, which has the focus, so a phone stays where the thing to fix is.
+    const at = document.activeElement;
+    about.push(at.id);
+    expect([said, screen.getByRole('alert').closest('.auth-field-row').contains(at)]).toEqual([said, true]);
+    expect([at.getAttribute('aria-invalid'), at.getAttribute('aria-describedby').split(' ')[0]]).toEqual(['true', screen.getByRole('alert').id]);
   }
+  expect(about).toEqual(['claim-name', 'claim-year', 'claim-year', 'claim-year', 'claim-password', 'claim-password']);
+  fill({ name: '', year: '', password: 'Password1' });
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(signups()).toEqual([]);
 });
 
@@ -157,27 +198,117 @@ test('an account whose listing was not made goes on to the set-up, with its sear
   send();
   await waitFor(() => expect(assigned).toEqual(['/app?venue=true&find=Test%20Lanes%20Allentown']));
   expect(localStorage.getItem('flock_venue_intent')).toBe('1');
+  expect(kept()).toBe(TOKEN);
 });
 
-test('another address goes to the usual set-up with the venue looked up', async () => {
+test('another address signs up on the same page, and the venue follows it', async () => {
+  localStorage.setItem('flockToken', session(4));
+  localStorage.setItem('flock_plan_draft', 'theirs');
+  answers.signup = () => json(201, { token: session(9), refreshToken: 'r', user: { id: 9, role: 'user', email: 'lou@example.com' }, emailVerificationRequired: true });
   openAt(`#${TOKEN}`);
   render(<ClaimVenuePage />);
-  const other = await screen.findByRole('link', { name: 'Use another one' });
-  expect(other).toHaveAttribute('href', '/app?venue=true&setup=1&find=Test%20Lanes%20Allentown');
+  fireEvent.click(await screen.findByRole('button', { name: 'Use another one' }));
+  const mail = await screen.findByLabelText('Email');
+  expect([mail.value, mail.readOnly]).toEqual(['', false]);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your venue on Flock');
+  expect(screen.getByText('Test Lanes, Allentown, PA')).toBeInTheDocument();
+  // And back, to the address the link was mailed to.
+  fireEvent.click(screen.getByRole('button', { name: 'Use hello@testlanes.com' }));
+  expect(field('Email')).toHaveValue('hello@testlanes.com');
+  fireEvent.click(screen.getByRole('button', { name: 'Use another one' }));
+
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'lou@example.com' } });
+  fireEvent.change(field('Your name'), { target: { value: 'Lou' } });
+  fireEvent.change(field('Year of birth'), { target: { value: '1980' } });
+  fireEvent.change(document.getElementById('venue-password'), { target: { value: 'Password1' } });
+  fireEvent.click(document.querySelector('button[form="venue-form"]'));
+  expect(await screen.findByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument();
+  expect(signups()).toEqual([expect.objectContaining({ email: 'lou@example.com', venue: true })]);
+  expect(signups()[0].venue_invite).toBeUndefined();
+  // Whoever was signed in here before took their things with them, and the link is still kept.
+  expect([localStorage.getItem('flockToken'), localStorage.getItem('flock_plan_draft'), kept()]).toEqual([session(9), null, TOKEN]);
+
+  // Not confirmed yet, so the set-up asks for the venue and the link waits.
+  answers.accept = () => json(403, { error: 'Confirm your email address first.', emailVerificationRequired: true });
+  fireEvent.click(screen.getByRole('button', { name: /confirm later/ }));
+  await waitFor(() => expect(assigned).toEqual(['/app?venue=true&find=Test%20Lanes%20Allentown']));
+  expect([accepts(), kept(), localStorage.getItem('flock_venue_intent')]).toEqual([[{ token: TOKEN }], TOKEN, '1']);
 });
 
-test.each([
-  ['account', 'hello@testlanes.com already has a Flock account.', 'Sign in', '/app?venue=true&find=Test%20Lanes%20Allentown'],
-  ['taken', /^Test Lanes is already on Flock under another account\. If it is yours, email social@flockcorp\.com/, 'Sign in', '/app?venue=true'],
-])('a link whose venue is %s offers the way on', async (state, said, button, to) => {
-  answers.invite = () => json(200, { ...LANES, state });
+describe('an address that has an account already', () => {
+  beforeEach(() => { answers.invite = () => json(200, { ...LANES, state: 'account' }); });
+
+  test('signs in on the same page and has the venue', async () => {
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    expect(await screen.findByText('hello@testlanes.com already has a Flock account.')).toBeInTheDocument();
+    expect(field('Email')).toHaveValue('hello@testlanes.com');
+    expect(kept()).toBe(TOKEN);
+    fireEvent.change(document.getElementById('venue-password'), { target: { value: 'Password1' } });
+    fireEvent.click(document.querySelector('button[form="venue-form"]'));
+    await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+    expect(sentTo('/api/auth/login')).toEqual([expect.objectContaining({ email: 'hello@testlanes.com', password: 'Password1' })]);
+    expect([accepts(), kept()]).toEqual([[{ token: TOKEN }], undefined]);
+  });
+
+  test('and is signed in here goes straight on', async () => {
+    localStorage.setItem('flockToken', session(9));
+    answers.me = () => json(200, { user: { id: 9, email: 'Hello@TestLanes.com', role: 'user' } });
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+    expect(document.querySelector('input')).toBeNull();
+    expect(accepts()).toEqual([{ token: TOKEN }]);
+  });
+
+  test('is asked to sign in when somebody else is signed in here', async () => {
+    localStorage.setItem('flockToken', session(9));
+    answers.me = () => json(200, { user: { id: 9, email: 'somebody@example.com', role: 'user' } });
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    expect(await screen.findByText('hello@testlanes.com already has a Flock account.')).toBeInTheDocument();
+    expect([assigned, accepts()]).toEqual([[], []]);
+  });
+
+  test('and a venue already is told so, and can use another email', async () => {
+    localStorage.setItem('flockToken', session(9));
+    answers.me = () => json(200, { user: { id: 9, email: LANES.email, role: 'venue_owner' } });
+    answers.accept = () => json(200, { verified: false, opened: false });
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    expect(await screen.findByText('This account already has a venue on Flock, so Test Lanes needs one of its own.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another email' }));
+    expect(await screen.findByLabelText('Email')).toHaveValue('');
+    // Their address has an account, so there is no form of its own to go back to.
+    expect(screen.queryByRole('button', { name: /^Use hello/ })).toBeNull();
+    expect(kept()).toBe(TOKEN);
+  });
+});
+
+test('a venue another account holds says so, and its own account goes straight to it', async () => {
+  answers.invite = () => json(200, { ...LANES, state: 'taken' });
+  openAt(`#${TOKEN}`);
+  const { unmount } = render(<ClaimVenuePage />);
+  const said = /^Test Lanes is already on Flock under another account\. If it is yours, email social@flockcorp\.com/;
+  const line = async () => { await screen.findByRole('button', { name: 'Sign in' }); return screen.getByRole('status'); };
+  expect(await line()).toHaveTextContent(said);
+  expect(kept()).toBeUndefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect([assigned, accepts()]).toEqual([['/app?venue=true'], []]);
+  unmount();
+
+  localStorage.setItem('flockToken', session(9));
+  answers.accept = () => json(409, { error: 'That business is already on Flock under another account.' });
+  openAt(`#${TOKEN}`);
+  const second = render(<ClaimVenuePage />);
+  expect(await line()).toHaveTextContent(said);
+  expect([assigned, kept()]).toEqual([[], undefined]);
+  second.unmount();
+
+  answers.accept = () => json(200, { verified: true, opened: true });
   openAt(`#${TOKEN}`);
   render(<ClaimVenuePage />);
-  const line = await screen.findByRole('status');
-  await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeInTheDocument());
-  expect(line.isConnected ? line : screen.getByRole('status')).toHaveTextContent(said);
-  fireEvent.click(screen.getByRole('button', { name: button }));
-  expect(assigned).toEqual([to]);
+  await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
 });
 
 test('a link that is over, and one with its token cut off, lead to the set-up', async () => {
@@ -212,7 +343,7 @@ test('a sign-up whose answer was lost ends on the sign-in, not on the same form'
   await screen.findByText('Test Lanes, Allentown, PA');
   fill();
   send();
-  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  expect(await screen.findByText('hello@testlanes.com already has a Flock account.')).toBeInTheDocument();
   expect(assigned).toEqual([]);
 });
 
@@ -236,6 +367,70 @@ test('the token is found in whatever a mail program made of the link', async () 
     expect([hash, calls[0][1]]).toEqual([hash, { token: TOKEN }]);
     page.unmount();
   }
+});
+
+describe('a link kept from the page', () => {
+  const profileReads = () => calls.filter(([at]) => at === '/api/venue-profile').length;
+
+  test('is taken up when the owner reaches the app another way, once', async () => {
+    localStorage.setItem('flockToken', session(9));
+    localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+    await api.getVenueProfile();
+    expect([accepts(), profileReads(), kept()]).toEqual([[{ token: TOKEN }], 1, undefined]);
+    await api.getVenueProfile();
+    expect(accepts()).toHaveLength(1);
+  });
+
+  test.each([[403, true], [500, true], [409, false], [410, false]])('stays after a %s: %s', async (status, stays) => {
+    localStorage.setItem('flockToken', session(9));
+    localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+    answers.accept = () => json(status, { error: 'No' });
+    await api.getVenueProfile();
+    expect([profileReads(), kept() === TOKEN]).toEqual([1, stays]);
+  });
+
+  test('is over after a day', async () => {
+    localStorage.setItem('flockToken', session(9));
+    localStorage.setItem('flock_venue_claim', `${Date.now() - 25 * 60 * 60 * 1000} ${TOKEN}`);
+    await api.getVenueProfile();
+    expect(accepts()).toEqual([]);
+  });
+
+  test('survives a password reset asked for on the way, which ends on the venue sign-in', async () => {
+    const { PasswordResetPage } = require('../components/auth/PasswordReset');
+    const VenueSignIn = require('../components/auth/ClaimSignIn').default;
+    answers.invite = () => json(200, { ...LANES, state: 'account' });
+    openAt(`#${TOKEN}`);
+    const page = render(<ClaimVenuePage />);
+    await screen.findByText('hello@testlanes.com already has a Flock account.');
+    fireEvent.click(screen.getByRole('button', { name: /Forgot/ }));
+    fireEvent.click(document.querySelector('.auth-primary'));
+    await waitFor(() => expect(localStorage.getItem('flock_venue_intent')).toBe('1'));
+    expect(sentTo('/api/auth/forgot-password')).toEqual([{ email: 'hello@testlanes.com' }]);
+    page.unmount();
+
+    answers.check = () => json(200, { valid: true, email: 'hello@testlanes.com' });
+    localStorage.setItem('flock_plan_draft', 'old');
+    openAt(`#token=${'0a'.repeat(16)}.${'reset'.repeat(6)}`);
+    window.location.pathname = '/reset-password';
+    const reset = render(<PasswordResetPage />);
+    const typed = () => [...document.querySelectorAll('input:not([readonly])')];
+    await waitFor(() => expect(typed()).toHaveLength(2));
+    typed().forEach((el) => fireEvent.change(el, { target: { value: 'Password2' } }));
+    fireEvent.click(document.querySelector('.auth-primary'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    expect(assigned).toEqual(['/app?venue=true']);
+    expect([kept(), localStorage.getItem('flock_venue_intent'), localStorage.getItem('flock_plan_draft')]).toEqual([TOKEN, '1', null]);
+    reset.unmount();
+
+    render(<VenueSignIn />);
+    expect(await screen.findByText('Password updated. Sign in with the new one.')).toBeInTheDocument();
+    expect(field('Email')).toHaveValue('hello@testlanes.com');
+  });
+
+  test('makes the account an owner in the app that was already open', () => {
+    expect(read('src', 'App.js')).toMatch(/getVenueProfile\(\)\.then\(p => \{\n\s*\/\/[^\n]*\n\s*if \(p && p\.business_name && authUser\?\.role === 'user'\) patchSessionUser\(\{ role: 'venue_owner' \}\);/);
+  });
 });
 
 describe('on the site', () => {

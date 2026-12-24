@@ -149,7 +149,7 @@ describe('the page', () => {
     const src = read('src', 'website', 'StartPlan.js');
     expect(src).toContain("import { choiceOfClock, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';");
     expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';");
-    expect(read('src', 'App.js')).toContain("import { resolveEventTime } from './lib/planTime';");
+    expect(read('src', 'App.js')).toMatch(/^import \{ [\w, ]*\bresolveEventTime\b[\w, ]* \} from '\.\/lib\/planTime';/m);
     expect(read('src', 'App.js')).not.toMatch(/const resolveEventTime = /);
   });
 

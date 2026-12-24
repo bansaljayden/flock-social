@@ -106,12 +106,12 @@ export async function qrCardFile(svgEl, { venueName = '', category = '', name = 
   return new File([blob], name, { type: 'image/png' });
 }
 
-// A phone gets its share sheet, which has Save Image; a computer gets the file.
+// A phone gets its share sheet, which has Save Image; a computer gets the file ('saved').
 export async function saveQrFile(file) {
   const touch = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
     await navigator.share({ files: [file] });
-    return;
+    return 'shared';
   }
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
@@ -121,4 +121,5 @@ export async function saveQrFile(file) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'saved';
 }
