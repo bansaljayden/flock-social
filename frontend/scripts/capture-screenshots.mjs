@@ -78,8 +78,7 @@ if (SITE) {
   if (SITE_SIZED && opt('out') === null) die('--story=site at a size of its own writes only to --out=<folder>, never into the site story\'s folder');
 }
 
-const OUT_OVERRIDE = opt('out') || (SITE ? path.join(SCRATCH, `site${SUFFIX}`) : null);
-const OUT_DIR = OUT_OVERRIDE ? path.resolve(OUT_OVERRIDE) : path.join(FRONTEND_DIR, 'public', 'screenshots');
+const OUT_DIR = path.resolve(opt('out') || path.join(SCRATCH, SITE ? `site${SUFFIX}` : 'web'));
 if (SITE) {
   const inPublic = path.relative(path.join(FRONTEND_DIR, 'public'), OUT_DIR);
   if (!inPublic || (!inPublic.startsWith('..') && !path.isAbsolute(inPublic))) {
@@ -116,7 +115,7 @@ try {
 } catch (e) {
   die(e.message);
 }
-if (CUSTOM_SIZE && !OUT_OVERRIDE) die('a --viewport run writes only to --out=<folder>');
+if (CUSTOM_SIZE && opt('out') === null) die('a --viewport run writes only to --out=<folder>');
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -1248,33 +1247,32 @@ const SIZES = [
 const MODES = (opt('modes') || 'light,dark').split(',').map((s) => s.trim()).filter(Boolean);
 for (const m of MODES) if (m !== 'light' && m !== 'dark') die(`--modes takes light and/or dark, not "${m}"`);
 
-// Which screens go in which set. `replaces` names the existing site asset the
-// web capture is meant to swap in for (mode-matched to the current assets).
+// Which screens go in which set.
 const SCREENS = [
-  { id: 'nest', title: 'Nest (home): tonight status + flock list', appstore: true, replaces: { dark: ['app-nest.png', 'app-nest.webp'] } },
-  { id: 'create', title: 'Start a flock form', appstore: true, replaces: { light: ['app-create.png'] } },
-  { id: 'chat', title: 'Flock chat with a venue card', appstore: true, replaces: {} },
-  { id: 'discover', title: 'Discover map with venue pins', appstore: true, replaces: {} },
-  { id: 'discover-far', title: 'Discover map zoomed out: overlapping pins fold behind a count', appstore: false, replaces: {} },
-  { id: 'discover-near', title: 'Discover map at street zoom: heat hands over to the pins', appstore: false, replaces: {} },
-  { id: 'crowd', title: 'Venue search results with live crowd scores', appstore: true, replaces: { dark: ['app-crowd.png'] } },
-  { id: 'birdie', title: 'Birdie answering with real venue cards', appstore: true, replaces: { dark: ['app-birdie.png', 'app-birdie.webp'] } },
-  { id: 'plans', title: 'Plans tab', appstore: false, replaces: {} },
-  { id: 'you', title: 'Profile tab', appstore: false, replaces: {} },
-  { id: 'venue-dash', title: 'Venue dashboard (reviews tab)', appstore: false, replaces: {} },
+  { id: 'nest', title: 'Nest (home): tonight status + flock list', appstore: true },
+  { id: 'create', title: 'Start a flock form', appstore: true },
+  { id: 'chat', title: 'Flock chat with a venue card', appstore: true },
+  { id: 'discover', title: 'Discover map with venue pins', appstore: true },
+  { id: 'discover-far', title: 'Discover map zoomed out: overlapping pins fold behind a count', appstore: false },
+  { id: 'discover-near', title: 'Discover map at street zoom: heat hands over to the pins', appstore: false },
+  { id: 'crowd', title: 'Venue search results with live crowd scores', appstore: true },
+  { id: 'birdie', title: 'Birdie answering with real venue cards', appstore: true },
+  { id: 'plans', title: 'Plans tab', appstore: false },
+  { id: 'you', title: 'Profile tab', appstore: false },
+  { id: 'venue-dash', title: 'Venue dashboard (reviews tab)', appstore: false },
   /* The analytics tab, which nothing ever looked at. */
-  { id: 'venue-analytics', title: 'Venue dashboard (analytics tab)', appstore: false, replaces: {} },
+  { id: 'venue-analytics', title: 'Venue dashboard (analytics tab)', appstore: false },
   /* The events tab, where the incoming-flocks feed lives ("Flocks With You in
      Their Vote"): the one screen that shows a venue the demand Flock sends it. */
-  { id: 'venue-events', title: 'Venue dashboard (events tab, incoming flocks)', appstore: false, replaces: {} },
-  { id: 'venue-promos', title: 'Venue dashboard (promotions tab)', appstore: false, replaces: {} },
+  { id: 'venue-events', title: 'Venue dashboard (events tab, incoming flocks)', appstore: false },
+  { id: 'venue-promos', title: 'Venue dashboard (promotions tab)', appstore: false },
   /* question in the chat and on the roster, and the link itself answered by someone with
      no account. */
-  { id: 'made', title: 'Create: the plan is made, send the link', appstore: false, narrow: true, replaces: {} },
-  { id: 'stillin', title: 'Night-of window: chat strip and roster marks', appstore: false, narrow: true, replaces: {} },
-  { id: 'guestlink', title: 'Guest link: answered, still in, budget given', appstore: false, narrow: true, replaces: {} },
+  { id: 'made', title: 'Create: the plan is made, send the link', appstore: false, narrow: true },
+  { id: 'stillin', title: 'Night-of window: chat strip and roster marks', appstore: false, narrow: true },
+  { id: 'guestlink', title: 'Guest link: answered, still in, budget given', appstore: false, narrow: true },
   /* The plan screen, as its host sees it while the plan is still being made. */
-  { id: 'plan', title: 'Plan screen: the host, still planning, venue picked', appstore: false, narrow: true, replaces: {} },
+  { id: 'plan', title: 'Plan screen: the host, still planning, venue picked', appstore: false, narrow: true },
 ];
 
 const wantsSize = (screen, size) => (size.custom ? true : size.narrow ? !!screen.narrow : (size.id === 'web' || screen.appstore));
@@ -1817,7 +1815,7 @@ async function captureAll(dbUrl, seeded) {
   const browser = await launchChromium();
   const userToken = await apiLogin(DEMO.camera.email, DEMO.password);
   const ownerToken = await apiLogin(DEMO.owner.email, DEMO.password);
-  const manifest = [];
+  const taken = [];
   const failures = [];
 
   try {
@@ -1856,7 +1854,7 @@ async function captureAll(dbUrl, seeded) {
                 await page.goto(`${WEB_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
                 await page.addStyleTag({ content: hideCaretCss });
                 await waitAppReady(page);
-                await driveAndSnap(page, sharp, manifest, { screen, size, mode });
+                await driveAndSnap(page, sharp, taken, { screen, size, mode });
               } catch (e) {
                 failures.push(await failureReport(page, e, { screen, size, mode }));
               }
@@ -1880,7 +1878,7 @@ async function captureAll(dbUrl, seeded) {
                 page.__imgFails = [];
                 await page.goto(`${WEB_ORIGIN}/i/${seeded.night.token}`, { waitUntil: 'domcontentloaded' });
                 await page.addStyleTag({ content: hideCaretCss });
-                await driveAndSnap(page, sharp, manifest, { screen, size, mode });
+                await driveAndSnap(page, sharp, taken, { screen, size, mode });
               } catch (e) {
                 failures.push(await failureReport(page, e, { screen, size, mode }));
               }
@@ -1898,7 +1896,7 @@ async function captureAll(dbUrl, seeded) {
                 await page.goto(`${WEB_ORIGIN}/app?venue=true`, { waitUntil: 'domcontentloaded' });
                 await page.addStyleTag({ content: hideCaretCss });
                 await DRIVERS[screen.id](page);
-                await snap(page, sharp, manifest, { screen, size, mode });
+                await snap(page, sharp, taken, { screen, size, mode });
               } catch (e) {
                 failures.push(`${screen.id} [${size.id}/${mode}]: ${e.message.split('\n')[0]}`);
               }
@@ -1913,22 +1911,18 @@ async function captureAll(dbUrl, seeded) {
     await browser.close();
   }
 
-  if (OUT_OVERRIDE) {
-    log(`captures written to ${OUT_DIR}; manifest and the public/ archive step skipped (--out)`);
-  } else {
-    finishInPublic(manifest);
-  }
+  log(`captures written to ${OUT_DIR}`);
   reportOverflow();
-  log(`captured ${manifest.length} images${failures.length ? `, ${failures.length} FAILURES` : ''}`);
+  log(`captured ${taken.length} images${failures.length ? `, ${failures.length} FAILURES` : ''}`);
   for (const f of failures) log(`  FAIL ${f}`);
   if (failures.length) process.exitCode = 1;
 }
 
 /* Run a driver and take the picture. */
-async function driveAndSnap(page, sharp, manifest, { screen, size, mode }) {
-  const shoot = (label, extra = {}) => snap(page, sharp, manifest, { screen, size, mode, label, ...extra });
+async function driveAndSnap(page, sharp, taken, { screen, size, mode }) {
+  const shoot = (label, extra = {}) => snap(page, sharp, taken, { screen, size, mode, label, ...extra });
   const framed = await DRIVERS[screen.id](page, shoot);
-  if (!framed) await snap(page, sharp, manifest, { screen, size, mode });
+  if (!framed) await snap(page, sharp, taken, { screen, size, mode });
 }
 
 /* A screenshot of whatever WAS on screen, plus the console and any page error, turns
@@ -1936,8 +1930,6 @@ async function driveAndSnap(page, sharp, manifest, { screen, size, mode }) {
 async function failureReport(page, e, { screen, size, mode }) {
   const why = [`${screen.id} [${size.id}/${mode}]: ${e.message.split('\n')[0]}`];
   try {
-    /* OUT_DIR is frontend/public/screenshots by default, which is deployed with the site,
-       so a debug capture there would ship a picture of a broken app to production. */
     const shot = path.join(SCRATCH, `FAILED-${screen.id}-${size.id}-${mode}.png`);
     fs.mkdirSync(SCRATCH, { recursive: true });
     await page.screenshot({ path: shot });
@@ -2005,7 +1997,7 @@ async function checkOverflow(page, { screen, size, mode }) {
   }
 }
 
-async function snap(page, sharp, manifest, { screen, size, mode, label = '', fullPage = false }) {
+async function snap(page, sharp, taken, { screen, size, mode, label = '', fullPage = false }) {
   // Measured once per state, on the viewport frame; the full-page twin of the
   // same state would only repeat the finding.
   if (!fullPage) await checkOverflow(page, { screen, size, mode });
@@ -2026,96 +2018,22 @@ async function snap(page, sharp, manifest, { screen, size, mode, label = '', ful
     // tagged sRGB (the colour space Chromium paints in).
     const file = `${screen.id}${label ? `-${label}` : ''}${fullPage ? '-full' : ''}-${mode}-${px.w}x${px.h}.png`;
     await sharp(raw).flatten({ background: '#ffffff' }).removeAlpha().withIccProfile('srgb').png({ compressionLevel: 9 }).toFile(path.join(OUT_DIR, file));
-    manifest.push({ file, screen: screen.id, title: screen.title, mode, set: size.id, width: px.w, height: px.h, replaces: null });
+    taken.push(file);
   } else if (size.out === 'web') {
     const base = `${screen.id}${label ? `-${label}` : ''}${fullPage ? '-full' : ''}-${mode}${size.id === 'web' ? '' : `-${size.viewport.width}`}@2x`;
-    const pngPath = path.join(OUT_DIR, `${base}.png`);
-    const webpPath = path.join(OUT_DIR, `${base}.webp`);
-    await sharp(raw).png({ compressionLevel: 9, palette: true }).toFile(pngPath);
-    await sharp(raw).webp({ quality: 82 }).toFile(webpPath);
-    const replaces = (screen.replaces[mode] || []);
-    manifest.push({ file: `screenshots/${base}.png`, screen: screen.id, title: screen.title, mode, set: 'web', width: px.w, height: px.h, replaces: replaces.find((r) => r.endsWith('.png')) ? `screenshots/${replaces.find((r) => r.endsWith('.png'))}` : null });
-    manifest.push({ file: `screenshots/${base}.webp`, screen: screen.id, title: screen.title, mode, set: 'web', width: px.w, height: px.h, replaces: replaces.find((r) => r.endsWith('.webp')) ? `screenshots/${replaces.find((r) => r.endsWith('.webp'))}` : null });
+    await sharp(raw).png({ compressionLevel: 9, palette: true }).toFile(path.join(OUT_DIR, `${base}.png`));
+    await sharp(raw).webp({ quality: 82 }).toFile(path.join(OUT_DIR, `${base}.webp`));
+    taken.push(`${base}.png`, `${base}.webp`);
   } else {
     // Apple: no alpha channel. Flatten to opaque PNG.
     const inches = size.id.endsWith('6.9') ? '6.9' : '6.5';
     const file = `${screen.id}-${mode}-${inches}in.png`;
     await sharp(raw).flatten({ background: '#ffffff' }).removeAlpha().png({ compressionLevel: 9 }).toFile(path.join(APPSTORE_DIR, file));
-    manifest.push({ file: `store-assets/${file}`, screen: screen.id, title: screen.title, mode, set: `appstore-${inches}`, width: px.w, height: px.h, replaces: null });
+    taken.push(file);
   }
   const imgFails = [...new Set(page.__imgFails || [])];
   const imgNote = imgFails.length ? `  (${imgFails.length} image(s) did not load: ${imgFails.slice(0, 3).join(' | ')})` : '';
   log(`  ok ${screen.id}${label ? `/${label}` : ''}${fullPage ? ' (full page)' : ''} [${size.id}/${mode}]${imgNote}`);
-}
-
-// The captures that ship: anything source, index.html or the PWA manifest
-// names under /screenshots/. Everything else the run produced leaves public/.
-function shippedCaptures() {
-  const names = new Set();
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '__tests__') walk(p); }
-      else if (/\.(js|jsx|css|html)$/.test(e.name)) {
-        for (const m of fs.readFileSync(p, 'utf8').matchAll(/\/screenshots\/([A-Za-z0-9@._-]+\.(?:png|webp))/g)) names.add(m[1]);
-      }
-    }
-  };
-  walk(path.join(FRONTEND_DIR, 'src'));
-  for (const m of fs.readFileSync(path.join(FRONTEND_DIR, 'public', 'index.html'), 'utf8').matchAll(/\/screenshots\/([A-Za-z0-9@._-]+\.(?:png|webp))/g)) names.add(m[1]);
-  try {
-    const pwa = JSON.parse(fs.readFileSync(path.join(FRONTEND_DIR, 'public', 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
-    for (const s of pwa.screenshots || []) {
-      const m = String(s.src).match(/screenshots\/([A-Za-z0-9@._-]+)/);
-      if (m) names.add(m[1]);
-    }
-  } catch { /* no PWA screenshots */ }
-  return names;
-}
-
-function archiveUnshipped() {
-  const archive = path.join(FRONTEND_DIR, 'screenshots');
-  fs.mkdirSync(archive, { recursive: true });
-  const shipped = shippedCaptures();
-  let n = 0;
-  for (const f of fs.readdirSync(OUT_DIR)) {
-    if (!/\.(png|webp)$/.test(f) || shipped.has(f)) continue;
-    fs.renameSync(path.join(OUT_DIR, f), path.join(archive, f));
-    n += 1;
-  }
-  log(`${n} unreferenced capture(s) moved to frontend/screenshots/; ${shipped.size} stay in public/`);
-}
-
-/* A full run's last step: the archive step, then the manifest. */
-function finishInPublic(manifest) {
-  archiveUnshipped();
-  writeManifest(manifest);
-}
-
-/* The note below only points at it, and the committed manifest carries the same note and
-   generator, so a run changes neither. */
-function writeManifest(manifest) {
-  // Merge with the manifest from previous runs so a partial (--only/--set)
-  // rerun refreshes its own entries without dropping the rest.
-  const manifestPath = path.join(OUT_DIR, 'manifest.json');
-  const byFile = new Map();
-  try {
-    const prev = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^﻿/, ''));
-    for (const c of prev.captures || []) byFile.set(c.file, c);
-  } catch { /* first run */ }
-  for (const c of manifest) byFile.set(c.file, c);
-  // Only web captures still in public/: the archive step has run, and an entry for a file
-  // it moved, this run's or an earlier run's, would name a file that is not there.
-  const left = (c) => !c.file.startsWith('screenshots/') || fs.existsSync(path.join(OUT_DIR, c.file.slice('screenshots/'.length)));
-  const captures = [...byFile.values()].filter(left).sort((a, b) => a.file.localeCompare(b.file));
-
-  fs.writeFileSync(manifestPath, JSON.stringify({
-    generatedAt: new Date().toISOString(),
-    generator: 'frontend/scripts/capture-screenshots.mjs',
-    note: 'See WIRING.md for what the shipped captures show and where each one is used.',
-    captures,
-  }, null, 2));
-  log('wrote manifest.json (WIRING.md is kept by hand and left as it is)');
 }
 
 /* A capture run that is otherwise good should not fail on this, but nobody should have to

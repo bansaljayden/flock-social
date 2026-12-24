@@ -94,5 +94,4 @@ still holds the earlier captures that carried Google Maps photos.
 
 ## Not shipped
 
-The rest of a run stays in the rig's scratch folder. Older captures that carry
-no Places photo are kept, unshipped, in `frontend/screenshots/`.
+The rest of a run stays in the rig's scratch folder.
