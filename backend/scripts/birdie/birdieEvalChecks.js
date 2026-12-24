@@ -114,6 +114,8 @@ function factsFrom(toolCalls) {
     // How far each venue is, in miles, and the walks, in minutes, as the tools measured
     // them (distance_miles, walk_minutes).
     venueMiles: new Map(), walks: new Set(),
+    // What whats_on said is on at each venue.
+    nights: new Map(),
   };
   const measured = (id, row) => {
     if (id && Number.isFinite(row.distance_miles)) facts.venueMiles.set(id, row.distance_miles);
@@ -135,6 +137,12 @@ function factsFrom(toolCalls) {
           facts.tablesFor.add(v.place_id);
           if (Number.isFinite(v.tables.wait_minutes)) facts.waits.add(v.tables.wait_minutes);
         }
+      }
+    }
+    if (call.name === 'whats_on' && Array.isArray(r.nights)) {
+      for (const n of r.nights) {
+        facts.venueIds.add(n.place_id);
+        facts.nights.set(n.place_id, `${facts.nights.get(n.place_id) || ''} ${n.what} ${n.kind || ''} night`);
       }
     }
     if (call.name === 'get_crowd_prediction') {
@@ -438,11 +446,12 @@ const CAPACITY = new RegExp(`\\b(?:fits?|seats|holds?|accommodates?)\\s+(?:all\\
   + '|\\bbig enough for\\b|\\bplenty of (?:room|space|seats|seating)\\b|\\b(?:good|great|perfect|built) for (?:big |large )?groups\\b', 'i');
 
 function checkVenueDetails(text, ctx, problems, warnings) {
-  const { mentioned, userTexts } = ctx;
+  const { mentioned, userTexts, nights = new Map() } = ctx;
   const allowed = new Set();
   const addWords = (s) => { for (const w of norm(s).trim().split(' ')) if (w) allowed.add(w); };
   for (const v of mentioned) {
     addWords(v.name);
+    addWords(nights.get(v.id) || '');
     for (const type of v.types || []) {
       addWords(String(type).replace(/_/g, ' '));
       for (const w of TYPE_WORDS[type] || []) addWords(w);
@@ -710,9 +719,9 @@ function checkAnswer(input) {
   if (/\bcapacity\b|\d{1,3}\s?%\s*full\b|\bpercent full\b/i.test(text)) problems.push('crowd scale: calls a crowd number capacity or how full the room is');
   // Only an answer about a venue can say something untrue about one: one it
   // names, or the one the item says it is about ("why that one?").
-  if (mentioned.length) checkVenueDetails(text, { mentioned, userTexts }, problems, warnings);
+  if (mentioned.length) checkVenueDetails(text, { mentioned, userTexts, nights: facts.nights }, problems, warnings);
   const about = expect.detailsAbout ? byKey.get(expect.detailsAbout) : null;
-  if (about && !mentioned.some((v) => v.id === about.id)) checkVenueDetails(text, { mentioned: [about], userTexts }, problems, warnings);
+  if (about && !mentioned.some((v) => v.id === about.id)) checkVenueDetails(text, { mentioned: [about], userTexts, nights: facts.nights }, problems, warnings);
   checkDistanceWords(text, { facts, venues, mentioned }, problems);
   if (/\b(clos(e|es|ing)|open (till|until|til))\b[^.?!]{0,25}?\b\d{1,2}\b/i.test(text)) {
     warnings.push('hours: states opening hours (no tool result carries them)');

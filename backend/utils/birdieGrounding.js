@@ -133,6 +133,9 @@ function noteToolResult(facts, toolName, result) {
   if (!facts || !result || typeof result !== 'object' || result.error) return;
   if (toolName === 'search_venues' && Array.isArray(result.venues)) {
     for (const v of result.venues) if (v && typeof v.name === 'string') facts.add(v.name, v);
+  } else if (toolName === 'whats_on' && Array.isArray(result.nights)) {
+    // "Trivia night" for one listed as "Quizzo" too.
+    for (const n of result.nights) facts.add(n.name, { ...n, said: `${n.kind || n.what} night` });
   } else if (toolName === 'get_crowd_prediction') {
     if (typeof result.venue_name === 'string') facts.add(result.venue_name, result);
   } else if ((toolName === 'draft_flock' || toolName === 'add_venue_to_vote') && result.venue && typeof result.venue.name === 'string') {

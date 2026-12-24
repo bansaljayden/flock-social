@@ -86,6 +86,7 @@ const {
   refundTurn,
 } = require('../services/birdieUsage');
 const { loadFlockPlan } = require('../services/birdiePlan');
+const { whatsOn, wordsForNights } = require('../services/whatsOn');
 const birdieGrounding = require('../utils/birdieGrounding');
 // What an answer about a plan locked in at a bar never says to someone under
 // 21 (locked in at a bar, at the reply).
@@ -486,6 +487,19 @@ const toolDeclarations = [
     },
   },
   {
+    name: 'whats_on',
+    description: 'What is on near them and when it starts: trivia, live music, karaoke, bowling, skating, game nights, group runs and other events that places list. Use it first when they ask what is on or happening, for something to do on a day, or for one of those by name. Nights on one day come nearest town first, others in the order they happen. `weekly` is every week, `started` has begun, and `note` says when they are not what was asked for.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        kind: { type: 'STRING', description: 'Only when they name one: trivia, live music, karaoke, open mic, bingo, bowling, skating, group runs, games, climbing or dancing, or a word for anything else, like "comedy" or "New Year\'s Eve party".' },
+        day: { type: 'STRING', description: 'tonight, tomorrow, weekend, a weekday or a date like 2027-01-08. Leave it out for the coming week.' },
+        place: { type: 'STRING', description: 'The name of one place, only when they ask what is on there.' },
+        location: { type: 'STRING', description: 'Lat,lng string of the town or neighborhood they name. Leave it out for near them.' },
+      },
+    },
+  },
+  {
     name: 'get_crowd_prediction',
     description: 'Get the current crowd level, hourly forecast, best time to visit, and peak hours for a specific venue. Use this when the user asks about how busy a place is or when to go. best_time is the only answer to "when should I go" — the hourly scores say how busy each hour is, not which hour is better. For a later day, pass `date`: the result is then how busy the venue usually is on that weekday, not a forecast.',
     parameters: {
@@ -559,22 +573,22 @@ const toolDeclarations = [
       type: 'OBJECT',
       properties: {
         name: { type: 'STRING', description: 'Short plan name, e.g. "Friday tacos"' },
-        event_time: { type: 'STRING', description: 'When the plan is, only if the user gave a time: their local date and time with no offset, like 2026-10-09T20:00. Their date, time and zone are at the end of your instructions.' },
+        event_time: { type: 'STRING', description: 'When the plan is, only if the user gave a time: their local date and time with no offset, like 2026-10-09T20:00, or the `starts` of the whats_on night they picked. Their date, time and zone are at the end of your instructions.' },
         // No name, address, rating or price: the card takes those from the
         // Places row the id names.
-        venue_place_id: { type: 'STRING', description: 'place_id of the venue, only if the user picked one, from a search_venues result you got while answering this message. The card takes the venue\'s name and address from that result.' },
+        venue_place_id: { type: 'STRING', description: 'place_id of the venue, only if the user picked one, from a search_venues or whats_on result you got while answering this message. The card takes the venue\'s name and address from that result.' },
       },
       required: ['name'],
     },
   },
   {
     name: 'add_venue_to_vote',
-    description: 'Stage one venue onto an existing flock\'s vote for the user to confirm with one tap. Use this when they ask to add or suggest a specific venue to one of their plans. Get flock ids from get_user_flocks and venues from search_venues. Only stages a card; never say the venue was added.',
+    description: 'Stage one venue onto an existing flock\'s vote for the user to confirm with one tap. Use this when they ask to add or suggest a specific venue to one of their plans. Get flock ids from get_user_flocks and venues from search_venues or whats_on. Only stages a card; never say the venue was added.',
     parameters: {
       type: 'OBJECT',
       properties: {
         flock_id: { type: 'NUMBER', description: 'The flock id, from get_user_flocks' },
-        place_id: { type: 'STRING', description: 'place_id of the venue, from a search_venues result you got while answering this message. The card takes the venue\'s name, address, rating and price from that result.' },
+        place_id: { type: 'STRING', description: 'place_id of the venue, from a search_venues or whats_on result you got while answering this message. The card takes the venue\'s name, address, rating and price from that result.' },
       },
       required: ['flock_id', 'place_id'],
     },
@@ -695,6 +709,11 @@ async function withVenueDeals(result, userId) {
   }
   return result;
 }
+
+const MAX_NIGHT_TITLE_CHARS = 80;
+const MAX_NIGHT_TIME_CHARS = 40;
+// The night a place's card names: the one the reply talks about, else the first.
+const nightOnCard = (nights, text) => nights.find((n) => [n.what, n.kind].some((w) => w && text.toLowerCase().includes(w.toLowerCase()))) || nights[0];
 
 const CARD_NAME_TRAILING = / (philly|philadelphia|restaurant|pizzeria|cafe|bar|grill|kitchen|bistro|tavern|co|inc|llc)(?= $)/;
 const CARD_NAME_LEADING = /^ the(?= )/;
@@ -1547,6 +1566,31 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       };
     }
 
+    case 'whats_on': {
+      const on = await whatsOn({
+        near: opts.near,
+        location: toolInput.location,
+        kind: toolInput.kind,
+        day: toolInput.day,
+        place: toolInput.place,
+        young: opts.young !== false,
+        over21: opts.over21 === true,
+        viewerId: userId,
+        zone: opts.timeZone,
+      });
+      if (on.error) return on;
+      // A venue's own account can have written any of these.
+      return {
+        ...on,
+        nights: on.nights.map((n) => ({
+          ...n,
+          name: promptSafe(n.name, MAX_VENUE_NAME_CHARS),
+          what: promptSafe(n.what, MAX_NIGHT_TITLE_CHARS),
+          time: promptSafe(n.time, MAX_NIGHT_TIME_CHARS),
+        })),
+      };
+    }
+
     case 'get_weather': {
       // Coordinates here come from the model, which is steered by the user's own prompt —
       // the same enumeration shape as GET /api/weather, not a venue-derived lookup.
@@ -1836,6 +1880,7 @@ The user's name is ${promptSafe(userName, MAX_CONTEXT_CHARS) || 'friend'}.${ageL
 
 What you can actually do (tools):
 - search_venues: find restaurants, cafes, bars, activities near them
+- whats_on: what is on near them and when it starts (trivia, live music, karaoke, bowling, skating, game nights and more), tonight or on a day they name
 - get_crowd_prediction: live crowd level, best time to go, peak hours for a venue. The same numbers the Discover screen shows, and each result says what made its number. With \`date\`, when the venue is usually busiest on that later day.
 - get_user_flocks: their plans (name, venue, time, status, member count)
 - get_user_friends: their friends list
@@ -1858,9 +1903,10 @@ The app, as it ships today (use the user-facing names on the left; the tool enum
 How to answer:
 - "How do I..." or "where is..." → one-line answer, then USE navigate_app to take them there. Don't just describe the path.
 - "Set up a plan" / "get us somewhere Saturday" → gather what you can (search_venues for the place, get_user_flocks for existing plans), then USE draft_flock. The card does the creating; you never claim the flock exists, because it does not until they tap Start.
+- "What's on", "anything happening Saturday", or a kind of night by name (trivia, karaoke) → USE whats_on. Pick one: the place, what it is and when it starts. Add no price, prize, host, crowd or age limit the result does not give. When its \`note\` says it is not what they asked for, say what day or kind of night yours is. It only knows what places list, so never say nothing else is on. When nothing in it suits them, use search_venues.
 - "Add that to the vote" → USE add_venue_to_vote with the flock id from get_user_flocks. Same rule: the card does it, you never claim it happened.
-- Both cards take a venue only by a place_id from a search_venues result you got while answering this message. A venue from an earlier message has to be searched again first.
-- Vague asks ("what's the move", "where's poppin") → they want somewhere fun nearby. Search real categories (bars, food, activities), never the slang words themselves.
+- Both cards take a venue only by a place_id from a search_venues or whats_on result you got while answering this message. A venue from an earlier message has to be looked up again first.
+- Vague asks ("what's the move", "where's poppin") → they want somewhere fun nearby. Search real categories (bars, food, activities), never the slang words themselves. Check whats_on for tonight too: something that starts at 7 beats a place that is just open.
 - "Is it busy", "how packed is it", "when should we go" with no place named: if neither the conversation nor what they are looking at says which place "it" is, ask which spot they mean before you look anything up. Never pick one for them and check it.
 - When they want it quiet, chill, or a seat right now, the crowd numbers and open tables you have decide the pick: never send them to the busier of two spots you checked, unless they want it right now and the quieter one is a mile or more farther by \`distance_miles\`.
 - Slang decoder: "the move" = what to do; "link"/"pull up" = meet up; "dead" = empty; "lit"/"poppin" = busy and fun; "lowkey" = quiet or casual; "bet" = ok; "no cap" = seriously.
@@ -2327,6 +2373,9 @@ router.post('/chat',
       venueFacts.add(currentContext?.venue?.name, null);
       venueFacts.add(currentContext?.flock?.venue, null);
       birdieGrounding.noteCarded(venueFacts, currentContext?.carded);
+      for (const v of [currentContext?.venue, ...(currentContext?.carded || [])]) {
+        if (v) venueFacts.add(v.name, { nights: wordsForNights(v.place_id) });
+      }
       const searchedPlaces = new Map();
       let navigationAction = null; // Track navigation commands
       let flockDraftAction = null;  // draft_flock card, at most one per turn
@@ -2370,6 +2419,9 @@ router.post('/chat',
               // A known minor only, never an unknown age (the evening, for
               // someone under 18).
               eveningOnly: ageBracket === 'minor',
+              near: requestLocated ? { lat: +location.lat, lng: +location.lng } : null,
+              young: treatedAsMinor,
+              over21: ageBracket === 'adult',
             };
             // The exact string the tool fetches, so the meter and Google agree on which
             // venue this is.
@@ -2411,13 +2463,27 @@ router.post('/chat',
               turnAskedDate = result.date;
             }
 
-            // Collect venue data for cards.
+            // Collect venue data for cards. A search's row has types; one from whats_on, which it fills in, has none.
             if (name === 'search_venues' && result.venues) {
               for (const v of result.venues) {
                 const id = v && v.place_id;
-                if (typeof id === 'string' && id && !searchedPlaces.has(id)) searchedPlaces.set(id, { ...v });
-                if (typeof id === 'string' && id && collectedVenues.some((c) => c.place_id === id)) continue;
+                if (typeof id === 'string' && id) {
+                  if (!searchedPlaces.get(id)?.types) searchedPlaces.set(id, { ...v });
+                  const card = collectedVenues.find((c) => c.place_id === id);
+                  if (card && !card.types) Object.assign(card, v);
+                  if (card) continue;
+                }
                 collectedVenues.push({ ...v });
+              }
+            }
+            if (name === 'whats_on' && result.nights) {
+              for (const n of result.nights) {
+                // No town on a plan card: POST /api/flocks then looks up the whole address and the position.
+                const place = { place_id: n.place_id, name: n.name };
+                if (!searchedPlaces.has(n.place_id)) searchedPlaces.set(n.place_id, place);
+                let card = collectedVenues.find((c) => c.place_id === n.place_id);
+                if (!card) collectedVenues.push(card = { ...place, address: n.town || null });
+                (card.nights = card.nights || []).push(n);
               }
             }
             if (name === 'navigate_app' && result.success === true) {
@@ -2555,7 +2621,9 @@ router.post('/chat',
         // Four cards at most, and the places the reply names are among them, in the search's order.
         const carded = new Set(venuesByMention(planCardPool(collectedVenues, plan, responseText), responseText).slice(0, 4));
         for (const v of collectedVenues.filter((c) => carded.has(c))) {
-          const cardDay = typeof v.asked_date === 'string' ? v.asked_date : turnAskedDate;
+          const night = v.nights ? nightOnCard(v.nights, responseText) : null;
+          const nightDay = night && !/^(?:today|tonight)$/.test(night.day) ? night.date : null;
+          const cardDay = typeof v.asked_date === 'string' ? v.asked_date : turnAskedDate || nightDay;
           venueCards.push({
             place_id: v.place_id,
             name: v.name,
@@ -2579,6 +2647,7 @@ router.post('/chat',
             ...(v.usual ? { usual: v.usual } : {}),
             // Only on a venue with a deal for this person (withVenueDeals).
             ...(v.deal ? { deal: v.deal } : {}),
+            ...(night ? { on: { title: night.what, date: night.date, time: night.time } } : {}),
           });
         }
       }

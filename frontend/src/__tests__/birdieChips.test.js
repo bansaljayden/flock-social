@@ -42,11 +42,11 @@ test('beyond the 12 hours a crowd read reaches, no crowd question is offered', (
   const sunday = plan(2, at(8, 11, 0), { venue: 'Marigold Diner', venueId: 'p2' });
   const chips = birdieChips({ liveFlocks: [sunday], now: at(6, 19, 12) });
   expect(chips.some((c) => /How busy/.test(c))).toBe(false);
-  expect(chips).toEqual(['Pick a spot for tonight', "Where's busy right now?"]);
+  expect(chips).toEqual(['Pick a spot for tonight', "What's on tonight?"]);
 });
 
 test('a plan with no place gets a spot picked for it, and never two Pick a spot rows', () => {
-  expect(birdieChips({ liveFlocks: [plan(3, at(7, 19, 0))], now: at(6, 10, 0) })).toEqual(['Pick a spot for Plan 3', 'How do I split a bill?']);
+  expect(birdieChips({ liveFlocks: [plan(3, at(7, 19, 0))], now: at(6, 10, 0) })).toEqual(['Pick a spot for Plan 3', "What's on tonight?"]);
 });
 
 test('a plan tonight with no crowd read: when to head out, then the next question', () => {
@@ -54,10 +54,8 @@ test('a plan tonight with no crowd read: when to head out, then the next questio
   expect(birdieChips({ liveFlocks: [tonight], now: at(6, 19, 12) })).toEqual(['When should we head out?', "Where's busy right now?"]);
 });
 
-test('first run, nothing on: the two evening questions', () => {
-  expect(birdieChips({ liveFlocks: [], now: at(6, 19, 12) })).toEqual(['Pick a spot for tonight', "Where's busy right now?"]);
-  // In the morning there is no "right now" question yet.
-  expect(birdieChips({ liveFlocks: [], now: at(6, 9, 0) })).toEqual(['Pick a spot for tonight', 'How do I split a bill?']);
+test('first run, nothing planned: a spot, or what is on', () => {
+  for (const hour of [9, 19]) expect(birdieChips({ liveFlocks: [], now: at(6, hour, 12) })).toEqual(['Pick a spot for tonight', "What's on tonight?"]);
 });
 
 test('from midnight to 4 AM, only the bill question', () => {
@@ -96,7 +94,7 @@ test('the full chat, one tap from the Nest, keeps the Nest\'s quiet after midnig
   // Open the full chat at 1 AM showed Where's poppin rn? and Pick a spot for
   // tonight, one tap past a Nest that offers only the bill question.
   for (const now of [at(7, 0, 0), at(7, 1, 30), at(7, 3, 59)]) expect(fullChatChips(now)).toEqual(['How do I split a bill?']);
-  expect(fullChatChips(at(6, 19, 12))).toEqual(["Where's busy right now?", 'Pick a spot for tonight', 'When should we head out?', 'How do I split a bill?']);
+  expect(fullChatChips(at(6, 19, 12))).toEqual(["What's on tonight?", 'Pick a spot for tonight', "Where's busy right now?", 'How do I split a bill?']);
   expect(fullChatChips(at(7, 4, 0))).toHaveLength(4);
   const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
   expect(APP).toContain('const aiSuggestedQuestions = fullChatChips(new Date()).map((text) => ({ text, icon: FULL_CHAT_CHIP_ICON[text] || Icons.search }));');

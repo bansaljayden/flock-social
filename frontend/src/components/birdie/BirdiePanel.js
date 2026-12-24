@@ -11,6 +11,8 @@ import { venuesByMention } from '../../lib/birdieCardOrder';
 import { landingTop, awayFromEnd } from '../../lib/threadLanding';
 // A venue's deal on its card, the line a vote option draws too.
 import VenueDealLine from '../venue/VenueDealLine';
+import { eventWhenLine } from '../../lib/venueEvents';
+import { nightIcon } from '../../lib/nightsNear';
 // How busy a place usually is on the later day an answer is about.
 import UsualNightStrip from '../venue/UsualNightStrip';
 // What the card's open pill says: right now, later today, or that day.
@@ -514,6 +516,15 @@ export default function BirdiePanel({
                                 vote option draws it. */}
                             {v.deal && <VenueDealLine deal={v.deal} iconColor={colors.steel} style={{ marginTop: '6px' }} />}
 
+                            {/* What is on there, when the answer is about that. */}
+                            {v.on && (
+                              <p data-night-line="" style={{ margin: '6px 0 0', fontSize: 'var(--t-meta)', lineHeight: 1.3, color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
+                                <span aria-hidden="true" style={{ display: 'inline-flex', verticalAlign: '-2px', marginRight: '4px' }}>{Icons[nightIcon(v.on.title)](colors.steel, 12)}</span>
+                                <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{v.on.title}</span>
+                                {`\u00a0· ${eventWhenLine(v.on.date, v.on.time)}`}
+                              </p>
+                            )}
+
                             {/* A live number, when there is one, keeps its row. */}
                             {crowd == null && v.usual && <UsualNightStrip usual={v.usual} style={{ marginTop: '10px' }} />}
 
@@ -546,16 +557,19 @@ export default function BirdiePanel({
                         </div>
                         );
                       })}
-                      {/* These cards are Google Maps data, so the set ends on
-                          Google's attribution (components/ui/GoogleCredit.js).
+                      {/* A searched place is Google Maps data, so a set with one ends on
+                          Google's attribution (components/ui/GoogleCredit.js); a place that
+                          only has something on is not, and carries no types.
                           No per-photo credit: the cards' photos are thumbnails
                           and Details opens the venue sheet, which credits its
                           photo in full. The credit is also kept out of what
                           Birdie's model reads, since a display name is anybody's
                           text. */}
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', maxWidth: venueCardMax }}>
-                        <GoogleMapsMark />
-                      </div>
+                      {msg.venues.some((v) => v.types || !v.on) && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', maxWidth: venueCardMax }}>
+                          <GoogleMapsMark />
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

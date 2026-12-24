@@ -46,6 +46,8 @@ const spoken = (text) => text.trim().toLowerCase().replace(/, [a-z]{2}$/, '');
 const idBySpoken = Object.fromEntries(listedPlaces().map(({ id, name, town }) => [spoken(`${name}, ${town}`), id]));
 /** The Google id of the listed place a plan names that way, or null. */
 const listedIdFor = (text) => (Object.hasOwn(idBySpoken, spoken(text)) ? idBySpoken[spoken(text)] : null);
+/** Whether most weekly nights are off that day ('YYYY-MM-DD'). */
+const isHoliday = (day) => list.off.includes(day);
 const isOver = (night, now) => Boolean(night[4]) && nextDay(night, now) > night[4];
 const nightsAt = (placeId, now) => (listedPlace(placeId)?.nights || [])
   .filter((night) => (isWeekly(night) ? stillGood(now) && !isOver(night, now) : isUpcoming(night[0], now)));
@@ -56,7 +58,7 @@ function nextDay(night, now) {
   if (!isWeekly(night)) return night[0];
   const [weekday, , , from] = night;
   let day = nextWeeklyDay(from || iso(monday + WEEK.indexOf(weekday) * DAY_MS), now);
-  while (list.off.includes(day)) day = iso(Date.parse(day) + 7 * DAY_MS);
+  while (isHoliday(day)) day = iso(Date.parse(day) + 7 * DAY_MS);
   return day;
 }
 
@@ -150,4 +152,4 @@ async function giveListedNights(ownerId, placeId, now = new Date()) {
   }
 }
 
-module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, listedIdFor, venuesRunHere, nightsOfOwners, giveListedNights, GOOD_FOR_DAYS };
+module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, listedIdFor, isHoliday, venuesRunHere, nightsOfOwners, giveListedNights, GOOD_FOR_DAYS };

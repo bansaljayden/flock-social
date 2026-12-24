@@ -299,6 +299,7 @@ test('the confidence rule still sits inside the hard-rules block', () => {
 test('every tool is still declared to the model with what it does', () => {
   const tools = [
     ['search_venues', /search_venues: find restaurants, cafes, bars, activities near them/],
+    ['whats_on', /whats_on: what is on near them and when it starts/],
     ['get_crowd_prediction', /get_crowd_prediction: live crowd level, best time to go, peak hours/],
     ['get_user_flocks', /get_user_flocks: their plans/],
     ['get_user_friends', /get_user_friends: their friends list/],

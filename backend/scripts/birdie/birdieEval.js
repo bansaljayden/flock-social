@@ -71,6 +71,18 @@ const setClock = (iso) => { clockOffset = RealDate.parse(iso) - RealDate.now(); 
 const cases = require('./birdieEvalCases');
 const checks = require('./birdieEvalChecks');
 
+// --at=ISO: every question at that moment, whatever clock it names.
+if (args.at) for (const name of Object.keys(cases.CLOCKS)) cases.CLOCKS[name] = String(args.at);
+// The fixture's nights in place of the real list; --nights=real asks about that one,
+// which answers only from the day it was read (`read` in data/weeklyNights.json).
+if (args.nights !== 'real') {
+  for (const [file, list] of [['weeklyNights', cases.NIGHTS], ['listedDays', { days: [] }]]) {
+    const at = require.resolve(path.join(B, 'data', `${file}.json`));
+    require(at);
+    require.cache[at].exports = list;
+  }
+}
+
 // ── The network ─────────────────────────────────────────────────────────────
 
 const als = new AsyncLocalStorage();
@@ -171,6 +183,7 @@ pool.query = async (sql, params = []) => {
   if (/FROM guest_votes gv JOIN guest_rsvps gr/.test(q)) return { rows: [], rowCount: 0 };
   if (/FROM flock_venue_options vo/.test(q)) return { rows: [], rowCount: 0 };
   if (/FROM venue_feedback/.test(q)) return { rows: [], rowCount: 0 };
+  if (/FROM venue_profiles vp/.test(q)) return { rows: [], rowCount: 0 };
   if (/fm\.user_id = \$2/.test(q)) {
     const f = persona && persona.flocks.find((x) => x.id === Number(params[0]));
     return f ? { rows: [{ name: f.name, status: f.status }], rowCount: 1 } : { rows: [], rowCount: 0 };
