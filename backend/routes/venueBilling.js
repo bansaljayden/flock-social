@@ -7,6 +7,7 @@ const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueEntitlements');
 const billing = require('../services/proBilling');
+const { describePrices, errorSender } = require('./pro');
 const venueBilling = require('../services/venueBilling');
 const roostNotice = require('../services/roostNotice');
 
@@ -14,28 +15,11 @@ const router = express.Router();
 
 const PLANS = ['monthly', 'yearly'];
 
-async function describePlans() {
-  const prices = venueBilling.roostPrices();
-  const plans = [];
-  for (const id of PLANS) {
-    if (!prices[id]) continue;
-    const p = await billing.describePrice(prices[id]);
-    plans.push({ id, unitAmount: p.unitAmount, currency: p.currency, interval: p.interval, label: billing.formatAmount(p) });
-  }
-  return plans;
-}
+const describePlans = () => describePrices(venueBilling.roostPrices());
 
 router.use(authenticate);
 
-function sendError(res, err, fallback) {
-  const status = err && Number.isInteger(err.status) ? err.status : 500;
-  if (status >= 500) console.error(`[venue-billing] ${fallback}:`, err?.message || err);
-  res.status(status).json({
-    error: status >= 500 ? fallback : err.message,
-    // Only our own codes reach the client, for the reason routes/pro.js gives.
-    ...(status < 500 && err && err.code ? { code: err.code } : {}),
-  });
-}
+const sendError = errorSender('venue-billing');
 
 router.get('/status', async (req, res) => {
   try {
