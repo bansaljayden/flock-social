@@ -280,9 +280,8 @@ function setRefreshToken(value) {
   else lsRemove(REFRESH_TOKEN_KEY);
 }
 
-/* Every tab of a browser shares one stored session. So when somebody signs in as a different
-   account in one tab, the others must not keep the first account's screens and send its next tap
-   with the second account's token: a "Mark as paid" would settle the wrong person's share. */
+// Every tab shares one stored session. When another tab signs in as somebody else, this one must
+// not send its next tap with that account's token.
 function accountOf(token) {
   const claims = tokenClaims(token);
   return claims && claims.userId !== undefined && claims.userId !== null ? String(claims.userId) : null;
@@ -306,40 +305,34 @@ function accountSwitchedError() {
   err.accountSwitched = true;
   return err;
 }
-// A request made for an account that signed out on this tab while it waited
-// for a renewal, with another account signed in since (request() below).
+// A request that waited for a renewal while this tab signed out and somebody else signed in.
 function sessionEndedError() {
   const err = new Error('That was for the account that signed out, so it was not sent.');
   err.sessionEnded = true;
   return err;
 }
 
-// The SOS alert and "Share location with contacts" ask the phone for a fix
-// first, which can take seconds; a sign-out and another sign-in in that time
-// sent the first person's alert or position from the second person's account.
+// For a send that waits first (the SOS alert waits for a fix): a sign-out and another sign-in
+// meanwhile must not send it from the second account.
 export function currentAccount() {
   return accountOf(getToken());
 }
 
-// The sign-in doors are never refused: they mint a session of their own, and
-// the tab that signs in becomes that account's (storeSession below).
+// Never refused: they mint a session of their own.
 const SIGN_IN_DOORS = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple', '/api/auth/venue-invite'];
 
-// Throws, and tells the page, when another tab has moved the stored session to
-// a different account (or signed it out) under this one.
 function refuseIfAccountMoved(token = getToken()) {
   if (storedSessionIsThisTabs(token)) return;
   announceAccountSwitch();
   throw accountSwitchedError();
 }
 
-// A venue's own link can be opened where somebody else is signed in, and what they kept here is
-// theirs. Its page turns this on, and signing in there takes their place.
+// A venue's own link can be opened where somebody else is signed in, and signing in there replaces
+// them.
 let signInReplaces = false;
 export const replaceSessionAtSignIn = (on) => { signInReplaces = on; };
 
-// What a sign-in, a sign-up and a password change answer with, stored as one
-// thing: the access token and the refresh credential that renews it.
+// The access token and the refresh credential that renews it.
 function storeSession(data) {
   if (signInReplaces && getToken()) {
     const claim = venueClaim();
@@ -349,17 +342,13 @@ function storeSession(data) {
   setToken(data.token);
   setRefreshToken(data && data.refreshToken);
   endedSessionToken = null;
-  // This tab signed in, so this tab is that account's now.
   tabAccount = accountOf(data.token);
   accountSwitchAnnounced = false;
   scheduleRenewal();
 }
 
-/**
- * Sign-out: what leaves the device, and what stays. Borrowed phones are normal for Flock's users,
- * so everything the signed-in account wrote here goes, the answer to the website's analytics bar
- * included. Only these four stay.
- */
+// Borrowed phones are normal here, so everything the signed-in account wrote goes, the answer to
+// the website's analytics bar included. Only these four stay.
 const KEEP_ON_SIGN_OUT = new Set([
   'flock-theme',
   'flock-theme-mode',
@@ -369,8 +358,7 @@ const KEEP_ON_SIGN_OUT = new Set([
 
 function sweepStore(store) {
   if (!store) return;
-  // Snapshot the names first: removing while iterating a live Storage
-  // re-indexes it and silently skips keys.
+  // Names first: removing while iterating a live Storage silently skips keys.
   const keys = [];
   for (let i = 0; i < store.length; i += 1) {
     const key = store.key(i);
@@ -381,12 +369,9 @@ function sweepStore(store) {
   });
 }
 
-/**
- * On iOS Google's SDK keeps its own session in the keychain, where the wipe above cannot reach, so
- * the last account would be one tap from signing back in. This ends that session too.
- * Native iOS only, read off window.Capacitor so the web bundle does not pull the native runtime in.
- * Not imported from useGoogleAuth.js, because that file imports this one.
- */
+// On iOS Google's SDK keeps its own session in the keychain, so the last account would be one tap
+// from signing back in. Read off window.Capacitor, so the web bundle does not pull the native
+// runtime in.
 function endNativeGoogleSession() {
   try {
     const native =
@@ -400,7 +385,7 @@ function endNativeGoogleSession() {
   } catch (_) { /* same */ }
 }
 
-/** The store's copy of who is signed in, the same layer down for purchases. */
+// The same for the store's copy of who is signed in.
 function endNativePurchasesSession() {
   try {
     if (process.env.REACT_APP_PURCHASES !== 'off') {
@@ -412,28 +397,22 @@ function endNativePurchasesSession() {
   } catch (_) { /* same */ }
 }
 
-/** Wipe this device's copy of the signed-in account. */
-// Set by the standalone /reset-password page on its way to /app, read and cleared by
-// LoginScreen.
+// Set by /reset-password on its way to /app, read and cleared by LoginScreen.
 export const RESET_DONE_KEY = 'flock_password_reset_done';
-// The address that reset was for, so the sign-in form opens with it filled in.
+// So the sign-in form opens with it filled in.
 export const RESET_EMAIL_KEY = 'flock_password_reset_email';
 
-/**
- * The invite handoff, which website/GuestInvite.js writes just before sending somebody to sign in,
- * survives the 401 sweep when it was written after the old token ran out. One written before that
- * belongs to the expired session and goes with it.
- */
+// An invite kept just before signing in survives the 401 sweep when it was written after the old
+// token ran out. An older one belongs to the expired session and goes with it.
 const INVITE_HANDOFF_KEY = 'flock_pending_invite';
-// A friend's code from the /add/ page, waiting for the same sign-in (lib/friendCode.js).
+// From the /add/ page, waiting for the same sign-in (lib/friendCode.js).
 const FRIEND_CODE_HANDOFF_KEY = 'flock_pending_friend_code';
 
 function holdInviteHandoff() {
   const held = [];
   try {
     const store = window.localStorage;
-    // exp is in seconds, a stash's `at` in milliseconds. A missing or
-    // unreadable `at` is not after anything, so against a readable exp it goes.
+    // exp is in seconds, a stash's `at` in milliseconds.
     const exp = Number(storedTokenClaims()?.exp);
     const writtenAfterExpiry = (stash) => !Number.isFinite(exp) || Number(stash?.at) > exp * 1000;
     const friendRaw = store.getItem(FRIEND_CODE_HANDOFF_KEY);
@@ -449,8 +428,7 @@ function holdInviteHandoff() {
     if (!writtenAfterExpiry(stash)) return held;
     held.push([INVITE_HANDOFF_KEY, raw]);
     const linkToken = stash?.token;
-    // The same length bounds inviteHandoff.js and the guest routes put on a
-    // link token, so a malformed stash cannot name some unrelated key.
+    // The bounds inviteHandoff.js uses, so a malformed stash cannot name an unrelated key.
     if (typeof linkToken === 'string' && linkToken.length >= 8 && linkToken.length <= 64) {
       const guestKey = `flock_guest_${linkToken}`;
       const guest = store.getItem(guestKey);
@@ -460,8 +438,8 @@ function holdInviteHandoff() {
   return held;
 }
 
-// A venue's place, kept in this tab by its /plan/ page after the dead session ended, belongs to
-// whoever is at the browser now, the same rule holdInviteHandoff applies.
+// Kept after the dead session ended, it belongs to whoever is at the browser now, as in
+// holdInviteHandoff.
 function holdPlanPlace() {
   try {
     const raw = window.sessionStorage.getItem(KEPT_PLAN_KEY);
@@ -476,30 +454,27 @@ function holdPlanPlace() {
 }
 
 export function clearLocalSession({ keepInviteHandoff = false } = {}) {
-  // The opt out stops that until a yes turns it back on (startAnalytics in index.js).
+  // Until a yes turns it back on (startAnalytics in index.js).
   if (analyticsFollowsAccount()) {
     endAccountAnalytics();
   } else {
     withPostHog((posthog) => {
-      // true: a new device id as well, so the next person on this browser is
-      // not linked to this one (index.js stopAccountAnalytics says why).
+      // true: a new device id as well, so the next person is not linked to this one.
       posthog.reset(true);
       posthog.opt_out_capturing();
     });
   }
-  // The answer leaves with the session, and waits in memory for this account to sign in
-  // again on this page (analyticsConsent.js).
+  // Waits in memory for this account to sign in again on this page.
   holdConsentAtSignOut(signedInUserId || storedTokenClaims()?.userId);
   signedInUserId = null;
-  // Signed out here, so the next sign-in in this tab decides whose it is.
+  // The next sign-in in this tab decides whose it is.
   tabAccount = null;
   accountSwitchAnnounced = false;
   const held = keepInviteHandoff ? holdInviteHandoff() : [];
   const heldPlace = keepInviteHandoff ? holdPlanPlace() : null;
   try { sweepStore(window.localStorage); } catch (_) { /* storage blocked */ }
   try { sweepStore(window.sessionStorage); } catch (_) { /* storage blocked */ }
-  // The lists read at boot for this session (primeBootReads) are memory, not
-  // storage, and belong to it all the same.
+  // Memory, not storage, and they belong to the session all the same.
   dropBootReads();
   // An event because that module imports this one.
   try { window.dispatchEvent(new CustomEvent('flock-session-cleared')); } catch (_) { /* no window */ }
@@ -510,16 +485,13 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
     try { window.sessionStorage.setItem(KEPT_PLAN_KEY, heldPlace); } catch (_) { /* storage blocked */ }
   }
   clearFlockDrafts();
-  // No answer is in force now, so on the website the bar opens again, for
-  // whoever signs in next. The app has no bar and nothing listening.
+  // On the website the bar opens again for whoever signs in next.
   announceConsentChange();
-  // LAST, and after the storage sweep has already run, so nothing this touches
-  // can come between a user tapping Log out and their data leaving the device.
+  // Last, so nothing this touches can come between Log out and the data leaving the device.
   endNativeGoogleSession();
   endNativePurchasesSession();
 }
 
-/** Network reliability — read before changing request(). */
 const DEFAULT_TIMEOUT_MS = 15000;
 const UPLOAD_TIMEOUT_MS = 90000; // uploads on weak signal are slow, not stuck
 const AI_TIMEOUT_MS = 75000; // Birdie can legitimately think for a while
@@ -528,9 +500,8 @@ const MAX_REQUEST_MS = 5 * 60 * 1000;
 const RETRYABLE_STATUSES = [502, 503, 504];
 const RETRY_DELAYS_MS = [800, 2000];
 
-// Some browsers report offline while the network works. When OfflineGate's probe gets through
-// it calls markReachable, and the device counts as online until the browser reports a change.
-// A request that still cannot get out says "Couldn't reach Flock".
+// Some browsers report offline while the network works. OfflineGate's probe calls markReachable,
+// and the device counts as online until the browser reports a change.
 let reachableDespiteOnLine = false;
 let forgetsReachableOnChange = false;
 
