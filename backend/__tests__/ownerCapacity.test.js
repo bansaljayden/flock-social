@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'owner-capacity-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -98,16 +98,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/crowd', crowdRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  global.fetch = realFetch;
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   queries = [];
@@ -120,8 +111,7 @@ test.beforeEach(() => {
 });
 
 async function card(id) {
-  const res = await realFetch(`${base}/api/crowd/${id}`);
-  return { status: res.status, body: await res.json() };
+  return api.call('GET', `/api/crowd/${id}`);
 }
 
 let seq = 0;
@@ -142,7 +132,6 @@ function barPlace(id) {
   };
 }
 
-
 test('an owner figure the intake would accept wins over the ladder, and says so', () => {
   const venue = { types: ['bar'], user_ratings_total: 1500 };
   assert.deepStrictEqual(crowdEngine.estimateCapacity(venue, 50, 220), { current: 110, max: 220, source: 'owner' });
@@ -161,7 +150,6 @@ test('anything the intake would refuse leaves the ladder answering exactly as be
   }
   assert.strictEqual(crowdEngine.ownerCapacityMax('220'), 220, 'pg may hand an INTEGER back as text');
 });
-
 
 test('the read asks only for a verified, unbanned owner of this place id', async () => {
   const sql = ownerReports.OWNER_CAPACITY_SQL.replace(/\s+/g, ' ');
@@ -192,7 +180,6 @@ test('a failed read is the ladder, never an error', async () => {
   }
   assert.strictEqual(errors.length, 1);
 });
-
 
 test('the card publishes the owner capacity, fresh and from the cache', async () => {
   const id = freshId('CARD');
