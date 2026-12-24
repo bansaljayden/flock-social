@@ -1217,8 +1217,6 @@ let roostNoticeInterval = null;
 let roostNoticeKickoff = null;
 let moneyWatchInterval = null;
 let moneyWatchKickoff = null;
-let heartbeatInterval = null;
-let heartbeatKickoff = null;
 let modelWarmKickoff = null;
 let costHeartbeatInterval = null;
 let costHeartbeatKickoff = null;
@@ -1270,10 +1268,6 @@ async function boot() {
   }, DB_WATCH_INTERVAL_MS);
   dbWatchInterval.unref();
 
-  // Kickoff is staggered two minutes out so boot-time sweeps do not contend for the pool.
-  const { runCollectionHeartbeat, SWEEP_INTERVAL_MS: HEARTBEAT_MS } = require('./services/collectionHeartbeat');
-  heartbeatInterval = setInterval(runCollectionHeartbeat, HEARTBEAT_MS);
-  heartbeatKickoff = setTimeout(runCollectionHeartbeat, 2 * 60 * 1000);
   const { runCostHeartbeat, SWEEP_INTERVAL_MS: COST_HEARTBEAT_MS } = require('./services/costHeartbeat');
   costHeartbeatInterval = setInterval(runCostHeartbeat, COST_HEARTBEAT_MS);
   costHeartbeatKickoff = setTimeout(runCostHeartbeat, 3 * 60 * 1000);
@@ -1439,8 +1433,6 @@ function shutdown(signal) {
     process.exit(0);
   }, SHUTDOWN_DEADLINE_MS).unref();
 
-  if (heartbeatInterval) clearInterval(heartbeatInterval);
-  if (heartbeatKickoff) clearTimeout(heartbeatKickoff);
   if (modelWarmKickoff) clearTimeout(modelWarmKickoff);
   // First to go after the timers above: a probe into a pool that is being
   // closed would read as the database going down on every deploy.

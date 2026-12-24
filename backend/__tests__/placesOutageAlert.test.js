@@ -113,8 +113,6 @@ test('the claim is taken BEFORE the mail, not after', async () => {
 });
 
 test('A FAILED SEND RELEASES THE CLAIM, or one bad minute buys a silent day', async () => {
-  // The rule this file exists for, and the one services/collectionHeartbeat.js learned
-  // first.
   sendShouldFail = true;
   const out = await runPlacesOutageAlert(UNHEALTHY);
   assert.deepStrictEqual(out, { failed: true }, 'it swallows the throw rather than taking the app down');
