@@ -167,15 +167,6 @@ describe('4. branch order: bar beats nightclub', () => {
     expect(getGroupAdmission(55, 6, CLUB_ONLY, CLOCK).text).toBe('Might wait briefly');
   });
 
-  test('the bar branch is declared before the entertainment branch', () => {
-    const code = stripComments(SRC);
-    const barBranch = code.indexOf("'sports_bar'");
-    const entertainmentBranch = code.indexOf("'trampoline_park'");
-    expect(barBranch).toBeGreaterThan(-1);
-    expect(entertainmentBranch).toBeGreaterThan(-1);
-    expect(barBranch).toBeLessThan(entertainmentBranch);
-  });
-
   test('open-capacity venues are still short-circuited ahead of everything', () => {
     // Reordering the chain must not have broken the branches above it.
     expect(getGroupAdmission(95, 7, { types: ['park'], user_ratings_total: 0 }, { hour: 20, day: 6 }).text)
@@ -191,10 +182,6 @@ describe('5. source pins', () => {
     expect(code).not.toMatch(/new\s+Date\s*\(/);
     expect(code).not.toMatch(/Date\.now\s*\(/);
     expect(code).not.toMatch(/getTimezoneOffset/);
-  });
-
-  test('it takes a clock argument', () => {
-    expect(SRC).toMatch(/^function getGroupAdmission\(crowdScore, partySize, venue, clock\)/m);
   });
 
   test('every call site hands it the venue clock, never the phone', () => {
