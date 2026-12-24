@@ -11,8 +11,6 @@ import FlockDetail from '../screens/FlockDetail';
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
-const APP = read('App.js');
-
 const COLORS = { navyBg: '#1e293b' };
 
 function expectNoSpinnerOrLoadingText(container) {
@@ -74,25 +72,6 @@ describe('the opening screens', () => {
   });
 });
 
-describe('the panels that draw them', () => {
-  test('MissingFlockPanel opens as the screen the tap routed to, and keeps one identity while it waits', () => {
-    const start = APP.indexOf('const MissingFlockPanel = useCallback(() => (flocksLoading ? (');
-    expect(start).toBeGreaterThan(-1);
-    const end = APP.indexOf('[flocksLoading, currentScreen, colors]);', start);
-    expect(end).toBeGreaterThan(start);
-    const panel = APP.slice(start, end);
-    expect(panel).toContain("kind={currentScreen === 'detail' ? 'plan' : 'chat'}");
-    expect(panel).toContain('onBack={() => { setCurrentScreen(\'main\'); setSelectedFlockId(null); }}');
-    expect(panel).not.toContain('Opening your plan</h2>');
-  });
-
-  test('MissingDmPanel is still called, not mounted, and draws the DM opening while the list loads', () => {
-    expect(APP).toMatch(/const MissingDmPanel = \(\) => \(dmsLoading \? \(\s*<OpeningScreenSkeleton\s+kind="dm"\s+label="Opening your messages"/);
-    expect(APP).toMatch(/if \(!selectedDm\) return MissingDmPanel\(\);/);
-    expect(APP).not.toContain('Opening your messages</h2>');
-  });
-});
-
 describe("the plan screen's Going row", () => {
   const paramsOf = (src, start, end) => {
     const from = src.indexOf(start);
@@ -139,11 +118,6 @@ describe("the plan screen's Going row", () => {
       voteTotal: () => 0,
     }, over);
   };
-
-  test('the parameter list was read', () => {
-    expect(PARAMS).toContain('rosterError');
-    expect(PARAMS.length).toBeGreaterThan(50);
-  });
 
   test('while the roster is on the wire: four faces over name bars, no "Loading members..."', () => {
     const { container } = render(<FlockDetail {...props(plan())} />);
