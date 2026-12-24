@@ -6,9 +6,12 @@ const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
+const DASH = read('screens', 'VenueDashboard.js');
 const CHAT = read('screens', 'ChatDetail.js');
 const DM = read('screens', 'DmDetail.js');
 const SHEET = read('components', 'overlays', 'VenueDetailSheet.js');
+const API = read('services', 'api.js');
+
 describe('which unit a venue runs', () => {
   test('none, for no answer and for an answer with no units', () => {
     expect(sensorUnitOf(null)).toBe(null);
@@ -50,6 +53,34 @@ describe('how long ago, in words', () => {
     [9 * 24 * 60, '9 days ago'],
   ])('%i minutes reads "%s"', (min, words) => {
     expect(sinceWords(min)).toBe(words);
+  });
+});
+
+describe('the dashboard asks, and draws the quiet unit', () => {
+  test('the status read sits beside the other two and a refusal reads as no unit', () => {
+    expect(API).toMatch(/export async function getSensorStatus\(placeId\) \{\s*return request\(`\/api\/sensors\/\$\{encodeURIComponent\(placeId\)\}\/status`\);/);
+    expect(APP).toMatch(/getSensorHistory\(pid, 24\)\.catch\(\(\) => null\),\s*(\/\/[^\n]*\s*)*getSensorStatus\(pid\)\.catch\(\(\) => null\),\s*\]\)\.then\(\(\[current, history, status\]\) => \{/);
+    expect(APP).toMatch(/if \(status \|\| !again\) setOwnerSensorStatus\(status \|\| null\);/);
+  });
+
+  test('the sensor card is drawn for a reading or for a unit, and the no-hardware card only for neither', () => {
+    expect(DASH).toMatch(/\{ownerSensorData && \(ownerSensorData\.sensor_data \|\| sensorUnitOf\(ownerSensorStatus\)\) && \(\(\) => \{/);
+    expect(DASH).toMatch(/\{ownerSensorData && !ownerSensorData\.sensor_data && !sensorUnitOf\(ownerSensorStatus\) && \(/);
+  });
+
+  test('with no reading it is Offline, last seen when the unit said so', () => {
+    expect(DASH).toMatch(/const lastSeenAt = sd \? \(sd\.recorded_at \? new Date\(sd\.recorded_at\)\.getTime\(\) : NaN\) : \(unit\?\.lastSeenAt \?\? NaN\);/);
+    expect(DASH).toMatch(/const online = !!sd && lastSeenMin < \(unit\?\.onlineWithinMin \|\| 15\);/);
+    expect(DASH).toContain("{!Number.isFinite(lastSeenMin) ? 'never reported' : `last seen ${sinceWords(lastSeenMin)}`}");
+    // The two tiles that need a reading are not drawn without one.
+    expect(DASH).toMatch(/\{sd && \(\s*<div>\s*\{\/\* "In View Now"/);
+    expect(DASH).toMatch(/\{sd && online && \(\s*<div>\s*<p[^\n]*>Noise level<\/p>/);
+  });
+
+  test('offline, the last figure is not called "now", and its range and stay are not shown', () => {
+    expect(DASH).toContain("{!online ? 'Last reading' : hasOccupancy ? 'Estimated inside' : 'In view now'}");
+    expect(DASH).toMatch(/const band = hasOccupancy && online && /);
+    expect(DASH).toMatch(/const dwell = online && typeof sd\.dwell_minutes === 'number'/);
   });
 });
 

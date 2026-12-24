@@ -69,6 +69,14 @@ describe('the connection line is kept for the case it describes', () => {
 });
 
 describe('both readers go through it', () => {
+  test('the map card on the next tab over goes through the same rule', () => {
+    expect(APP).toMatch(/setVenueMapState\(\{ available: false, reason: 'load_failed', detail: servedReason\(e\) \}\)/);
+    const dash = fs.readFileSync(
+      path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8'
+    ).replace(/\r\n/g, '\n');
+    expect(dash).toMatch(/venueMapState\.detail\s*\n?\s*\|\| 'The venue lookup failed\./);
+  });
+
   test('the effect asks the three Roost reads only of a plan the server named as Roost', () => {
     /* A tier not known yet asks nothing, and venueTierKnown re-runs the effect once it
        is. */
