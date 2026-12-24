@@ -2,6 +2,7 @@
 
 const pool = require('../config/database');
 const { getWeather } = require('./weatherService');
+const { mapTmEventType, estimateTmAttendance } = require('./eventFeatures');
 const { CITIES } = require('../scripts/ml/config');
 const { instantForWallClock } = require('../utils/venueZone');
 
@@ -107,45 +108,7 @@ async function snapshotWeather(cityKey, clock) {
   return true;
 }
 
-// If the derivation ever changes, change BOTH.
 const TM_BASE = 'https://app.ticketmaster.com/discovery/v2/events.json';
-
-function mapEventType(classifications) {
-  if (!classifications || !classifications.length) return 'other';
-  const seg = (classifications[0].segment?.name || '').toLowerCase();
-  if (seg.includes('music')) return 'music';
-  if (seg.includes('sport')) return 'sports';
-  if (seg.includes('arts') || seg.includes('theatre')) return 'arts';
-  if (seg.includes('family')) return 'family';
-  return 'other';
-}
-
-// `generalInfo.capacity` is a field a promoter fills in on Ticketmaster's side.
-const MAX_EVENT_ATTENDANCE = 250000;
-
-function estimateAttendance(event) {
-  const venues = event._embedded?.venues || [];
-  for (const v of venues) {
-    const raw = parseInt(v.generalInfo?.capacity, 10) ||
-                parseInt(v.boxOfficeInfo?.capacity, 10) || 0;
-    const cap = Number.isFinite(raw) ? Math.min(raw, MAX_EVENT_ATTENDANCE) : 0;
-    if (cap > 0) return cap;
-  }
-  const type = mapEventType(event.classifications);
-  const venueName = (venues[0]?.name || '').toLowerCase();
-  const isArena = venueName.includes('arena') || venueName.includes('stadium') ||
-                  venueName.includes('center') || venueName.includes('centre') ||
-                  venueName.includes('garden') || venueName.includes('field');
-  if (type === 'sports') return isArena ? 25000 : 5000;
-  if (type === 'music') {
-    if (isArena) return 20000;
-    if (venueName.includes('theater') || venueName.includes('theatre')) return 3000;
-    return 500;
-  }
-  if (type === 'arts') return 1500;
-  if (type === 'family') return 1000;
-  return 500;
-}
 
 function estimateEndHour(startHour, type) {
   const durations = { music: 3, sports: 3, arts: 2, family: 3, other: 3 };
@@ -195,7 +158,7 @@ async function upsertEvents(events, cityKey) {
     const startHour = Number.isInteger(parsedHour) && parsedHour >= 0 && parsedHour <= 23
       ? parsedHour
       : 19;
-    const type = mapEventType(e.classifications);
+    const type = mapTmEventType(e.classifications);
     try {
       await pool.query(
         `INSERT INTO ml_events (ticketmaster_id, name, city, venue_name, venue_lat, venue_lng,
@@ -212,7 +175,7 @@ async function upsertEvents(events, cityKey) {
         [String(e.id || '').substring(0, 255), (e.name || '').substring(0, 500), cityKey,
          (e._embedded?.venues?.[0]?.name || '').substring(0, 255),
          venueLat, venueLng, localDate, startHour, estimateEndHour(startHour, type),
-         type, estimateAttendance(e)]
+         type, estimateTmAttendance(e)]
       );
       written++;
     } catch (err) {

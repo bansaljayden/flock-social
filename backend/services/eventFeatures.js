@@ -133,7 +133,6 @@ module.exports = {
   EVENT_MAX_DURATION_H,
   HOUR_MS,
   mapTmEventType,
-  MAX_EVENT_ATTENDANCE,
   estimateTmAttendance,
   hasCoordinates,
   eventsObserved,
