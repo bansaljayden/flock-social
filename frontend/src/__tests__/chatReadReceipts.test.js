@@ -576,6 +576,13 @@ describe('the wire names on the client are the wire names on the server', () => 
     expect(SOCKET_SOURCE).toContain('...(upToId == null ? {} : { upToId })');
   });
 
+  test('the three listeners go through the registry, not a socket instance', () => {
+    // A listener bound to a socket instance is lost when that socket is replaced.
+    expect(SOCKET_SOURCE).toContain("register('dm_delivered', callback)");
+    expect(SOCKET_SOURCE).toContain("register('dm_opened', callback)");
+    expect(SOCKET_SOURCE).toContain("register('flock_read', callback)");
+  });
+
   test('a flock receipt refuses to go out without an id', () => {
     const flockAck = between(SOCKET_SOURCE, 'export function sendFlockAck', 'export function sendFlockOpen');
     expect(flockAck).toContain('if (upToId == null) return false;');
