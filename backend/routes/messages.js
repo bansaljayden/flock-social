@@ -1,5 +1,5 @@
 const express = require('express');
-const { body, param, query, validationResult } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const pool = require('../config/database');
 const { deliverFirstMessage } = require('../utils/firstMessage');
 const { prepared } = require('../db/prepared');
@@ -54,7 +54,7 @@ const {
 } = require('../sockets/handlers');
 const { pushIfOfflineDebounced, pushBadgeSync } = require('../services/pushHelper');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
@@ -98,12 +98,6 @@ function readImageThumb(value) {
 }
 const EMPTY_MESSAGE = 'Message is required';
 
-function rejectInvalid(req, res) {
-  const errors = validationResult(req);
-  if (errors.isEmpty()) return false;
-  res.status(400).json({ error: errors.array()[0].msg || 'Invalid request' });
-  return true;
-}
 
 // Helper: check if user is a member of the flock
 async function verifyFlockMember(flockId, userId) {
@@ -269,8 +263,7 @@ router.post('/flocks/:id/pins',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.id, 10);
       const messageId = parseInt(req.body.message_id, 10);
@@ -361,8 +354,7 @@ router.delete('/flocks/:id/pins/:messageId',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const flockId = parseInt(req.params.id, 10);
       const messageId = parseInt(req.params.messageId, 10);
@@ -397,10 +389,7 @@ router.get('/flocks/:id/messages',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = req.params.id;
       const limit = parseInt(req.query.limit) || 50;
@@ -594,10 +583,7 @@ router.post('/flocks/:id/messages',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { text: message_text, image: image_url, thumb, empty, tooLarge } = messageBody(req);
       if (empty) return res.status(400).json({ error: EMPTY_MESSAGE });
@@ -837,10 +823,7 @@ router.get('/flocks/:id/messages/:messageId/image',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const flockId = req.params.id;
       if (!(await verifyFlockMember(flockId, req.user.id))) {
         return res.status(403).json({ error: 'Not a member of this flock' });
@@ -867,10 +850,7 @@ router.get('/dm/messages/:id/image',
   [param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const dm = await pool.query(
         `SELECT sender_id, receiver_id, image_url FROM direct_messages
           WHERE id = $1 AND COALESCE(is_hidden, false) = false AND sender_deleted_at IS NULL`,
@@ -904,10 +884,7 @@ router.delete('/flocks/:id/messages/:messageId',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const flockId = parseInt(req.params.id);
       const result = await pool.query(
         `UPDATE messages SET sender_deleted_at = NOW()
@@ -948,10 +925,7 @@ router.delete('/dm/messages/:id',
   [param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid message ID')],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const result = await pool.query(
         `UPDATE direct_messages SET sender_deleted_at = NOW()
           WHERE id = $1 AND sender_id = $2 AND sender_deleted_at IS NULL
@@ -991,10 +965,7 @@ router.put('/flocks/:id/read',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const result = await pool.query(
         `UPDATE flock_members
             SET last_read_message_id = GREATEST(COALESCE(last_read_message_id, 0), $3)
@@ -1021,10 +992,7 @@ router.put('/flocks/:id/opened',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const flockId = parseInt(req.params.id);
       const row = await markFlockOpened(
         req.app.get('io'), flockId, req.user.id, req.user.name, parseInt(req.body.lastMessageId)
@@ -1049,10 +1017,7 @@ router.put('/dm/:userId/opened',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const otherUserId = parseInt(req.params.userId);
       if (otherUserId === req.user.id) {
         return res.status(400).json({ error: 'Cannot receipt your own messages' });
@@ -1086,10 +1051,7 @@ router.post('/messages/:id/react',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const messageId = req.params.id;
       const { emoji } = req.body;
@@ -1322,10 +1284,7 @@ router.get('/dm/:userId',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
       const otherUserId = parseInt(req.params.userId);
       const limit = Math.min(parseInt(req.query.limit) || 50, 100);
       const before = req.query.before ? parseInt(req.query.before) : null;
@@ -1484,10 +1443,7 @@ router.post('/dm/:userId',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       // Same "text or an image" rule as the flock-message twin, and in the same place —
       // before any query.
@@ -1794,10 +1750,7 @@ router.post('/dm/:userId/venue-votes',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const otherUserId = parseInt(req.params.userId);
       const { user1, user2 } = dmPairKey(req.user.id, otherUserId);

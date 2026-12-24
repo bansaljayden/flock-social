@@ -5,6 +5,7 @@ const express = require('express');
 // that person had shared one.
 const { settledSharersOf, settledCrowdHolds } = require('./budget');
 const { body, param, validationResult } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { prepared } = require('../db/prepared');
 const { authenticate, requireVerified, UNVERIFIED_MESSAGE } = require('../middleware/auth');
@@ -260,20 +261,6 @@ const LINK_EXPIRES_AT_SQL = `GREATEST(
 // All flock routes require authentication
 router.use(authenticate);
 
-// A validator chain is inert unless something reads its result. Six routes in
-// this file declared `param('id').isInt()` and then never called
-// validationResult, so `/api/flocks/abc/join` handed "abc" straight to
-// Postgres: `invalid input syntax for type integer` came back as a 500 with a
-// stack in the logs instead of a 400. Every route below now runs this gate, so
-// an id is known to be a positive integer before it reaches a query.
-function rejectInvalid(req, res) {
-  const errors = validationResult(req);
-  if (errors.isEmpty()) return false;
-  res.status(400).json({ error: errors.array()[0].msg || 'Invalid request' });
-  return true;
-}
-
-// is a question an outsider must not be able to answer.
 async function hasMembershipRow(flockId, userId) {
   const r = await pool.query(
     'SELECT 1 FROM flock_members WHERE flock_id = $1 AND user_id = $2',
@@ -761,10 +748,7 @@ router.get('/history', async (req, res) => {
 // GET /api/flocks/:id - Get a specific flock with members
 router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: 'Invalid flock ID' });
-    }
+    if (rejectInvalid(req, res, 'Invalid flock ID')) return;
 
     const flockId = req.params.id;
 
@@ -1006,10 +990,7 @@ router.put('/:id',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = req.params.id;
 
@@ -1504,8 +1485,7 @@ router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max
 // rather than refused, because the count is what the person came back for.
 router.post('/:id/reconfirm', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     const flockId = parseInt(req.params.id);
 
     const membership = await pool.query(
@@ -2512,10 +2492,7 @@ router.post('/:id/attendance',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = req.params.id;
       const { attendance } = req.body;
