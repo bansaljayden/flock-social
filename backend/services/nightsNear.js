@@ -8,8 +8,11 @@ const NEAR_METRES = 30 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const MOST = 40;
 
-/** Soonest day first, then the nearest place, then the earliest hour. `at` is { lat, lng }. */
-async function nightsNear(at, { viewerId = null, now = new Date() } = {}) {
+/**
+ * All that is still to come around `at` ({ lat, lng }), a weekly night by its next date: { place, e }.
+ * Soonest day first, then the nearest place, then the earliest hour.
+ */
+async function nightsAround(at, { viewerId = null, now = new Date() } = {}) {
   const from = { latitude: at.lat, longitude: at.lng };
   const withDistance = (place) => ({ ...place, metres: metresBetween(from, { latitude: place.lat, longitude: place.lng }) });
   const isNear = (place) => place.metres <= NEAR_METRES;
@@ -25,13 +28,18 @@ async function nightsNear(at, { viewerId = null, now = new Date() } = {}) {
   const events = own.length > 0 ? await upcomingEventsAt(own.map((v) => v.id), { viewerId, now }) : [];
   const listed = listedPlaces().filter((p) => !runIds.has(p.id)).map(withDistance).filter(isNear);
 
-  const before = new Date(now.getTime() + WEEK_MS).toISOString().slice(0, 10);
   const nights = [
     ...own.flatMap((place) => events.filter((e) => e.place_id === place.id).map((e) => ({ place, e }))),
     ...listed.flatMap((place) => listedNightsAt(place.id, now).map((e) => ({ place, e }))),
-  ].filter(({ e }) => e.event_date < before);
+  ];
   const hour = (e) => e.starts_at || '99:99';
-  nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || hour(a.e).localeCompare(hour(b.e)));
+  return nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || hour(a.e).localeCompare(hour(b.e)));
+}
+
+/** The first of them in the coming week. */
+async function nightsNear(at, { viewerId = null, now = new Date() } = {}) {
+  const before = new Date(now.getTime() + WEEK_MS).toISOString().slice(0, 10);
+  const nights = (await nightsAround(at, { viewerId, now })).filter(({ e }) => e.event_date < before);
   return nights.slice(0, MOST).map(({ place, e: { id: _id, ...event } }) => ({
     ...event,
     place_id: place.id,
@@ -40,4 +48,4 @@ async function nightsNear(at, { viewerId = null, now = new Date() } = {}) {
   }));
 }
 
-module.exports = { nightsNear, NEAR_METRES };
+module.exports = { nightsAround, nightsNear, NEAR_METRES };

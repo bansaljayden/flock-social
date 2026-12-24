@@ -131,7 +131,7 @@ import NestComingUp, { NestStillOpen } from './components/nest/NestComingUp';
 import NestBirdieSection from './components/nest/NestBirdieSection';
 import { BAND_GAP } from './components/nest/nestBand';
 import NestDock, { NEST_DOCK_EXTRA, contentBelow } from './components/nest/NestDock';
-import { birdieChips, fullChatChips, BUSY_NOW, SPOT_TONIGHT, HEAD_OUT, BILL } from './lib/birdieChips';
+import { birdieChips, fullChatChips, WHATS_ON, SPOT_TONIGHT, BUSY_NOW, BILL } from './lib/birdieChips';
 import { pickHero, whenLine, shortWhen, alsoLine, comingGroups, stillOpen, showComingLabels, cardTime } from './lib/nestTime';
 import { inDayOrder } from './lib/planDay';
 import { inkOf } from './lib/eventCategory';
@@ -2337,7 +2337,7 @@ const Toggle = ({ on, onChange, label, pendingOn }) => {
 
 // The glyph beside each of the full chat's suggestions (lib/birdieChips.js
 // fullChatChips), by its words.
-const FULL_CHAT_CHIP_ICON = { [BUSY_NOW]: Icons.activity, [SPOT_TONIGHT]: Icons.mapPin, [HEAD_OUT]: Icons.clock, [BILL]: Icons.dollar };
+const FULL_CHAT_CHIP_ICON = { [WHATS_ON]: Icons.calendar, [SPOT_TONIGHT]: Icons.mapPin, [BUSY_NOW]: Icons.activity, [BILL]: Icons.dollar };
 
 const NAV_ICONS = { home: Icons.nest, explore: Icons.discover, calendar: Icons.plans, chat: Icons.messages, profile: Icons.you };
 const NAV_ICONS_SELECTED = { home: Icons.nestFilled, explore: Icons.discoverFilled, calendar: Icons.plansFilled, chat: Icons.messagesFilled, profile: Icons.youFilled };

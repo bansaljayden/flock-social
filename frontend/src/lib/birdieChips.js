@@ -14,6 +14,7 @@ const hasPlace = (f) => !!f.venue && f.venue !== 'TBD';
 
 export const SPOT_TONIGHT = 'Pick a spot for tonight';
 export const BILL = 'How do I split a bill?';
+export const WHATS_ON = "What's on tonight?";
 export const BUSY_NOW = "Where's busy right now?";
 export const HEAD_OUT = 'When should we head out?';
 const isSpot = (text) => /^Pick a spot for /.test(text);
@@ -56,7 +57,10 @@ export function birdieChips({ liveFlocks = [], now = new Date(), outOfChirps = f
   add(placelessSpot);
 
   // 4. Nothing on tonight.
-  if (!tonight) add(SPOT_TONIGHT);
+  if (!tonight) {
+    add(SPOT_TONIGHT);
+    add(WHATS_ON);
+  }
 
   // 5. The evening's open question.
   if (hour >= 16) add(BUSY_NOW);
@@ -79,5 +83,5 @@ export function birdieChips({ liveFlocks = [], now = new Date(), outOfChirps = f
 export function fullChatChips(now = new Date()) {
   const n = now instanceof Date ? now : new Date(now);
   if (!Number.isNaN(n.getTime()) && n.getHours() < 4) return [BILL];
-  return [BUSY_NOW, SPOT_TONIGHT, HEAD_OUT, BILL];
+  return [WHATS_ON, SPOT_TONIGHT, BUSY_NOW, BILL];
 }
