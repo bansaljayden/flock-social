@@ -64,7 +64,6 @@
   --bg-card-solid: #ffffff;
   --bg-input: rgba(255,255,255,0.95);
   --bg-nav: rgba(255,255,255,0.95);
-  --bg-modal: #ffffff;
   --bg-hover: #f3f4f6;
   --bg-tertiary: #e8e0d5;
   --bg-elevated: #ffffff;
@@ -76,7 +75,6 @@
   /* Google's "Google Maps" text attribution may only be white, #1F1F1F or
      #5E5E5E (components/ui/GoogleCredit.js). #5E5E5E is 5.5:1 on paper. */
   --google-maps-attribution: #5E5E5E;
-  --text-on-primary: #1e293b;
   --border-color: #e8e0d0;
   --border-light: #f3f4f6;
   --border-default: #e5e7eb;
@@ -90,7 +88,6 @@
   --nav-border: 1px solid rgba(0,0,0,0.03);
   --icon-bg: #f1ede0;
   --modal-backdrop: rgba(0,0,0,0.5);
-  --badge-bg: #f1ede0;
   --toggle-on: #2d5a87;
   --toggle-off: #d1d5db;
   --toggle-knob: #ffffff;
@@ -101,12 +98,8 @@
   --accent-green-bg: #d1fae5;
   --accent-blue-bg: #dbeafe;
   --pill-bg: #e5e7eb;
-  --msg-received-bg: #ffffff;
-  --msg-received-text: #1e293b;
-  --reaction-bg: #ffffff;
   --search-highlight: #fde047;
   --skeleton-bg: #e7e2d3;
-  --locked-overlay: rgba(255,255,255,0.9);
   --star-empty: #d1d5db;
   --accent-green-text: #065f46;  /* was #047857: 4.19:1 on --bg-tertiary. Now 5.87 */
   --accent-blue-text: #1d4ed8;
@@ -182,7 +175,6 @@
   --bg-card-solid: #1e293b;
   --bg-input: #1e293b;
   --bg-nav: #0f172a;
-  --bg-modal: #1e293b;
   --bg-hover: #1e3a5c;
   --bg-tertiary: #1e3a5c;
   --bg-elevated: #1e293b;
@@ -192,7 +184,6 @@
      app's tertiary text sits in dark mode. */
   --text-tertiary: #a9a594;    /* warm muted cream */
   --google-maps-attribution: #FFFFFF;
-  --text-on-primary: #f1ede0;
   --border-color: #1e3a5c;
   --border-light: #162d4a;
   --border-default: #1e3a5c;
@@ -206,7 +197,6 @@
   --nav-border: 1px solid rgba(255,255,255,0.05);
   --icon-bg: #1e3a5c;
   --modal-backdrop: rgba(0,0,0,0.7);
-  --badge-bg: #1e3a5c;
   /* The knob also moves, so the fill is not the only thing carrying the state. */
   --toggle-on: #6d9ac3;
   --toggle-off: #2d5a87;
@@ -219,12 +209,8 @@
   --accent-green-bg: rgba(16,185,129,0.15);
   --accent-blue-bg: rgba(59,130,246,0.15);
   --pill-bg: #1e3a5c;
-  --msg-received-bg: #1e3a5c;
-  --msg-received-text: #f1ede0;
-  --reaction-bg: #1e293b;
   --search-highlight: rgba(253,224,71,0.3);
   --skeleton-bg: #1e3a5c;
-  --locked-overlay: rgba(30,41,59,0.9);
   --star-empty: #2d5a87;
   --accent-green-text: #34d399;
   --accent-blue-text: #60a5fa;
