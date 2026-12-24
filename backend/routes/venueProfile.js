@@ -1,12 +1,12 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate, requireVerified } = require('../middleware/auth');
 // routes/admin.js reads both into the venue verification queue. A value that can
 // BE markup on the way into a column is a value nobody downstream can assume is
 // text. phone, photoUrl and googlePlaceId keep the plain scalar guard: stripping
 // a URL or an id would corrupt it, and each has a stricter rule of its own below.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // ONE definition of "is that a place id", shared with routes/checkin.js,
 // routes/flocks.js, routes/feedback.js and sockets/handlers.js. See the note on
 // placeIdRule below for why this router is the one that had to adopt it.
@@ -208,10 +208,7 @@ router.post('/', requireVerified, [
   // tier and verified are intentionally NOT accepted here either — see the PUT.
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     if (screenIntakeText(req, res)) return;
 
     const { businessName, category, location, description, goals, googlePlaceId } = req.body;
@@ -504,10 +501,7 @@ router.put('/', [
   photoRule,
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     if (screenIntakeText(req, res)) return;
 
     const { businessName, category, location, description, goals, phone, operatingHours, notificationPrefs, googlePlaceId, photoUrl } = req.body;
