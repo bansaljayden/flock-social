@@ -15,13 +15,9 @@ import useAfterReset from './useAfterReset';
 import { ForgotPasswordScreen } from './PasswordReset';
 import { asksForAge } from '../../lib/nativeShell';
 
-/* Venue portal — the operator's front door. */
+// No minimum age is named or enforced on the signup half (SignupScreen.js says why).
 
-// The signup half of this form names no minimum age and enforces none, for the reasons
-// written out at length in SignupScreen.js.
-
-// `invited` is the venue whose own link this is drawn for (ClaimVenuePage.js): its name and town, a
-// line about its account, and the way back to its form.
+// `invited` is the venue whose own link this is drawn for (ClaimVenuePage.js).
 const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister, initialEmail = '', invited = null }) => {
   // Only the REQUEST half hangs off this screen.
   const [view, setView] = useState('form');
@@ -30,29 +26,24 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   const afterReset = useAfterReset(setEmail);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  // Signing in still asks for the full date, and that asymmetry is the whole point.
+  // Signing in still asks for the full date.
   const [birthYear, setBirthYear] = useState('');
   const [backfillDob, setBackfillDob] = useState('');
-  // The backfill 403 carries no flag, so an unflagged answer still gets the full date,
-  // which is the safe default.
+  // The backfill 403 carries no flag, so an unflagged answer gets the full date.
   const [dobGranularity, setDobGranularity] = useState(null);
   const askYearOnly = isSignup || dobGranularity === 'year';
   const dob = askYearOnly ? birthYearToDob(birthYear) : backfillDob;
-  // The iphone app asks for no date of birth, on either half (App Review, guideline
-  // 5.1.1(v); lib/nativeShell.js).
+  // The iPhone app asks for no date of birth, on either half (App Review 5.1.1(v);
+  // lib/nativeShell.js).
   const askAge = asksForAge();
   const providersFirst = isAppleSignInAvailable();
-  // Where the date read-back sits, seen from the provider buttons.
   const dobCheckWhere = providersFirst ? 'below' : 'above';
   const [showPassword, setShowPassword] = useState(false);
   const { error, setError, fail, problemAt, onChange: onFormChange } = useFormError();
   const [loading, setLoading] = useState(false);
-  // Google's round trip, kept apart from the form's, so its "Signing in…" is
-  // drawn on the Google button and not on the form's button.
   const [googleBusy, setGoogleBusy] = useState(false);
-  // Legacy accounts with no DOB on file get 403 {needsDob: true} at login.
+  // Accounts with no DOB on file get 403 {needsDob: true} at login.
   const [needsDob, setNeedsDob] = useState(false);
-  // This form is the venue portal, so the account it would end is a customer's.
   const [dobConfirmed, setDobConfirmed] = useState('');
   const confirmEmail = useConfirmEmail({
     email,
@@ -61,29 +52,22 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     onSignIn: () => setIsSignup(false),
   });
 
-  // The same Apple step as the consumer screens (see AppleYearStep.js): a brand new Apple ID
-  // is asked for a year, and Continue finishes the account with the same sign-in.
+  // See AppleYearStep.js: Continue finishes the account with the same sign-in.
   const apple = useAppleYearStep({ fieldId: 'venue-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
-  // And the same step for a new Google account, whose creation 403 comes with the proof
-  // from Google's sheet held (makeResume in useGoogleAuth.js).
+  // The same for Google, whose 403 comes with the proof held (makeResume in useGoogleAuth.js).
   const google = useAppleYearStep({ fieldId: 'venue-google-year', provider: 'Google', onSuccess: onLoginSuccess });
-  // One step open at a time, so there is only ever one year field on screen.
   const stepOpen = Boolean(appleStep || google.step);
   const leaveSteps = () => { apple.leave(); google.leave(); };
-  // A message about an Apple tap goes where the person is looking: into the
-  // step while it is open, otherwise the form's box.
+  // Into the step while it is open, otherwise the form's box.
   const showAppleError = (message) => (appleStep ? apple.setError(message) : setError(message));
-  // A message about the year itself goes beside whichever year field is on
-  // screen: a step's while one is open, otherwise the form's box.
+  // Beside whichever year field is on screen.
   const showYearError = (message) => (appleStep
     ? apple.setError(message)
     : google.step ? google.setError(message) : setError(message));
-  // The year field on screen.
   const yearFieldId = appleStep ? 'venue-apple-year' : google.step ? 'venue-google-year' : 'venue-dob';
 
-  // Native iOS runs Google's own SDK, everything else the GIS browser flow;
-  // one hook, one backend route, and the needsDob 403 handled the same on both.
+  // Google's own SDK on iOS, the GIS browser flow elsewhere.
   const startGoogle = useGoogleAuth({
     onSuccess: (user) => { leaveSteps(); onLoginSuccess(user); },
     onError: (msg, err, resume) => {
@@ -91,23 +75,19 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         const granularity = err.data.dobGranularity || null;
         setNeedsDob(true);
         setDobGranularity(granularity);
-        // A new account asked for its year, with Google's proof held: the
-        // Google step, in the Google button's place. The server's "tap
-        // Continue with Google again" is what the step makes unnecessary.
+        // The step makes the server's "tap Continue with Google again" unnecessary.
         if (granularity === 'year' && resume) {
           setError('');
           apple.leave();
           google.hold(resume);
           return;
         }
-        // Nothing held, or the full date a backfill needs: the field goes
-        // back up to the form.
+        // Nothing held, or the full date a backfill needs: the field goes back up to the form.
         leaveSteps();
         setError(granularity === 'year'
           ? 'Add the year you were born below, then tap Continue with Google again.'
           : 'Add your date of birth below, then tap Continue with Google again.');
       } else if (google.step) {
-        // The retap after a timeout, answered: beside the button tapped.
         google.setError(msg || 'Google sign-in failed');
       } else {
         setError(msg || 'Google sign-in failed');
@@ -125,8 +105,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     e.preventDefault();
     setError('');
 
-    // The form carries noValidate, so every empty-field case has to be caught here or the
-    // button does nothing at all on iOS.
+    // The form carries noValidate, so every empty field has to be caught here.
     if (isSignup && !name.trim()) return fail('venue-name', 'Add your name.');
     if (isSignup && askAge && !birthYear) return fail(yearFieldId, 'Add the year you were born.');
     if (isSignup && askAge && !dob) return fail(yearFieldId, 'Write the year in full, like 2004.');
@@ -142,7 +121,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       if (!passwordPasses(password)) {
         return fail('venue-password', 'Your password is missing a requirement listed below it.');
       }
-      // Shape only. What the date says about age is the server's call.
       if (askAge && !dobLooksReal(dob)) {
         return fail(yearFieldId, 'That year does not look right. Check it and try again.');
       }
@@ -150,21 +128,20 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
     setLoading(true);
     try {
-      // signup's declared order is (name, email, password, dateOfBirth) — the
-      // old call passed (email, password, name), mapping every field wrong.
+      // signup's declared order is (name, email, password, dateOfBirth).
       if (isSignup) {
         const data = await signup(name, email, password, askAge ? dob : undefined, { venue: true });
         if (data?.emailVerificationRequired) {
-          // The link in that email loads the app afresh, already signed in.
-          // This is what tells that load the account came to run a venue.
+          // The email's link loads the app afresh, and this tells that load the account runs a
+          // venue.
           rememberVenueIntent();
           confirmEmail.start(data);
           return;
         }
         onLoginSuccess(data.user);
       } else {
-        // The typed date only, never the derived one: this is a backfill on
-        // a row that exists, and a rounded date written there is permanent.
+        // The typed date only, never the derived one: a rounded date written to a backfill is
+        // permanent.
         const data = await login(email, password, needsDob && !askYearOnly && backfillDob ? backfillDob : undefined);
         onLoginSuccess(data.user);
       }
@@ -195,8 +172,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     setBackfillDob('');
     // A held Apple or Google sign-in belongs to the half it was asked on too.
     leaveSteps();
-    // A password typed under the login rules is not carried into a signup form
-    // that is about to grade it against a checklist.
+    // A password typed under the login rules is not carried into a signup form that grades it.
     setPassword('');
   };
 
@@ -256,8 +232,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
         {((isSignup && askAge) || needsDob) && !stepOpen && (
           askYearOnly ? (
-            /* One field, shared with SignupScreen and LoginScreen, so the three cannot
-               drift apart again. */
             <BirthYearField
               id="venue-dob"
               hintId="venue-dob-hint"
@@ -269,7 +243,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
           ) : (
           <div className="auth-field-row">
             <label className="auth-label" htmlFor="venue-dob">Date of birth</label>
-            {/* See the state comment above, which names no threshold either. */}
             <input
               id="venue-dob"
               className="auth-field"
@@ -301,9 +274,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            // "email" is right when creating an account and wrong when signing in: it
-            // asks the manager for an address to fill, not for the saved credential whose
-            // username this is.
+            // "username" when signing in: it asks for the saved credential, not an address.
             autoComplete={isSignup ? 'email' : 'username'}
             enterKeyHint="next"
             autoCapitalize="none"
@@ -316,9 +287,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         </div>
 
         <div className="auth-field-row">
-          {/* Beside the password label, which is where people look for it, and only on
-              the sign-in half: an account being created has no password to have
-              forgotten. */}
+          {/* Only on the sign-in half: a new account has no password to have forgotten. */}
           <AuthLabelRow>
             <label className="auth-label" htmlFor="venue-password">Password</label>
             {!isSignup && (
@@ -360,8 +329,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
   const googleBlock = isGoogleSignInAvailable() && (
     <>
-      {/* Hidden only when a native build carries no iOS Google client id, i.e. when the
-          button could not work by any route. */}
+      {/* Hidden only when a native build carries no iOS Google client id. */}
       {google.step && (
         <AppleYearStep
           idPrefix="venue"
@@ -385,14 +353,13 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             }
             setError('');
             google.setError('');
-            // The iPhone app has no year field to read or to wait for, and inside another app's
-            // browser the tap only says why Google cannot open.
+            // The iPhone app has no year field, and inside another app's browser the tap only says
+            // why Google cannot open.
             if (!askAge || inAppBrowser()) {
               startGoogle();
               return;
             }
             if (isSignup) {
-              // The server needs a year to create an account on this path.
               if (!dob) {
                 if (!providersFirst) {
                   setError('Add the year you were born above first, then continue with Google.');
@@ -421,8 +388,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
   const appleBlock = (
     <>
-      {/* Apple guideline 4.8: the venue portal ships inside the same iOS binary and
-          offers Google, so it must offer Sign in with Apple too. */}
+      {/* Apple guideline 4.8: this offers Google, so it must offer Sign in with Apple too. */}
       {appleStep && (
         <AppleYearStep
           idPrefix="venue"
@@ -438,20 +404,18 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         onSuccess={(user) => { leaveSteps(); onLoginSuccess(user); }}
         onError={(m, err, resume) => {
           if (err?.data?.needsDob) {
-            // Read off the answer, not off screen state, which is the
-            // previous render's.
+            // Off the answer: screen state is the previous render's.
             const granularity = err.data.dobGranularity || null;
             setNeedsDob(true);
             setDobGranularity(granularity);
-            // The year ask with the sheet's credentials held: finish in place.
+            // The sheet's credentials are held: finish in place.
             if (granularity === 'year' && resume) {
               setError('');
               google.leave();
               apple.hold(resume);
               return;
             }
-            // Nothing held, or the full date a backfill needs: the same transition the
-            // Google path above makes, the field up in the form and a sentence saying so.
+            // Nothing held, or the full date a backfill needs.
             leaveSteps();
             setError(needsDob && dob
               ? m
@@ -459,8 +423,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
                 ? 'Add the year you were born below, then tap Continue with Apple again.'
                 : 'Add your date of birth below, then tap Continue with Apple again.');
           } else if (appleStep) {
-            // The retap after a timeout, answered by the server: shown next
-            // to the button that was tapped, under 13 in the server's words.
             apple.setError(m);
           } else {
             setError(m);
@@ -474,13 +436,11 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             document.getElementById('venue-dob-check')?.focus();
             return false;
           }
-          // An empty year goes through on both halves, as it does on the consumer
-          // screens.
+          // An empty year goes through on both halves.
           if (askYearOnly && birthYear && !dob) {
             showAppleError('Write the year in full, like 2004.');
             return false;
           }
-          // The impossible date, stopped for the reason on dobLooksReal.
           if (dob && !dobLooksReal(dob)) {
             showAppleError(askYearOnly
               ? 'That year does not look right. Check it and try again.'
@@ -494,8 +454,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     </>
   );
 
-  // The one filled button, in AuthShell's actions bar with every auth screen's: a held
-  // step's Continue, otherwise the form's own button, which submits it by its id.
+  // A held step's Continue, otherwise the form's own button, submitted by its id.
   const busyLabel = isSignup ? 'Creating account…' : 'Signing in…';
   let actions = null;
   if (appleStep === 'resume') {
@@ -521,8 +480,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
   return (
     <AuthShell hero={hero} actions={actions}>
-      {/* The order (providersFirst above): Apple, Google, then the email form wherever
-          Apple is offered; the form on top where it is not. */}
       {!providersFirst && !stepOpen && (
         <>
           {form}
@@ -537,8 +494,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       {providersFirst ? (
         <>
           {appleBlock}
-          {/* Wrapped for its gap: the stylesheet's provider-to-provider rule needs the
-              two buttons to be siblings, and the Apple step puts its field between them. */}
+          {/* Wrapped for its gap: the stylesheet's provider-to-provider rule needs siblings. */}
           {googleBlock && <div style={{ marginTop: '10px' }}>{googleBlock}</div>}
         </>
       ) : (
@@ -562,8 +518,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
         </button>
       ) : providersFirst && (
         <>
-          {/* Under the Apple button, as on the user sign-in: at the foot it sat below the
-              Sign in bar, so a new venue saw only Sign in. */}
+          {/* Under the Apple button: at the foot it sat below the Sign in bar. */}
           {switchLine('auth-foot auth-foot-early')}
           <AuthRule label={isSignup ? 'or sign up with email' : 'or sign in with email'} />
           {form}
