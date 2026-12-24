@@ -9,7 +9,7 @@ const venueLabel = require('../utils/venueLabel');
 const ownerReportContext = require('../services/ownerReportContext');
 const { rejectIfProfane } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
-const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { isPlaceIdShaped } = require('../utils/places');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 // One decision for the venue page, a flock's vote and Birdie.
@@ -21,9 +21,6 @@ const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 
 const router = express.Router();
 router.use(authenticate);
-
-// Ids are int4: an unbounded isInt() turns a long number into a 500 instead of a 404.
-const INT4_MAX = 2147483647;
 
 // /intelligence, /strip, /this-week and the advisor (routes/advisor.js). 'pro' is Roost's stored
 // name.

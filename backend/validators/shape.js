@@ -3,6 +3,9 @@
 const { validationResult } = require('express-validator');
 const { stripHtml } = require('../utils/sanitize');
 
+// Ids are INT4: an unbounded isInt() turns a long number into a 500.
+const INT4_MAX = 2147483647;
+
 const isScalar = (v) => v === undefined || v === null || typeof v !== 'object';
 
 // First in the chain, so the rules after it read a settled shape.
@@ -37,4 +40,4 @@ function rejectInvalid(req, res, message) {
   return true;
 }
 
-module.exports = { isScalar, scalarOnly, freeText, EMAIL_FORM, requireScalarBody, rejectInvalid };
+module.exports = { INT4_MAX, isScalar, scalarOnly, freeText, EMAIL_FORM, requireScalarBody, rejectInvalid };

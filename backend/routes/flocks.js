@@ -3,7 +3,7 @@ const express = require('express');
 // person had shared one.
 const { settledSharersOf, settledCrowdHolds } = require('./budget');
 const { body, param, validationResult } = require('express-validator');
-const { rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { prepared } = require('../db/prepared');
 const { authenticate, requireVerified, UNVERIFIED_MESSAGE } = require('../middleware/auth');
@@ -161,9 +161,6 @@ function claimRsvpPush({ io, flockId, hostId, flockName, joinerName, joinerId })
   openRsvpWindow(key, { io, hostId, flockName });
   return true;
 }
-
-// Ids are INT4: an unbounded isInt() turns a long number into a 500.
-const INT4_MAX = 2147483647;
 
 // Otherwise one account could ring thousands of strangers' phones a day.
 const inviteBudget = createUserBudget({ name: 'flock-invite', hourly: 25, daily: 60 });

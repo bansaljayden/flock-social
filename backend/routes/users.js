@@ -26,7 +26,7 @@ const { sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../services/appleAuth');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
+const { scalarOnly, freeText, EMAIL_FORM, rejectInvalid, INT4_MAX } = require('../validators/shape');
 const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
 // Deleting an account deletes the plans it created, so their members are told (deleteAccount).
 const { emitToFlockMembers, refreshLiveIdentity } = require('../sockets/handlers');
@@ -50,9 +50,6 @@ const opsAlertModule = require('../services/opsAlert');
 
 const router = express.Router();
 const SALT_ROUNDS = 10;
-
-// users.id is INT4: an unbounded isInt() turns a long number into a 500.
-const INT4_MAX = 2147483647;
 
 // First, with its own auth: the only route that runs without the ban check, so a banned person can
 // still delete.

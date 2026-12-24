@@ -14,8 +14,7 @@ const { pushDeliveryStats, isPushConfigured } = require('../services/pushHelper'
 const router = express.Router();
 router.use(authenticate);
 
-// Every id this router takes names a SERIAL (int4) primary key.
-const INT4_MAX = 2147483647;
+const { INT4_MAX } = require('../validators/shape');
 
 function serialId(raw) {
   const s = String(raw);

@@ -11,9 +11,6 @@ router.use(authenticate);
 // Who owes whom for dinner. Nothing here is premium-gated. A gate added here must ask
 // services/entitlements.js (billingWebhookTrust.test.js).
 
-// Ids are INT4: a larger one would be a 500.
-const INT4_MAX = 2147483647;
-
 // A bill names every member and what they owe, so it goes to each member's own room with membership
 // read again. The flock room is checked only on joining.
 const { emitToFlockMembers } = require('../sockets/handlers');
@@ -37,7 +34,7 @@ const { getInvisibleUserIds, isBlockedBetween } = require('../utils/blocks');
 // routes/budget.js owns the thresholds.
 const { settledCeiling, settledCrowdHolds, shownCeiling } = require('./budget');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, rejectInvalid } = require('../validators/shape');
 
 // Withholding a blocked payer's name means nothing if their Venmo, Cash App or Zelle handle is one
 // tap away.

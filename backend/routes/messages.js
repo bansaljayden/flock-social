@@ -46,14 +46,11 @@ const {
   normalizeEmoji,
 } = require('../sockets/handlers');
 const { pushIfOfflineDebounced, pushBadgeSync } = require('../services/pushHelper');
-const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 
 router.use(authenticate);
-
-// Ids are INT4: an unbounded isInt() turns a long number into a 500.
-const INT4_MAX = 2147483647;
 
 const IMAGE_DATA_URL_PREFIX = /^data:image\/(png|jpe?g|gif|webp);base64,/;
 const isChatImageUrl = (value) => value === '' || IMAGE_DATA_URL_PREFIX.test(value);

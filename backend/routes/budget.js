@@ -5,13 +5,10 @@ const { authenticate } = require('../middleware/auth');
 
 const { pushIfOffline, pushAlways } = require('../services/pushHelper');
 const { emitToFlockMembers } = require('../sockets/handlers');
-const { scalarOnly, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, rejectInvalid } = require('../validators/shape');
 
 const router = express.Router();
 router.use(authenticate);
-
-// Ids are INT4: a larger one would be a 500.
-const INT4_MAX = 2147483647;
 
 const reminderCooldowns = new Map();
 const REMINDER_COOLDOWN_MS = 5 * 60 * 1000;
