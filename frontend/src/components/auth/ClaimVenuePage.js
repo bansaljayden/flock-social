@@ -14,13 +14,12 @@ import BirthYearField, { birthYearToDob } from './BirthYearField';
 import { withSupportAddress } from '../ui/SupportAddress';
 import Icons from '../ui/Icons';
 
-/* A venue's own link, /claim#<token>, from the email Flock sent it (backend/services/venueInvites.js).
-   Everything the set-up would ask is already known, so this asks for a person and a password. The
-   token stays behind the #, which a browser sends to no server. */
+/* A venue's own link, /claim#<token> (backend/services/venueInvites.js). A browser sends
+   nothing after the # to a server. */
 
 const loadSignIn = () => import(/* webpackChunkName: "claimsignin" */ './ClaimSignIn');
 
-// What the server mints. Found inside whatever a mail program made of the link's end.
+// What the server mints, whatever a mail program made of the link's end.
 const TOKEN = /[1-9A-HJ-NP-Za-km-z]{22}/;
 const tokenHere = () => (TOKEN.exec(window.location.hash) || [''])[0];
 
@@ -90,8 +89,8 @@ const signedInAs = async (email) => {
 const ClaimVenuePage = () => {
   const [token, setToken] = useState(tokenHere);
   const [invite, setInvite] = useState(null);
-  // reading, then the server's word for the link (open, account, taken), other (for another address),
-  // busy (the account signed in to has a venue already), over, or unreached.
+  // reading, then the server's word for the link (open, account, taken), other (for another
+  // address), busy (this account has a venue already), over, or unreached.
   const [view, setView] = useState('reading');
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
@@ -113,8 +112,8 @@ const ClaimVenuePage = () => {
     return () => window.removeEventListener('hashchange', follow);
   }, []);
 
-  // For somebody signed in: the link's venue becomes their account's. When it cannot yet, the set-up
-  // asks for it, and the link stays with them until their address is confirmed.
+  // For somebody signed in. When the venue cannot be theirs yet, the link stays with them until
+  // their address is confirmed.
   const takeUp = useCallback((found) => {
     const say = (what) => { setInvite(found); setView(what); };
     keepVenueClaim(token);
