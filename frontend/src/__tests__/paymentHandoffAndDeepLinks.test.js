@@ -748,6 +748,13 @@ describe('the iOS URL entry points are declared exactly when something produces 
     expect(domains.sort()).toEqual(['flockcorp.com', 'www.flockcorp.com']);
   });
 
+  test('the plist still records both reasons where the next reader will look', () => {
+    // These comments are the only place the decision is written down, and a
+    // silently absent key reads as an oversight.
+    expect(infoPlist).toMatch(/CFBundleURLTypes/);
+    expect(infoPlist).toMatch(/apple-app-site-association/);
+  });
+
   test('the wallet schemes the plist queries are still the ones billing.js builds', () => {
     // iosShellConfigMatchesCode.test.js owns this pairing; asserted here too
     // because the payment fix is the reason anyone reads that array.
@@ -765,6 +772,33 @@ describe('pushNavigation asks for the launch URL at all', () => {
   test('getLaunchUrl is wired, not just the live listener', () => {
     expect(pushNavSource).toMatch(/getLaunchUrl/);
     expect(pushNavSource).toMatch(/appUrlOpen/);
+  });
+});
+
+describe('the tier gate cannot be broken by rewording a feature', () => {
+  test('no Post-a-Deal control reads a plan flag', () => {
+    expect(appSource).not.toMatch(/can\.postDeals/);
+    // The button waits for the deal's words and, when the Custom chip is
+    // picked, for when it runs. Nothing about the plan.
+    expect(appSource).toMatch(/disabled=\{!dealDescription\.trim\(\) \|\| !quickDealTimeSlot\(dealTimeSlot, dealCustomTime\)\}/);
+  });
+
+  test('no locked overlay sits over Post-a-Deal', () => {
+    expect(appSource).not.toMatch(/position: 'absolute', inset: 0, backgroundColor: 'var\(--locked-overlay\)'[^\n]*Premium Feature/);
+    expect(appSource).not.toContain('Premium Feature');
+  });
+
+  test('the Promotions and Events tabs have no lock at all', () => {
+    expect(appSource).toMatch(/venueTab === 'promotions' && \(/);
+    expect(appSource).toMatch(/venueTab === 'events' && \(/);
+    expect(appSource).not.toMatch(/venueTab === '(promotions|events)' && !can\./);
+  });
+
+  test('the one plan flag left, the Analytics tab, counts both stored words for Roost', () => {
+    // 'premium' is the value the retired middle plan left in the tier columns;
+    // the server resolves it to 'pro', and the dashboard reads both.
+    expect(appSource).toMatch(/const onRoost = venueTier === 'premium' \|\| venueTier === 'pro';/);
+    expect(appSource).toMatch(/analytics: onRoost/);
   });
 });
 
@@ -832,6 +866,12 @@ describe('no switch is offered for an owner notification that cannot be sent', (
     const digest = readSource('backend', 'services', 'venueDigest.js');
     expect(digest).toMatch(/prefs\.weekly === true/);
     expect(digest).toMatch(/notification_prefs/);
+  });
+
+  test('the backend claim this rests on is still true', () => {
+    // If an owner-addressed send ever ships, this fails and the panel comes back with it.
+    const venueDash = readSource('backend', 'routes', 'venueDashboard.js');
+    expect(venueDash).not.toMatch(/pushIfOffline|pushAlways|pushIfOfflineDebounced/);
   });
 });
 
@@ -924,6 +964,10 @@ describe('the profit card is readable in both themes', () => {
 });
 
 describe('the moderation console has a way in', () => {
+  test('the web build gets a real link, opened away from the app', () => {
+    expect(appSource).toMatch(/href="\/admin\/moderation" target="_blank" rel="noopener noreferrer"/);
+  });
+
   test('the native shell gets a working control that navigates the WebView in place', () => {
     // capacitor://localhost and https://www.flockcorp.com are different origins, and the
     // console reads its bearer token from localStorage on whatever origin it loads on.
@@ -937,5 +981,14 @@ describe('the moderation console has a way in', () => {
   test('and that path is a route the bundle actually serves', () => {
     const indexJs = readSource('frontend', 'src', 'index.js');
     expect(indexJs).toMatch(/p === '\/admin\/moderation'/);
+  });
+
+  test('the console still reads its token from storage, which is why the split exists', () => {
+    const console_ = readSource('frontend', 'src', 'website', 'ModerationDashboard.js');
+    expect(console_).toMatch(/getToken\(\)/);
+    const api = readSource('frontend', 'src', 'services', 'api.js');
+    // Through the guarded helper: isLoggedIn() runs at boot and a storage that
+    // throws has to read as signed out rather than a blank screen.
+    expect(api).toMatch(/lsGet\('flockToken'\)/);
   });
 });

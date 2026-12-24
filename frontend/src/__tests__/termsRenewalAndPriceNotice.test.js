@@ -72,3 +72,16 @@ describe('where Flock Pro is sold', () => {
     }
   });
 });
+
+describe('the homepage speaks to the public', () => {
+  test('its free crowd line says why the review list does not change it', () => {
+    const landing = read('frontend', 'src', 'website', 'LandingPage.js');
+    // The line without an offer names no allowance: it is also
+    // what shows while the offer loads and what crawlers get, with Pro on sale.
+    const at = landing.indexOf("<li>{proOffer ? 'Crowd levels for 30 venues a month' : 'Crowd levels'}</li>");
+    expect(at).toBeGreaterThan(-1);
+    const note = landing.slice(landing.lastIndexOf('{/*', at), at);
+    expect(note).toMatch(/PAYWALL_PREVIEW_USER_IDS/);
+    expect(note).toMatch(/\/api\/pro-offer is asked without an account/);
+  });
+});
