@@ -1,4 +1,3 @@
-// The venue vote, as a card in the chat.
 import React from 'react';
 import { CardShell } from './SystemRow';
 import Icons from '../../ui/Icons';
@@ -20,7 +19,6 @@ export default function PollCard({
 }) {
   const rows = Array.isArray(options) ? options : [];
 
-  // A poll with nothing to vote on is not a poll.
   if (rows.length === 0) return null;
 
   const locked = typeof lockedName === 'string' && lockedName.length > 0;
@@ -35,8 +33,7 @@ export default function PollCard({
   const haveVoted = isCount(votedCount);
   const haveMembers = isCount(memberCount);
 
-  // The bar reads as a share of the vote, so the denominator is the number of people who
-  // have voted when we know it and the leading row's count when we do not.
+  // Out of the people who have voted when we know it, else the leading row's count.
   const denominator = Math.max(haveVoted ? votedCount : 0, topCount, 1);
 
   const footerCount = (haveVoted && haveMembers)
@@ -81,12 +78,8 @@ export default function PollCard({
                 onClick={canVote ? stop(onVote, o) : undefined}
                 onKeyDown={canVote
                   ? (e) => {
-                    // Only a key pressed on the row itself votes. "Lock it in"
-                    // is rendered inside this row and its keydown bubbles
-                    // here, so without the guard a host reaching for the lock
-                    // with the keyboard cast a vote for that option and
-                    // onLock was never called. stop() covers the click path
-                    // only.
+                    // "Lock it in" is inside this row and its keydown bubbles here, so without the
+                    // guard the keyboard would cast a vote instead of locking.
                     if (e.target !== e.currentTarget) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -108,7 +101,6 @@ export default function PollCard({
                   border: o.voted
                     ? '1.5px solid var(--chat-accent)'
                     : '1px solid var(--chat-card-border)',
-                  // The track is the unfilled part of the count bar.
                   backgroundColor: 'var(--chat-vote-track)',
                 }}
               >
