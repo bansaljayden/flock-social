@@ -1,5 +1,3 @@
-// Contact discovery: the screen has to keep the promises the rest of the system makes for
-// it.
 const fs = require('fs');
 const path = require('path');
 
@@ -9,8 +7,6 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 const app = read('frontend', 'src', 'App.js')
   + read('frontend', 'src', 'components', 'EditProfileForm.js')
   + read('frontend', 'src', 'screens', 'ProfileSettings.js')
-  // Appended, so every negative assertion below still covers it: a decibel figure must
-  // not become sayable by moving one file across.
   + read('frontend', 'src', 'components', 'venue', 'ConsumerVenueCard.js');
 const screen = read('frontend', 'src', 'screens', 'AddFriends.js');
 const both = `${app}\n${screen}`;
@@ -45,8 +41,6 @@ describe('the address book is reached through one service, on every platform', (
   test('the tab is gated on the service, not on a hand-rolled platform check', () => {
     expect(app).toMatch(/from '\.\/services\/contacts'/);
     expect(app).toMatch(/useState\(contactsAvailable\)/);
-    // The old helper answered false on native. If it comes back, so does the
-    // dead end.
     expect(both).not.toMatch(/contactSyncAvailable/);
   });
 });
@@ -398,8 +392,6 @@ describe('syncContacts stops where the server said it would', () => {
   });
 
   test('the next run carries on where the last one stopped, so a big book is checked in full', async () => {
-    // Every run used to send the first 600 numbers again, so the rest of a
-    // book of 1,000 was never checked however long anybody waited.
     mockPlugin.getContacts.mockResolvedValue(book(service.CONTACT_BATCH_SIZE * 5));
     const first = jest.fn().mockResolvedValue({ users: [], checked: service.CONTACT_BATCH_SIZE });
     const one = await service.syncContacts(first);
@@ -605,8 +597,6 @@ describe('the browser Contacts Picker', () => {
   });
 
   test('a dismissed picker is a cancellation, not a refusal', async () => {
-    // THE defect this block exists for. The Picker API rejects with a
-    // TypeError when the sheet is closed with nothing picked.
     asPickerWeb(jest.fn().mockRejectedValue(new TypeError('user cancelled')));
     await expect(service.readContactPhoneNumbers()).rejects.toMatchObject({ code: 'cancelled' });
   });
