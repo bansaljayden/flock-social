@@ -1,33 +1,30 @@
-/** useEdgeSwipeBack - drag a drill-in screen off to the right to go back. */
+// Drag a drill-in screen off to the right to go back.
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { isNativeShell } from '../lib/nativeShell';
 
-/* iOS uses about the same for its own edge pan; wider starts stealing taps on the
-   controls that sit against the edge, narrower misses thumbs. */
+// About what iOS uses. Wider steals taps on the controls at the edge, narrower misses thumbs.
 export const EDGE_PX = 20;
-/* Travel before the drag decides whether it is sideways or a scroll. */
+// Travel before the drag is sideways or a scroll.
 export const DECIDE_PX = 10;
-/* Past this share of the width, a release goes back. */
 export const COMMIT_FRACTION = 1 / 3;
-/* A rightward flick at this speed goes back from any distance. */
+// A rightward flick this fast goes back from any distance.
 export const FLICK_PX_PER_MS = 0.5;
-/* The slide out, or the spring back, after the finger lifts. */
+// The slide out, or the spring back.
 export const SETTLE_MS = 220;
 const SETTLE_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 export const edgeSwipeAvailable = () => isNativeShell();
 
-/** Does a touch at this x start the back gesture, and so belong to nothing
- *  else? For the message row and the pin bar, which have swipes of their own. */
+// For the message row and the pin bar, which have swipes of their own.
 export const startsInEdgeBand = (clientX) => (
   edgeSwipeAvailable() && typeof clientX === 'number' && clientX <= EDGE_PX
 );
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
-/* Out past the band, a touch on a field or on something that swipes sideways
-   by itself (data-edge-swipe="band") is not the back swipe. */
+// Past the band, a field or something with its own sideways swipe (data-edge-swipe="band") keeps
+// the touch.
 const startsOnFieldOrOwnSwipe = (target, root) => {
   for (let el = target; el && el !== root; el = el.parentElement) {
     if (!el.getAttribute) continue;
@@ -38,7 +35,7 @@ const startsOnFieldOrOwnSwipe = (target, root) => {
   return false;
 };
 
-/* Walks from the touched element up to the screen root, not past it. */
+// Up to the screen root, not past it.
 const startsOnSheetOrOwnDrag = (target, root) => {
   for (let el = target; el && el !== root; el = el.parentElement) {
     if (!el.getAttribute) continue;
@@ -50,7 +47,6 @@ const startsOnSheetOrOwnDrag = (target, root) => {
   return false;
 };
 
-/** Bind the gesture to one element. */
 export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere = () => false, clock = now } = {}) {
   if (!node || typeof node.addEventListener !== 'function') return () => {};
 
@@ -86,10 +82,9 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
     const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : { left: 0 };
     const inBand = t.clientX - (rect.left || 0) <= EDGE_PX;
     if (inBand ? !isEnabled() : !anywhere()) return;
-    // Out past the band, a field or a swipe of its own keeps it.
     if (!inBand && startsOnFieldOrOwnSwipe(e.target, node)) return;
-    // A sheet, or a control that is itself a sideways drag such as the plan's slide to
-    // complete, keeps every touch that starts on it.
+    // A sheet or a sideways drag, such as the plan's slide to complete, keeps every touch that
+    // starts on it.
     if (startsOnSheetOrOwnDrag(e.target, node)) return;
     start = { x: t.clientX, y: t.clientY, flat: inBand ? 1 : 2 };
     last = { x: t.clientX, t: clock() };
@@ -140,8 +135,7 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
     start = null;
     dragging = false;
     if (!was) return;
-    // A finger that stopped before it lifted has no flick left in it, however
-    // fast it was moving earlier.
+    // A finger that stopped before it lifted has no flick left in it.
     const stillFor = clock() - last.t;
     const flicked = stillFor < 100 && velocity > FLICK_PX_PER_MS;
     const goBack = offset > width() * COMMIT_FRACTION || flicked;
@@ -170,10 +164,9 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
   };
 }
 
-/** Returns a callback ref for the screen's root element. */
+// Returns a callback ref for the screen's root element.
 export default function useEdgeSwipeBack(onBack, { enabled = edgeSwipeAvailable(), anywhere = false } = {}) {
-  // Synced after render, never during it, so a render that React throws away
-  // cannot leave a handler from a screen that never committed.
+  // Synced after render, so a render React throws away leaves no handler behind.
   const onBackRef = useRef(onBack);
   const enabledRef = useRef(enabled);
   const anywhereRef = useRef(anywhere);

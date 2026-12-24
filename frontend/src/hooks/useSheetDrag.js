@@ -1,14 +1,13 @@
-/** useSheetDrag - pull a bottom sheet down by its grabber to close it. */
+// Pull a bottom sheet down by its grabber to close it.
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-/* Past this, a release closes the sheet. About a third of a short sheet. */
+// About a third of a short sheet.
 export const DISMISS_PX = 120;
-/* A downward flick at this speed closes it from any distance. */
+// A downward flick this fast closes it from any distance.
 export const DISMISS_PX_PER_MS = 0.5;
-/* Travel before a press becomes a drag. */
 export const DRAG_START_PX = 6;
-/* The slide off, or the spring back, after the finger lifts. */
+// The slide off, or the spring back.
 export const SETTLE_MS = 200;
 const SETTLE_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
@@ -24,8 +23,7 @@ const clearStyles = (el) => {
 export default function useSheetDrag(onClose, { enabled = true, sheetRef: given, clock = perfNow } = {}) {
   const ownRef = useRef(null);
   const sheetRef = given || ownRef;
-  // Synced after render, never during it, so a render React throws away
-  // cannot leave a close from a sheet that never committed.
+  // Synced after render, so a render React throws away leaves no close behind.
   const onCloseRef = useRef(onClose);
   const enabledRef = useRef(enabled);
   useLayoutEffect(() => {
