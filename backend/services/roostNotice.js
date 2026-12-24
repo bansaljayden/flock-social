@@ -128,6 +128,5 @@ module.exports = {
   sendNoticeForCheckout,
   NOTICE_MS,
   ROOST_NOTICE_SWEEP_INTERVAL_MS,
-  SWEEP_BATCH,
   __test: { DUE_SQL, ONE_SQL, RECORD_SQL, EXISTING_SQL, inflight },
 };

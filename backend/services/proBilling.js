@@ -746,16 +746,11 @@ module.exports = {
   stripeWebhookSecretProblem,
   stripeWebhookSetupProblems,
   stripeConfigured,
-  // The one Stripe client, shared with services/venueBilling.js (Roost), so
-  // both products use the same key and the same retry and timeout settings.
   stripeClient: stripe,
-  // The per-account checkout queue, shared with Roost for the same reason:
-  // two interleaved builds can each leave a payable session.
   withCheckoutLock,
   holdCheckoutLock,
   webBase,
   revenueCatApiConfigured,
   PRO_ENTITLEMENT,
-  // Tests only.
   __test: { LIVE_STATUSES, successUrl, submitText, PROMO_CODE_RE, everSubscribed, resetStripe: () => { stripeClient = null; stripeKeySeen = null; priceCache.clear(); everSubscribed.clear(); } },
 };
