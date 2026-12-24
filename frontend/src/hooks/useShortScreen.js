@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 
-// The height under which the sign-in screens call a phone short too (AuthShell).
+// Under this the sign-in screens call a phone short too (AuthShell).
 export const SHORT_PX = 700;
 
 const isShort = () => typeof window !== 'undefined' && window.innerHeight > 0 && window.innerHeight <= SHORT_PX;
 
-/* Read again only when the width changes (the phone was turned). The keyboard changes the height
-   alone, and must not rearrange the page under it. */
+// Read again only when the width changes: the keyboard changes the height alone.
 export default function useShortScreen() {
   const [short, setShort] = useState(isShort);
   useEffect(() => {

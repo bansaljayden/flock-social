@@ -3,8 +3,7 @@ import { useEffect } from 'react';
 // Long enough to read two lines.
 export const READ_MS = 2500;
 
-/* Runs `leave` on the next click anywhere once `armed` is set. A click before `minMs` is
-   remembered and honoured then. */
+// Runs `leave` on the next click anywhere once `armed`. A click before `minMs` is honoured then.
 export default function useLeaveOnNextTap(armed, leave, minMs = READ_MS) {
   useEffect(() => {
     if (!armed) return undefined;
