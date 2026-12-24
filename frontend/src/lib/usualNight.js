@@ -6,8 +6,7 @@ const face = (h) => {
   return { n: x % 12 === 0 ? 12 : x % 12, m: x < 12 ? 'AM' : 'PM' };
 };
 
-// "around 9 PM" for one hour, "7-9 PM" for a stretch, "11 AM-2 PM" across
-// noon. Null for anything that is not a stretch of clock hours.
+// "around 9 PM", "7-9 PM", or "11 AM-2 PM" across noon.
 export function busiestWords(busiest) {
   if (!busiest || !Number.isInteger(busiest.start) || !Number.isInteger(busiest.end)) return null;
   const span = (busiest.end - busiest.start + 24) % 24;
@@ -17,8 +16,7 @@ export function busiestWords(busiest) {
   return a.m === b.m ? `${a.n}-${b.n} ${b.m}` : `${a.n} ${a.m}-${b.n} ${b.m}`;
 }
 
-// "Fri 13" for 2026-11-13, read as a calendar day (never as an instant, which
-// would move it a day west of UTC). Null for anything else.
+// A calendar day, never an instant, which would move it a day west of UTC.
 export function planDayLabel(iso) {
   const m = typeof iso === 'string' ? ISO_DAY.exec(iso) : null;
   if (!m) return null;
@@ -27,7 +25,7 @@ export function planDayLabel(iso) {
   return `${DAYS_SHORT[d.getUTCDay()]} ${d.getUTCDate()}`;
 }
 
-// The device's own calendar day as YYYY-MM-DD.
+// The device's own calendar day.
 export function localDayIso(now = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
@@ -38,15 +36,13 @@ export function isLaterDay(iso, now = new Date()) {
   return typeof iso === 'string' && ISO_DAY.test(iso) && iso > localDayIso(now);
 }
 
-// A plan's own day, to spread into what the venue sheet is opened with, so a sheet opened
-// from Friday's plan says its bars are today's. Nothing for a plan with no time.
+// So a sheet opened from Friday's plan says its bars are today's.
 export function planDayOf(eventTime) {
   const at = eventTime ? new Date(eventTime) : null;
   return at && !Number.isNaN(at.getTime()) ? { planDay: { date: localDayIso(at) } } : {};
 }
 
-// The one line a card draws: "Usually busiest 7-9 PM Fri", or for the category table
-// "Places like this: busiest 7-9 PM Fri".
+// For the category table: "Places like this: busiest 7-9 PM Fri".
 export function usualNightText(usual, { withDay = true } = {}) {
   if (!usual) return null;
   const when = busiestWords(usual.busiest);
@@ -58,7 +54,6 @@ export function usualNightText(usual, { withDay = true } = {}) {
     : `Usually busiest ${when}${tail}`;
 }
 
-// The same, said in full for a screen reader, with the day spelled out.
 export function usualNightSpoken(usual) {
   const text = usualNightText(usual);
   if (!text) return null;
@@ -66,7 +61,6 @@ export function usualNightSpoken(usual) {
   return `${text.replace(/ (Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/, '')} on ${long}`;
 }
 
-// Whether clock hour `h` is inside the busiest stretch.
 export function inBusiest(busiest, h) {
   if (!busiest) return false;
   const span = (busiest.end - busiest.start + 24) % 24 || 24;
