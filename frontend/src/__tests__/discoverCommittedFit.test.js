@@ -6,12 +6,12 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import { framePoints, clusterPoints, COMMITTED_FIT_RADIUS_KM } from '../lib/fitResults';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
-const EXPLORE_SRC = read('screens', 'ExploreScreen.js');
 const MAP_SRC = read('components', 'map', 'MapLibreMapView.js');
 const APP_SRC = read('App.js');
 
@@ -39,34 +39,19 @@ describe('which results a committed search frames', () => {
   });
 });
 
-const EXPLORE_PARAMS = (() => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  return EXPLORE_SRC.slice(start, EXPLORE_SRC.indexOf('}) {', start)).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l)).map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-})();
-const exploreProps = (over = {}) => {
-  const props = {};
-  for (const name of EXPLORE_PARAMS) props[name] = jest.fn();
-  const none = () => null;
-  return Object.assign(props, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: (p) => <div data-testid="map" data-fit={p.fitRequest ? String(p.fitRequest.seq) : ''} />,
-    BottomNav: none, SafetyButton: none, SearchInputLocal: none, ListSkeleton: none,
-    renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, activeVenue: null, allVenues: [], budgetFilteredVenues: [],
-    budgetStatus: null, category: 'All', categoryExpanded: false, colors: {}, connectResults: [], connectSearch: '', connectSearchError: '',
-    connectSearching: false, discoverNavOpen: false, eventsSearchQuery: '', eventsSearchTimerRef: { current: null }, featuredEvents: null,
-    featuredEventsError: '', featuredEventsLoading: false, flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true,
-    locationEnabled: true, locationError: '', locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false,
-    pickingVenueForFlockId: null, sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-    userLocation: null, venueLoadError: '', venueQuery: '', venueResults: [], venueResultsFor: '', venueSearching: false, mapFitRequest: null,
-  }, over);
-};
+const screenProps = (over) => exploreProps({
+  MapLibreMapView: (p) => <div data-testid="map" data-fit={p.fitRequest ? String(p.fitRequest.seq) : ''} />,
+  showSearchDropdown: true,
+  mapFitRequest: null,
+  ...over,
+});
 const box = () => screen.getByRole('textbox', { name: 'Search venues' });
 const ROW = { place_id: 'p1', name: 'Copper Finch Cantina', formatted_address: '214 Main St' };
 
 describe('what commits a search', () => {
   test('Return in the box searches now and asks for the frame, and the keyboard is told it is a search box', () => {
     const commitVenueSearch = jest.fn();
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'copper', commitVenueSearch })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'copper', commitVenueSearch })} />);
     expect(box().getAttribute('enterkeyhint')).toBe('search');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(commitVenueSearch).toHaveBeenCalledTimes(1);
@@ -74,7 +59,7 @@ describe('what commits a search', () => {
 
   test('Return with one letter does nothing', () => {
     const commitVenueSearch = jest.fn();
-    render(<ExploreScreen {...exploreProps({ venueQuery: 'c', commitVenueSearch })} />);
+    render(<ExploreScreen {...screenProps({ venueQuery: 'c', commitVenueSearch })} />);
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(commitVenueSearch).not.toHaveBeenCalled();
   });
@@ -82,20 +67,20 @@ describe('what commits a search', () => {
   test('See all commits the answer on screen, and the count chip frames the pins already there', () => {
     const requestMapFit = jest.fn();
     const commitVenueResults = jest.fn();
-    const { unmount } = render(<ExploreScreen {...exploreProps({ venueQuery: 'copper', venueResults: [ROW], venueResultsFor: 'copper', requestMapFit, commitVenueResults })} />);
+    const { unmount } = render(<ExploreScreen {...screenProps({ venueQuery: 'copper', venueResults: [ROW], venueResultsFor: 'copper', requestMapFit, commitVenueResults })} />);
     fireEvent.click(screen.getByRole('button', { name: /See 1 result/ }));
     // commitVenueResults makes the rows the pins and asks for the frame with
     // them (App.js commitSearchPins).
     expect(commitVenueResults).toHaveBeenCalledTimes(1);
     unmount();
-    render(<ExploreScreen {...exploreProps({ showSearchDropdown: false, budgetFilteredVenues: [ROW], allVenues: [ROW], requestMapFit, commitVenueResults })} />);
+    render(<ExploreScreen {...screenProps({ showSearchDropdown: false, budgetFilteredVenues: [ROW], allVenues: [ROW], requestMapFit, commitVenueResults })} />);
     fireEvent.click(screen.getByRole('button', { name: '1 result' }));
     expect(requestMapFit).toHaveBeenCalledTimes(1);
     expect(commitVenueResults).toHaveBeenCalledTimes(1);
   });
 
   test('the map is handed the request', () => {
-    render(<ExploreScreen {...exploreProps({ mapFitRequest: { seq: 7, center: null, radiusKm: 25 } })} />);
+    render(<ExploreScreen {...screenProps({ mapFitRequest: { seq: 7, center: null, radiusKm: 25 } })} />);
     expect(screen.getByTestId('map').getAttribute('data-fit')).toBe('7');
   });
 });
