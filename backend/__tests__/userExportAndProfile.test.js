@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
@@ -261,12 +261,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/users', usersRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => {
   pool.query = realQuery;
   pool.connect = realConnect;
@@ -279,34 +274,15 @@ function tokenFor(id) {
 }
 
 async function exportCall(token, { password = PASSWORD, query = '', headers = {} } = {}) {
-  const res = await fetch(`${base}/api/users/export${query}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(password !== undefined ? { 'X-Export-Password': password } : {}),
-      ...headers,
-    },
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
+  return api.call('GET', `/api/users/export${query}`, undefined, { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(password !== undefined ? { 'X-Export-Password': password } : {}), ...headers });
 }
 
 async function call(method, path, body, token = tokenFor(1)) {
-  const res = await fetch(`${base}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
+  return api.call(method, path, body, { Authorization: `Bearer ${token}` });
 }
 
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 const updates = () => sql.filter((s) => /UPDATE users\s+SET/i.test(s.text));
-
 
 test('the export carries votes, reactions, reviews, crowd reports, bill splits, SOS alerts, stories, and friends', async () => {
   const res = await exportCall(tokenFor(1));
@@ -418,7 +394,6 @@ test('pending and declined friendships are the other person\'s decision and stay
   assert.ok(friendSql.text.includes("status = 'accepted'"), 'the friendships query does not filter on accepted');
 });
 
-
 test('the export cannot be pointed at another account by any parameter', async () => {
   const res = await exportCall(tokenFor(1), {
     query: '?user_id=2&userId=2&id=2',
@@ -445,7 +420,6 @@ test('the export stays metered: five proven exports, then 429', async () => {
   const capped6 = await exportCall(tokenFor(1));
   assert.strictEqual(capped6.status, 429, capped6.text);
 });
-
 
 const FORBIDDEN_FIELDS = {
   is_premium: true,
@@ -494,7 +468,6 @@ test('privileged body fields never reach the UPDATE, together or alone', async (
   }
 });
 
-
 test('a Zelle identifier that is a link is refused; real identifiers save', async () => {
   for (const link of [
     'https://evil.example/pay',
@@ -532,7 +505,6 @@ test('venmo and cashapp charsets already exclude links and markup', async () => 
     assert.deepStrictEqual(updates(), [], `${field}="${value}" reached the database`);
   }
 });
-
 
 test('detectImageFormat answers from bytes, with full signatures, and DETECTED_MIME covers every answer', () => {
   const jpeg = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);

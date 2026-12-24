@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'takedown-leaks-test-secret';
 
@@ -73,15 +73,7 @@ app.use('/api/billing', billingRouter);
 app.use('/api/flocks', flocksRouter);
 app.use('/api', messagesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -92,18 +84,6 @@ test.beforeEach(() => {
 
 function on(re, fn) { handlers.push([re, fn]); }
 
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 function sqlOf(re) {
   const row = log.find((q) => re.test(q.sql));
   assert.ok(row, `expected a query matching ${re}`);
@@ -113,7 +93,6 @@ function sqlOf(re) {
 const BLOCKED_BETWEEN = /SELECT 1 FROM user_blocks/;         // isBlockedBetween
 const INVISIBLE_IDS = /blocked_id AS id FROM user_blocks/;   // getInvisibleUserIds
 const BLOCK_PAIRS = /SELECT blocker_id, blocked_id FROM user_blocks/; // billing map
-
 
 test('marking a hidden DM read is a 404, not a copy of the message', async () => {
   // The row exists and belongs to the caller; the PREDICATE is what refuses it.
@@ -177,9 +156,6 @@ test('taken-down content is not reactable on either surface', async () => {
   assert.match(sqlOf(/SELECT sender_id, receiver_id FROM direct_messages/), /COALESCE\(is_hidden, false\) = false/);
 });
 
-
-const BLOCK_PREDICATE = /NOT EXISTS \(\s*SELECT 1 FROM user_blocks b/;
-
 test('the flock list never builds a member preview out of a blocked user', async () => {
   on(/FROM flocks f/, () => ({ rows: [] }));
   await call('GET', '/api/flocks');
@@ -236,7 +212,6 @@ test('the members list applies the same rule', async () => {
   assert.deepStrictEqual(res.body.members.map((m) => m.name), ['Ava', 'Ben']);
   assert.strictEqual(res.body.going_count, 3);
 });
-
 
 test('flock_updated reaches members personally and skips the one who blocked the editor', async () => {
   on(/SELECT creator_id FROM flocks/, () => ({ rows: [{ creator_id: 1 }] }));
@@ -338,7 +313,6 @@ test('no route in the audited files broadcasts to the flock room any more', () =
     assert.deepStrictEqual(hits, [], `${file} still broadcasts to the flock room`);
   }
 });
-
 
 const MEMBERS = [{ id: 1, name: 'Ava' }, { id: 2, name: 'Ben' }, { id: 3, name: 'Mallory' }];
 
@@ -456,7 +430,6 @@ test('the same rule survives a refresh — GET filters the bill too', async () =
   assert.strictEqual(res.body.bill.totalWithTip, null);
   assert.strictEqual(res.body.bill.shareCount, 2);
 });
-
 
 test('canNotify fails CLOSED when the block lookup cannot answer', async () => {
   on(BLOCKED_BETWEEN, () => Promise.reject(new Error('connection terminated')));
