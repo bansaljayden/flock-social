@@ -3,18 +3,13 @@
 // address counts as proved, the sweep of claims still waiting, and the operator script.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
 const path = require('node:path');
-const http = require('node:http');
 const { spawn } = require('node:child_process');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'venue-auto-verify-db-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -23,15 +18,8 @@ delete process.env.VENUE_BILLING_ENABLED;
 delete process.env.MODERATION_ALERT_EMAIL;
 delete process.env.VENUE_NOTICE_COPY_EMAIL;
 
-const PG_PORT = pickEmbeddedPgPort('venueAutoVerifyRealDb');
-const DB_NAME = 'flock_venue_auto_verify_test';
-const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-// Before config/database is required: its Pool reads this at require time.
-process.env.DATABASE_URL = DB_URL;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-let pg;
+const db = realDb('venueAutoVerifyRealDb');
 let testPool;
-let dataDir;
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 const realConnect = appPool.connect;
@@ -65,17 +53,13 @@ global.fetch = async (url) => {
   return { status: 200, json: async () => ({ id, websiteUri: sites.get(id) }) };
 };
 
-let server;
 let base;
 let admin;
 let sent = [];
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venueautoverify-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueAutoVerifyRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  testPool = new Pool({ connectionString: DB_URL });
+  await db.open();
+  testPool = new Pool({ connectionString: db.url });
   await migrate(testPool);
   appPool.query = (text, params) => testPool.query(text, params);
   appPool.connect = () => testPool.connect();
@@ -85,9 +69,7 @@ test.before(async () => {
   app.set('io', null);
   app.use('/api/venue-profile', venueProfileRoutes);
   app.use('/api/admin', adminRoutes);
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await db.serve(app);
 
   const { rows } = await testPool.query(
     `INSERT INTO users (email, password, name, role, email_verified)
@@ -99,12 +81,9 @@ test.before(async () => {
 test.after(async () => {
   global.fetch = realFetch;
   emailService.sendEmail = realSendEmail;
-  if (server) await new Promise((r) => server.close(r));
   appPool.query = realQuery;
   appPool.connect = realConnect;
-  await testPool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueAutoVerifyRealDb');
+  await db.stop(testPool);
 });
 
 test.beforeEach(() => {
@@ -1062,7 +1041,7 @@ test('a claim whose check fails does not stop the sweep, and the next run takes 
 // ── the operator script ─────────────────────────────────────────────────────
 
 // Run as the program it is, on this suite's database and with nothing else in its environment.
-function script(args, env = { DATABASE_URL: DB_URL }) {
+function script(args, env = { DATABASE_URL: db.url }) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [SCRIPT, ...args.map(String)], {
       env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env },
@@ -1119,7 +1098,7 @@ test('the operator script shows the claim, refuses what was not checked, and ver
   // The public address is the one used when both are set.
   const done = await script([...checked, '--confirm'], {
     DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:1/nowhere',
-    DATABASE_PUBLIC_URL: DB_URL,
+    DATABASE_PUBLIC_URL: db.url,
   });
   assert.strictEqual(done.code, 0, done.out);
   const result = JSON.parse(/^result (.*)$/m.exec(done.out)[1]);
