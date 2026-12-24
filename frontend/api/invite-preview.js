@@ -4,22 +4,6 @@ const crypto = require('crypto');
 const { esc, queryParam } = require('./_request.js');
 
 // /api/invite-preview - per-request share tags for guest invite links.
-//
-// 2. HTML-escape every interpolated value. `flocks.name` and `venue_name` are
-//    user-authored, and the write path strips markup on BOTH routes that can
-//    set them: backend/routes/flocks.js applies `freeText` (= scalarOnly ->
-//    trim -> stripHtml -> trim) to `name` / `venue_name` / `venue_address` on
-//    POST / (create) and, since the rename fix, on PUT /:id (update) as well,
-//    so a host cannot store a tag by renaming a flock. That is the write-side
-//    control and it is deliberately NOT the control this file leans on.
-//
-//    esc() runs on every single interpolated value anyway, and that is defence
-//    in depth on purpose. A serverless OG renderer builds raw HTML out of
-//    values it did not write, fetched over the network from a service that can
-//    change without this file changing, so it has to be safe on its own: the
-//    only assumption that survives a refactor on the other side of that
-//    request is "trust nothing". It is the same principle the map popup fix
-//    applied: harden the sink whether or not the source is already clean.
 
 // The bound the server actually enforces, which is LINK_TOKEN_PARAM_MIN 8 to
 // LINK_TOKEN_PARAM_MAX 64 in backend/routes/guest.js.
@@ -290,13 +274,7 @@ function renderPage(opts) {
     + '</html>\n';
 }
 
-//   MISS -> private, no-store, unconditionally. This is the whole point. A
-//           Railway cold start, a 429, or a two second blip must not be written
-//           into a shared cache under the invite's URL, because every later
-//           share of that same link would then preview generically for as long
-//           as the entry lived. Per Vercel's cacheable-response rules `private`
-//           and `no-store` each independently disqualify a response from the
-//           CDN, so this is belt and braces on purpose.
+// A failed read is never cached: every later share of that link would preview as the plain page.
 function cacheHeaders(res, cacheable) {
   if (cacheable) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600');
