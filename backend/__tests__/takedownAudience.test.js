@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'takedown-audience-test-secret';
 
@@ -14,35 +15,7 @@ let handlers = [];
 let log = [];
 let emitted = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      if (out && typeof out.then === 'function') return out;
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 160)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    // The reports a moderation action locks before anything else
-    // (routes/admin.js, MODERATION_REPORT_LOCKS_SQL). Nothing reads the rows.
-    if (/^\s*SELECT id, reported_user_id FROM content_reports[\s\S]*FOR UPDATE\s*$/i.test(sql)) {
-      log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }), { locks: /^SELECT id, reported_user_id FROM content_reports.*FOR UPDATE$/ });
 
 const fakeIo = {
   to(room) {
@@ -84,18 +57,7 @@ app.use(express.json());
 app.set('io', fakeIo);
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -105,18 +67,6 @@ test.beforeEach(() => {
   clearKnownVenueCache();
   __resetRateLimiters();
 });
-
-async function call(method, path_, body) {
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const timeline = () => log.map((q) => q.sql);
@@ -148,7 +98,6 @@ function script(contentType, table, returning) {
     [/INSERT INTO moderation_actions/, () => ({ rows: [{ id: 1 }], rowCount: 1 })],
   ];
 }
-
 
 test('a hidden venue review reaches its author AND everyone holding that venue card', async () => {
   handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
@@ -194,7 +143,6 @@ test('the author is told first, so a room failure cannot cost them the notice', 
   assert.strictEqual(order[1], `venue_content:${PLACE}`);
 });
 
-
 test('every type restores to exactly the audience it was removed from', async () => {
   const cases = [
     ['flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null, place_id: null }],
@@ -224,7 +172,6 @@ test('every type restores to exactly the audience it was removed from', async ()
       `${type}: a restore must reach the same people the removal did, or the content never comes back for the difference`);
   }
 });
-
 
 test('story reaches its author and never a venue room', async () => {
   handlers = script('story', 'stories', { flock_id: null, notify_a: 21, notify_b: null, place_id: null });
@@ -263,7 +210,6 @@ test('the story decision is tied to the absence of a story reader in the client'
     'App.js reads stories now. Widening the story takedown is owed by the same commit: ' +
     'build the audience with storyVisibilitySql and fan out to the personal rooms.');
 });
-
 
 test('a takedown with no place id on the row tells only the personal rooms', async () => {
   // venue_promotions.google_place_id is NULLABLE, so this is a real row, not a
@@ -319,7 +265,6 @@ test('routes/admin.js does not spell a venue room name itself', () => {
   assert.deepStrictEqual(offenders, []);
   assert.match(ADMIN_SRC, /emitToVenueContentViewers/);
 });
-
 
 test('the room emit happens AFTER commit, never before', async () => {
   handlers = script('venue_review', 'venue_reviews', { flock_id: null, notify_a: 21, notify_b: null, place_id: PLACE });
@@ -412,7 +357,6 @@ test('a socket failure on the room emit still leaves a committed takedown a 200'
     console.error = realError;
   }
 });
-
 
 function takedownTargets() {
   const start = ADMIN_SRC.indexOf('const TAKEDOWN_TARGETS = {');
