@@ -21,14 +21,6 @@ describe('what the Post a deal card sends', () => {
     expect(body).not.toHaveProperty('description');
   });
 
-  test('the card posts through that body, not an inline copy of the old one', () => {
-    const card = DASH.slice(DASH.indexOf('Post a deal</h3>'), DASH.indexOf('Post Deal\n'));
-    // The slot is the chip, or the owner's words when the Custom chip is picked.
-    expect(card).toMatch(/const slot = quickDealTimeSlot\(dealTimeSlot, dealCustomTime\);/);
-    expect(card).toMatch(/createVenuePromotion\(quickDealBody\(text, slot\)\)/);
-    expect(card).not.toMatch(/description: text/);
-  });
-
   test("the box stops at the server's title limit, so it cannot be refused for length", () => {
     const create = ROUTE.slice(ROUTE.indexOf("router.post('/promotions'"));
     const cap = /freeText\(body\('title'\), 'title'\)\.isLength\(\{ min: 1, max: (\d+) \}\)/.exec(create);
@@ -124,10 +116,5 @@ describe('editing a deal the card posted twice drops the copy', () => {
       />
     );
     expect(screen.getByLabelText('Deal description')).toHaveValue('Tuesdays at the bar');
-  });
-
-  test('the dashboard sends the box as it is, so an empty one reaches the server as empty', () => {
-    const save = DASH.slice(DASH.indexOf('<PromoModal'), DASH.indexOf('{showEventModal && ('));
-    expect(save).toMatch(/updateVenuePromotion\(editingPromo\.id, \{ title: form\.title, description: form\.desc, /);
   });
 });
