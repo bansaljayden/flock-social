@@ -4,7 +4,9 @@ const net = require('net');
 const jwt = require('jsonwebtoken');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { rejectIfProfane, rejectIfProfaneVenue, readsLikeContact } = require('../utils/moderation');
+const {
+  rejectIfProfane, moderateVenueText, readsLikeContact, VENUE_REJECTED_MESSAGE,
+} = require('../utils/moderation');
 // carryGuestVote is the one-vote rule for a guest who becomes a member; the
 // join route below uses it on both of its paths, and routes/flocks.js on the
 // in-app accept. RETIRE_ON_LINK_JOIN_SQL is which guest row that join may
@@ -34,7 +36,7 @@ const {
 // vote and a new guest RSVP below take the same one before they write.
 const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
-const { listedIdFor } = require('../services/listedNights');
+const { listedIdFor, isListedPlace } = require('../services/listedNights');
 const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
 // The budget door for a guest runs the member door's settle and publication
 // (routes/budget.js exports them for exactly this), so there is one of each.
@@ -623,8 +625,18 @@ const WEB_PLAN_BUDGET_SQL = `SELECT
 // A US ZIP+4 after its state is nine digits and nobody's phone number, and a typed place is often a
 // whole address.
 const ZIP_PLUS_FOUR = /\b([A-Z]{2}) (\d{5})-\d{4}\b/g;
-const placeReadsLikeContact = (text) => readsLikeContact(text && text.replace(ZIP_PLUS_FOUR, '$1 $2'));
-const PLACE_CONTACT_MSG = 'A place cannot have a link, a handle or a phone number in it';
+const HELLS_KITCHEN = /\bhell['\u2019]?s kitchen\b/gi;
+const NAME_CONTACT_MSG = 'A name cannot have a link, a handle or a phone number in it';
+
+// The page shows a place to anybody with the link, and the place id beside it is whatever the caller
+// sent, so it takes the full word list and the contact check. The refusal, or null.
+function placeProblem(text) {
+  if (!text || isListedPlace(text)) return null;
+  const words = moderateVenueText(text.replace(HELLS_KITCHEN, 'Kitchen'));
+  if (!words.allowed) return { error: VENUE_REJECTED_MESSAGE, moderation: words.reason };
+  return readsLikeContact(text.replace(ZIP_PLUS_FOUR, '$1 $2'))
+    ? { error: 'A place cannot have a link, a handle or a phone number in it' } : null;
+}
 
 // Which limit a reading is over, and the sentence for it, or null.
 function webPlanRefusal(used) {
@@ -688,7 +700,7 @@ router.post('/',
   requireWebPlanStart,
   [
     freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are')
-      .custom((v) => !readsLikeContact(v)).withMessage('A name cannot have a link, a handle or a phone number in it'),
+      .custom((v) => !readsLikeContact(v)).withMessage(NAME_CONTACT_MSG),
     freeText(body('title'), 'plan name').isLength({ min: 1 }).withMessage('Give the plan a name')
       .isLength({ max: WEB_PLAN_TITLE_MAX }).withMessage(`Plan name is too long (${WEB_PLAN_TITLE_MAX} characters max)`)
       .custom((v) => !readsLikeContact(v)).withMessage('A plan name cannot have a link, a handle or a phone number in it'),
@@ -728,13 +740,8 @@ router.post('/',
 
       if (rejectIfProfane(res, name)) return;
       if (rejectIfProfane(res, title)) return;
-      // The page shows this text to anybody with the link, and the place id beside it is whatever
-      // the caller sent, so both take the full list and the contact check.
-      for (const p of given) if (rejectIfProfaneVenue(res, p.name)) return;
-      if (venueAddress && rejectIfProfaneVenue(res, venueAddress)) return;
-      if ([...given.map((p) => p.name), venueAddress].some(placeReadsLikeContact)) {
-        return res.status(400).json({ error: PLACE_CONTACT_MSG });
-      }
+      const badPlace = [...given.map((p) => p.name), venueAddress].map(placeProblem).find(Boolean);
+      if (badPlace) return res.status(400).json(badPlace);
 
       const addressHash = webAddressHash(req.ip);
       const client = await pool.connect();
@@ -955,6 +962,7 @@ router.post('/:token/rsvp',
           if (await nameIsTakenDown((q, p) => pool.query(q, p), link.flock_id, name)) {
             return res.status(403).json({ error: 'That name cannot be used on this flock. Try a different one.' });
           }
+          if (existing.rows[0].name !== name && readsLikeContact(name)) return res.status(400).json({ error: NAME_CONTACT_MSG });
           if (existing.rows[0].name !== name
               && await nameInUse((q, p) => pool.query(q, p), link.flock_id, name, existing.rows[0].id)) {
             return res.status(409).json({
@@ -1028,6 +1036,7 @@ router.post('/:token/rsvp',
       }
 
       // Everything below creates a NEW guest identity.
+      if (readsLikeContact(name)) return res.status(400).json({ error: NAME_CONTACT_MSG });
       if (!allowNewGuest(req.ip, link.flock_id)) {
         // NEW_GUEST_WINDOW_MS is an hour, and "later" was doing the work of
         // saying so. Nobody guesses an hour from "later".
@@ -1219,10 +1228,8 @@ router.post('/:token/vote',
         });
       }
 
-      if (place) {
-        if (rejectIfProfaneVenue(res, place)) return;
-        if (placeReadsLikeContact(place)) return res.status(400).json({ error: PLACE_CONTACT_MSG });
-      }
+      const badPlace = placeProblem(place);
+      if (badPlace) return res.status(400).json(badPlace);
 
       // Before the confirmation the key would be a caller-invented UUID; after it, the
       // key space is bounded by rows that exist and the key itself has exactly one
@@ -1649,10 +1656,8 @@ router.post('/:token/plan',
       if (flockIsOver(link)) return res.status(409).json(PLAN_OVER);
       const hostId = await hostRowId(link, guestToken);
       if (hostId === null) return res.status(403).json(NOT_HOST);
-      if (newPlace) {
-        if (rejectIfProfaneVenue(res, newPlace)) return;
-        if (placeReadsLikeContact(newPlace)) return res.status(400).json({ error: PLACE_CONTACT_MSG });
-      }
+      const badPlace = placeProblem(newPlace);
+      if (badPlace) return res.status(400).json(badPlace);
       if (!hostMayChange(res, hostId)) return;
 
       const client = await pool.connect();
@@ -2249,6 +2254,7 @@ router.post('/:token/join',
 
 module.exports = {
   router,
+  placeProblem,
   newLinkToken,
   LINK_TOKEN_ALPHABET,
   LINK_TOKEN_LENGTH,

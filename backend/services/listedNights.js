@@ -46,6 +46,11 @@ const spoken = (text) => text.trim().toLowerCase().replace(/, [a-z]{2}$/, '');
 const idBySpoken = Object.fromEntries(listedPlaces().map(({ id, name, town }) => [spoken(`${name}, ${town}`), id]));
 /** The Google id of the listed place a plan names that way, or null. */
 const listedIdFor = (text) => (Object.hasOwn(idBySpoken, spoken(text)) ? idBySpoken[spoken(text)] : null);
+// On /things-to-do and /new-years-eve, in neither list above, and named so the word or contact check
+// would refuse them.
+const ALSO_LISTED = new Set(["mom's kitchen & bar, hell's kitchen", 'escape.exe, bethlehem', 'wang chen table tennis club, upper west side']);
+/** Whether a plan names a place as our own pages write it. */
+const isListedPlace = (text) => listedIdFor(text) !== null || ALSO_LISTED.has(spoken(text));
 /** Whether most weekly nights are off that day ('YYYY-MM-DD'). */
 const isHoliday = (day) => list.off.includes(day);
 const isOver = (night, now) => Boolean(night[4]) && nextDay(night, now) > night[4];
@@ -152,4 +157,4 @@ async function giveListedNights(ownerId, placeId, now = new Date()) {
   }
 }
 
-module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, listedIdFor, isHoliday, venuesRunHere, nightsOfOwners, giveListedNights, GOOD_FOR_DAYS };
+module.exports = { listedNightsAt, listedNightsFor, listedNightNamed, listedPlace, listedPlaces, listedIdFor, isListedPlace, isHoliday, venuesRunHere, nightsOfOwners, giveListedNights, GOOD_FOR_DAYS };

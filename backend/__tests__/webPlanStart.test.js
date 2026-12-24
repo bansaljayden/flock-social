@@ -1022,6 +1022,29 @@ test('every other place takes the checks the first one takes, and a refusal writ
   assert.deepStrictEqual(names(await stored(zip.flockId)), [VENUE.name, 'Finch, 12 Main St, Bethlehem, PA 18015-3027']);
 });
 
+test('a place as our own pages write it is never refused, and Hell\'s Kitchen is a part of town', async () => {
+  let n = 0;
+  for (const file of ['tonight', 'newYearsEve', 'thingsToDo']) {
+    for (const { state, places } of require(`../../frontend/src/website/${file}.json`).areas) {
+      for (const { n: name, t: town } of places) {
+        // As whereOf writes it (frontend/src/website/tonightList.js).
+        const where = `${name}, ${town}${/, [A-Z]{2}$/.test(town) ? '' : `, ${state}`}`;
+        assert.strictEqual(guest.placeProblem(where), null, where);
+        assert.ok(where.length <= guest.WEB_PLAN_PLACE_MAX, where);
+        n += 1;
+      }
+    }
+  }
+  assert.ok(n > 1000, `${n} places`);
+  for (const typed of ["Rudy's, Hell's Kitchen", 'Rudy\u2019s, hell\u2019s kitchen', 'Rudys Hells Kitchen']) assert.strictEqual(guest.placeProblem(typed), null);
+  for (const typed of ['the hell bar', 'finch.club', 'escape.exe']) assert.ok(guest.placeProblem(typed), typed);
+
+  const plan = await started({ venue: { name: "Dutch Fred's, Hell's Kitchen, NY" }, otherPlaces: [{ name: "Cock 'n Bull, Lahaska, PA" }] });
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { place: 'escape.exe, Bethlehem, PA' })).status, 201);
+  assert.strictEqual((await change(plan, { newPlace: "Rudy's, Hell's Kitchen" })).status, 200);
+});
+
 test('a resend answers with the plan already made and puts nothing up twice', async () => {
   const guestToken = crypto.randomUUID();
   const body = { guestToken, eventTime: inDays(3), otherPlaces: [KOME] };
