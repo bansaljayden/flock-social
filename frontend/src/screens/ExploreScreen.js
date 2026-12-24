@@ -1,4 +1,3 @@
-// Discover: the map, search and the venue list.
 import React from 'react';
 import { VENUE_FILTERS, venueMatchesCategory } from '../lib/venueCategory';
 import { AnimatePresence } from 'framer-motion';
@@ -8,11 +7,8 @@ import InviteFriendButton from '../components/ui/InviteFriendButton';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib/eventWhereWhen';
-// Miles or kilometres by the device's region (lib/distance.js).
 import { formatDistance, haversineKm, nearestFirst } from '../lib/distance';
-// What kind of place, drawn, in a row with no photo yet (lib/categoryGlyph.js).
 import { CategoryGlyph, glyphCategoryFor } from '../lib/categoryGlyph';
-// The pins get the same answers through MapLibreMapView.
 import { useTableSummaries } from '../lib/tableSummaries';
 import { searchRetryHelps } from '../lib/searchRetry';
 import TableAvailability from '../components/venue/TableAvailability';
@@ -20,21 +16,17 @@ import { SkeletonRow, SkeletonStatus, EventCardSkeleton } from '../components/ui
 import { getEventDetails, userMessage } from '../services/api';
 import { initialOf } from '../lib/initialOf';
 
-// The count words, singular and plural: "1 result" / "All 12 results" on the chip on the
-// map, "See 1 result" / "See all 12" on the button in the list.
+// "1 result" / "All 12 results" on the map chip, "See 1 result" / "See all 12" in the list.
 export const resultsChipLabel = (n) => (n === 1 ? '1 result' : `All ${n} results`);
 export const seeAllLabel = (n) => (n === 1 ? 'See 1 result' : `See all ${n}`);
 
 export default function ExploreScreen({
-  // Declared at App.js module scope and shared with surfaces other than this
-  // screen, so they stay declared there and arrive here.
   DialogBehavior,
   EmptyMark,
   ListSkeleton,
   MapLibreMapView,
   REVIEW_HIDE_LOCATION_BANNER,
   fmtMoney,
-  // Everything else is declared in FlockAppInner and stays declared there.
   BottomNav,
   SafetyButton,
   activeVenue,
@@ -54,8 +46,7 @@ export default function ExploreScreen({
   connectSearching,
   inviteFromSearch,
   inviteWaiting,
-  // How far SOS reaches up over the map's bottom left corner when it is
-  // docked on that side (App.js), so the map's Google mark stands above it.
+  // How far SOS reaches over the map's bottom left corner, so the Google mark stands above it.
   discoverMapLeftClear,
   discoverNavOpen,
   eventsSearchQuery,
@@ -73,7 +64,6 @@ export default function ExploreScreen({
   isDark,
   loadVenuesAtLocation,
   locationEnabled,
-  // Whether Discover is actually the screen on show.
   isExploreVisible = true,
   locationError,
   locationLoading,
@@ -119,16 +109,14 @@ export default function ExploreScreen({
   showSearchDropdown,
   startNewDmWithUser,
   stopLocationSharing,
-  // The party the table lines are written for (App.js's tableParty): the
-  // flock a venue is being picked for, else two.
+  // The flock a venue is being picked for, else two.
   tableParty,
   toggleLocation,
   userLocation,
   venueLoadError,
   venueQuery,
   venueResults,
-  // The query the rows on screen answer (App.js venueResultsFor), and the
-  // cancel for a search still waiting to go when a row is tapped.
+  // The query the rows on screen answer, and the cancel for a search still waiting to go.
   venueResultsFor = '',
   venueSearching,
   cancelPendingVenueSearch,
@@ -138,12 +126,10 @@ export default function ExploreScreen({
   commitVenueResults,
   requestMapFit,
   mapFitRequest = null,
-  // The words the map's pins answer (App.js pinsFor): a committed query, or
-  // '' for the places around a point.
+  // A committed query, or '' for the places around a point.
   pinsFor = '',
 }) {
-  // Which event's details were asked for last. Each read writes only while it is still the newest
-  // one.
+  // Each read writes only while it is still the newest one.
   const eventDetailAskRef = React.useRef(0);
 
   const [eventsDrawerHeld, setEventsDrawerHeld] = React.useState(false);
@@ -155,23 +141,19 @@ export default function ExploreScreen({
     return () => clearTimeout(t);
   }, [showEventsView, eventsDrawerHeld]);
 
-  // One ask for every place Discover is showing, the pins and the dropdown rows together.
   const rowsStale = venueResults.length > 0 && (venueSearching || venueResultsFor !== venueQuery.trim());
-  // Whether the results list under the box is on screen: the one test the
-  // list and the count chip on the map both read.
+  // The one test the list and the map's count chip both read.
   const searchListOpen = showSearchDropdown && (venueSearching || venueResults.length > 0 || (venueQuery.trim().length >= 2 && !venueSearching && venueResults.length === 0));
   const maxPriceLevel = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
   const withinBudget = (v) => !v.price_level || v.price_level <= maxPriceLevel;
 
-  // The chip counted those pins and opened them, under a box that said torre.
   const boxWords = venueQuery.trim();
   const boxAheadOfPins = boxWords.length >= 2 && boxWords !== pinsFor;
   const boxAnswerInHand = boxAheadOfPins && venueResultsFor === boxWords && !venueSearching && !venueLoadError;
   // A failed search for the words still in the box is asked again as that search, not as "near me".
   const boxSearchFailed = !!venueLoadError && boxWords.length >= 2 && venueResultsFor === boxWords && venueResults.length === 0 && !venueSearching;
   const chipCount = (() => {
-    // What the pins show. The category filter lived only inside the map, so
-    // with "Sports" on the chip still counted every venue.
+    // What the pins show, the category filter included.
     if (!boxAheadOfPins) {
       const list = budgetFilteredVenues || [];
       return category && category !== 'All' ? list.filter((v) => venueMatchesCategory(v, category)).length : list.length;
@@ -185,8 +167,7 @@ export default function ExploreScreen({
     }).length;
   })();
 
-  // A tap with two or more letters reopens the list; rows that answer an older query send
-  // the search the box is owed.
+  // Rows that answer an older query send the search the box is owed.
   const onSearchKeyDown = (e) => {
     if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return;
     e.preventDefault();
@@ -197,7 +178,6 @@ export default function ExploreScreen({
   };
 
   const reopenSearchList = () => {
-    // The map buttons share this row and leave a small phone's box no room for words.
     if (discoverNavOpen) setDiscoverNavOpen(false);
     const q = venueQuery.trim();
     if (q.length < 2) return;
@@ -213,8 +193,7 @@ export default function ExploreScreen({
 
   return (
     <div key="explore-screen-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--pill-bg)' }}>
-      {/* Discover's title is the map itself, so there was no h1 at all here and
-          a screen-reader user landed on a page with no name. */}
+      {/* The title is the map itself. */}
       <h1 className="sr-only">Discover</h1>
       {pickingVenueForCreate && (
         <div style={{ padding: '10px 14px', background: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, boxShadow: '0 2px 8px rgba(13,40,71,0.10)' }}>
@@ -241,9 +220,7 @@ export default function ExploreScreen({
         </div>
       </div>
 
-      {/* Why the map is empty, when it is. This row covers the whole wait, the device's fix and
-          then the venue search (mapVenuesLoaded). Location being off, a refusal or a failure has
-          its own row below. */}
+      {/* Covers the whole wait: the device's fix, then the venue search. */}
       {(locationLoading || (locationEnabled && !!userLocation && !mapVenuesLoaded && !locationError && !venueLoadError)) && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span style={{ flexShrink: 0, display: 'flex' }}>{Icons.mapPin('var(--text-tertiary)', 16)}</span>
@@ -280,11 +257,9 @@ export default function ExploreScreen({
         </div>
       )}
 
-      {/* Search Results Overlay */}
       {searchListOpen && (
         <div style={{ position: 'relative', zIndex: 30, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', maxHeight: '260px', overflowY: 'auto' }}>
-          {/* The search under way, over rows that answer an older query:
-              a 2px line pinned to the top of the list (rowsStale above). */}
+          {/* Rows that answer an older query get a 2px line while the search runs. */}
           {rowsStale && (
             <div className="search-progress" role="status" data-search-progress="true">
               <span className="sr-only">Searching venues</span>
@@ -297,15 +272,12 @@ export default function ExploreScreen({
           )}
           {venueResults.length > 0 && (
             <div aria-busy={rowsStale || undefined} style={{ padding: '4px 12px 8px', opacity: rowsStale ? 0.5 : 1, transition: 'opacity 0.15s ease' }}>
-              {/* View All — first thing you see */}
               <button
                 className="hit44 glass-btn glass-navy"
                 onClick={() => { setShowSearchResults(true); setShowSearchDropdown(false); if (typeof commitVenueResults === 'function') commitVenueResults(); }}
                 style={{ width: '100%', padding: '11px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: '4px 0 8px', transition: 'opacity 0.2s', boxShadow: '0 2px 8px rgba(13,40,71,0.10)' }}
               >
                 {Icons.filter('white', 13)}
-                {/* "See all 12", or "See 1 result": it read "See All
-                    Results (1)". */}
                 <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'white' }}>{seeAllLabel(venueResults.length)}</span>
                 {Icons.arrowRight('white', 14)}
               </button>
@@ -316,12 +288,10 @@ export default function ExploreScreen({
                     // The keyboard goes down with the list.
                     const box = document.getElementById('search-input');
                     if (box && typeof box.blur === 'function') box.blur();
-                    // A search still waiting to go would reopen this list
-                    // under the sheet; the tap is the answer.
+                    // A search still waiting to go would reopen this list under the sheet.
                     if (typeof cancelPendingVenueSearch === 'function') cancelPendingVenueSearch();
                     setShowSearchDropdown(false);
-                    // The answer becomes the map's pins and the map goes to this place
-                    // once its pin is there (App.js commitVenueResults).
+                    // The answer becomes the map's pins, and the map goes to this place.
                     if (typeof commitVenueResults === 'function') commitVenueResults(venue);
                     openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.formatted_address, place_id: venue.place_id, rating: venue.rating, price_level: venue.price_level, photo_url: venue.photo_url, photo_attribution: venue.photo_attribution || null });
                   }}
@@ -337,17 +307,13 @@ export default function ExploreScreen({
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{venue.name}</p>
-                    {/* The table line, under the name, for a venue whose Flux
-                        sensor answered. */}
                     {tableSummaries[venue.place_id] && (
                       <TableAvailability summary={tableSummaries[venue.place_id]} party={tableParty} compact style={{ marginTop: '2px' }} />
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
                       {venue.rating && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy }}>{venue.rating} {Icons.starFilled('currentColor', 12)}</span>}
                       {venue.user_ratings_total > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>({venue.user_ratings_total})</span>}
-                      {/* > 0, not &&: Google's "free" level arrives as 0
-                          (routes/venueSearch.js priceLevelToNum), and React prints a 0 it
-                          is handed, so a park read "4.7 (812) 0". */}
+                      {/* > 0: Google's "free" level is 0, and React prints a 0. */}
                       {venue.price_level > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500' }}>{'$'.repeat(venue.price_level)}</span>}
                       {userLocation && venue.location && (
                         <span style={{ fontSize: 'var(--t-meta)', color: colors.steel, fontWeight: '500' }}>{formatDistance(haversineKm(userLocation.lat, userLocation.lng, venue.location.latitude, venue.location.longitude))}</span>
@@ -360,16 +326,12 @@ export default function ExploreScreen({
                   </div>
                 </button>
               ))}
-              {/* These rows are Google Maps data off a Google map, so the list
-                  ends on Google's attribution (components/ui/GoogleCredit.js).
-              */}
+              {/* Google Maps data off a Google map. */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 2px 0' }}>
                 <GoogleMapsMark />
               </div>
             </div>
           )}
-          {/* A failed search and an empty search are different things and now say
-              different words. */}
           {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && venueLoadError && (
             <BirdNote layout="row" size={48} role="alert" body={venueLoadError} style={{ padding: '12px 16px' }} action={searchRetryHelps(venueLoadError) ? (
               <button className="hit44" onClick={commitVenueSearch} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
@@ -382,10 +344,8 @@ export default function ExploreScreen({
       )}
 
 
-      {/* Premium Map */}
       <div onClick={() => { setShowSearchDropdown(false); }} style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        {/* Tiles come from MapTiler on the key in REACT_APP_MAPTILER_KEY (a paid Flex
-            plan, billed by use past its allowance). */}
+        {/* Tiles come from MapTiler, a paid plan billed by use past its allowance. */}
         <MapLibreMapView
           venues={allVenues}
           filterCategory={category}
@@ -404,8 +364,7 @@ export default function ExploreScreen({
           fitRequest={mapFitRequest}
         />
 
-        {/* Location sharing indicator on the map. Words, and Stop: no
-            pulsing dot and no "Live" label. */}
+        {/* Words, and Stop: no pulsing dot and no "Live" label. */}
         {sharingLocationForFlock && (
           <div style={{
             position: 'absolute', top: '8px', left: '8px', right: '8px',
@@ -421,9 +380,7 @@ export default function ExploreScreen({
           </div>
         )}
 
-        {/* Floating "See All Results" on map. */}
-        {/* The chip follows the box (boxAheadOfPins above): it counts and
-            opens the box's answer when the pins are not that answer yet. */}
+        {/* Follows the box when the pins are not its answer yet. */}
         {chipCount > 0 && !activeVenue && !showConnectPanel && !searchListOpen && (
           <button
             className="hit44 glass-btn"
@@ -439,7 +396,6 @@ export default function ExploreScreen({
           </button>
         )}
 
-        {/* Find Your People Panel */}
         {showConnectPanel && (
           <div style={{ position: 'absolute', left: '8px', right: '8px', top: '8px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', boxShadow: '0 2px 8px rgba(0,0,0,0.10)', zIndex: 40, maxHeight: '70%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ padding: '12px', borderBottom: '1px solid var(--divider)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
@@ -450,12 +406,10 @@ export default function ExploreScreen({
               </div>
             </div>
 
-            {/* Search input */}
             <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-light)', flexShrink: 0 }}>
               <div style={{ position: 'relative' }}>
-                {/* Local state, committed on a debounce: as a controlled input owned by
-                    App.js this re-rendered the whole app, and the results list under it,
-                    once per character. */}
+                {/* Local state, committed on a debounce: controlled, it re-rendered the whole
+                    app per character. */}
                 <SearchInputLocal aria-label="Search people by name"
                   type="text"
                   initialValue={connectSearch}
@@ -471,10 +425,7 @@ export default function ExploreScreen({
               </div>
             </div>
 
-            {/* Results */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
-              {/* The rows that are coming, in the row's own shape: the 42px
-                  face, the name and email lines, the two buttons. */}
               {connectSearching && (
                 <SkeletonStatus label="Searching people">
                   {['44%', '36%', '50%'].map((w) => (
@@ -483,8 +434,7 @@ export default function ExploreScreen({
                 </SkeletonStatus>
               )}
 
-              {/* A failed search, said in the server's own words, rather than as
-                  "No users found" over a lookup that never completed. */}
+              {/* Not "No users found" over a lookup that never completed. */}
               {!connectSearching && connectSearchError && (
                 <BirdNote layout="row" size={48} role="status" body={connectSearchError} style={{ padding: '16px 8px' }} action={searchRetryHelps(connectSearchError) ? (
                   <button type="button" className="hit44" onClick={() => handleConnectSearch(connectSearch)} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
@@ -502,7 +452,6 @@ export default function ExploreScreen({
                     <button className="hit44" aria-label={`About ${user.name}`} onClick={() => openUserProfile({ id: user.id, name: user.name, image: user.profile_image_url })} style={{ width: '42px', height: '42px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, border: 'none', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-body)', fontWeight: '600', color: 'white', flexShrink: 0, cursor: 'pointer' }}>
                       {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '42px', height: '42px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(user.name)}
                     </button>
-                    {/* Under 90px for the name, the buttons go below it. */}
                     <div style={{ flex: '1 1 90px', minWidth: 0 }}>
                       <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: 0 }}>{user.name}</p>
                       <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</p>
@@ -534,23 +483,17 @@ export default function ExploreScreen({
           </div>
         )}
 
-        {/* Venue Popup with AI Crowd Forecast */}
         <AnimatePresence>
         {!showConnectPanel && renderConsumerVenueCard()}
         </AnimatePresence>
       </div>
 
-      {/* Live Events Panel, sliding in from the right. Clipped here, or moving focus scrolls the
-          whole screen toward it while it waits out there. */}
+      {/* Clipped here, or moving focus scrolls the whole screen toward it. */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', zIndex: showEventsView ? 45 : -1, pointerEvents: showEventsView ? 'auto' : 'none', visibility: showEventsView ? undefined : 'hidden', transition: `visibility 0s linear ${showEventsView ? '0s' : '0.35s'}` }}>
-        {/* Conditional, because the wrapper is mounted for the whole session and an
-            unconditional marker would grab focus at app start. */}
+        {/* Conditional, because an unconditional marker would grab focus at app start. */}
         {showEventsView && <DialogBehavior modal={false} onClose={() => { clearTimeout(eventsSearchTimerRef.current); setShowEventsView(false); setEventsSearchQuery(''); }} />}
         <div style={{ position: 'absolute', inset: 0, backgroundColor: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', transform: showEventsView ? 'translateX(0)' : 'translateX(100%)', transition: 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)', willChange: 'transform' }}>
-        {/* eventsDrawerMounted is declared at the top of this file and the comment there
-            is the whole argument. */}
         {eventsDrawerMounted && (<>
-          {/* Events header */}
           <div style={{ backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', flexShrink: 0 }}>
             <div style={{ padding: '12px 12px 8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button aria-label="Back" className="hit44" onClick={() => { clearTimeout(eventsSearchTimerRef.current); setShowEventsView(false); setEventsSearchQuery(''); }} style={{ width: '38px', height: '38px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'opacity 0.2s' }}>
@@ -565,8 +508,7 @@ export default function ExploreScreen({
                   initialValue={eventsSearchQuery}
                   onCommit={(typed) => {
                     setEventsSearchQuery(typed);
-                    // A search still waiting on its timer is for words no
-                    // longer in the box, whatever this commit does next.
+                    // A search on its timer is for words no longer in the box.
                     clearTimeout(eventsSearchTimerRef.current);
                     if (typed.length >= 2 && userLocation) {
                       eventsSearchTimerRef.current = setTimeout(() => {
@@ -589,7 +531,6 @@ export default function ExploreScreen({
                 )}
               </div>
             </div>
-            {/* Header label */}
             <div style={{ padding: '0 14px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {Icons.zap('#F59E0B', 16)}
@@ -599,9 +540,7 @@ export default function ExploreScreen({
             </div>
           </div>
 
-          {/* Events list */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px 80px' }}>
-            {/* The cards that are coming, in the card's own shape (the event map below). */}
             {featuredEventsLoading && (
               <SkeletonStatus label="Finding events near you">
                 <EventCardSkeleton />
@@ -609,8 +548,7 @@ export default function ExploreScreen({
                 <EventCardSkeleton />
               </SkeletonStatus>
             )}
-            {/* A read that failed says so and keeps the retry here rather than sending
-                the user off to search for something the app never managed to ask about. */}
+            {/* The retry stays here: the app never managed to ask. */}
             {!featuredEventsLoading && featuredEventsError && (
               <div role="alert" style={{ textAlign: 'center', padding: '40px 20px' }}>
                 <BirdieStill size={80} style={{ margin: '0 auto' }} />
@@ -620,14 +558,13 @@ export default function ExploreScreen({
                 )}
               </div>
             )}
-            {/* No read has landed yet and none is running: the screen was
-                opened before there was a location to ask about. */}
+            {/* Opened before there was a location to ask about. */}
             {!featuredEventsLoading && !featuredEventsError && !featuredEvents && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '40px 20px' }}>
                 <EmptyMark name="steps" height={96} />
                 <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-secondary)', margin: '12px 0 4px' }}>Events need your location</p>
-                {/* The Discover banner's own words are not reused here because they talk
-                    about the map; only its denial-or-not is read. */}
+                {/* The banner's own words talk about the map, so only its denial-or-not is
+                    read. */}
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: 0 }}>
                   {locationLoading
                     ? 'Finding where you are. Events near you show up once that lands.'
@@ -651,8 +588,7 @@ export default function ExploreScreen({
               const eventDate = event.date ? new Date(event.date + 'T' + (event.time || '00:00:00')) : null;
               const dateStr = eventDate ? eventDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
               const timeStr = event.time ? new Date('2000-01-01T' + event.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
-              // The venue's clock, so the venue's zone when that is not the viewer's
-              // clock (lib/eventWhereWhen.js).
+              // The venue's zone when that is not the viewer's (lib/eventWhereWhen.js).
               const timeZoneLabel = timeStr ? eventTimeZoneLabel(event) : null;
               const categoryColors = { concert: '#4a7ba7', sports: '#22C55E', arts: '#EC4899', comedy: '#F59E0B', festival: '#EF4444', film: '#3B82F6', other: colors.navy };
               const catColor = categoryColors[event.category] || colors.navy;
@@ -661,8 +597,6 @@ export default function ExploreScreen({
                 && !/["'()\\\s]/.test(event.image_url)
                 ? event.image_url
                 : null;
-              // From where the viewer is, by the same arithmetic the detail
-              // screen uses (lib/eventWhereWhen.js).
               const dist = eventDistanceKm(event, userLocation);
 
               return (
@@ -670,7 +604,6 @@ export default function ExploreScreen({
                   key={event.id}
                   style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border-default)', marginBottom: '10px', overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}
                 >
-                  {/* A background image has no error event and no zero-height state. */}
                   <div style={{
                     position: 'relative',
                     height: '132px',
@@ -686,14 +619,12 @@ export default function ExploreScreen({
                     gap: '8px',
                     padding: '10px',
                   }}>
-                    {/* Both plates are flat, at the same 0.62 the header's own gradient
-                        ends on. */}
+                    {/* Flat, at the 0.62 the header's own gradient ends on. */}
                     <span style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(0,0,0,0.62)', fontSize: 'var(--t-micro)', fontWeight: '700', color: 'white', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>{event.category}</span>
                     {dateStr && (
                       <span style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(0,0,0,0.62)', fontSize: 'var(--t-meta)', fontWeight: '600', color: 'white', whiteSpace: 'nowrap' }}>{dateStr}</span>
                     )}
                   </div>
-                  {/* Event details */}
                   <div style={{ padding: '12px 14px' }}>
                     <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 4px', lineHeight: '1.3' }}>{event.name}</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
@@ -721,7 +652,6 @@ export default function ExploreScreen({
                         </span>
                       )}
                     </div>
-                    {/* Action buttons */}
                     <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                       <button className="hit44 glass-btn glass-navy" onClick={(e) => {
                         e.stopPropagation();
@@ -740,9 +670,8 @@ export default function ExploreScreen({
                         setEventDetailError('');
                         setEventDetail({ ...event, photos: [], venue_details: null });
                         getEventDetails(event.id)
-                          // Spreading into a null prev yields {}, which is truthy, so a
-                          // read landing after the user closed the card built a new one
-                          // out of nothing and put it back on screen.
+                          // A null prev stays null, or a read landing after the close would put the
+                          // card back.
                           .then(data => { if (current()) setEventDetail(prev => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null)); })
                           .catch((err) => { if (current()) setEventDetailError(userMessage(err, 'The rest of this event did not load.')); })
                           .finally(() => { if (current()) setEventDetailLoading(false); });
@@ -760,7 +689,6 @@ export default function ExploreScreen({
       </div>
 
 
-      {/* Categories — expandable filter bar (matches Features button pattern) */}
       <div style={{ padding: '6px 12px', backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--border-light)', flexShrink: 0 }}>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', justifyContent: categoryExpanded ? 'flex-start' : 'center', overflow: 'hidden' }}>
           {categoryExpanded && (
@@ -782,8 +710,7 @@ export default function ExploreScreen({
               ))}
             </div>
           )}
-          {/* Closed, its words ("Filters", or "Filters · Food") are its name, so it takes
-              no label then. */}
+          {/* Closed, its words are its name, so it takes no label then. */}
           <button className="hit44" aria-label={categoryExpanded ? 'Close filters' : undefined} aria-expanded={categoryExpanded} onClick={() => setCategoryExpanded(!categoryExpanded)} style={{
             height: '36px', minWidth: categoryExpanded ? '36px' : 'auto', width: categoryExpanded ? '36px' : '100%',
             borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', background: 'var(--bg-card-solid)',
