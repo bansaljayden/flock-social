@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 
+const { recordingIo, guestRow, guestVote } = require('./helpers/toPlanRows');
 const { realDb } = require('./helpers/toRealDb');
 
 const db = realDb('planFlowLocks');
@@ -19,18 +20,7 @@ let guestRsvp;
 let registerHandlers;
 let seq = 0;
 
-// Every socket event the routes send, by room. `sockets` is what the push
-// helper reads to decide a recipient is offline.
-const emits = [];
-const io = {
-  sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-  to(room) {
-    const op = { except() { return op; }, emit(event, payload) { emits.push({ room, event, payload }); } };
-    return op;
-  },
-  in() { return { socketsLeave() {}, disconnectSockets() {} }; },
-  socketsLeave() {},
-};
+const { emits, io } = recordingIo();
 
 test.before(async () => {
   pool = await db.start();
@@ -85,22 +75,6 @@ async function mkLink(flockId, creator) {
   const token = `PlanLocks${seq}x${flockId}abcdefgh`;
   await pool.query('INSERT INTO flock_invite_links (token, flock_id, created_by) VALUES ($1, $2, $3)', [token, flockId, creator.id]);
   return token;
-}
-
-async function guestRow(flockId, name, status = 'in') {
-  const { rows } = await pool.query(
-    'INSERT INTO guest_rsvps (flock_id, name, status) VALUES ($1, $2, $3) RETURNING id, guest_token',
-    [flockId, name, status]
-  );
-  return rows[0];
-}
-
-async function guestVote(flockId, guest, venue, minutesAgo = 0) {
-  await pool.query(
-    `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name, created_at)
-     VALUES ($1, $2, $3, NOW() - make_interval(mins => $4::int))`,
-    [flockId, guest.id, venue, minutesAgo]
-  );
 }
 
 async function memberVote(flockId, user, venue) {
@@ -228,7 +202,7 @@ async function retires(sql, { account, guest, asArray, planStatus = 'planning', 
   const user = await mkUser(account);
   const flockId = await mkFlock(host, { status: planStatus });
   await addMember(flockId, user, memberAs);
-  const g = await guestRow(flockId, guest);
+  const g = await guestRow(pool, flockId, guest);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -297,11 +271,11 @@ test('a different Sam accepting in the app on a shared browser leaves the first 
   await addMember(flockId, samJones, 'invited');
   // Everything this browser answered: another Sam's first-name answer and
   // full-name answer, and Sam Jones's own.
-  const otherSam = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, otherSam, 'Their Pick', 5);
-  const samSmith = await guestRow(flockId, 'Sam Smith');
-  const own = await guestRow(flockId, 'Sam Jones');
-  await guestVote(flockId, own, 'My Pick', 1);
+  const otherSam = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, otherSam, 'Their Pick', 5);
+  const samSmith = await guestRow(pool, flockId, 'Sam Smith');
+  const own = await guestRow(pool, flockId, 'Sam Jones');
+  await guestVote(pool, flockId, own, 'My Pick', 1);
 
   const res = await call('POST', `/api/flocks/${flockId}/join`, {
     token: samJones.token,
@@ -328,10 +302,10 @@ test('the link join keeps somebody else\'s answer on this device, and retires th
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
   // A shared laptop: Maya answered on it, then Sam answered on it.
-  const maya = await guestRow(flockId, 'Maya');
-  await guestVote(flockId, maya, 'Maya Pick', 5);
-  const samRow = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, samRow, 'Sam Pick', 2);
+  const maya = await guestRow(pool, flockId, 'Maya');
+  await guestVote(pool, flockId, maya, 'Maya Pick', 5);
+  const samRow = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, samRow, 'Sam Pick', 2);
 
   // The page's stored identity was Maya's when Sam tapped Join.
   const first = await call('POST', `/api/guest/${link}/join`, { token: sam.token, body: { guestToken: maya.guest_token } });
@@ -377,8 +351,8 @@ test('an in-app accept carrying a guest vote and a vote from the same person\'s 
   const uma = await mkUser('Uma Accept');
   const flockId = await mkFlock(host);
   await addMember(flockId, uma, 'invited');
-  const g = await guestRow(flockId, 'Uma Accept');
-  await guestVote(flockId, g, 'Link Pick', 1);
+  const g = await guestRow(pool, flockId, 'Uma Accept');
+  await guestVote(pool, flockId, g, 'Link Pick', 1);
 
   // Her vote is mid-flight: it holds flockvote: and has not written yet.
   const vote = await holder();
@@ -405,8 +379,8 @@ test('a link join carrying a guest vote and a vote for the same person both fini
   const uma = await mkUser('Uma Rivera');
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
-  const g = await guestRow(flockId, 'Uma');
-  await guestVote(flockId, g, 'Link Pick', 1);
+  const g = await guestRow(pool, flockId, 'Uma');
+  await guestVote(pool, flockId, g, 'Link Pick', 1);
 
   const vote = await holder();
   try {
@@ -433,8 +407,8 @@ test('already in: a plan cancelled before the retire keeps the guest row and its
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
   await addMember(flockId, sam, 'accepted');
-  const g = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g, 'Link Pick', 1);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g, 'Link Pick', 1);
 
   // The route passes flockIsOver on an open plan and queues on flockvote:,
   // and the plan is cancelled while it waits.
@@ -459,10 +433,10 @@ test('already in: a plan cancelled before the retire keeps the guest row and its
 // A cancel arriving between the hide and the COMMIT, for each thing the vote carry can
 // find.
 const CARRY_OUTCOMES = [
-  ['its vote is carried', async (flockId, sam, g) => { await guestVote(flockId, g, 'Link Pick', 1); }, ['Link Pick']],
+  ['its vote is carried', async (flockId, sam, g) => { await guestVote(pool, flockId, g, 'Link Pick', 1); }, ['Link Pick']],
   ['it holds no vote', async () => {}, []],
   ['the member\'s own vote is newer', async (flockId, sam, g) => {
-    await guestVote(flockId, g, 'Link Pick', 10);
+    await guestVote(pool, flockId, g, 'Link Pick', 10);
     await memberVote(flockId, sam, 'App Pick');
   }, ['App Pick']],
 ];
@@ -474,7 +448,7 @@ for (const [found, arrange, memberVotes] of CARRY_OUTCOMES) {
     const flockId = await mkFlock(host);
     const link = await mkLink(flockId, host);
     await addMember(flockId, sam, 'accepted');
-    const g = await guestRow(flockId, 'Sam');
+    const g = await guestRow(pool, flockId, 'Sam');
     await arrange(flockId, sam, g);
 
     // The carry reads guest_votes right after the hide, so holding that table
@@ -513,8 +487,8 @@ test('new member: a plan cancelled while the join waits for its row is refused, 
   const sam = await mkUser('Sam Newcomer');
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
-  const g = await guestRow(flockId, 'Sam');
-  await guestVote(flockId, g, 'Link Pick', 1);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestVote(pool, flockId, g, 'Link Pick', 1);
 
   const hold = await holder();
   try {
@@ -635,10 +609,10 @@ test('already in: a plan deleted while a re-tap carries a vote: both finish, and
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
   await addMember(flockId, sam, 'accepted');
-  const g = await guestRow(flockId, 'Sam');
+  const g = await guestRow(pool, flockId, 'Sam');
   // Newer than any vote of his, so the carry reaches its vote write, whose
   // foreign key needs the plan's row.
-  await guestVote(flockId, g, 'Link Pick', 1);
+  await guestVote(pool, flockId, g, 'Link Pick', 1);
 
   const del = await planDeleteHolding(flockId);
   try {
@@ -773,8 +747,8 @@ for (const [said, kept] of [['in', ['Link Pick']], ['out', []]]) {
     const uma = await mkUser('Uma Locked');
     const flockId = await mkFlock(host, { status: 'confirmed' });
     const link = await mkLink(flockId, host);
-    const g = await guestRow(flockId, 'Uma', said);
-    await guestVote(flockId, g, 'Link Pick', 1);
+    const g = await guestRow(pool, flockId, 'Uma', said);
+    await guestVote(pool, flockId, g, 'Link Pick', 1);
 
     const res = await call('POST', `/api/guest/${link}/join`, { token: uma.token, body: { guestToken: g.guest_token } });
     assert.equal(res.status, 200, res.text);
@@ -794,9 +768,9 @@ test('a place locked in: a guest who joins leaves the tally where the lock found
   const capped = await mkFlock(host, { status: 'confirmed' });
   const cappedLink = await mkLink(capped, host);
   await memberVote(capped, host, 'Link Pick');
-  const umaRow = await guestRow(capped, 'Uma');
-  await guestVote(capped, umaRow, 'Link Pick', 2);
-  await guestVote(capped, await guestRow(capped, 'Vic'), 'Link Pick', 1);
+  const umaRow = await guestRow(pool, capped, 'Uma');
+  await guestVote(pool, capped, umaRow, 'Link Pick', 2);
+  await guestVote(pool, capped, await guestRow(pool, capped, 'Vic'), 'Link Pick', 1);
   assert.deepEqual(await tally(capped), [['Link Pick', 2]]);
   const past = await call('POST', `/api/guest/${cappedLink}/join`, { token: uma.token, body: { guestToken: umaRow.guest_token } });
   assert.equal(past.status, 200, past.text);
@@ -812,9 +786,9 @@ test('a place locked in: a guest who joins leaves the tally where the lock found
   await addMember(roomy, ivy, 'accepted');
   await memberVote(roomy, host, 'Link Pick');
   await memberVote(roomy, ivy, 'Link Pick');
-  const wesRow = await guestRow(roomy, 'Wes');
-  await guestVote(roomy, wesRow, 'Link Pick', 2);
-  await guestVote(roomy, await guestRow(roomy, 'Zed'), 'Link Pick', 1);
+  const wesRow = await guestRow(pool, roomy, 'Wes');
+  await guestVote(pool, roomy, wesRow, 'Link Pick', 2);
+  await guestVote(pool, roomy, await guestRow(pool, roomy, 'Zed'), 'Link Pick', 1);
   assert.deepEqual(await tally(roomy), [['Link Pick', 4]]);
   const inside = await call('POST', `/api/guest/${roomyLink}/join`, { token: wes.token, body: { guestToken: wesRow.guest_token } });
   assert.equal(inside.status, 200, inside.text);
@@ -827,8 +801,8 @@ async function planWithGuestVote(label) {
   const flockId = await mkFlock(host);
   const link = await mkLink(flockId, host);
   await memberVote(flockId, host, 'New Pick');
-  const g = await guestRow(flockId, 'Gia');
-  await guestVote(flockId, g, 'Old Pick', 5);
+  const g = await guestRow(pool, flockId, 'Gia');
+  await guestVote(pool, flockId, g, 'Old Pick', 5);
   return { host, flockId, link, g };
 }
 
@@ -905,7 +879,7 @@ async function guestSurface(label) {
   const flockId = await mkFlock(host);
   await pool.query('UPDATE flocks SET budget_enabled = true WHERE id = $1', [flockId]);
   const link = await mkLink(flockId, host);
-  const g = await guestRow(flockId, 'Gia');
+  const g = await guestRow(pool, flockId, 'Gia');
   return { host, joiner, flockId, link, g };
 }
 const newRsvp = (ctx) => call('POST', `/api/guest/${ctx.link}/rsvp`, { body: { name: 'Nia', status: 'in' } });
