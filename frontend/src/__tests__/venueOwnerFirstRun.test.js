@@ -1,6 +1,7 @@
 // A venue owner's first run, traced 2026-09-04. Source contracts.
 const fs = require('fs');
 const path = require('path');
+const { firstAuthScreen } = require('../components/auth/AuthOpening');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
@@ -90,7 +91,8 @@ test('the door back exists under You, and the website has one too', () => {
   expect(profile).toMatch(/if \(m\.s === 'venue'\) \{ openVenueDashboard\(\); return; \}/);
   expect(landing).toMatch(/<a className="lp-btn lp-btn-navy" href="\/app\?venue=true&setup=1">\s*Set up your venue\s*<\/a>/);
   expect(landing).toMatch(/Already set up\? <a href="\/app\?venue=true">Sign in<\/a>/);
-  expect(app).toMatch(/get\('venue'\) === 'true'\) return 'venue-login';/);
+  expect(firstAuthScreen('/app', '?venue=true')).toBe('venue');
+  expect(app).toMatch(/return first === 'venue' \|\| first === 'setup' \? 'venue-login' : first;/);
   // The goals step no longer says it can be changed later (its line went with
   // the fine print); the Settings card that changes it stays.
   expect(onboarding).not.toMatch(/You can change this later/);

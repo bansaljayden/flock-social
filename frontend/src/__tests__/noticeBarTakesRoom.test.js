@@ -9,7 +9,7 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const APP = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
 const BAR = fs.readFileSync(path.join(SRC, 'components', 'NoticeBar.js'), 'utf8');
-const SHELL = fs.readFileSync(path.join(SRC, 'components', 'auth', 'AuthShell.js'), 'utf8');
+const SHELL = fs.readFileSync(path.join(SRC, 'components', 'auth', 'authFrame.css'), 'utf8');
 const INDEX_CSS = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
 
 // Comments are prose, not behaviour.
@@ -192,7 +192,7 @@ describe('every screen that pads by the top inset now clears the bar', () => {
 
   test('the sign-in screens pad their top by the inset at both heights', () => {
     expect(shell).toContain('padding: calc(var(--safe-top) + 36px) 24px 30px;');
-    expect(shell).toContain('.auth-hero { min-height: 0; padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }');
+    expect(shell).toContain('.auth-hero { padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }');
   });
 
   test('an error the sign-in screen scrolls to stops below the bar', () => {

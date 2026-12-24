@@ -123,7 +123,7 @@ describe('where it is used', () => {
   });
 
   test('the venue sign-in, which asks again by itself after a failed download', () => {
-    expect(app).toMatch(/<React\.Suspense fallback=\{<div className="auth-root" \/>\}>\n\s+<WhenLoaded load=\{loadVenueLoginScreen\} fallback=\{<div className="auth-root" \/>\}>\n\s+\{\(VenueLoginScreen\) => \(\n\s+<VenueLoginScreen\n/);
+    expect(app).toMatch(/<React\.Suspense fallback=\{(<AuthOpening screen=\{venueSetupAsked \? 'setup' : 'venue'\} \/>)\}>\n\s+<WhenLoaded load=\{loadVenueLoginScreen\} fallback=\{\1\}>\n\s+\{\(VenueLoginScreen\) => \(\n\s+<VenueLoginScreen\n/);
     expect(app).not.toContain('React.lazy(loadVenueLoginScreen)');
     expect(app).toContain('  const back = () => { onSwitchToUserLogin?.(); };');
   });

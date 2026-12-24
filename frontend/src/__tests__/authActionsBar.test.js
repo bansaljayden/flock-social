@@ -40,6 +40,7 @@ const VerifyEmailPage = require('../components/auth/VerifyEmailPage').default;
 const { ForgotPasswordScreen, ResetPasswordScreen } = require('../components/auth/PasswordReset');
 
 const SHELL_SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'AuthShell.js'), 'utf8');
+const FRAME_SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'authFrame.css'), 'utf8');
 
 // The shape the server mints for both link kinds: 32 hex, a dot, a verifier.
 const TOKEN = `${'0123456789abcdef'.repeat(2)}.${'Ab-_'.repeat(11)}`;
@@ -500,12 +501,12 @@ describe('the bar rides the keyboard', () => {
   it('the stylesheet sticks the bar to the bottom, lifted by the keyboard, and keeps the sheet from carrying the inset twice', () => {
     // A rule runs to the first brace that ends a line; the stylesheet's
     // ${AUTH...} interpolations close with a brace too, but mid-line.
-    const block = (selector) => {
-      const at = SHELL_SRC.indexOf(`${selector} {`);
+    const block = (selector, src = FRAME_SRC) => {
+      const at = src.indexOf(`${selector} {`);
       expect(at).toBeGreaterThan(-1);
-      return SHELL_SRC.slice(at, at + SHELL_SRC.slice(at).search(/\}\r?\n/));
+      return src.slice(at, at + src.slice(at).search(/\}\r?\n/));
     };
-    const bar = block('.auth-actions');
+    const bar = block('.auth-actions', SHELL_SRC);
     expect(bar).toMatch(/position: sticky;/);
     expect(bar).toMatch(/bottom: calc\(var\(--cb-height, 0px\) \+ var\(--kb-pad, 0px\)\);/);
     expect(bar).toMatch(/padding: 12px 22px max\(calc\(var\(--safe-bottom\) \+ 16px\), calc\(var\(--kb-slack, 0px\) \+ 12px\)\);/);

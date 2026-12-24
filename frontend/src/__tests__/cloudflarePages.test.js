@@ -476,6 +476,7 @@ describe('finishing an output directory', () => {
       'startplan.js': '/static/js/startplan.0a0a0a0a.chunk.js',
       'app.css': '/static/css/app.2c2c2c2c.chunk.css',
       'app.js': '/static/js/app.1b1b1b1b.chunk.js',
+      'venuelogin.js': '/static/js/venuelogin.8c8c8c8c.chunk.js',
       'planlink.css': '/static/css/planlink.7b7b7b7b.chunk.css',
       'planlink.js': '/static/js/planlink.3d3d3d3d.chunk.js',
       'guestinvite.css': '/static/css/guestinvite.4e4e4e4e.chunk.css',
@@ -484,7 +485,8 @@ describe('finishing an output directory', () => {
       'static/media/Fraunces-var.woff2': '/static/media/Fraunces-var.0123456789abcdef0123.woff2',
     };
     // The manifest names a guestinvite script that this output does not hold.
-    for (const url of Object.values(files)) if (url !== files['guestinvite.js']) put(url, url === files['main.css'] ? 'body{margin:0}' : '');
+    const main = 'body{margin:0}[data-opening-for]{display:none}';
+    for (const url of Object.values(files)) if (url !== files['guestinvite.js']) put(url, url === files['main.css'] ? main : '');
     // The lists webpack writes into main.js: what each import waits for.
     const load = (...ids) => `load:()=>Promise.all([${ids.map((id) => `n.e(${id})`).join(',')}]).then(n.bind(n,7))`;
     put(files['main.js'], `n.u=e=>"static/js/"+({11:"startplan",12:"app",13:"guestinvite"}[e]||e)+"."+{11:"0a"}[e];${load(4242, 13, 11)};${load(4242, 13)};${load(4242, 12)}`);
@@ -493,28 +495,30 @@ describe('finishing an output directory', () => {
     finish();
 
     const page = (file) => fs.readFileSync(path.join(out, file), 'utf8');
-    const plain = shell.replace('<link href="/static/css/main.5e6f7a8b.css" rel="stylesheet">', '<style data-href="/static/css/main.5e6f7a8b.css">body{margin:0}</style>');
+    const plain = shell.replace('<link href="/static/css/main.5e6f7a8b.css" rel="stylesheet">', `<style data-href="/static/css/main.5e6f7a8b.css">${main}</style>`);
     const script = (url) => `<link rel="preload" as="script" href="${url}" fetchpriority="low">`;
     const style = (url) => `<link rel="preload" as="style" href="${url}">`;
     const app = style(files['app.css']) + script(files['app.js']);
+    const picks = `<script src="${build.authOpeningScript().url}" data-venue="${files['venuelogin.js']}"></script>`;
     const hints = {
       // With the chunk it shares, which main.js would only ask for once it had run.
       '/start': script(files['startplan.js']) + script(files['static/js/4242.6a6a6a6a.chunk.js']),
-      // Not here: this page draws nothing until main.js has run.
-      '/app': app,
-      '/signup': app,
+      // Not here: somebody signed in would only wait longer for main.js. The script that picks the
+      // sign-in screen's opening is last, since nothing after it is asked for until it is there.
+      '/app': app + picks,
+      '/signup': app + picks,
       '/i': script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/w': script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/plan': script(files['planlink.js']),
     };
     expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
     // The link pages' files hold what they draw first and its styles, which are then not asked for.
-    expect(Object.keys(build.OPENINGS).sort()).toEqual(['/i', '/plan', '/start', '/w']);
+    expect(Object.keys(build.OPENINGS).sort()).toEqual(['/app', '/i', '/plan', '/signup', '/start', '/w']);
     const opened = (route) => {
       const html = build.withHead(plain, route);
       const opening = build.OPENINGS[route];
       return !opening ? html : html
-        .replace('</head>', `<style data-href="${files[`${opening.css}.css`]}"></style></head>`)
+        .replace('</head>', opening.auth ? '</head>' : `<style data-href="${files[`${opening.css}.css`]}"></style></head>`)
         .replace('<div id="root"></div>', `<div id="root" data-prerendered="">${opening.html}</div>`);
     };
     const check = () => {
@@ -536,6 +540,16 @@ describe('finishing an output directory', () => {
     // A second run over the same output adds nothing twice.
     finish();
     check();
+    expect(fs.readFileSync(path.join(out, build.authOpeningScript().file), 'utf8')).toBe(build.authOpeningScript().source);
+
+    // Without the rule that hides them all, every sign-in opening would be on the page at once.
+    put(files['main.css'], 'body{margin:0}');
+    fs.writeFileSync(path.join(out, 'index.html'), shell);
+    finish();
+    for (const route of ['/app', '/signup']) {
+      expect(page(`${route.slice(1)}.html`)).toContain('<div id="root"></div>');
+      expect(page(`${route.slice(1)}.html`)).not.toMatch(/auth-opening/);
+    }
 
     // A stylesheet that could close the <style> early stays a link.
     expect(build.shellPage(shell, { css: () => 'a{}</style><script>x</script>' })).toBe(shell);

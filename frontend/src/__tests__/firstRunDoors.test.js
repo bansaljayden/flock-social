@@ -1,6 +1,7 @@
 // A fresh install, traced end to end on 2026-09-04. Source contracts.
 const fs = require('fs');
 const path = require('path');
+const { firstAuthScreen } = require('../components/auth/AuthOpening');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
@@ -22,10 +23,14 @@ test('a fresh install opens on sign-in, and both doors stay reachable', () => {
   // On a short viewport that line is never on screen, so the credentials cannot be used
   // and the account reads as broken.
   expect(app).toMatch(/const \[authScreen, setAuthScreen\] = useState\(\(\) => \{/);
-  expect(app).toMatch(/return 'login';\s*\}\);/);
+  expect(app).toMatch(/const first = firstAuthScreen\(window\.location\.pathname, window\.location\.search\);/);
+  expect(firstAuthScreen('/app', '')).toBe('login');
+  expect(firstAuthScreen('/', '?venue=1&setup=1')).toBe('login');
   // The deep link from the marketing site's Create account CTA still has to
   // pick signup, or that button goes to the wrong screen.
-  expect(app).toMatch(/if \(window\.location\.pathname === '\/signup'\) return 'signup';/);
+  expect(firstAuthScreen('/signup', '')).toBe('signup');
+  expect(firstAuthScreen('/signup', '?venue=true')).toBe('signup');
+  expect(firstAuthScreen('/app', '?venue=true&setup=1&find=Escape%20Room')).toBe('setup');
   // And the way BACK to account creation has to stay on the sign-in screen,
   // because that is now the only door a new arrival is shown.
   expect(login).toMatch(/New here\?/);

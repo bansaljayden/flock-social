@@ -400,6 +400,7 @@ describe('the boot paints, index.js then App.js', () => {
   describe('index.js AppLoading', () => {
     let fallback;
     let adminLinkFallback;
+    let setUpFallback;
     // index.js reads the address once, at load, so each address is its own
     // load of the module.
     const fallbackAt = (url) => {
@@ -417,6 +418,7 @@ describe('the boot paints, index.js then App.js', () => {
       delete process.env.REACT_APP_SENTRY_DSN;
       fallback = fallbackAt('/app');
       adminLinkFallback = fallbackAt('/app?admin=true');
+      setUpFallback = fallbackAt('/app?venue=true&setup=1&find=Escape%20Room');
     });
     afterAll(() => {
       jest.dontMock('react-dom/client');
@@ -459,11 +461,15 @@ describe('the boot paints, index.js then App.js', () => {
       expect(screen.getByRole('status').textContent).toBe('Loading Flock.');
     });
 
-    test('with none, it is the sign-in screen\'s navy, which is also the launch screen\'s', () => {
-      const { container } = render(fallback);
+    test('with none, it is the title of the sign-in screen this address opens', () => {
+      const { container, unmount } = render(fallback);
       expect(container.querySelector('[data-nest-skeleton]')).toBeNull();
-      expect(container.firstChild.style.background).toBe('rgb(11, 26, 46)');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan the night');
       expect(screen.getByRole('status').textContent).toBe('Loading Flock.');
+      expectNoSpinnerOrLoadingText(container);
+      unmount();
+      render(setUpFallback);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Register your venue');
     });
   });
 });

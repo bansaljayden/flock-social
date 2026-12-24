@@ -77,6 +77,7 @@ const LOOPS_ALLOWED = {
   chatTypingDot: 'the typing indicator in chat',
   roostBob: "Roost's idle bob",
   skeletonSweep: 'loading skeletons',
+  authWait: "the sign-in pages' two buttons while the app loads",
   'gil-pulse': "the guest invite's loading skeleton, drawn from index.js",
   'gi-pulse': "the guest invite's loading skeleton",
   'lp-reel': "the landing page's reel",

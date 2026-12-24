@@ -1,13 +1,19 @@
-/** The files for /start, an invite link and a venue's link carry what the page itself draws first. */
+/** The files for /start, an invite link, a venue's link and the sign-in pages carry what the page itself draws first. */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { GoogleOAuthProvider } from '@react-oauth/google';
 import StartPlan from '../website/StartPlan';
 import GuestInvite from '../website/GuestInvite';
 import PlanLink from '../website/PlanLink';
+import AuthOpening, { firstAuthScreen } from '../components/auth/AuthOpening';
+import LoginScreen from '../components/auth/LoginScreen';
+import SignupScreen from '../components/auth/SignupScreen';
+import VenueLoginScreen from '../components/auth/VenueLoginScreen';
 
-const { OPENINGS } = require('../../scripts/build-cloudflare.js');
+const { OPENINGS, authOpeningScript } = require('../../scripts/build-cloudflare.js');
 
-const main = (html) => { const el = document.createElement('div'); el.innerHTML = html; return el.querySelector('main'); };
+const inside = (html) => { const el = document.createElement('div'); el.innerHTML = html; return el; };
+const main = (html) => inside(html).querySelector('main');
 const drawn = (url, Page) => {
   window.history.replaceState(null, '', url);
   return main(renderToStaticMarkup(<Page />));
@@ -45,6 +51,68 @@ test("/plan/<place id>: Flock's name, signed in or not, and never a button that 
 
 test('no opening holds anything that waits for a script', () => {
   for (const [route, { html }] of Object.entries(OPENINGS)) {
-    expect([route, main(html).querySelectorAll('button, input, select, textarea, form, script').length]).toEqual([route, 0]);
+    expect([route, inside(html).querySelectorAll('button, input, select, textarea, form, script').length]).toEqual([route, 0]);
   }
+});
+
+describe('/app and /signup, for somebody with no session', () => {
+  const openings = [...inside(OPENINGS['/app'].html + OPENINGS['/signup'].html).children];
+  const inFile = (screen) => openings.find((el) => el.getAttribute('data-opening-for') === screen);
+  const Screens = {
+    login: <LoginScreen />,
+    signup: <SignupScreen />,
+    venue: <VenueLoginScreen />,
+    setup: <VenueLoginScreen startOnRegister />,
+  };
+
+  test('the file holds every sign-in screen its address can open', () => {
+    expect(openings.map((el) => el.getAttribute('data-opening-for'))).toEqual(['login', 'venue', 'setup', 'signup']);
+  });
+
+  test.each(Object.keys(Screens))('%s: what main.js draws while it waits, and the title of the screen itself', (screen) => {
+    const opening = inFile(screen).cloneNode(true);
+    opening.removeAttribute('data-opening-for');
+    expect(opening.outerHTML).toBe(inside(renderToStaticMarkup(<AuthOpening screen={screen} />)).innerHTML);
+    const real = inside(renderToStaticMarkup(<GoogleOAuthProvider clientId="x">{Screens[screen]}</GoogleOAuthProvider>));
+    for (const part of ['.auth-h1', '.auth-sub', '.auth-mark']) {
+      const text = (el) => { const found = el.querySelector(part); return found && (found.getAttribute('src') || found.textContent); };
+      expect([part, text(opening)]).toEqual([part, text(real)]);
+    }
+  });
+
+  describe('the script that picks one', () => {
+    const { source, url } = authOpeningScript();
+    const run = (address) => {
+      window.history.replaceState(null, '', address);
+      const tag = document.createElement('script');
+      tag.setAttribute('data-venue', '/static/js/venuelogin.0a0a0a0a.chunk.js');
+      const current = Object.getOwnPropertyDescriptor(Document.prototype, 'currentScript');
+      Object.defineProperty(document, 'currentScript', { configurable: true, value: tag });
+      // eslint-disable-next-line no-new-func
+      try { new Function(source)(); } finally { delete document.currentScript; if (current) Object.defineProperty(Document.prototype, 'currentScript', current); }
+      return [document.documentElement.getAttribute('data-opening'), document.head.querySelectorAll('link[rel="preload"]').length];
+    };
+    afterEach(() => {
+      document.documentElement.removeAttribute('data-opening');
+      document.head.querySelectorAll('link[rel="preload"]').forEach((el) => el.remove());
+    });
+
+    test.each([
+      ['/app', 0], ['/app/', 0], ['/signup', 0], ['/signup?venue=true', 0], ['/app?venue=1', 0], ['/app?setup=1', 0],
+      ['/app?venue=true', 1], ['/app?venue=true&setup=1&find=Escape%20Room', 1],
+    ])('%s: the one App.js opens there, and the venue screens asked for early only where they are next', (address, hints) => {
+      const [picked, asked] = run(address);
+      expect(picked).toBe(firstAuthScreen(window.location.pathname, window.location.search));
+      expect(asked).toBe(hints);
+    });
+
+    test('with a session on this device, none', () => {
+      localStorage.setItem('flockToken', 'a.b.c');
+      expect(run('/app?venue=true')).toEqual([null, 0]);
+    });
+
+    test('its name changes with its bytes, since /static/ is kept for a year', () => {
+      expect(url).toMatch(/^\/static\/js\/auth-opening\.[0-9a-f]{8}\.js$/);
+    });
+  });
 });

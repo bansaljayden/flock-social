@@ -38,6 +38,7 @@ import { liftReaders } from './services/flockReaders';
 // html5-qrcode is NOT imported here on purpose.
 import LoginScreen from './components/auth/LoginScreen';
 import SignupScreen from './components/auth/SignupScreen';
+import AuthOpening, { firstAuthScreen } from './components/auth/AuthOpening';
 // The venue door is behind a link on the consumer login, and the report sheet is behind a
 // long-press on somebody else's content.
 import ErrorBoundary from './components/ErrorBoundary';
@@ -368,7 +369,7 @@ const rearmPaywallSheet = () => {
    mounted behind it, so a failed download would reach the app's root boundary and show an owner a
    crash page instead of a sign-in form. Drawn through WhenLoaded, which asks again each time the
    screen is opened. */
-const loadVenueLoginScreen = () => import('./components/auth/VenueLoginScreen')
+const loadVenueLoginScreen = () => import(/* webpackChunkName: "venuelogin" */ './components/auth/VenueLoginScreen')
   .catch((err) => {
     console.warn('Venue sign-in chunk did not load', err);
     return { default: chunkFallback(VenueLoginUnavailable, err) };
@@ -18082,11 +18083,10 @@ const FlockApp = () => {
   // account" CTA); every other path, native shell included, opens on sign-in.
   const [authScreen, setAuthScreen] = useState(() => {
     if (typeof window === 'undefined') return 'login';
-    if (window.location.pathname === '/signup') return 'signup';
     // The website's venue card links here; with no session that is the venue
     // sign-in, not the consumer one with a small link at the bottom.
-    if (new URLSearchParams(window.location.search || '').get('venue') === 'true') return 'venue-login';
-    return 'login';
+    const first = firstAuthScreen(window.location.pathname, window.location.search);
+    return first === 'venue' || first === 'setup' ? 'venue-login' : first;
   });
   // The site's Set up your venue button asks for the register half of the venue sign-in.
   const [venueSetupAsked, setVenueSetupAsked] = useState(() => (
@@ -18096,7 +18096,8 @@ const FlockApp = () => {
   useState(() => keepVenueFind(typeof window !== 'undefined' ? window.location.search : ''));
   // The address typed on one sign-in screen, for the screen opened in its place.
   const [authEmail, setAuthEmail] = useState('');
-  const [authChecking, setAuthChecking] = useState(true);
+  // Only a stored session is waited for. With none, the first thing drawn is the sign-in.
+  const [authChecking, setAuthChecking] = useState(isLoggedIn);
   // A cold start that has a stored session but cannot reach the server.
   const [bootUnreachable, setBootUnreachable] = useState(false);
   // True from the first render for a load that came to run a venue: the email link of a venue
@@ -18413,8 +18414,8 @@ const FlockApp = () => {
         onSwitchToVenueSignup={() => { setVenueSetupAsked(true); setAuthScreen('venue-login'); }}
       />
     ) : authScreen === 'venue-login' ? (
-      <React.Suspense fallback={<div className="auth-root" />}>
-        <WhenLoaded load={loadVenueLoginScreen} fallback={<div className="auth-root" />}>
+      <React.Suspense fallback={<AuthOpening screen={venueSetupAsked ? 'setup' : 'venue'} />}>
+        <WhenLoaded load={loadVenueLoginScreen} fallback={<AuthOpening screen={venueSetupAsked ? 'setup' : 'venue'} />}>
           {(VenueLoginScreen) => (
             <VenueLoginScreen
               onLoginSuccess={(user) => {
