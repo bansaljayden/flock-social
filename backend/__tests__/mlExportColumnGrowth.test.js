@@ -9,23 +9,12 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { PANDAS, pythonWith } = require('./helpers/toPython');
+const { realDb } = require('./helpers/toRealDb');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlExportColumnGrowth');
-const DB_NAME = 'flock_column_growth_test';
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('mlExportColumnGrowth');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const PREPARE_PY_PATH = path.join(TRAIN_DIR, 'prepare_features.py');
@@ -64,7 +53,6 @@ function pyStringList(source, name) {
   assert.ok(m, `${name} is not a multi-line list literal in the Python source`);
   return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
-
 
 test('the contract grew to 48 by APPENDING, so no existing column moved', () => {
   assert.equal(FIRST_42_COLUMNS.length, 42, 'the historical list is wrong');
@@ -273,24 +261,15 @@ test('zero coverage is REPORTED, never a refusal', () => {
 
 const PLACE = 'ChIJgrowthPhilly1';
 
-let pg;
 let pool;
 let roPool;
-let dataDir;
 let outDir;
 let venueId;
 
 test.before(async () => {
   outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-growth-out-'));
-  dataDir = path.join(os.tmpdir(), 'flock-growth-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlExportColumnGrowth', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = new Pool({ connectionString: CONN });
+  await db.open();
+  pool = new Pool({ connectionString: db.url });
 
   const { migrate } = require('../db/migrate');
   await migrate(pool);
@@ -330,16 +309,14 @@ test.before(async () => {
   await pool.query('ANALYZE ml_venues');
 
   roPool = new Pool({
-    connectionString: CONN,
+    connectionString: db.url,
     options: '-c default_transaction_read_only=on',
   });
 });
 
 test.after(async () => {
   if (roPool) await roPool.end();
-  if (pool) await pool.end();
-  if (pg) await pg.stop();
-  removeTempDir(dataDir, 'mlExportColumnGrowth');
+  await db.stop(pool);
   try {
     fs.rmSync(outDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch (err) {
@@ -513,13 +490,7 @@ test('the owner-label path carries a NULL event context through instead of flatt
 // The contract check, the feature exclusion and the cross-column validation are Python;
 // there is no Python test runner in this repo, so they are driven directly.
 
-const PY = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
+const PY = pythonWith(PANDAS);
 
 const DRIVER = `
 import importlib.util, json, sys
