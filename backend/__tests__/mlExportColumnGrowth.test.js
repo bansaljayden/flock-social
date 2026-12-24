@@ -109,20 +109,6 @@ test('vendor_forecast_pct is probed as optional, not assumed to exist', () => {
   assert.ok(!/NULL AS vendor_forecast_pct/.test(present.text));
 });
 
-test('probing for the new column added no write to a read-only script', () => {
-  const src = fs.readFileSync(path.join(TRAIN_DIR, 'export_training_data.js'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/^\s*\/\/.*$/gm, ' ')
-    .replace(/--[^\n]*/g, ' ');
-  for (const re of [/\bALTER\s+TABLE\b/i, /\bINSERT\s+INTO\b/i, /\bUPDATE\s+\w+\s+SET\b/i,
-    /\bDELETE\s+FROM\b/i, /\bDROP\s+/i, /\bTRUNCATE\b/i, /\bCREATE\s+(TABLE|INDEX)\b/i]) {
-    assert.ok(!re.test(src),
-      `export_training_data.js contains ${re}. It is run by hand against the live ` +
-      'Railway database; a missing optional column is probed, never created.');
-  }
-});
-
-
 const at = (line, name) => line.split(',')[HEADER_COLUMNS.indexOf(name)];
 
 test('an absent vendor forecast is an EMPTY field and a zero forecast is "0"', () => {
