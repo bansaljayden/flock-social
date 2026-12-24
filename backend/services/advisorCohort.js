@@ -477,19 +477,14 @@ async function buildCohortSameNight(ctx, { now = new Date() } = {}) {
 module.exports = {
   buildCohortStanding,
   buildCohortSameNight,
-  // Floors and helpers, exported for the standing test.
   MIN_COHORT_REPORTERS,
   MIN_COHORT_CORPUS_VENUES,
   MIN_MEDIAN_SUPPORT,
   MEDIAN_ROUND_TO,
   BAND_HOURS,
-  OWN_READING_LOOKBACK_DAYS,
   bandFor,
   roundToGrid,
   bucketOf,
   toDateStr,
-  bandWords,
-  cityWords,
-  categoryWords,
   localDateStr,
 };
