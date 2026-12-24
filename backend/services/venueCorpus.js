@@ -6,17 +6,14 @@ const { isPlaceIdShaped } = require('../utils/places');
 // A full week of local hours, 7 days x 24.
 const FULL_BASELINE_ROWS = 168;
 
-// How long a stored answer is trusted before the next read refreshes it.
 const CORPUS_TTL_MS = 24 * 60 * 60 * 1000;
 
-// Rows of this venue's own curve, counted.
 function noteCurveRowsSeen(placeId) {
   try {
     require('./mlPredictor').noteCurveRowsSeen(placeId);
   } catch { /* the membership answer stands either way */ }
 }
 
-/** Look up corpus membership for a place id. */
 async function checkCorpusMembership(placeId) {
   // Shape first, same predicate the rest of the app gates on. An unshaped id
   // cannot be in either table, and asking is a query spent on a certainty.
@@ -40,12 +37,10 @@ async function checkCorpusMembership(placeId) {
   }
 }
 
-/** True when this profile may be shown or sold model-backed intelligence. */
 function hasModelBackedData(profile) {
   return !!profile && profile.corpus_status === 'baselines' && Number(profile.corpus_baseline_rows) > 0;
 }
 
-/** One sentence, for the dashboard and the end of onboarding, saying exactly what we have. */
 function corpusSummary(profile) {
   const rows = Number(profile?.corpus_baseline_rows) || 0;
   switch (profile?.corpus_status) {

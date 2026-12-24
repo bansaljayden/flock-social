@@ -25,7 +25,6 @@ const NEAR_SQL = `SELECT s.google_place_id, s.latitude, s.longitude
    AND s.located_at > NOW() - INTERVAL '30 days'
    AND EXISTS (${VERIFIED_SQL})`;
 
-/** Google's answer about one listing, or null when the day's allowance is short. */
 async function listing(placeId) {
   if (willCostUpstreamCall(placeId)
     && (placesBudgetStatus(null).unauthRemaining <= LEAVE_UNSPENT || !allowGlobalPlacesCall())) return null;

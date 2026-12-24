@@ -87,7 +87,6 @@ function verificationAlertRecipient() {
   return configured || VERIFICATION_ALERT_FALLBACK;
 }
 
-// Who else gets every notice about a venue claim, and nothing else: VENUE_NOTICE_COPY_EMAIL.
 function claimNoticeRecipients() {
   const first = verificationAlertRecipient();
   const copy = String(process.env.VENUE_NOTICE_COPY_EMAIL || '').trim();
@@ -286,7 +285,6 @@ const SHARED_DOMAINS = new Set([...PUBLIC_MAILBOXES, ...SHARED_SITE_HOSTS]);
 const INSTITUTION_ENDINGS = ['.edu', '.gov', '.mil'];
 const DOMAIN_SHAPE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-// The text after the last "@" of an address, lowercased. Empty when there is no address in it.
 function emailDomain(email) {
   if (typeof email !== 'string') return '';
   const at = email.lastIndexOf('@');
@@ -299,7 +297,6 @@ function isSharedDomain(domain) {
   return labels.some((_, i) => SHARED_DOMAINS.has(labels.slice(i).join('.')));
 }
 
-// The address's domain when a venue could own it, else null.
 function ownableDomain(email) {
   const domain = emailDomain(email);
   return DOMAIN_SHAPE.test(domain) && !isSharedDomain(domain) ? domain : null;
@@ -437,7 +434,6 @@ async function tellOperatorVerifiedItself(claim, domain) {
   }
 }
 
-// Closes the request's email for the operator.
 async function tellOperatorApproved(claim) {
   const name = ownerWords(claim.business_name, 200) || 'A venue';
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
@@ -604,7 +600,6 @@ async function grantApprovedClaims() {
 const CLAIM_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 // Boot staggers its sweeps; this one starts five seconds after the money watch's 120 s.
 const CLAIM_SWEEP_KICKOFF_MS = 125 * 1000;
-// The most waiting claims one run reads from the table.
 const SWEEP_READ_ROWS = 200;
 
 // The columns POST /request-verification hands the check, and the owner's id for the lookup budget.

@@ -51,7 +51,6 @@ function isMondayMorning(parts) {
   return parts.weekday === 'Mon' && parts.hour >= SEND_HOUR_FIRST && parts.hour <= SEND_HOUR_LAST;
 }
 
-// The local Monday as 'YYYY-MM-DD', the dedupe key.
 function isoDate(y, m, d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${y}-${p(m)}-${p(d)}`;
@@ -117,7 +116,6 @@ async function readOptOutState(token) {
     );
     if (r.rowCount === 0) return { ok: false, error: 'invalid or expired link' };
     const prefs = r.rows[0].notification_prefs;
-    // Same reading the sweep does: a legacy non-object value is "off".
     const weekly = prefs && typeof prefs === 'object' && !Array.isArray(prefs) && prefs.weekly === true;
     return { ok: true, alreadyOff: !weekly };
   } catch (err) {
@@ -159,12 +157,6 @@ function effectiveTier(rowTier) {
   return rowTier === 'pro' || rowTier === 'premium' ? 'pro' : 'free';
 }
 
-// Card composition. The fact engine (services/advisorFacts.js) is the ONLY
-// place a fact is computed; this assembles its four builders into the same
-// {id, title, facts, status} cards GET /api/venue/advisor/cards serves
-// (routes/advisor.js, pinned by __tests__/advisorCards.test.js), except that
-// the digest builds only the cards the plan receives: no 'locked' upsell
-// rows exist in an email, so below-plan cards are simply never computed.
 const DIGEST_CARDS = [
   { id: 'last_night_verdict', title: 'Yesterday, against your own numbers', tier: 'pro' },
   { id: 'week_ahead', title: 'Week ahead', tier: 'pro' },
@@ -431,7 +423,6 @@ async function runVenueDigestSweep(now = new Date()) {
     }
   }
 
-  // Prune old markers, best effort.
   try {
     await pool.query(
       `DELETE FROM venue_digest_sends WHERE sent_at < NOW() - INTERVAL '${MARKER_RETENTION_DAYS} days'`

@@ -44,7 +44,6 @@ const listedPlaces = () => Object.values(byId);
 // A plan started from one of those pages names the place "Corner Pub, Bethlehem, PA".
 const spoken = (text) => text.trim().toLowerCase().replace(/, [a-z]{2}$/, '');
 const idBySpoken = Object.fromEntries(listedPlaces().map(({ id, name, town }) => [spoken(`${name}, ${town}`), id]));
-/** The Google id of the listed place a plan names that way, or null. */
 const listedIdFor = (text) => (Object.hasOwn(idBySpoken, spoken(text)) ? idBySpoken[spoken(text)] : null);
 // On /things-to-do and /new-years-eve, in neither list above, and named so the word or contact check
 // would refuse them.
@@ -73,7 +72,6 @@ function dateAfter([, , , , last], day) {
   return next === weekOn(day) ? {} : { next_date: next };
 }
 
-/** A place's listed nights, soonest first, in the shape its card shows events (services/upcomingVenueEvents.js). */
 function listedNightsAt(placeId, now = new Date()) {
   return nightsAt(placeId, now).map((night) => {
     const day = nextDay(night, now);
@@ -88,14 +86,12 @@ function listedNightsAt(placeId, now = new Date()) {
   }).sort((a, b) => a.event_date.localeCompare(b.event_date) || a.starts_at.localeCompare(b.starts_at));
 }
 
-/** What the listed night with that id says, for a report about it, or null when there is none. */
 function listedNightNamed(id) {
   const place = typeof id === 'string' && id.startsWith('listed:') ? listedPlace(id.split(':')[1]) : null;
   const night = place && place.nights.find((n) => nightId(place.id, n) === id);
   return night ? `Listed night: ${night[2]}, ${DAY_NAMES[night[0]] || night[0]} ${typed(night[1])}, ${place.name}, ${place.town}` : null;
 }
 
-/** The verified venues, or the one at placeId, with where each is while that is on file. */
 async function venuesRunHere(placeId = null) {
   const { rows } = await pool.query(
     `SELECT vp.google_place_id AS place_id, vp.business_name AS name, s.latitude AS lat, s.longitude AS lng
@@ -135,7 +131,6 @@ async function nightsOfOwners(now = new Date()) {
   });
 }
 
-/** What a place's card shows from the list: nothing once a verified owner writes its events. */
 async function listedNightsFor(placeId, now = new Date()) {
   const nights = listedNightsAt(placeId, now);
   return nights.length > 0 && (await venuesRunHere(placeId)).length === 0 ? nights : [];

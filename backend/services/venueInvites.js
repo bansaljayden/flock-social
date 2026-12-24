@@ -45,7 +45,6 @@ function sealInvite(invite) {
   return { token, id: idOf(token), sealed: Buffer.concat([iv, cipher.getAuthTag(), words]).toString('base64') };
 }
 
-/** The invite a token opens, or null for one that is unknown, cut short or over. */
 function readInvite(token, now = Date.now()) {
   if (typeof token !== 'string' || !TOKEN_SHAPE.test(token)) return null;
   const sealed = invites()[idOf(token)];
@@ -62,7 +61,6 @@ function readInvite(token, now = Date.now()) {
   }
 }
 
-/** The account that holds the place, or null. */
 async function placeHolder(placeId) {
   const { rows } = await pool.query(
     'SELECT user_id FROM venue_profiles WHERE google_place_id = $1 AND verified = true LIMIT 1',

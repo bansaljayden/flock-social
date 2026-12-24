@@ -6,7 +6,6 @@
 const pool = require('../config/database');
 const { boolFlag, warnOnce } = require('./entitlements');
 
-// Reads go through rankOf, never a bare index.
 const TIER_ORDER = Object.assign(Object.create(null), { free: 0, premium: 1, pro: 2 });
 
 function rankOf(tier) {
@@ -35,7 +34,6 @@ function venueBillingEnabled() {
   return on;
 }
 
-// The statuses that KEEP a tier.
 const GRANT_LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 // Roost has a price from this moment (Terms 9.6). A venue account made before it was promised at
@@ -96,7 +94,6 @@ function resolveGrantedTier(row, now) {
 
 const TIER_SQL = 'SELECT vp.tier, vs.tier AS grant_tier, vs.status AS grant_status, vs.source AS grant_source, vs.granted_reason, vs.granted_at, vs.expires_at, (vp.created_at IS NULL OR vp.created_at < $2::timestamptz) AS roost_legacy, vn.charge_not_before AS roost_notice_until, vs.google_place_id AS grant_place_id, vp.google_place_id AS place_id, vs.current_period_end, vs.cancel_at, vs.trial_end, vp.verified FROM venue_profiles vp LEFT JOIN venue_subscriptions vs ON vs.user_id = vp.user_id LEFT JOIN venue_roost_notices vn ON vn.user_id = vp.user_id WHERE vp.user_id = $1';
 
-// A date column as ISO, or null.
 function isoOrNull(v) {
   if (v === null || v === undefined) return null;
   const d = new Date(v);
@@ -214,10 +211,6 @@ function requireVenueTier(minTier) {
   };
 }
 
-// The same decision, for a caller that cannot be the middleware: routes/sensors.js gates its table
-// routes after its own owner check, and services/sensorTables.js asks before an alert. The same
-// questions in the same order as requireVenueTier: billing off lets everyone through, and a lookup
-// that fails is the retryable refusal, never "not on the plan".
 async function checkVenueTier(userId, minTier) {
   const minRank = rankOf(minTier);
   if (minRank === null) throw new Error(`checkVenueTier: unknown tier "${minTier}"`);
