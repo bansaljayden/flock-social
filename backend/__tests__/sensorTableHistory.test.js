@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { signInByHeader, serveSensors } = require('./helpers/toSensors');
 const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'sensor-table-history-test-secret';
@@ -86,13 +86,7 @@ pool.connect = async () => ({
   release() {},
 });
 
-const authMod = require('../middleware/auth');
-authMod.authenticate = (req, res, next) => {
-  const id = Number(req.headers['x-test-user']);
-  if (!id) return res.status(401).json({ error: 'Authentication required' });
-  req.user = { id, name: 'Owner', role: 'user' };
-  return next();
-};
+signInByHeader();
 
 const sensorRouter = require('../routes/sensors');
 const sensorTables = require('../services/sensorTables');
@@ -107,34 +101,7 @@ app.set('io', { to() { return { emit() {} }; } });
 app.use('/api/sensors', sensorRouter);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-const server = app.listen(0);
-const port = server.address().port;
-test.after(() => server.close());
-
-function call(pathname, { apiKey, body, method = 'POST', user } = {}) {
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {};
-    if (payload !== undefined) {
-      headers['content-type'] = 'application/json';
-      headers['content-length'] = Buffer.byteLength(payload);
-    }
-    if (apiKey !== undefined) headers['x-api-key'] = apiKey;
-    if (user !== undefined) headers['x-test-user'] = String(user);
-    const req = http.request({ agent: false, host: '127.0.0.1', port, path: pathname, method, headers }, (res) => {
-      let raw = '';
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        let parsed = null;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed, raw });
-      });
-    });
-    req.on('error', reject);
-    if (payload !== undefined) req.write(payload);
-    req.end();
-  });
-}
+const call = serveSensors(app);
 
 // --- Fixtures -------------------------------------------------------------
 
@@ -179,7 +146,7 @@ const ago = (ms) => new Date(Date.now() - ms).toISOString();
 async function push(tables, extra = {}) {
   ageDevice();
   const res = await call('/api/sensors/data', { apiKey: KEY, body: reading({ tables, ...extra }) });
-  assert.strictEqual(res.status, 201, res.raw);
+  assert.strictEqual(res.status, 201, res.text);
   await settle();
   return new Date(res.body.recorded_at).getTime();
 }
@@ -362,7 +329,7 @@ test('likely_free_at is seated_at plus the median turn for that weekday and hour
   // Nineteen in the cell: not enough to say anything.
   seedCell(since, VENUE, ZONE, { count: 19, tableNo: 2 });
   let res = await get(FLOOR, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body.tables[0]).sort(), ['likely_free_at', 'number', 'party_max', 'people', 'seats', 'since', 'stale', 'state', 'updated_at']);
   assert.strictEqual(res.body.tables[0].likely_free_at, null, 'nineteen seatings are not a median');
   assert.strictEqual(res.body.tables[1].likely_free_at, null, 'a free table has nothing to free');
@@ -455,7 +422,7 @@ test('stats: the turn median by weekday and hour on the venue\'s clock, the wait
   });
   for (let i = 0; i < 10; i += 1) record(now - 40 * DAY + i * MIN, 4);
   const res = await get(STATS, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['clear_minutes_median', 'days', 'full_hours', 'seatings', 'timeZone', 'turn_minutes', 'waited_share']);
   assert.strictEqual(res.body.days, 28);
   assert.strictEqual(res.body.seatings, 21);
@@ -528,7 +495,7 @@ test('stats: a zone Postgres refuses is read again in UTC rather than failing th
   } finally {
     console.error = realError;
   }
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(res.body.timeZone, null, 'the hours are UTC now, and the answer says so the one way');
   assert.strictEqual(res.body.turn_minutes.median, 50);
 });
@@ -574,7 +541,7 @@ test('stats: days is 7 to 90, 28 unless asked, and a corpus with no seatings is 
     assert.match(res.body.error, /days must be 7-90/);
   }
   const res = await get(`${STATS}?days=90`, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, {
     days: 90,
     seatings: 0,
@@ -596,7 +563,7 @@ test('waits: a free table known to fit is open now with its number; a free table
   // Table 3: free, seats unknown.
   const t = await push('1:0:f:60:2;2:2:s:600;3:0:f:30;4:4:s:1200:6;5:0:c:30:8');
   let res = await get(WAITS, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), ['by_party', 'stale', 'updated_at']);
   assert.strictEqual(res.body.updated_at, new Date(t).toISOString());
   assert.strictEqual(res.body.stale, false);
@@ -659,7 +626,7 @@ test('incoming: the dashboard feed\'s plans with a party size and the table that
     { id: 507, venue_id: VENUE, name: 'Last month', event_time: new Date(now - 30 * DAY), status: 'confirmed', member_count: 2 },
   ];
   const res = await get(INCOMING, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body), ['flocks']);
   for (const f of res.body.flocks) {
     assert.deepStrictEqual(Object.keys(f).sort(), ['event_time', 'id', 'party', 'status', 'suggestion']);
@@ -674,7 +641,7 @@ test('incoming: the dashboard feed\'s plans with a party size and the table that
   assert.deepStrictEqual(byId[501], { table: 3, free_now: true, likely_free_at: null }, 'unknown seats fit four; table 1 seats two');
   assert.deepStrictEqual(byId[505], { table: 1, free_now: true, likely_free_at: null }, 'a group of unknown size takes the first free table');
   for (const typed of ['Emma', 'Sarah', 'Priya', 'Big one', 'Nobody', 'Elsewhere', 'name', 'title']) {
-    assert.ok(!res.raw.includes(typed), `"${typed}" reached the owner`);
+    assert.ok(!res.text.includes(typed), `"${typed}" reached the owner`);
   }
   const feed = queryLog.find((q) => INCOMING_READ.test(q.sql));
   assert.ok(feed, 'the feed statement ran');
@@ -742,11 +709,11 @@ const put = (pathname, body, user) => call(pathname, { method: 'PUT', body, user
 test('settings: both switches read true until the owner changes one; a PUT changes only what it names, and merges the alerts key into the other prefs', async () => {
   reset();
   let res = await get(SETTINGS, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { show_in_app: true, alerts: true });
 
   res = await put(SETTINGS, { show_in_app: false }, OWNER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { show_in_app: false, alerts: true });
   assert.strictEqual(venueProfiles[0].tables_in_app, false);
   assert.deepStrictEqual(venueProfiles[0].notification_prefs, { bookings: true }, 'the prefs were not touched');
@@ -821,7 +788,7 @@ test('the public summary: counts and minutes for a party, the busy hours and the
     }
   }
   let res = await get(`${SUMMARY}?party=6`, USER_ID);
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body).sort(), SUMMARY_KEYS);
   assert.deepStrictEqual([res.body.fits_now, res.body.wait_minutes], [null, null], 'table 3 might seat six: neither a fit nor "none fits" nor a wait is claimed');
   res = await get(`${SUMMARY}?party=4`, USER_ID);
@@ -843,7 +810,7 @@ test('the public summary: counts and minutes for a party, the busy hours and the
     updated_at: new Date(t).toISOString(),
     stale: false,
   });
-  assert.ok(!/"number"|"table"|flux_history|sensor_device|seated|waiting|needs_clearing|"since"|seats|share/.test(res.raw), res.raw);
+  assert.ok(!/"number"|"table"|flux_history|sensor_device|seated|waiting|needs_clearing|"since"|seats|share/.test(res.text), res.text);
 
   res = await get(SUMMARY, USER_ID);
   assert.deepStrictEqual([res.body.party, res.body.fits_now, res.body.wait_minutes], [2, true, 0], 'a party of two unless asked, and table 1 seats two');
@@ -910,7 +877,7 @@ test('the batch: one floor read and one busy-hours read for every id asked, venu
   venueProfiles.push({ user_id: 61, google_place_id: OTHER, verified: true, notification_prefs: {}, tables_in_app: false });
   queryLog = [];
   let res = await call(SUMMARIES, { body: { place_ids: [VENUE, OTHER, 'ChIJnobodyHere0000001', VENUE], party: 2 }, user: USER_ID });
-  assert.strictEqual(res.status, 200, res.raw);
+  assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(Object.keys(res.body), ['summaries']);
   assert.deepStrictEqual(Object.keys(res.body.summaries), [VENUE]);
   assert.deepStrictEqual(Object.keys(res.body.summaries[VENUE]).sort(), SUMMARY_KEYS);
@@ -922,7 +889,7 @@ test('the batch: one floor read and one busy-hours read for every id asked, venu
   assert.strictEqual(queryLog.filter((q) => MEDIANS_READ.test(q.sql)).length, 1);
   assert.deepStrictEqual(queryLog.find((q) => FLOOR_READ.test(q.sql)).params[0], [VENUE, OTHER, 'ChIJnobodyHere0000001'], 'each id once');
   assert.deepStrictEqual(queryLog.find((q) => FULL_HOURS_READ.test(q.sql)).params[0], [VENUE], 'only the venues with a summary are asked about further');
-  assert.ok(!/flux_history|"number"|"table"/.test(res.raw));
+  assert.ok(!/flux_history|"number"|"table"/.test(res.text));
 
   res = await call(SUMMARIES, { body: { place_ids: [VENUE] }, user: USER_ID });
   assert.strictEqual(res.body.summaries[VENUE].party, 2, 'a party of two unless asked');
