@@ -1,8 +1,5 @@
-/**
- * The plan being typed on the create form, kept on the device so the iPhone closing the app in
- * the background does not lose it. Only the account that typed it gets it back, for half a day;
- * signing out removes every flock_ key (services/api.js).
- */
+/** The plan being typed on the create form, kept so iOS closing the app does not lose it. Only
+ *  the account that typed it gets it back, for half a day. */
 import { FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 
 const KEY = 'flock_plan_draft';
@@ -26,10 +23,10 @@ const fieldsOf = ({ name = '', date = 'Tonight', time = '9 PM', venue = null, fr
   friends: friendsKept(friends),
 });
 
-// What this app gave back when it opened, so that form, unedited, keeps the time it was first kept.
+// So that form, unedited, keeps the time it was first kept.
 let given = null;
 
-/** What this account had typed, or {} when there is nothing to give back. */
+/** {} when there is nothing to give back. */
 export function readPlanDraft(userId, now = Date.now()) {
   if (userId == null) return {};
   let saved;
@@ -45,7 +42,7 @@ export function readPlanDraft(userId, now = Date.now()) {
   if (fields.name.trim()) out.name = fields.name.slice(0, 255);
   if (fields.friends.length > 0) out.friends = fields.friends;
   if (fields.venue && typeof fields.venue.name === 'string') out.venue = fields.venue;
-  // A day picked yesterday means another day now, so the day and hour come back the same day only.
+  // A day picked yesterday means another day now.
   if (calendarDay(saved.at) === calendarDay(now) && isDay(fields.date) && isHour(fields.time)) {
     out.date = fields.date;
     out.time = fields.time;
@@ -56,12 +53,11 @@ export function readPlanDraft(userId, now = Date.now()) {
   return out;
 }
 
-/** Keeps the form as it is now; a form back at its start leaves nothing kept. */
 export function writePlanDraft(userId, form, now = Date.now()) {
   if (userId == null) return;
   try {
     const fields = fieldsOf(form);
-    // A place with nothing typed beside it is not kept: it would ride into the next, unrelated plan.
+    // A place alone would ride into the next, unrelated plan.
     const blank = !fields.name.trim() && fields.friends.length === 0
       && fields.date === 'Tonight' && fields.time === '9 PM';
     if (blank) {
@@ -72,14 +68,13 @@ export function writePlanDraft(userId, form, now = Date.now()) {
     try { saved = JSON.parse(window.localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
     const kept = saved && saved.userId === userId && typeof saved.at === 'number' ? saved : null;
     const shape = JSON.stringify(fields);
-    // The same form written again keeps its first time, so half a day means half a day.
+    // The same form written again keeps its first time.
     if (kept && JSON.stringify(fieldsOf(kept)) === shape) return;
-    // So does the form exactly as this app gave it back, even once that half day is over; anything
-    // else is an edit, timed from now.
+    // So does the form exactly as this app gave it back; anything else is an edit, timed from now.
     const asGiven = !!kept && !!given && given.userId === userId && given.at === kept.at && given.form === shape;
     if (!asGiven) given = null;
     window.localStorage.setItem(KEY, JSON.stringify({ userId, at: asGiven ? kept.at : now, ...fields }));
   } catch {
-    // Storage full or refused: the form still works, it just does not outlast the app.
+    // Storage full or refused: the form still works.
   }
 }
