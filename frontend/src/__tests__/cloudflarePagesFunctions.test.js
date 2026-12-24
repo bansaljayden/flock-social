@@ -298,17 +298,17 @@ describe('who gets what', () => {
     expect(global.caches.default.store.size).toBe(1);
   });
 
-  test('?open, people, AI crawlers and anything but one path segment get the app, from the /i file', async () => {
+  test.each(['/i', '/w'])('%s: ?open, people, AI crawlers and anything but one path segment get the app, from the /i file', async (path) => {
     // Only /i is a file (build/i.html, the shell, under /i's headers, which are /i/*'s).
     const cases = [
-      ['/i/' + GOOD_TOKEN + '?open=1', UA.twitterbot],
-      ['/i/' + GOOD_TOKEN + '?open', UA.imessage],
-      ['/i/' + GOOD_TOKEN, UA.person],
-      ['/i/' + GOOD_TOKEN, UA.safari],
-      ['/i/' + GOOD_TOKEN, UA.gptbot],
-      ['/i/', UA.twitterbot],
-      ['/i/' + GOOD_TOKEN + '/extra', UA.twitterbot],
-      ['/i/' + GOOD_TOKEN + '/', UA.twitterbot],
+      [path + '/' + GOOD_TOKEN + '?open=1', UA.twitterbot],
+      [path + '/' + GOOD_TOKEN + '?open', UA.imessage],
+      [path + '/' + GOOD_TOKEN, UA.person],
+      [path + '/' + GOOD_TOKEN, UA.safari],
+      [path + '/' + GOOD_TOKEN, UA.gptbot],
+      [path + '/', UA.twitterbot],
+      [path + '/' + GOOD_TOKEN + '/extra', UA.twitterbot],
+      [path + '/' + GOOD_TOKEN + '/', UA.twitterbot],
     ];
     for (const [route, ua] of cases) {
       const shell = new Response(SHELL, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -324,8 +324,8 @@ describe('who gets what', () => {
       // The visitor's own conditional headers go along, so a 304 still works.
       expect(asked.headers.get('If-None-Match')).toBe('"abc"');
     }
-    // Bare /i is the file itself.
-    const { context, res } = await run(SITE + '/i', { headers: { 'User-Agent': UA.twitterbot } });
+    // Bare /i and bare /w are files themselves.
+    const { context, res } = await run(SITE + path, { headers: { 'User-Agent': UA.twitterbot } });
     expect(res === context.staticAnswer).toBe(true);
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -379,35 +379,6 @@ describe('who gets what', () => {
     expect(global.caches.default.store.size).toBe(0);
   });
 
-  test('on /w/, ?open, people, AI crawlers and anything but one path segment get the app, from the same /i file', async () => {
-    const cases = [
-      ['/w/' + GOOD_TOKEN + '?open=1', UA.twitterbot],
-      ['/w/' + GOOD_TOKEN + '?open', UA.imessage],
-      ['/w/' + GOOD_TOKEN, UA.person],
-      ['/w/' + GOOD_TOKEN, UA.safari],
-      ['/w/' + GOOD_TOKEN, UA.gptbot],
-      ['/w/', UA.twitterbot],
-      ['/w/' + GOOD_TOKEN + '/extra', UA.twitterbot],
-      ['/w/' + GOOD_TOKEN + '/', UA.twitterbot],
-    ];
-    for (const [route, ua] of cases) {
-      const shell = new Response(SHELL, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-      const assets = jest.fn(async () => shell);
-      const { context, res } = await run(SITE + route, {
-        headers: { 'User-Agent': ua, 'If-None-Match': '"abc"' },
-        env: { ASSETS: { fetch: assets } },
-      });
-      expect([route, ua, res === shell]).toEqual([route, ua, true]);
-      expect(context.next).not.toHaveBeenCalled();
-      const asked = assets.mock.calls[0][0];
-      expect([route, new URL(asked.url).pathname]).toEqual([route, '/i']);
-      expect(asked.headers.get('If-None-Match')).toBe('"abc"');
-    }
-    // Bare /w is its own file.
-    const { context, res } = await run(SITE + '/w', { headers: { 'User-Agent': UA.twitterbot } });
-    expect(res === context.staticAnswer).toBe(true);
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
 
   test("somebody in Snapchat's or Pinterest's own browser gets the page, and their preview bots get the card", async () => {
     for (const route of ['/i/' + GOOD_TOKEN, '/w/' + GOOD_TOKEN, '/plan/' + PLACE]) {
