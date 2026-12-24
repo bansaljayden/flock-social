@@ -1,4 +1,4 @@
-/* App Review's recording shows two prompts back to back. */
+// On a device this goes through the Capacitor plugin, so the person is asked once.
 
 const isNative = () => {
   try {
@@ -8,7 +8,7 @@ const isNative = () => {
   }
 };
 
-// The plugin chunk, loaded once and only on a device.
+// Loaded once, and only on a device.
 let loading = null;
 function load() {
   if (!loading) {
@@ -23,21 +23,16 @@ const PERMISSION_DENIED = 1;
 const POSITION_UNAVAILABLE = 2;
 const TIMEOUT = 3;
 
-// Exported so the test can pin it.
 export const COARSE_RETRY = Object.freeze({ enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
 
-// How long checkPermissions gets to answer before the bridge is judged silent for this
-// plugin.
+// How long checkPermissions gets before the bridge is judged silent.
 export const PROBE_WINDOW = 3000;
-// The clock on an attempt that will raise the system permission sheet. The
-// plugin's own timer, the caller's `timeout`, starts after the grant.
+// Longer, because the permission sheet is up. The plugin's own `timeout` starts after the grant.
 export const PROMPT_WINDOW = 120000;
 
-// Set when the plugin failed to answer the probe. Cleared the moment it
-// answers anything, even late: a slow bridge is not a dead one.
+// Cleared the moment the plugin answers anything: a slow bridge is not a dead one.
 let bridgeSilent = false;
 
-/* The sequence number is the whole of that rule. */
 let probeFlight = null;
 let probeSeq = 0;
 
@@ -68,7 +63,7 @@ function probe() {
         answer({ state: 'unprobed' });
         return;
       }
-      // A late answer counts too: the plugin spoke, so the bridge is alive.
+      // A late answer counts too.
       const heard = () => { clearTimeout(timer); if (current()) bridgeSilent = false; };
       try {
         Geolocation.checkPermissions().then((res) => {
@@ -91,7 +86,6 @@ function probe() {
   return flight;
 }
 
-// Anything else is no clock at all.
 function clockFor(ms) {
   const n = Number(ms);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -103,8 +97,7 @@ const webCode = (err) => (
     : POSITION_UNAVAILABLE
 );
 
-/* navigator.geolocation on a device: WebKit's API, which does not use the Capacitor
-   bridge. */
+// WebKit's own API, which does not use the Capacitor bridge.
 function webOnDevice(onSuccess, onError, options, reason) {
   const geo = typeof navigator !== 'undefined' ? navigator.geolocation : null;
   if (!geo) {
@@ -134,8 +127,7 @@ function webOnDevice(onSuccess, onError, options, reason) {
   }
 }
 
-/* The analytics showed exactly that: code-3 timeouts, mostly on desktop, each one a
-   "Could not get your location" with the permission fine. */
+// A precise fix often times out on a desktop, so it asks once more, coarsely.
 function webWithCoarseRetry(onSuccess, onError, options) {
   const geo = navigator.geolocation;
   const wantsPrecise = !!(options && options.enableHighAccuracy);
@@ -153,10 +145,7 @@ function webWithCoarseRetry(onSuccess, onError, options) {
   }, options);
 }
 
-/* The timeout below is the whole of what this module does about a missing fix. */
-
-/* Bad arguments is a programming mistake with no user-facing meaning, so it lands on
-   "unavailable" rather than accusing the user of refusing anything. */
+// A programming mistake lands on "unavailable", never on "you refused".
 const CODE_BY_PLUGIN_CODE = {
   'OS-PLUG-GLOC-0002': POSITION_UNAVAILABLE,
   'OS-PLUG-GLOC-0003': PERMISSION_DENIED,
@@ -171,15 +160,14 @@ const CODE_BY_PLUGIN_CODE = {
 function codeFor(err) {
   const mapped = CODE_BY_PLUGIN_CODE[err?.code];
   if (mapped) return mapped;
-  // Android and any future bridge that does not carry the iOS code strings.
-  // Message matching is a fallback, never the primary route.
+  // For a bridge without the iOS code strings.
   const text = String(err?.message || '');
   if (/denied|restricted|not enabled|disabled/i.test(text)) return PERMISSION_DENIED;
   if (/time ?out|in time/i.test(text)) return TIMEOUT;
   return POSITION_UNAVAILABLE;
 }
 
-/* A GeolocationPositionError in every way the app reads one. */
+// A GeolocationPositionError in every way the app reads one.
 function toPositionError(code, message, detail, retried) {
   return {
     code,
@@ -201,20 +189,18 @@ function failFromPlugin(onError, err, retried) {
   fail(onError, codeFor(err), err?.message || 'Could not get a location.', detail, retried);
 }
 
-/** Is there any way at all to ask for a position? */
 export function geolocationAvailable() {
   if (isNative()) return true;
   return typeof navigator !== 'undefined' && !!navigator.geolocation;
 }
 
-/** navigator.geolocation.getCurrentPosition, with the native path swapped in. */
+// navigator.geolocation.getCurrentPosition, with the native path swapped in.
 export function getCurrentPosition(onSuccess, onError, options) {
   if (!isNative()) {
     webWithCoarseRetry(onSuccess, onError, options);
     return;
   }
-  /* On the web, `timeout` is part of the geolocation API's contract and the browser fires
-     the error callback with code 3 when it elapses. */
+  // The browser runs its own `timeout`; the bridge has none.
   if (bridgeSilent) {
     webOnDevice(onSuccess, onError, options, 'bridge-silent');
     return;
@@ -270,8 +256,7 @@ export function getCurrentPosition(onSuccess, onError, options) {
 
   const wantsPrecise = !!(options && options.enableHighAccuracy);
   const firstAttemptFailed = (code, message, pluginErr, detail) => {
-    // A sheet nobody answered is not a fix that failed; asking again would
-    // only queue a second request behind the same sheet.
+    // A sheet nobody answered: asking again would only queue behind it.
     const retryable = wantsPrecise && detail !== 'prompt-timer'
       && (code === TIMEOUT || code === POSITION_UNAVAILABLE);
     if (retryable) {
@@ -291,12 +276,11 @@ export function getCurrentPosition(onSuccess, onError, options) {
         webOnDevice(onSuccess, onError, options, 'no-plugin');
         return;
       case 'denied':
-        // The same words the plugin would have answered a request with, without
-        // spending a request on a question whose answer is already known.
+        // The plugin's own words for it.
         failFinal(PERMISSION_DENIED, 'Location permission was denied.', null, false, 'probe-denied');
         return;
       case 'error':
-        // Location Services off device-wide is the usual one (0007).
+        // Usually Location Services off device-wide (0007).
         failFinal(codeFor(answer.pluginErr), null, answer.pluginErr, false);
         return;
       case 'prompt':
@@ -308,7 +292,7 @@ export function getCurrentPosition(onSuccess, onError, options) {
   });
 }
 
-/** navigator.geolocation.watchPosition, with the native path swapped in. */
+// navigator.geolocation.watchPosition, with the native path swapped in.
 export function watchPosition(onSuccess, onError, options) {
   if (!isNative()) {
     return navigator.geolocation.watchPosition(onSuccess, onError, options);
@@ -347,8 +331,7 @@ export function watchPosition(onSuccess, onError, options) {
         handle.id = id;
         if (handle.cancelled) stopNativeWatch(handle);
       }, (err) => {
-        // A watch cleared before the plugin answered has no caller left to
-        // tell; the rejection is the plugin's, not the person's.
+        // A watch cleared meanwhile has no caller left to tell.
         if (handle.cancelled) return;
         failFromPlugin(onError, err);
       });
@@ -367,10 +350,7 @@ function stopNativeWatch(handle) {
   });
 }
 
-/**
- * navigator.geolocation.clearWatch, taking whatever watchPosition returned: a number on
- * the web, one of the handles above on a device.
- */
+// Takes whatever watchPosition returned: a number on the web, a handle on a device.
 export function clearWatch(watchId) {
   if (watchId === null || watchId === undefined) return;
   if (typeof watchId === 'number') {
