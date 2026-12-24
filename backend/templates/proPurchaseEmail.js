@@ -1,5 +1,4 @@
-// The acknowledgment a web buyer of Flock Pro gets once the checkout completes
-// (services/proAcknowledgment.js).
+// What a web buyer of Flock Pro gets (services/proAcknowledgment.js).
 const { escapeHtml, baseWebUrl } = require('../services/emailService');
 
 const CONTACT_EMAIL = 'social@flockcorp.com';
