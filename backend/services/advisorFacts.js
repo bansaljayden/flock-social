@@ -346,9 +346,6 @@ const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
 // "9 PM", and "midnight" and "noon" on the hour (services/clockWords.js): the
 // labels the cards print and the answers Roost writes say an hour one way.
 const { spokenClock } = require('./clockWords');
-function hour12(h) {
-  return spokenClock(h);
-}
 
 // hour12 above takes a bare hour.
 function clockTime(value) {
@@ -510,7 +507,7 @@ function nightTailHours(openByDay, day) {
 
 // What an owner reads for a peak in the small hours: the night it belongs to.
 function weekAheadPeakLabel({ weekday, hour, score, afterMidnight = false }) {
-  return `${weekday}${afterMidnight ? ' night' : ''} projects busiest around ${hour12(hour)}, at ${score} on our 0 to 100 index. This is an estimate, not a promise of foot traffic.`;
+  return `${weekday}${afterMidnight ? ' night' : ''} projects busiest around ${spokenClock(hour)}, at ${score} on our 0 to 100 index. This is an estimate, not a promise of foot traffic.`;
 }
 function afterMidnightNote(weekday) {
   const next = WEEKDAY_NAMES[(WEEKDAY_NAMES.indexOf(weekday) + 1) % 7];
@@ -707,7 +704,7 @@ const CARD_WEEKDAYS = Object.freeze({
 const CATEGORY_PRIOR = /^rule_engine/;
 
 function kindForecastPeakLabel({ weekday, hour, score, afterMidnight = false }) {
-  return `${weekday}${afterMidnight ? ' night' : ''} projects busiest around ${hour12(hour)}, at ${score} on our 0 to 100 index, in ${KIND_FORECAST}.`;
+  return `${weekday}${afterMidnight ? ' night' : ''} projects busiest around ${spokenClock(hour)}, at ${score} on our 0 to 100 index, in ${KIND_FORECAST}.`;
 }
 
 const FITTING_SCANS = new Set(['hours', 'kind']);
@@ -1263,10 +1260,10 @@ async function buildListingReadBack(ctx, weekFacts, { now = new Date() } = {}) {
         from: [kitchenFact.id, peakFact.id],
         asOf: now.toISOString(),
         label: !comparable
-          ? `Your kitchen takes last orders at ${kitchenClock} and ${whose} projected peak lands around ${hour12(peakHour)}. Overnight hours make the order of those two ambiguous, so we state both and stop.`
+          ? `Your kitchen takes last orders at ${kitchenClock} and ${whose} projected peak lands around ${spokenClock(peakHour)}. Overnight hours make the order of those two ambiguous, so we state both and stop.`
           : peakAtOrAfterLastOrder
-            ? `${whose} projected peak lands around ${hour12(peakHour)}, at or after your last orders at ${kitchenClock}. Two facts, side by side.`
-            : `${whose} projected peak lands around ${hour12(peakHour)}, before your last orders at ${kitchenClock}.`,
+            ? `${whose} projected peak lands around ${spokenClock(peakHour)}, at or after your last orders at ${kitchenClock}. Two facts, side by side.`
+            : `${whose} projected peak lands around ${spokenClock(peakHour)}, before your last orders at ${kitchenClock}.`,
       }));
     } else if (gateReason) {
       out.push(makeRefusal({

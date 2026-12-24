@@ -38,11 +38,6 @@ const OWN_READING_LOOKBACK_DAYS = 14;
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// "9 PM", and "midnight" and "noon" on the hour (services/clockWords.js).
-function hour12(h) {
-  return spokenClock(h);
-}
-
 // TOTAL, because a NaN band is a published NaN.
 function bandFor(hour) {
   const raw = Number(hour);
@@ -199,7 +194,7 @@ async function buildCohortStanding(ctx, { now = new Date() } = {}) {
   const cityName = cityWords(key.city);
   const plural = categoryWords(key.category);
   const weekday = WEEKDAY_NAMES[mine.day];
-  const when = `${weekday} ${hour12(mine.hour)}`;
+  const when = `${weekday} ${spokenClock(mine.hour)}`;
 
   if (cell.venues < MIN_COHORT_CORPUS_VENUES || cell.medianBaseline == null) {
     return [facts.makeRefusal({
@@ -398,14 +393,14 @@ async function buildCohortSameNight(ctx, { now = new Date() } = {}) {
   }
   const cityName = cityWords(key.city);
   const plural = categoryWords(key.category);
-  const window = `${hour12(band.from)} to ${hour12(band.to)}`;
+  const window = `${spokenClock(band.from)} to ${spokenClock(band.to)}`;
 
   const out = [facts.makeFact({
     id: 'owner_night_peak',
     value: { night: own.night, hour: own.hour, peakReading: own.reading },
     source: 'owner_report',
     asOf: own.night,
-    label: `Your own highest reading on ${facts.shortDate(own.night)}, a ${weekday}, was ${own.reading}, posted around ${hour12(own.hour)}.`,
+    label: `Your own highest reading on ${facts.shortDate(own.night)}, a ${weekday}, was ${own.reading}, posted around ${spokenClock(own.hour)}.`,
   })];
 
   const cohort = await cohortNightAggregate({

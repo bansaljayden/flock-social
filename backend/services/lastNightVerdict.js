@@ -26,11 +26,6 @@ const EVENT_SNAPSHOT_LOOKBACK_DAYS = 8;
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// "9 PM", and "midnight" and "noon" on the hour (services/clockWords.js).
-function hour12(h) {
-  return spokenClock(h);
-}
-
 // The verdict says what happened and never why, so these phrases are refused.
 const CAUSAL_PHRASES = [
   'because', 'due to', 'caused', 'causes', 'causing', 'explains', 'explained by',
@@ -444,7 +439,7 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
       asOf: date,
       note: 'Context only. Weather is never offered as the explanation of a number.',
       label: rainHours.length
-        ? say`It rained in your city from ${hour12(Math.min(...rainHours))} to ${hour12(Math.max(...rainHours) + 1)} that day. ${tempSentence}`
+        ? say`It rained in your city from ${spokenClock(Math.min(...rainHours))} to ${spokenClock(Math.max(...rainHours) + 1)} that day. ${tempSentence}`
         : say`No rain was recorded in your city that day. ${tempSentence}`,
     }));
   } else {
