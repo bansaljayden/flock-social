@@ -894,14 +894,11 @@ module.exports = {
   resetClient,
   PROD_WEB_URL,
   PROD_API_URL,
-  // The shared vocabulary every sender needs.
   isMailableAddress,
   MAILABLE_RE,
   safeSubjectLine,
   safeHeaders,
-  safeTextBody,
   maskAddress,
-  unsubscribeUrl,
   locationShareStopUrl,
   activityStopUrl,
   PER_RECIPIENT_DAILY_CAP,
@@ -909,14 +906,8 @@ module.exports = {
   escapeHtml,
   deriveTextFromHtml,
   DEFAULT_REPLY_TO,
-  // The alarm and what it counts.
   emailHealthStatus,
   resetEmailHealth,
   CONSECUTIVE_FAILURES_BEFORE_ALARM,
-  // Exported for the same reason resetEmailHealth is: the dedupe map's growth
-  // bound is a property of THIS function, and a test that reimplemented the
-  // keying would be measuring a different map from the one the alarm uses. It
-  // is not called from anywhere in the app; every alarm is raised inside
-  // sendEmail.
   raiseEmailAlarm,
 };
