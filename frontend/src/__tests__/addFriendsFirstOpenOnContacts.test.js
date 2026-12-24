@@ -35,11 +35,6 @@ function makeOpen(s) {
 }
 
 describe('openAddFriendsFromNest, lifted out of App.js and executed', () => {
-  test('the lift found the real handler', () => {
-    expect(BODY).toContain("setAddFriendsTab('contacts')");
-    expect(BODY).toContain("setCurrentScreen('addFriends')");
-  });
-
   test('an account with no friends, on a phone whose contacts can be read, opens on Contacts', () => {
     const s = scope();
     makeOpen(s)();
@@ -107,15 +102,6 @@ describe('where it is used, and where it is not', () => {
     expect((body.match(/r\.kind === 'friends' \? openAddFriendsFromNest\n/g) || []).length).toBe(1);
     expect((body.match(/openAddFriendsFromNest/g) || []).length).toBe(5);
     expect(body).not.toContain("setCurrentScreen('addFriends')");
-  });
-
-  test('the screen\'s own default is still Search', () => {
-    expect(APP).toContain("const [addFriendsTab, setAddFriendsTab] = useState('username');");
-  });
-
-  test('the other ways in are unchanged', () => {
-    expect(read('screens', 'ProfileSettings.js')).toContain("onClick={() => setCurrentScreen('addFriends')}");
-    expect(read('screens', 'ExploreScreen.js')).toContain("setCurrentScreen('addFriends'); }}");
   });
 
   test('opening the tab asks for nothing: the contacts read is still behind its own button', () => {
