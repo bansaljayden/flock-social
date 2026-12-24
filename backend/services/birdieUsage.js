@@ -335,8 +335,6 @@ module.exports = {
   nextUtcMidnightISO,
   PREMIUM_DAILY_LIMIT,
   FREE_DAILY_LIMIT,
-  USER_PER_MIN_LIMIT,
-  // The spend ledger
   estimateGeminiTokens,
   allowGeminiCall,
   settleGeminiCall,
