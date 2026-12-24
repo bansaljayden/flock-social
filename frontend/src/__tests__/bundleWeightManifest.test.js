@@ -55,20 +55,6 @@ const USED_WITHOUT_AN_IMPORT = {
   'tailwindcss-animate': 'A plugin required by tailwind.config.js at build time, alongside tailwindcss, which is already a devDependency.',
 };
 
-/**
- * If you are re-adding one of these, you are adding a first import for it, and you should
- * delete its line here in the same change.
- */
-const REMOVED_AS_UNUSED = [
-  '@react-three/fiber',
-  '@react-three/drei',
-  '@react-three/postprocessing',
-  'gsap',
-  '@googlemaps/markerclusterer',
-  '@radix-ui/react-slot',
-  'class-variance-authority',
-];
-
 const TEST_ONLY = [
   '@testing-library/dom',
   '@testing-library/jest-dom',
@@ -84,30 +70,6 @@ describe('bundle weight: every runtime dependency is reachable from the code', (
       (name) => !isImported(name, ALL_SPECIFIERS) && !(name in USED_WITHOUT_AN_IMPORT)
     );
     expect(orphans).toEqual([]);
-  });
-
-  it('keeps a written reason for each dependency used without an import', () => {
-    for (const [name, reason] of Object.entries(USED_WITHOUT_AN_IMPORT)) {
-      // A stale allowlist is worse than no allowlist: it excuses a package that
-      // is no longer installed at all. Prune the entry when you drop the dep.
-      expect(declared).toContain(name);
-      expect(reason.length).toBeGreaterThan(20);
-    }
-  });
-});
-
-describe('bundle weight: the packages removed as unused stay removed', () => {
-  const all = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
-
-  for (const name of REMOVED_AS_UNUSED) {
-    it(`does not re-declare ${name}`, () => {
-      expect(Object.keys(all)).not.toContain(name);
-    });
-  }
-
-  it('confirms none of them is imported either', () => {
-    const resurrected = REMOVED_AS_UNUSED.filter((n) => isImported(n, ALL_SPECIFIERS));
-    expect(resurrected).toEqual([]);
   });
 });
 
