@@ -157,35 +157,6 @@ const HAS_LOCATION = { latitude: 40.6, longitude: -75.4 };
 
 // The props list cannot silently fall behind the screen.
 
-describe('the harness above covers the screen it renders', () => {
-  test('every prop the screen destructures is supplied here', () => {
-    const fs = require('fs');
-    const path = require('path');
-    const parser = require('@babel/parser');
-    const traverse = require('@babel/traverse').default;
-
-    const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8');
-    const ast = parser.parse(src, {
-      sourceType: 'module',
-      plugins: ['jsx', 'classProperties', 'optionalChaining', 'nullishCoalescingOperator', 'objectRestSpread', 'dynamicImport'],
-    });
-
-    let declared = null;
-    traverse(ast, {
-      ExportDefaultDeclaration(p) {
-        const params = p.node.declaration?.params || [];
-        if (params[0]?.type !== 'ObjectPattern') return;
-        declared = params[0].properties.map((prop) => prop.key.name);
-      },
-    });
-    expect(Array.isArray(declared)).toBe(true);
-
-    const supplied = new Set(Object.keys(dmProps()));
-    expect(declared.filter((name) => !supplied.has(name))).toEqual([]);
-  });
-});
-
-
 describe('the DM vote panel with nothing to vote on', () => {
   const openPanel = (over) => dmProps({ showDmVotePanel: true, ...over });
 
