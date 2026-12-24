@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'venue-search-answers-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -38,7 +38,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const venueSearchRouter = require('../routes/venueSearch');
 
@@ -46,15 +45,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { get } = serve(app);
 
 test.beforeEach(() => {
   __resetPlacesBudget();
@@ -65,14 +56,6 @@ test.beforeEach(() => {
   googleCalls = 0;
 });
 
-async function get(pathname) {
-  const res = await realFetch(`${base}${pathname}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, text };
-}
-
 // frontend/src/services/api.js RETRYABLE_STATUSES, which is the client's own list of
 // statuses it re-requests automatically on a GET.
 const RETRYABLE_STATUSES = [502, 503, 504];
@@ -81,7 +64,6 @@ const RETRYABLE_STATUSES = [502, 503, 504];
 // reaches the second one, so every test uses a query nothing else has asked.
 let seq = 0;
 const uniq = () => `q${Date.now().toString(36)}${seq++}`;
-
 
 test('an empty query is "required" and an over-long one says it is too long', async () => {
   const empty = await get('/api/venues/search?query=%20%20%20');
@@ -103,7 +85,6 @@ test('a query at exactly the bound is accepted, so the message is about 81 and n
   const res = await get(`/api/venues/search?query=${'a'.repeat(80)}`);
   assert.strictEqual(res.status, 200, res.text);
 });
-
 
 test('a Places error body becomes one plain sentence, and Google\'s words do not leave the server', async () => {
   googleAnswer = {
@@ -139,7 +120,6 @@ test('an upstream failure is never cached, so the next request tries again', asy
   assert.strictEqual(googleCalls, 2, 'the failure was pinned as a cache entry');
 });
 
-
 test('the budget refusal names the hour, because the window is an hour', async () => {
   // Spend the caller's whole rolling hour through the route itself, so the test
   // reaches the limit the way a user does rather than by poking the ledger.
@@ -168,7 +148,6 @@ test('a cached query is still answered after the budget is gone', async () => {
   assert.strictEqual(again.status, 200, again.text);
 });
 
-
 test('a search Google answers with nothing is a 200 and an empty list, never a 502', async () => {
   // This is the line the client's "No venues found" is allowed to come from, and the ONLY
   // one.
@@ -177,7 +156,6 @@ test('a search Google answers with nothing is a 200 and an empty list, never a 5
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(res.body, { venues: [], total: 0 });
 });
-
 
 test('a Places error on the detail sheet is a sentence about the venue, not about Google', async () => {
   // A transient refusal is a 502 that says to try again.
@@ -199,7 +177,6 @@ test('a retired listing on the detail sheet is a 404 that does not say to try ag
   assert.ok(!/NOT_FOUND|Places API|Requested entity/i.test(res.text), 'Google\'s status reached the client');
 });
 
-
 test('a card photo and a detail photo of the same venue are ONE cache key', async () => {
   // shapeDetails builds its photo urls with maxwidth=600 and the search results with the
   // default 400.
@@ -210,7 +187,6 @@ test('a card photo and a detail photo of the same venue are ONE cache key', asyn
   // thumbnail tier is not silently merged into the card tier either.
   assert.notStrictEqual(photoCacheKey(ref, 400), photoCacheKey(ref, 160));
 });
-
 
 test('a Google 5xx carrying a non-error body is a failure, not "no venues found"', async () => {
   googleStatus = 503;
@@ -286,7 +262,6 @@ test('a non-JSON body from a proxy is a 502, and neither is cached', async () =>
   const recovered = await get(`/api/venues/search?query=${q}`);
   assert.strictEqual(recovered.status, 200, recovered.text);
 });
-
 
 test('no failure on any venue route answers with an internal string', async () => {
   const LEAKS = [
