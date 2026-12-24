@@ -1,11 +1,10 @@
-// The strip under the chat header: a DM's pinned venue or a pinned message.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icons from '../../ui/Icons';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './sheets.css';
 
 const LONG_PRESS_MS = 500;
-/* A press that travels more than this is a scroll, not a hold. */
+/* A press that travels more than this is a scroll. */
 const LONG_PRESS_SLOP_PX = 10;
 
 export default function PinStrip({
@@ -15,17 +14,14 @@ export default function PinStrip({
   onUnpin,         // long-press menu, venue model only
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  /* Reset by the model's own url, so pinning a DIFFERENT place after a broken
-     one tries the new picture instead of staying on the glyph forever. */
+  /* By url, so pinning a DIFFERENT place after a broken one tries the new picture. */
   const [brokenUrl, setBrokenUrl] = useState(null);
   const holdTimer = useRef(null);
   const holdStart = useRef(null);
-  // A long press fires pointerup and then click; without this the menu opens
-  // and the strip navigates underneath it in the same gesture.
+  // A long press fires pointerup and then click.
   const suppressClick = useRef(false);
   const menuRef = useRef(null);
-  // The options button, which is both the toggle the outside-click handler has
-  // to ignore and the place focus goes back to when the menu closes.
+  // The outside-click handler ignores it, and focus goes back to it when the menu closes.
   const moreRef = useRef(null);
 
   const clearHold = useCallback(() => {
@@ -35,8 +31,7 @@ export default function PinStrip({
 
   useEffect(() => clearHold, [clearHold]);
 
-  // Escape closes, a tap anywhere else closes, and focus moves into the menu
-  // when it opens so a keyboard user is not left behind on the strip.
+  // Escape or a tap elsewhere closes, and focus moves into the menu when it opens.
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onKeyDown = (e) => {
@@ -54,7 +49,6 @@ export default function PinStrip({
     };
     window.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('pointerdown', onDown, true);
-    // Captured while the menu is still mounted.
     const menuNode = menuRef.current;
     const returnTo = document.activeElement;
     const t = setTimeout(() => {
@@ -65,8 +59,7 @@ export default function PinStrip({
       window.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointerdown', onDown, true);
       clearTimeout(t);
-      // A hold that opened the menu set this and nothing on the release-outside
-      // path ever clears it, so the next honest tap on the strip was swallowed.
+      // Nothing on the release-outside path clears this.
       suppressClick.current = false;
       // Only if the close actually orphaned focus.
       const focused = document.activeElement;
@@ -86,24 +79,19 @@ export default function PinStrip({
 
   const caption = isVenue
     ? (model.caption || 'Pinned')
-    // "Vote open, 5 of 8". Both numbers come from the caller because only the
-    // caller knows whether memberCount means the roster or the people who can
-    // still vote. Rendered with aria-live so the count is announced as it
-    // moves rather than only when the strip first appears, which is also why
-    // the figure is drawn only when both numbers actually arrived: a parent
-    // that paints before the tally resolves would announce "undefined of 8".
+    // Both numbers come from the caller, and the figure is drawn only once both have arrived, or
+    // the live region would announce "undefined of 8".
     : (typeof model.votedCount === 'number' && typeof model.memberCount === 'number'
       ? `Vote open, ${model.votedCount} of ${model.memberCount}`
       : 'Vote open');
 
   const name = isVenue ? model.name : 'Pick where you are going';
-  // Same rule for the menu's accessible name: never "Options for undefined".
+  // Never "Options for undefined".
   const menuLabel = name ? `Options for ${name}` : 'Options for this place';
 
   const startHold = (e) => {
     if (!hasMenu) return;
-    // Primary button or touch only. A right click opens the menu through
-    // onContextMenu instead.
+    // A right click opens the menu through onContextMenu.
     if (e.button != null && e.button !== 0) return;
     holdStart.current = { x: e.clientX, y: e.clientY };
     holdTimer.current = setTimeout(() => {
@@ -120,8 +108,7 @@ export default function PinStrip({
     if (dx > LONG_PRESS_SLOP_PX || dy > LONG_PRESS_SLOP_PX) clearHold();
   };
 
-  /* clearHold cannot carry this, because the hold timer calls it one line after setting
-     the flag. */
+  /* Not in clearHold: the hold timer calls it one line after setting the flag. */
   const endWithoutClick = () => {
     clearHold();
     suppressClick.current = false;
@@ -145,8 +132,7 @@ export default function PinStrip({
         }}
       >
         <span className="cs-strip-thumb" aria-hidden="true">
-          {/* A thumbnail that 404s falls back to the glyph, not to the browser's
-              broken-image mark. */}
+          {/* A thumbnail that 404s falls back to the glyph. */}
           {isVenue && model.thumbUrl && brokenUrl !== model.thumbUrl
             ? (
               <img
@@ -161,8 +147,7 @@ export default function PinStrip({
         <span className="cs-strip-name">{name}</span>
         <span className="cs-strip-caption" aria-live={isVenue ? undefined : 'polite'}>
           {caption}
-          {/* The space is a real one, so the strip's accessible name reads
-              "Pinned Google Maps" rather than "PinnedGoogle Maps". */}
+          {/* A real space, or the accessible name reads "PinnedGoogle Maps". */}
           {isVenue && model.placeId ? <>{' '}<GoogleMapsMark style={{ marginLeft: '3px' }} /></> : null}
         </span>
         <span className="cs-strip-chev" aria-hidden="true">{Icons.chevronRight('currentColor', 14)}</span>
