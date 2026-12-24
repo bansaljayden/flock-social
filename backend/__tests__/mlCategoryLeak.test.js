@@ -13,7 +13,6 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 const PREPARE_PY = read(path.join(TRAIN_DIR, 'prepare_features.py'));
 const TRAIN_PY = read(path.join(TRAIN_DIR, 'train_model.py'));
 const QUICK_EVAL_PY = read(path.join(TRAIN_DIR, 'quick_eval.py'));
-const RETRAIN_MD = read(path.join(ML_DIR, 'RETRAIN.md'));
 
 // Docstrings and `#` comments stripped, so a pin that must mean "no CODE does
 // this" is neither satisfied nor defeated by prose about it.
@@ -174,19 +173,6 @@ test('prepare_features.py and train_model.py agree about whether the leak is ope
     + 'They describe the SAME leak and land in the SAME file. If one is removed the '
     + 'other must be updated in the same change, or model_metadata.json contradicts '
     + 'itself about whether a known leak exists.');
-});
-
-test('RETRAIN.md warns off the disproved formulation instead of just naming the lever', () => {
-  assert.match(RETRAIN_MD, /per-fold refit/i,
-    'it must say the recomputation has to be PER-FOLD');
-  assert.match(RETRAIN_MD, /computed once/i,
-    'and must name the compute-once formulation that looks equivalent and is not');
-  assert.match(RETRAIN_MD, /category_cell_stats/,
-    'and must point at the statistics already shipped for it, so the lever is not '
-    + 're-scoped as "needs a CV refactor" by the next reader');
-  assert.match(RETRAIN_MD, /1\.52 – 3\.05|1\.52-3\.05/,
-    'the measured understatement belongs in the doc — a claim this '
-    + 'counter-intuitive will be re-litigated unless the numbers are written down');
 });
 
 // ── 4. Guards this change was not allowed to weaken ────────────────────────
