@@ -3,35 +3,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('deviceTokenClaims');
-const DB_NAME = 'flock_device_token_claims';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('deviceTokenClaims');
 process.env.JWT_SECRET = 'test-secret-for-device-token-claims';
-delete process.env.FIREBASE_SERVICE_ACCOUNT;
-delete process.env.RESEND_API_KEY;
 delete process.env.PUSH_QUIET_DEFAULT_TZ;
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let pushHelper;
@@ -42,16 +26,7 @@ let seq = 0;
 const offline = { sockets: { adapter: { rooms: new Map() }, sockets: new Map() } };
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-device-token-claims-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'deviceTokenClaims', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   firebaseService = require('../services/firebaseService');
   pushHelper = require('../services/pushHelper');
@@ -67,10 +42,7 @@ test.before(async () => {
 test.after(async () => {
   pushHelper?._resetDebounce();
   firebaseService?.__setSenderForTests(null);
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'deviceTokenClaims');
+  await db.stop(server);
 });
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
