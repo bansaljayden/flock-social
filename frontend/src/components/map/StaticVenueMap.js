@@ -1,9 +1,7 @@
-// A still map of the block a venue is on.
 import React from 'react';
 import { venueStaticMapUrl, STATIC_MAP_BUCKETS, STATIC_MAP_CREDIT } from '../../lib/staticMapUrl';
 
-// The app's palette objects both name their page ground `cream`: paper in the light
-// palette, navy in the dark one.
+// `cream` is the page ground of both palettes.
 export function paletteIsDark(colors) {
   const hex = colors && typeof colors.cream === 'string' ? colors.cream.trim() : '';
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -15,8 +13,7 @@ export function paletteIsDark(colors) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 128;
 }
 
-// The land colour of each map, so an image that has not arrived is a quiet
-// patch of map ground rather than a hole.
+// So an image that has not arrived is a quiet patch of map ground.
 const GROUND = { light: '#f1ede0', dark: '#0f172a' };
 
 const CORNERS = {
@@ -34,12 +31,10 @@ export default function StaticVenueMap({
   onOpen,
   fallback = null,
   creditCorner = 'bottomright',
-  // For a caller's own rules, such as a keyboard ring drawn to suit where the
-  // map sits (the plan card's .plan-venue-map in index.css).
+  // For a caller's own rules, such as a keyboard ring.
   className,
 }) {
-  // The URL that failed, not a flag: a venue or theme change is a new URL and
-  // deserves its own try.
+  // The URL that failed: a venue or theme change deserves its own try.
   const [failedSrc, setFailedSrc] = React.useState(null);
   React.useEffect(() => {
     if (!failedSrc) return undefined;
@@ -66,8 +61,7 @@ export default function StaticVenueMap({
     <>
       <img
         src={src}
-        // Inside the button the button carries the name, so the picture is
-        // not announced twice.
+        // The button carries the name.
         alt={onOpen ? '' : `Map of the streets around ${place}`}
         width={bucket.width}
         height={bucket.height}
@@ -88,8 +82,7 @@ export default function StaticVenueMap({
           fontSize: '12px',
           lineHeight: '16px',
           fontWeight: 500,
-          // Wraps rather than truncates: on a 320px phone the strip inside a padded card
-          // is about 264px wide, and a credit cut to an ellipsis is not a credit.
+          // Wraps rather than truncates: a credit cut to an ellipsis is not a credit.
           whiteSpace: 'normal',
           pointerEvents: 'none',
           color: dark ? '#e2e8f0' : '#1e293b',
