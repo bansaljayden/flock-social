@@ -1,4 +1,5 @@
 // Run: node --test (from backend/)
+const { serve } = require('./helpers/toServe');
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-password-reset-purge-tests';
@@ -10,21 +11,10 @@ delete process.env.NODE_ENV;
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const { publicKey: APPLE_PUB } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
 let sentMail = [];
 const resendPath = require.resolve('resend');
@@ -41,16 +31,6 @@ require.cache[resendPath] = {
         };
       }
     },
-  },
-};
-
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
   },
 };
 
@@ -221,15 +201,10 @@ app.use(express.json());
 app.set('io', fakeIo);
 app.use('/api/auth', authRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => { pool.query = realQuery; pool.connect = realConnect; pool.end().catch(() => {}); });
 
-const post = (path, body) => fetch(base + path, {
+const post = (path, body) => fetch(api.base + path, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
