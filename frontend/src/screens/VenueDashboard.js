@@ -706,18 +706,21 @@ export default function VenueDashboard({
     const canAskForVerification = venueNotVerified
       && !venueVerificationPending
       && !verificationRequestNote;
+    const verificationButton = (
+      <button
+        className="hit44"
+        onClick={handleRequestVerification}
+        disabled={verificationRequestBusy}
+        style={{ marginTop: '10px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: verificationRequestBusy ? 'default' : 'pointer', opacity: verificationRequestBusy ? 0.55 : 1 }}
+      >
+        Request verification
+      </button>
+    );
     const renderVerificationAsk = () => {
       if (!canAskForVerification) return null;
       return (
         <>
-          <button
-            className="hit44"
-            onClick={handleRequestVerification}
-            disabled={verificationRequestBusy}
-            style={{ marginTop: '10px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: verificationRequestBusy ? 'default' : 'pointer', opacity: verificationRequestBusy ? 0.55 : 1 }}
-          >
-            Request verification
-          </button>
+          {verificationButton}
           {verificationRequestError && (
             <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, margin: '8px 0 0', lineHeight: 1.5 }}>{verificationRequestError}</p>
           )}
@@ -1009,16 +1012,7 @@ export default function VenueDashboard({
                 </button>
               )}
               {/* No button once the request is in: pressing again would change nothing. */}
-              {venueIntel.unverified && !venueVerificationPending && !verificationRequestNote && (
-                <button
-                  className="hit44"
-                  onClick={handleRequestVerification}
-                  disabled={verificationRequestBusy}
-                  style={{ marginTop: '10px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1.5px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: verificationRequestBusy ? 'default' : 'pointer', opacity: verificationRequestBusy ? 0.55 : 1 }}
-                >
-                  Request verification
-                </button>
-              )}
+              {venueIntel.unverified && !venueVerificationPending && !verificationRequestNote && verificationButton}
               {venueIntel.unverified && verificationRequestError && (
                 <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, margin: '8px 0 0', lineHeight: 1.5 }}>{verificationRequestError}</p>
               )}

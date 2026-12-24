@@ -65,8 +65,8 @@ describe('The wiring behind the button', () => {
   });
 
   test('App.js gates its button on the request not already being in', () => {
-    const button = APP_SRC.match(/\{venueIntel\.unverified && !venueVerificationPending[\s\S]{0,900}?Request verification/);
-    expect(button).not.toBeNull();
+    expect(APP_SRC).toMatch(/\{venueIntel\.unverified && !venueVerificationPending && !verificationRequestNote && verificationButton\}/);
+    expect(APP_SRC).toMatch(/const verificationButton = \([\s\S]{0,700}?Request verification/);
   });
 
   const DASH_SRC = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
