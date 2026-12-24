@@ -4,8 +4,6 @@
  */
 
 const React = require('react');
-const fs = require('fs');
-const path = require('path');
 const { render, screen, fireEvent, cleanup, act } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
@@ -22,61 +20,14 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const CreateScreen = require('../screens/CreateScreen').default;
 
-const read = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8').replace(/\r\n/g, '\n');
-const CREATE_SRC = read('..', 'screens', 'CreateScreen.js');
-
 const { resolveEventTime } = require('../lib/planTime');
 
-const PARAMS = (() => {
-  const start = CREATE_SRC.indexOf('export default function CreateScreen({');
-  const block = CREATE_SRC.slice(start, CREATE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-
-const Stub = () => null;
 const ANA = { id: 2, name: 'Ana Ruiz' };
 const BEN = { id: 3, name: 'Ben' };
-function props(overrides = {}) {
-  const out = {};
-  for (const name of PARAMS) {
-    out[name] = /^(set|handle|show|start|persist|send|on[A-Z])/.test(name) ? jest.fn() : undefined;
-  }
-  return {
-    ...out,
-    DialogBehavior: Stub,
-    ListSkeleton: Stub,
-    SearchInputLocal: Stub,
-    Toggle: Stub,
-    formatEventTime: () => 'Fri 8:00 PM',
-    isServerId: () => true,
-    resolveEventTime,
-    resolveVenuePhoto: () => null,
-    authUser: { id: 1, name: 'Ren' },
-    colors: {},
-    styles: {},
-    emailConfirmLine: null,
-    flockBudgetContext: 'dinner',
-    flockCashPool: false,
-    flockGhostMode: true,
-    flockDate: 'Tonight',
-    flockTime: '8 PM',
-    flockFriends: [ANA, BEN],
-    flockName: 'Bowling',
-    flockNameError: '',
-    inviteResults: [],
-    inviteSearch: '',
-    inviteSearchError: '',
-    inviteSearching: false,
-    isLoading: false,
-    nameFromEventRef: { current: '' },
-    needsEmailVerification: () => false,
-    newlyCreatedFlockRef: { current: null },
-    selectedVenueForCreate: null,
-    suggestedUsers: [],
-    waitingDmIds: new Set(),
-    ...overrides,
-  };
-}
+const props = (overrides) => createProps({
+  resolveEventTime, flockDate: 'Tonight', flockTime: '8 PM', flockFriends: [ANA, BEN], flockName: 'Bowling',
+  ...overrides,
+});
 
 // Sunday 20 December 2026, 7 PM on this machine's clock.
 const SUNDAY_EVENING = new Date(2026, 11, 20, 19, 0);
@@ -91,6 +42,7 @@ afterEach(() => {
 });
 
 const api = require('../services/api');
+const { createProps } = require('./helpers/screenProps.cjs');
 
 async function make(resp, over = {}) {
   api.createFlock.mockResolvedValue(resp);
