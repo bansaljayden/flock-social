@@ -1,14 +1,11 @@
-/** ChatInputBar - the composer, rebuilt to Snapchat's shape. */
-
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import Icons from '../ui/Icons';
 import { hapticTap } from '../../services/haptics';
 import './chatInput.css';
 
-/* One line of 20px plus the pill's 10px of padding top and bottom. */
+/* One line of 20px plus the pill's padding. */
 const MIN_FIELD_H = 40;
-/* Five lines of 20px plus the same 20px of padding. Past this the field
-   scrolls rather than growing, so the composer can never eat the thread. */
+/* Past five lines the field scrolls, so the composer can never eat the thread. */
 const MAX_FIELD_H = 120;
 
 const noop = () => {};
@@ -16,7 +13,6 @@ const subscribeNothing = () => noop;
 const readNothing = () => '';
 
 export default function ChatInputBar({
-  // dm or flock, and the name in the placeholder
   variant = 'dm',
   threadName = '',
 
@@ -27,29 +23,23 @@ export default function ChatInputBar({
   onSend = noop,
   maxLength,
 
-  /* the controls */
   onCamera = noop,
   onLibrary = noop,
-  /* The plus is only drawn when there is something behind it: see the slot below. */
+  /* Only drawn when there is something behind it. */
   onPlus = null,
 
-  /* reply quote bar */
   replyTo = null,
   onCancelReply = noop,
 
-  /* image preview bar */
   pendingImage = null,
   onRemoveImage = noop,
 
-  /* location chip, drawn only while actually sharing */
   sharingLocation = false,
   onStopSharingLocation = noop,
 
-  /* Two independent facts. */
   disabled = false,
   disabledReason = '',
 
-  /* wiring from useKeyboardComposer */
   registerBar,
   registerInput,
 }) {
@@ -70,7 +60,7 @@ export default function ChatInputBar({
     if (typeof registerInput === 'function') registerInput(el);
   }, [registerInput]);
 
-  /* Height is measured one frame late, on purpose. */
+  /* Measured one frame late, on purpose. */
   const measuredRef = useRef(null);
   const heightRef = useRef(0);
   const widthRef = useRef(-1);
@@ -86,7 +76,6 @@ export default function ChatInputBar({
       const width = el.clientWidth;
       const sameWidth = width === widthRef.current;
       widthRef.current = width;
-      // chatInput.css stops the box at three lines on a short phone.
       const cap = Math.min(MAX_FIELD_H, parseFloat(window.getComputedStyle(el).maxHeight) || MAX_FIELD_H);
       const apply = (content) => {
         const next = Math.min(Math.max(content, MIN_FIELD_H), cap);
@@ -126,15 +115,13 @@ export default function ChatInputBar({
     }
     let observer = null;
     if (typeof ResizeObserver === 'function') {
-      // The entry's fractional width, not clientWidth: a sub-pixel change can
-      // cross a wrapping point while the rounded width stays the same.
+      // Not clientWidth: a sub-pixel change can cross a wrapping point.
       let lastWidth = null;
       observer = new ResizeObserver((entries) => {
         const entry = entries && entries[0];
         const width = entry && entry.contentRect ? entry.contentRect.width : el.clientWidth;
         if (width === lastWidth) return;
-        // The first report is measured too: a composer mounted hidden gets
-        // its first report only when it is shown, at its real width.
+        // A composer mounted hidden gets its first report only when it is shown.
         lastWidth = width;
         remeasure();
       });
@@ -146,7 +133,6 @@ export default function ChatInputBar({
     };
   }, [measure]);
 
-  /* A light tap on send, and no sound in an open thread. */
   const handleSend = useCallback(() => {
     if (!canSend) return;
     hapticTap();
@@ -190,8 +176,7 @@ export default function ChatInputBar({
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
-      {/* The sentence above the field: why the composer is off, or what sending will do
-          when it is not. */}
+      {/* Why the composer is off, or what sending will do. */}
       <div aria-live="polite">
         {disabledReason ? (
           <p
@@ -240,7 +225,6 @@ export default function ChatInputBar({
         </div>
       ) : null}
 
-      {/* Drawn only while sharing is actually running. */}
       {sharingLocation ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 13px 0 18px' }}>
           <span
@@ -302,7 +286,6 @@ export default function ChatInputBar({
           {Icons.camera(iconColor, 18)}
         </button>
 
-        {/* The same note is written on both of the composers this replaces. */}
         <div
           style={{
             position: 'relative',
@@ -341,8 +324,7 @@ export default function ChatInputBar({
               padding: '10px 0 10px 14px',
             }}
           />
-          {/* The library icon lives inside the pill's right edge and steps aside when
-              there is something to send, which is the swap the capture shows. */}
+          {/* Steps aside when there is something to send. */}
           {!hasText ? (
             <button
               type="button"
@@ -365,10 +347,9 @@ export default function ChatInputBar({
           ) : null}
         </div>
 
-        {/* One slot: plus until there is something to send, send
-            after that. There is never a disabled send button here. */}
-        {/* Nothing to send and no sheet to open leaves the slot empty rather
-            than drawing a plus that answers a press with silence. */}
+        {/* Plus until there is something to send, send after that; never a disabled send
+            button. */}
+        {/* Empty rather than a plus that answers a press with silence. */}
         {canSend ? (
           <button
             type="button"
