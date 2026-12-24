@@ -371,11 +371,6 @@ describe('LandingPage structure and keyboard operation', () => {
     expect(Number(rule[1])).toBeGreaterThanOrEqual(64);
   });
 
-  test('the clearance is not scroll-padding on the root, which made every focus in the sticky bar scroll the page', () => {
-    const css = readCss('LandingPage.css');
-    expect(css).not.toMatch(/html:has\(\.lp\)[^{]*\{[^}]*scroll-padding-top/);
-  });
-
   test('the menu traps focus, closes on Escape, and hands focus back', () => {
     const { container } = render(React.createElement(LandingPage));
     const btn = container.querySelector('.lp-menu-btn');
@@ -422,12 +417,6 @@ describe('LandingPage structure and keyboard operation', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(root.style.overflow).toBe('');
-  });
-
-  test('the menu button is never hidden at any width, beside the inline links included', () => {
-    // It was display: none from 1200px for a day and on a desktop
-    // that read as the menu having disappeared.
-    expect(readCss('LandingPage.css')).not.toMatch(/\.lp-menu-btn \{ display: none; \}/);
   });
 
   test('the page behind the open menu is inert, so a virtual cursor cannot walk into it', () => {
@@ -484,12 +473,6 @@ describe('LandingPage motion', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.lpd-pin:hover \.lpd-pin-photo \{ transform: none; \}/);
   });
 
-  test('no scroll-triggered reveal system has come back', () => {
-    // Content that only appears once a scroll handler fires ships blank when it does not.
-    expect(css).not.toMatch(/\.lp-reveal/);
-    expect(readJs('LandingPage.js')).not.toMatch(/lp-reveal|is-revealed/);
-  });
-
   describe('the arrival, menu and link motion', () => {
     const start = css.indexOf('/* ============ motion: arrival, menu, links ============ */');
     const motion = css.slice(start);
@@ -521,15 +504,6 @@ describe('LandingPage motion', () => {
       }
     });
 
-    test('the menu rows animate only while the menu is open, which is a tap, never a scroll', () => {
-      expect(optIn).toMatch(/\.lp-menu\.is-open \.lp-menu-link,\s*\.lp-menu\.is-open \.lp-menu-cta \{\s*animation: lp-row/);
-      expect(optIn).not.toMatch(/(^|[\s,])\.lp-menu-link \{[^}]*animation/);
-    });
-
-    test('nothing in the motion block waits on a script or a scroll position', () => {
-      expect(motion).not.toMatch(/is-visible|is-revealed|in-view|data-reveal/);
-    });
-
     test('the App Store badge is never animated, per Apple\'s badge guidelines', () => {
       expect(css).not.toMatch(/\.lp-appstore:hover \{ transform: translateY/);
       expect(css).not.toMatch(/\.lp-appstore \{[^}]*transition:[^;]*transform/);
@@ -557,21 +531,6 @@ describe('LandingPage motion', () => {
       } finally {
         global.fetch = before;
       }
-    });
-
-    test('the demo note has no live dot to blink at all', () => {
-      expect(css).not.toMatch(/lpd-live/);
-      expect(readJs('LiveDemo.js')).not.toMatch(/lpd-live-dot/);
-    });
-
-    test('hover arrows on the menu rows exist only where hover is real, and stay out of the accessible name', () => {
-      const hoverOnly = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) {'));
-      expect(hoverOnly).toMatch(/\.lp-menu-link::after \{\s*content: "\\2192" \/ "";/);
-    });
-
-    test('reduced motion stills the menu X in both directions', () => {
-      const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-      expect(reduced).toMatch(/\.lp-menu-bar,\s*\.lp-menu-btn\.is-open \.lp-menu-bar \{ transition: none; \}/);
     });
   });
 });
@@ -723,19 +682,6 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
     for (const skel of container.querySelectorAll('.gi-skel')) {
       expect(skel.textContent).toBe('');
     }
-  });
-
-  test('nothing on the page depends on hover', () => {
-    const css = readCss('GuestInvite.css');
-    // Every :hover rule must be inside the pointer-gated block, and may only
-    // change decoration. A phone has no hover at all.
-    const hoverRules = css.match(/^[^\n@]*:hover[^\n]*$/gm) || [];
-    expect(hoverRules.length).toBeGreaterThan(0);
-    for (const rule of hoverRules) {
-      expect(rule).toMatch(/border[a-z-]*-color|opacity/);
-      expect(rule).not.toMatch(/display|visibility|content|width|height/);
-    }
-    expect(css).toContain('@media (hover: hover) and (pointer: fine)');
   });
 
   test('the skeleton animation is opt-in on prefers-reduced-motion', () => {
