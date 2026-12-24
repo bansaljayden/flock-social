@@ -1,9 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  numberSourcePhrase, hourlySourcePhrase, isAdjustedSource, isPatternOnlySource, peersSourcePhrase, REPORTS_ADJUSTED_WORDS,
-  cardSourceLine, stripRowMethod, stripPeakBars, demoNoteLead, DEMO_RULE_ENGINE_NOTE,
-  isCategoryTypicalSource, hourlyTypicalOnly, NO_CURVE_FALLBACK_METHOD,
+  numberSourcePhrase, hourlySourcePhrase, stripRowMethod, demoNoteLead, hourlyTypicalOnly,
 } = require('../lib/crowd');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
@@ -46,11 +44,6 @@ test('a number visitor reports adjusted is never worded as the reading itself, n
   for (const v of ['_adjusted', 'ml_adjusted', 'live_reading_13h_adjusted', 'live_reading_1h_adjusted_adjusted', 'toString_adjusted']) {
     expect(numberSourcePhrase(v)).toBeNull();
   }
-  expect(isAdjustedSource('live_reading_1h_adjusted')).toBe(true);
-  expect(isAdjustedSource('venue_pattern_adjusted')).toBe(true);
-  for (const v of ['live_reading_1h', 'venue_pattern', 'ml_adjusted', undefined, null, '']) {
-    expect(isAdjustedSource(v)).toBe(false);
-  }
 });
 
 // A number they moved can rest on readings weeks old, so the words say how far back the
@@ -64,7 +57,6 @@ test('the four-week readings are said to be from the offset window, never recent
     numberSourcePhrase('model_live'),
     numberSourcePhrase('model_live_adjusted'),
     hourlySourcePhrase([on('model_live', true), on('model_alone', false)]),
-    peersSourcePhrase([on('venue_pattern_live', true), on('venue_pattern_live', true)]),
     demoNoteLead([on('model_live', true)], {}).text,
   ];
   for (const phrase of phrases) {
@@ -77,6 +69,8 @@ test('the four-week readings are said to be from the offset window, never recent
   expect(crowdSource).not.toMatch(/live readings from the last four weeks/);
 });
 
+const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
+const NO_CURVE_FALLBACK_METHOD = 'rule_engine_category_table';
 const EM_DASH = new RegExp(String.fromCharCode(0x2014));
 test('no phrase carries an em dash', () => {
   for (const v of ['venue_pattern_live', 'venue_pattern', 'model_live', 'model_alone', 'live_reading_1h', 'live_reading_3h',
@@ -146,9 +140,6 @@ describe('the hourly chart caption comes from the bars drawn', () => {
 
 test('every surface that credits the crowd model reads the number source first', () => {
   const card = read('components/venue/ConsumerVenueCard.js');
-  // lib/crowd cardSourceLine is still exercised with real payloads below, for any surface
-  // that takes it up again.
-  expect(card).not.toMatch(/cardSourceLine/);
   expect(card).not.toMatch(/crowd model/i);
   expect(card).toMatch(/\{label\}\{!ownersNumber && <span style=\{\{ fontWeight: '500' \}\}> · Flock estimate<\/span>\}/);
   // The blended reports come from a four-week window for this time of week,
@@ -202,8 +193,6 @@ describe("the public demo's note names what made its numbers, and never calls it
     const note = demoNoteLead(Array.from({ length: 12 }, rule), { confidence_basis: 'category_pattern' });
     expect(note).toEqual({ text: 'An estimate from typical patterns for this kind of place' });
     expect(note.text).not.toMatch(/model|live/i);
-    // The words the in-app card gives the same number.
-    expect(cardSourceLine({ confidenceBasis: 'category_pattern', predictionMethod: 'rule_engine_no_baseline' })).toBe(`${note.text}.`);
   });
 
   test('with no chart drawn, the headline decides the same way', () => {
@@ -285,50 +274,6 @@ describe("the public demo's note names what made its numbers, and never calls it
   });
 });
 
-describe('the card\'s line under the dial names the engine that actually scored it', () => {
-  const R = REPORTS_ADJUSTED_WORDS;
-  test('visitor reports blended into a rule-engine number never credit the crowd model', () => {
-    // No ML baseline, three verified reports: the rule engine's number,
-    // blended. Both switches off, so no numberSource.
-    for (const pm of ['rule_engine', 'rule_engine_no_baseline', 'rule_engine_fallback', 'rule_engine_baseline_refused', null, undefined]) {
-      const line = cardSourceLine({ confidenceBasis: 'user_reports', predictionMethod: pm });
-      expect(line).toBe(`From what is typical for a venue like this, ${R}.`);
-      expect(line).not.toMatch(/model/);
-    }
-  });
-
-  test('the switched-off lines for a model number keep their words exactly', () => {
-    expect(cardSourceLine({ confidenceBasis: 'user_reports', predictionMethod: 'ml' })).toBe(`From the crowd model, ${R}.`);
-    expect(cardSourceLine({ confidenceBasis: 'model_holdout', predictionMethod: 'ml' })).toBe('From the Flock crowd model.');
-    expect(cardSourceLine({ confidenceBasis: 'model_unverified_axis', predictionMethod: 'ml' })).toBe('From the Flock crowd model.');
-    expect(cardSourceLine({ confidenceBasis: 'category_pattern', predictionMethod: 'rule_engine' }))
-      .toBe('An estimate from typical patterns for this kind of place.');
-    expect(cardSourceLine({ confidenceBasis: 'owner_report', predictionMethod: 'owner_report', ownerReport: { noun: 'cafe' } }))
-      .toBe('From the cafe itself, not a Flock estimate.');
-    expect(cardSourceLine({ confidenceBasis: 'owner_report', predictionMethod: 'owner_report' }))
-      .toBe('From the venue itself, not a Flock estimate.');
-    expect(cardSourceLine(null)).toBeNull();
-  });
-
-  test('a named source says what made the number, and the reports words once', () => {
-    expect(cardSourceLine({ confidenceBasis: 'model_holdout', predictionMethod: 'ml', numberSource: 'venue_pattern' }))
-      .toBe("From this venue's usual pattern.");
-    expect(cardSourceLine({ confidenceBasis: 'user_reports', predictionMethod: 'ml', numberSource: 'live_reading_1h_adjusted' }))
-      .toBe(`From this venue's reading taken an hour ago, ${R}.`);
-    expect(cardSourceLine({ confidenceBasis: 'user_reports', predictionMethod: 'ml', numberSource: 'venue_pattern' }))
-      .toBe(`From this venue's usual pattern, ${R}.`);
-  });
-
-  test('no card line carries an em dash', () => {
-    const payloads = [
-      { confidenceBasis: 'user_reports', predictionMethod: 'rule_engine' },
-      { confidenceBasis: 'user_reports', predictionMethod: 'ml' },
-      { confidenceBasis: 'model_holdout', predictionMethod: 'ml', numberSource: 'venue_pattern_live' },
-    ];
-    for (const p of payloads) expect(cardSourceLine(p)).not.toMatch(EM_DASH);
-  });
-});
-
 test('a visitor is never addressed as the venue in the demo\'s caption', () => {
   const rule = { predictionMethod: 'rule_engine_no_baseline', liveReadings: false };
   const bars = [{ predictionMethod: 'ml', numberSource: 'venue_pattern', liveReadings: false }, rule];
@@ -338,105 +283,17 @@ test('a visitor is never addressed as the venue in the demo\'s caption', () => {
   expect(hourlySourcePhrase(bars, { reader: 'visitor' })).not.toMatch(/yours/);
 });
 
-test('the reports words say when the reports are from, never that people are there now', () => {
-  expect(REPORTS_ADJUSTED_WORDS).toBe('adjusted by visitor reports from this time of week over the last four weeks');
-  expect(REPORTS_ADJUSTED_WORDS).not.toMatch(/who are there|right now|\bnow\b/);
-  expect(REPORTS_ADJUSTED_WORDS).not.toMatch(EM_DASH);
-});
-
-test('only the pattern alone, adjusted or not, is a pattern-only source', () => {
-  expect(isPatternOnlySource('venue_pattern')).toBe(true);
-  expect(isPatternOnlySource('venue_pattern_adjusted')).toBe(true);
-  for (const v of ['venue_pattern_live', 'venue_pattern_live_adjusted', 'model_alone', 'model_live', 'live_reading_1h', undefined, null, '', 'ml']) {
-    expect(isPatternOnlySource(v)).toBe(false);
-  }
-});
-
-describe('the strip of nearby peaks is captioned from the rows drawn, one per venue', () => {
-  const row = (numberSource, liveReadings, predictionMethod = 'ml') => ({ predictionMethod, ...(numberSource ? { numberSource } : {}), liveReadings });
-
-  test('no row with a source and no rule-engine peak keeps the old caption (both switches off, or all model)', () => {
-    expect(peersSourcePhrase([])).toBeNull();
-    expect(peersSourcePhrase(null)).toBeNull();
-    expect(peersSourcePhrase([row(null, true), row(null, false)])).toBeNull();
-  });
-
-  test('a rule-engine peak is never captioned as the crowd model\'s', () => {
-    // Every peak the rule engine's: nothing the model made is on the strip.
-    expect(peersSourcePhrase([row(null, false, 'rule_engine_no_baseline'), row(null, false, 'rule_engine')]))
-      .toBe("what is typical for each venue's category");
-    // A source on a rule-engine row is not read as the row's arithmetic.
-    expect(peersSourcePhrase([row('venue_pattern', false, 'rule_engine_no_baseline')]))
-      .toBe("what is typical for each venue's category");
-    // Model peaks beside rule-engine ones name both.
-    expect(peersSourcePhrase([row(null, false), row(null, false, 'rule_engine_no_baseline')]))
-      .toBe('the Flock crowd model, or what is typical for the category where a row says so');
-    expect(peersSourcePhrase([row('venue_pattern', false), row(null, false, 'rule_engine')]))
-      .toBe("each venue's usual pattern, or what is typical for the category where a row says so");
-  });
-
-  test('a row whose current hour is the model\'s but whose peak is the rule engine\'s is labelled and captioned off the peak', () => {
-    const switchedRow = { name: 'Next Door', method: 'ml', peakScore: 70, peakMethod: 'rule_engine_no_baseline', peakLiveReadings: false };
-    const you = { name: 'You', method: 'ml', peakScore: 60, peakMethod: 'ml', peakNumberSource: 'venue_pattern', peakLiveReadings: false };
-    expect(stripRowMethod(switchedRow)).toBe('rule_engine_no_baseline');
-    expect(stripRowMethod(you)).toBe('ml');
-    const caption = peersSourcePhrase(stripPeakBars([you, switchedRow]));
-    expect(caption).toBe("each venue's usual pattern, or what is typical for the category where a row says so");
-    expect(peersSourcePhrase(stripPeakBars([{ ...you, peakMethod: 'rule_engine', peakNumberSource: undefined }, switchedRow])))
-      .toBe("what is typical for each venue's category");
-  });
-
-  test('with both switches off the rows keep their labels and the caption its words', () => {
-    // No row carries a peak field then: the current method decides the label
-    // and no bar reaches the caption.
-    const offRows = [{ name: 'You', method: 'ml', peakScore: 60 }, { name: 'Them', method: 'rule_engine', peakScore: 40 }];
-    expect(stripRowMethod(offRows[0])).toBe('ml');
-    expect(stripRowMethod(offRows[1])).toBe('rule_engine');
-    expect(stripPeakBars(offRows)).toEqual([]);
-    expect(peersSourcePhrase(stripPeakBars(offRows))).toBeNull();
-    expect(stripRowMethod(null)).toBeNull();
-  });
-
-  test('the pattern is each venue\'s, never "this venue\'s"', () => {
-    expect(peersSourcePhrase([row('venue_pattern', false), row('venue_pattern', false)])).toBe("each venue's usual pattern");
-    expect(peersSourcePhrase([row('venue_pattern_live', true), row('venue_pattern_live', true)]))
-      .toBe("each venue's usual pattern and readings from the last four weeks");
-    expect(peersSourcePhrase([row('venue_pattern_live', true), row('venue_pattern', false)]))
-      .toBe("each venue's usual pattern, with readings from the last four weeks for some venues");
-  });
-
-  test('model rows beside pattern rows name both, and carried readings are named as readings', () => {
-    expect(peersSourcePhrase([row('venue_pattern', false), row(null, false)]))
-      .toBe("each venue's usual pattern or the Flock crowd model");
-    expect(peersSourcePhrase([row('live_reading_2h', true), row('live_reading_1h', true)])).toBe('readings taken in earlier hours');
-    expect(peersSourcePhrase([row('venue_pattern', false), row('live_reading_1h', true)]))
-      .toBe("each venue's usual pattern, or a reading taken in an earlier hour");
-  });
-
-  test('no strip caption says "this venue" or carries an em dash', () => {
-    const sets = [[row('venue_pattern', false)], [row('venue_pattern_live', true), row(null, false)], [row('live_reading_3h', true)]];
-    for (const s of sets) {
-      expect(peersSourcePhrase(s)).not.toMatch(/this venue/);
-      expect(peersSourcePhrase(s)).not.toMatch(EM_DASH);
-    }
-  });
-});
-
 describe("a carried reading's age is said in words, and it is never called live", () => {
   const ml = (numberSource) => ({ predictionMethod: 'ml', numberSource });
   const rule = { predictionMethod: 'rule_engine_no_baseline', liveReadings: false };
-  const row = (numberSource, liveReadings) => ({ predictionMethod: 'ml', ...(numberSource ? { numberSource } : {}), liveReadings });
   test('a reading carried forward from an earlier hour is never called live', () => {
-    // The chart caption, the strip caption and the website demo's note all said "live
+    // The chart caption, and the website demo's note all said "live
     // readings from earlier hours" of readings an hour or more old.
     const CARRIED_LIVE = /live readings?[^,]*earlier hours?/i;
     const carried = [
       hourlySourcePhrase([ml('live_reading_1h'), ml('live_reading_2h')]),
       hourlySourcePhrase([ml('live_reading_1h'), ml('live_reading_2h')], { reader: 'visitor' }),
       hourlySourcePhrase([rule, ml('live_reading_1h'), ml('live_reading_3h')]),
-      peersSourcePhrase([row('live_reading_2h', true), row('live_reading_1h', true)]),
-      peersSourcePhrase([row('venue_pattern', false), row('live_reading_1h', true)]),
-      peersSourcePhrase([row(null, false), row('live_reading_4h', true)]),
       demoNoteLead([ml('live_reading_1h'), ml('live_reading_2h')], null).text,
     ];
     for (const phrase of carried) {
@@ -451,41 +308,16 @@ describe("a carried reading's age is said in words, and it is never called live"
 // Every surface says what that is, typical for this kind of place at that hour, and never
 // this venue's pattern, the model or a live reading.
 describe('the category table\'s number is typical for this kind of place, never this venue, the model or live', () => {
-  const R = REPORTS_ADJUSTED_WORDS;
+  const R = 'adjusted by visitor reports from this time of week over the last four weeks';
   const NOT_THIS_VENUE = /this venue|crowd model|\blive\b|usual pattern/;
 
-  test('its method is the server\'s, and its source has its own words, adjusted or not', () => {
-    expect(NO_CURVE_FALLBACK_METHOD).toBe('rule_engine_category_table');
-    // A rule_engine name, so builds that show LIVE over any other method
-    // never show it over this one.
-    expect(NO_CURVE_FALLBACK_METHOD.startsWith('rule_engine_')).toBe(true);
+  test('its source has its own words, adjusted or not', () => {
     expect(numberSourcePhrase('category_typical')).toBe('what is typical for this kind of place at this hour of the week');
     expect(numberSourcePhrase('category_typical_adjusted'))
       .toBe(`what is typical for this kind of place at this hour of the week, ${R}`);
     for (const v of ['category_typical', 'category_typical_adjusted']) {
       expect(numberSourcePhrase(v)).not.toMatch(NOT_THIS_VENUE);
       expect(numberSourcePhrase(v)).not.toMatch(EM_DASH);
-      expect(isCategoryTypicalSource(v)).toBe(true);
-      expect(isPatternOnlySource(v)).toBe(false);
-    }
-    expect(isAdjustedSource('category_typical_adjusted')).toBe(true);
-    for (const v of ['venue_pattern', 'model_alone', 'live_reading_1h', 'category', 'category_pattern', undefined, null, '']) {
-      expect(isCategoryTypicalSource(v)).toBe(false);
-    }
-  });
-
-  test('the card\'s line says what is typical for this kind of place, with visitor reports or without', () => {
-    const card = { predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'category_pattern', numberSource: 'category_typical' };
-    expect(cardSourceLine(card)).toBe('From what is typical for this kind of place at this hour of the week.');
-    const blended = { predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'user_reports', numberSource: 'category_typical_adjusted' };
-    expect(cardSourceLine(blended)).toBe(`From what is typical for this kind of place at this hour of the week, ${R}.`);
-    expect(cardSourceLine({ predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'category_pattern' }))
-      .toBe('An estimate from typical patterns for this kind of place.');
-    expect(cardSourceLine({ predictionMethod: NO_CURVE_FALLBACK_METHOD, confidenceBasis: 'user_reports' }))
-      .toBe(`From what is typical for a venue like this, ${R}.`);
-    for (const p of [card, blended]) {
-      expect(cardSourceLine(p)).not.toMatch(NOT_THIS_VENUE);
-      expect(cardSourceLine(p)).not.toMatch(EM_DASH);
     }
   });
 
@@ -517,15 +349,11 @@ describe('the category table\'s number is typical for this kind of place, never 
     expect(hourlyTypicalOnly([pattern])).toBe(false);
     expect(hourlyTypicalOnly(null)).toBe(false);
   });
+});
 
-  test('on the strip of nearby peaks its rows are typical for the category, and never credited to the model', () => {
-    const row = (predictionMethod, numberSource) => ({ predictionMethod, ...(numberSource ? { numberSource } : {}), liveReadings: false });
-    expect(peersSourcePhrase([row(NO_CURVE_FALLBACK_METHOD, 'category_typical'), row(NO_CURVE_FALLBACK_METHOD, 'category_typical')]))
-      .toBe("what is typical for each venue's category");
-    expect(peersSourcePhrase([row('ml', 'venue_pattern'), row(NO_CURVE_FALLBACK_METHOD, 'category_typical')]))
-      .toBe("each venue's usual pattern, or what is typical for the category where a row says so");
-    const strip = { name: 'Next Door', method: NO_CURVE_FALLBACK_METHOD, peakMethod: NO_CURVE_FALLBACK_METHOD, peakNumberSource: 'category_typical', peakLiveReadings: false };
-    expect(stripRowMethod(strip)).toBe(NO_CURVE_FALLBACK_METHOD);
-    expect(stripRowMethod({ name: 'Next Door', method: NO_CURVE_FALLBACK_METHOD })).not.toBe('ml');
-  });
+test("a nearby row is labelled off its peak's method when it has one, else its current one", () => {
+  expect(stripRowMethod({ method: 'ml', peakMethod: 'rule_engine_no_baseline', peakLiveReadings: false })).toBe('rule_engine_no_baseline');
+  expect(stripRowMethod({ method: 'ml', peakScore: 60 })).toBe('ml');
+  expect(stripRowMethod({ method: 'rule_engine', peakScore: 40 })).toBe('rule_engine');
+  expect(stripRowMethod(null)).toBeNull();
 });
