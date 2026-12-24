@@ -184,7 +184,7 @@ export default function VenueOnboarding({
               forgetVenueFind();
               searchFor(e.target.value, 300);
             }}
-            placeholder="e.g. The Blue Heron"
+            placeholder="e.g. The Blue Heron, Easton"
             autoComplete="off" data-lpignore="true" data-form-type="other"
             style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white' }} autoFocus />
             {venueSearchResults.length > 0 && (
@@ -255,7 +255,7 @@ export default function VenueOnboarding({
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', margin: '10px 0 0' }}>
               <BirdieStill bird={WARM_BIRD} size={64} style={{ flexShrink: 0 }} />
               <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', margin: 0, lineHeight: 1.5, flex: 1, minWidth: 0 }}>
-                No match. Flock links a venue to its Google Maps listing, so try the name exactly as it appears there. If your business has no listing yet, create one first, then come back. Stuck? <a href="mailto:social@flockcorp.com" style={{ color: '#f0ead8' }}>social@flockcorp.com</a>
+                No match. Try adding your town. Flock links a venue to its Google Maps listing, so use the name as it appears there. If your business has no listing yet, create one first, then come back. Stuck? <a href="mailto:social@flockcorp.com" style={{ color: '#f0ead8' }}>social@flockcorp.com</a>
               </p>
               </div>
             )}
