@@ -8,23 +8,15 @@ const { createUserBudget } = require('../utils/probeBudget');
 
 const router = express.Router();
 
-// utils/places.js holds the shape check and the known-venue lookup. It answers 404 when
-// the database fails, and caches for five minutes, so a venue added seconds ago can take
-// that long to accept taps.
+// The known-venue lookup (utils/places.js) answers 404 when the database fails and caches for five
+// minutes.
 
-// Real tags are ones we programmed: their URL carries an HMAC of the place id under NFC_TAG_SECRET,
-// never echoed back or logged. Known limit: the signature has no time, nonce or device in it, so
-// anyone who has seen a signed URL can use it from anywhere. Read 'nfc' as "was probably there",
-// never as proof. A secret per venue, or tags that compute a code per tap (NTAG 424 DNA), would fix
-// it.
+// A tag's URL carries an HMAC of the place id, never logged. Known limit: it has no time or device
+// in it, so whoever has seen one can use it from anywhere. 'nfc' means "was probably there", never
+// proof. A tag that computes a code per tap (NTAG 424 DNA) would fix it.
 
-// So a value under MIN_TAG_SECRET_LENGTH characters is treated exactly like an
-// unset one: no tap verifies and no tag can be minted. It refuses LOUDLY, once
-// per process and at boot in production (the end of this file), the way
-// routes/revenuecat.js refuses a short secret of its own. Without the log line
-// the only symptom would be every tap landing as 'nfc_unverified', which looks
-// like broken tags rather than like a variable to fix. `openssl rand -hex 32`
-// gives 64 characters and clears the floor with room to spare.
+// Shorter reads as unset: no tap verifies and no tag is minted. Logged once per process, or it
+// would only look like broken tags.
 const MIN_TAG_SECRET_LENGTH = 32;
 
 const announced = new Set();
@@ -34,8 +26,7 @@ function announceOnce(key, message) {
   console.error(message);
 }
 
-// The one place that decides what "configured" means, so the verifier below and the
-// minter at the end of this file cannot disagree about it.
+// For the verifier and the minter both.
 function tagSecret() {
   const raw = process.env.NFC_TAG_SECRET;
   if (typeof raw !== 'string') return null;
@@ -62,14 +53,12 @@ function nfcSigValid(placeId, sig) {
   try {
     return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
   } catch {
-    // Length mismatch (timingSafeEqual throws rather than returning false) or a
-    // string that is not representable as bytes. Either way: not a real tag.
+    // timingSafeEqual throws on a length mismatch.
     return false;
   }
 }
 
-// Best-effort token decode without bouncing the request — used by the NFC tap routes,
-// which must succeed for both authenticated and anonymous taps.
+// Taps work signed in or not, so a bad token does not refuse one.
 async function tryAuth(req) {
   try {
     const header = req.headers.authorization;
@@ -92,8 +81,7 @@ async function tryAuth(req) {
   }
 }
 
-// If the user has any active flock at this venue, mark them as attended (drives the
-// anti-flake reliability scoring).
+// Attended feeds the reliability score.
 async function markFlockAttendance(userId, placeId) {
   if (!userId || !placeId) return;
   try {
@@ -122,21 +110,14 @@ async function markFlockAttendance(userId, placeId) {
   }
 }
 
-// One tap per person and venue in 30 minutes. A tap feeds public occupancy and the training
-// export, so nobody may repeat it at will.
+// Taps feed public occupancy and the training export, so nobody may repeat one at will.
 const TAP_DEDUPE_MS = 30 * 60 * 1000;
 const tapCache = new Map(); // "u:<id>|place|nfc|any" or "ip:<addr>|place|..." -> last tap ms
 
-// Where a tap without a signed-in session lands: the site named by PUBLIC_WEB_URL, else
-// the production site itself (never the retired Vercel copy).
+// Where a tap with nobody signed in lands.
 const anonRedirect = () => process.env.PUBLIC_WEB_URL || 'https://www.flockcorp.com';
 
-// `venue:{placeId}` is not a private room. sockets/handlers.js `join_venue`
-// accepts any place id string from any authenticated socket, with no
-// relationship, membership or block check. So any logged-in account could
-// subscribe to venues of its choosing and receive a live feed of exactly which
-// user ids walked into them — a stalking primitive on an app whose users are
-// 15-22, and one that ignored user_blocks entirely.
+// Any signed-in socket can join `venue:{placeId}`, so this never says who walked in.
 function emitVenueCheckin(io, placeId, createdAt) {
   io.to(`venue:${placeId}`).emit('venue_checkin', {
     venue_place_id: placeId,
@@ -144,12 +125,8 @@ function emitVenueCheckin(io, placeId, createdAt) {
   });
 }
 
-// 'nfc' is the one source that proves somebody was at the door, and it is what
-// routes/feedback.js VERIFIED_PRESENCE_SQL asks for. Deduped against any source,
-// an app check-in, or an unsigned tag read, followed by a real tag tap within
-// the window answered 'deduped' and wrote no 'nfc' row, so that person's crowd
-// report then read as unverified. Signed taps keep their own key; anything else
-// is still a duplicate of any earlier tap, a signed one included.
+// Only 'nfc' proves presence (VERIFIED_PRESENCE_SQL in routes/feedback.js), so a signed tap has its
+// own key and an earlier check-in never swallows it.
 function tapKey(userId, placeId, ip, signed = false) {
   const who = userId ? `u:${userId}|${placeId}` : `ip:${ip}|${placeId}`;
   return `${who}|${signed ? 'nfc' : 'any'}`;
@@ -167,8 +144,7 @@ function tapIsDuplicate(userId, placeId, ip, source) {
   };
   if (recent(key) || (!signed && recent(tapKey(userId, placeId, ip, true)))) return true;
 
-  // Expire what is actually stale, then evict oldest-first, matching crowd.js's
-  // crowdCache.
+  // Expired first, then the oldest.
   tapCache.delete(key);
   tapCache.set(key, now);
   if (tapCache.size > TAP_CACHE_MAX) {
@@ -187,17 +163,10 @@ function forgetTap(userId, placeId, ip, source) {
   tapCache.delete(tapKey(userId, placeId, ip, source === 'nfc'));
 }
 
-// The dedupe above is per venue, so it says nothing about how many DISTINCT
-// venues one account may check into. The manual POST has no known-venue gate at
-// all (by design — see the route), so one account could spend the general
-// limiter's 3,000 requests / 15 min writing ~3,000 rows for ~3,000 fabricated
-// place ids, every one of them with a real user_id and therefore counted by
-// routes/sensors.js and exported as ML training data.
+// The dedupe is per venue, so this bounds how many different venues one account can check into.
 const tapBudget = createUserBudget({ name: 'venue-checkin', hourly: 15, daily: 50 });
 
-// The GET inserts without an account, and its dedupe bounds repeats at one venue only. 60 different
-// venues an hour is more than an honest phone or a shared address reaches, and it keeps one address
-// from filling a table. These rows count for nothing downstream: every reader joins on user_id.
+// No account to charge, and the dedupe is per venue. Nothing downstream counts these rows.
 const ANON_TAPS_PER_HOUR = 60;
 const ANON_BUDGET_WINDOW_MS = 60 * 60 * 1000;
 const ANON_BUDGET_MAX_IPS = 5000;
@@ -221,8 +190,7 @@ function evictAnonTapBudget(now) {
     if (!v.length || now - v[v.length - 1] >= ANON_BUDGET_WINDOW_MS) anonTapBudget.delete(k);
   }
   if (anonTapBudget.size <= ANON_BUDGET_MAX_IPS) return;
-  // Never clear() to make room: that hands every tracked IP a fresh allowance
-  // at a moment the flooder chooses.
+  // Never cleared, which would hand every address a fresh allowance.
   const byConsumption = [...anonTapBudget.entries()].sort((a, b) => a[1].length - b[1].length);
   for (const [k] of byConsumption) {
     if (anonTapBudget.size <= ANON_BUDGET_MAX_IPS) break;
@@ -230,16 +198,14 @@ function evictAnonTapBudget(now) {
   }
 }
 
-// Give back one unit — used when a tap that consumed budget then failed to
-// write, so a database blip does not cost the caller their allowance.
+// For a tap that failed to write.
 function refundAnonTap(ip) {
   const key = String(ip || 'unknown');
   const hits = anonTapBudget.get(key);
   if (hits && hits.length) hits.pop();
 }
 
-// Records a tap once. The Map stops simultaneous duplicates, and the conditional INSERT stops
-// repeats after a restart. Anonymous taps have only the Map, and nothing public counts them.
+// The Map stops taps at once; the conditional INSERT stops repeats after a restart.
 async function recordTap({ userId, placeId, ip, source, io }) {
   if (tapIsDuplicate(userId, placeId, ip, source)) return { status: 'deduped' };
 
@@ -280,8 +246,7 @@ async function recordTap({ userId, placeId, ip, source, io }) {
     // A write that reports no row is a write we cannot describe.
     if (!row) throw new Error('venue_checkins insert returned no row');
   } catch (insertErr) {
-    // A failure must not cost the caller their 30-minute window: forgetTap gives it back
-    // on both paths.
+    // A failure must not cost the caller their 30-minute window.
     forgetTap(userId, placeId, ip, source);
     if (!userId) refundAnonTap(ip);
     throw insertErr;
@@ -289,9 +254,7 @@ async function recordTap({ userId, placeId, ip, source, io }) {
 
   const checked_in_at = row.created_at;
 
-  // The live event fires only for an IDENTIFIED check-in, because the
-  // number it increments in every viewer's browser is backed by
-  // routes/sensors.js's `COUNT(DISTINCT user_id) ... WHERE user_id IS NOT NULL`.
+  // Only for somebody signed in: the count it raises is over user ids (routes/sensors.js).
   if (io && userId) {
     try {
       emitVenueCheckin(io, placeId, checked_in_at);
@@ -305,8 +268,7 @@ async function recordTap({ userId, placeId, ip, source, io }) {
   return { status: 'recorded', checked_in_at };
 }
 
-// The tap body shared by GET /:placeId and POST /:placeId/tap. Anonymous is a
-// first-class case on both: an NFC tap from a logged-out phone must work.
+// A tap from a phone with nobody signed in must work.
 async function handleNfcTap(req, res) {
   res.set('Cache-Control', 'no-store');
 
@@ -346,13 +308,11 @@ async function handleNfcTap(req, res) {
     return res.status(429).json({ error: 'Too many check-ins. Try again later.' });
   }
 
-  // An anonymous tap is a phone sitting on the landing URL, so every anonymous answer —
-  // including a deduped one — has to say where to send it.
+  // That phone is sitting on this URL, so every answer says where to send it.
   const redirect = userId ? {} : { redirect: anonRedirect() };
 
   if (result.status === 'deduped') {
-    // A duplicate is a success, not an error: the tap happened, we just already know
-    // about it.
+    // Not an error: the tap happened.
     return res.json({
       ok: true,
       success: true,
@@ -372,7 +332,6 @@ async function handleNfcTap(req, res) {
   });
 }
 
-// POST /api/checkin/:placeId/tap — NFC tap, correctly shaped
 router.post('/:placeId/tap', async (req, res) => {
   try {
     await handleNfcTap(req, res);
@@ -382,8 +341,7 @@ router.post('/:placeId/tap', async (req, res) => {
   }
 });
 
-// HEAD /api/checkin/:placeId — read-only, and it MUST be registered above the
-// GET.
+// Above the GET, or Express answers HEAD with it and records a tap.
 router.head('/:placeId', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -397,8 +355,7 @@ router.head('/:placeId', async (req, res) => {
   }
 });
 
-// GET /api/checkin/:placeId — NFC tap landing endpoint (legacy verb)
-// Open to authenticated AND anonymous users. Records check-in either way.
+// The URL on the NFC tags.
 router.get('/:placeId', async (req, res) => {
   try {
     await handleNfcTap(req, res);
@@ -408,21 +365,17 @@ router.get('/:placeId', async (req, res) => {
   }
 });
 
-// POST /api/checkin/:placeId — manual check-in from inside the app
 router.post('/:placeId', authenticate, async (req, res) => {
   try {
     const { placeId } = req.params;
     if (!validPlaceId(placeId)) return res.status(400).json({ error: 'Invalid venue id' });
 
-    // The client already self-limits to one check-in per venue per 2h in localStorage,
-    // but a client-side gate is cosmetic until the server enforces it too.
+    // The client limits itself too, which counts for nothing until this does.
     const result = await recordTap({
       userId: req.user.id,
       placeId,
       ip: req.ip,
-      // Self-reported. Never 'nfc': routes/feedback.js and
-      // routes/venueDashboard.js both treat 'nfc' as proof of physical
-      // presence, and tapping a button in the app proves nothing.
+      // Never 'nfc', which counts as having been there.
       source: 'manual',
       io: req.app.get('io'),
     });
@@ -446,20 +399,14 @@ router.post('/:placeId', authenticate, async (req, res) => {
 });
 
 module.exports = router;
-// The tag signature, for the admin route that mints a tag URL
-// (routes/admin.js). Null when there is no usable secret, unset or under
-// MIN_TAG_SECRET_LENGTH, so a caller cannot mint a tag the verifier above
-// would then refuse.
+// For the admin route that mints a tag URL. Null with no usable secret, so nobody mints a tag that
+// would be refused.
 module.exports.nfcTagSig = (placeId) => {
   const secret = tagSecret();
   if (!secret) return null;
   return crypto.createHmac('sha256', secret).update(String(placeId)).digest('hex').slice(0, 32);
 };
 
-// Exposed for __tests__/unauthSurface.test.js and __tests__/checkinFlow.test.js
-// only. Properties on the router keep server.js's
-// `app.use('/api/checkin', checkinRoutes)` mount unchanged — an express Router
-// is a function object, so this adds nothing to the request path.
 module.exports.__test = {
   tryAuth,
   tapIsDuplicate,
@@ -479,11 +426,6 @@ module.exports.__test = {
   TAP_DEDUPE_MS,
 };
 
-// Say it at boot. tagSecret() names a short secret the first time anything
-// asks for it, which on a quiet night can be hours after a deploy, and the
-// deploy log is where somebody looks when a variable has just changed. So
-// production asks once at require time, the way routes/emailWebhook.js names
-// its own missing secret at boot. An unset secret stays quiet here: that is
-// the degrade backend/.env.example documents, not a value somebody believes
-// is working.
+// At boot, where somebody looks after changing a variable. An unset secret stays quiet:
+// backend/.env.example documents it.
 if (process.env.NODE_ENV === 'production') tagSecret();
