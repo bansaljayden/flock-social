@@ -508,7 +508,6 @@ async function buildLastDayVerdict(ctx, { now = new Date() } = {}) {
 
 module.exports = {
   buildLastDayVerdict,
-  // The arithmetic and the fences, exported for the standing test.
   callTheDay,
   median,
   medianAbsoluteDeviation,
@@ -517,7 +516,4 @@ module.exports = {
   VERDICT_FLOOR_POINTS,
   MIN_WEEKDAY_DAYS,
   MIN_TRAILING_DAYS,
-  HISTORY_WEEKS,
-  TRAILING_DAYS,
-  noReadingRefusal,
 };
