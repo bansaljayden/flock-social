@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'pins-follow-their-message-secret';
 delete process.env.VENUE_BILLING_ENABLED;
@@ -53,15 +53,7 @@ app.set('io', io);
 app.use('/api', messagesRouter);
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -69,18 +61,6 @@ test.beforeEach(() => {
   emits = [];
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
 });
-
-async function call(method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
-}
 
 // broadcastPins runs after the response, so one turn of the loop lets it land.
 const settle = () => new Promise((r) => setTimeout(r, 30));
@@ -100,7 +80,6 @@ function scriptPinBroadcast({ members = [1, 2, 3], pins = [REMAINING_PIN] } = {}
   on(/SELECT blocker_id, blocked_id FROM user_blocks/, () => ({ rows: [] }));
   on(/SELECT id FROM users WHERE is_banned IS TRUE/, () => ({ rows: [] }));
 }
-
 
 function scriptUnsend({ pinned = true, pinDeleteFails = false } = {}) {
   on(/^UPDATE messages SET sender_deleted_at/, () => ({ rows: [{ id: 34 }], rowCount: 1 }));
@@ -151,7 +130,6 @@ test('a pin that fails to clear never costs the unsend, which is already written
   assert.deepStrictEqual(res.body, { success: true });
 });
 
-
 test('the three-pin ceiling counts only pins whose message is still there', async () => {
   on(/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
   on(/^SELECT id FROM messages WHERE id = \$1 AND flock_id = \$2/, () => ({ rows: [{ id: 5 }] }));
@@ -177,7 +155,6 @@ test('the three-pin ceiling counts only pins whose message is still there', asyn
   assert.ok(count.indexOf('is_banned') > count.indexOf('m.id = pinned_messages.message_id'),
     'the banned test belongs to the pinned message, inside its EXISTS');
 });
-
 
 function scriptTakedown({ contentType = 'flock_message', pinnedIn = [8] } = {}) {
   on(/SELECT \* FROM content_reports WHERE id/, () => ({
@@ -243,7 +220,6 @@ test('a pin that fails to clear never turns a takedown into a failure', async ()
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(res.body.action, 'content_hidden');
 });
-
 
 test('reacting with an emoji this account already has says so with a code, not just a sentence', async () => {
   on(/^SELECT flock_id FROM messages WHERE id = \$1/, () => ({ rows: [{ flock_id: 7 }] }));
