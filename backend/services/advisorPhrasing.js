@@ -637,12 +637,6 @@ function renderRefusal(block) {
   return { mode: 'refusal', text, sources: [] };
 }
 
-const SERVED_SOURCE_PHRASES = Object.assign(Object.create(null), {
-  venue_pattern: "estimate from your venue's usual pattern",
-  venue_pattern_live: "estimate from your venue's usual pattern and live readings",
-});
-const CARRIED_READING_PHRASE = 'your live reading, carried forward';
-
 const sentenceCase = (s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
 const HEDGE_TAIL = /^(?:this is |that is |it is )?(?:an estimate|arithmetic on|a record of)\b.*\bnot (?:a|an)\b/i;
@@ -1761,8 +1755,6 @@ function __copyStrings() {
     ADVISOR_NAME,
     ...ADVISOR_GROUPS.map((g) => g.label),
     ...Object.values(SOURCE_PHRASES),
-    ...Object.values(SERVED_SOURCE_PHRASES),
-    CARRIED_READING_PHRASE,
     KIND_FORECAST,
     ...Object.keys(ADVISOR_INTENTS).map((k) => ADVISOR_INTENTS[k].chip),
   ];
