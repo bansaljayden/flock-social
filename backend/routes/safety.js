@@ -66,44 +66,6 @@ async function sendShareEmail(to, subject, htmlBody, stopUrl) {
   return result;
 }
 
-const testEmailLog = new Map(); // userId -> { lastAt, dayCount, dayResetAt }
-router.get('/test-email', authenticate, async (req, res) => {
-  if (!process.env.RESEND_API_KEY) {
-    return res.json({ ok: false, error: 'RESEND_API_KEY not set' });
-  }
-  try {
-    const now = Date.now();
-    if (testEmailLog.size > 5000) {
-      for (const [k, v] of testEmailLog) { if (now > v.dayResetAt) testEmailLog.delete(k); }
-    }
-    const user = await pool.query('SELECT name, email FROM users WHERE id = $1', [req.user.id]);
-    if (!isMailableAddress(user.rows[0]?.email)) {
-      return res.json({ ok: false, error: 'No email address on file' });
-    }
-
-    let entry = testEmailLog.get(req.user.id);
-    if (!entry || now > entry.dayResetAt) {
-      entry = { lastAt: 0, dayCount: 0, dayResetAt: now + 24 * 60 * 60 * 1000 };
-      testEmailLog.set(req.user.id, entry);
-    }
-    if (now - entry.lastAt < 10 * 60 * 1000 || entry.dayCount >= 3) {
-      return res.status(429).json({ ok: false, error: 'Test email already sent. Try again later.' });
-    }
-    entry.lastAt = now;
-    entry.dayCount += 1;
-
-    const result = await sendAlertEmail(
-      user.rows[0].email,
-      'Flock: test SOS email',
-      '<div style="font-family:Arial,sans-serif;padding:20px;text-align:center"><h2>It works!</h2><p>Your Flock emergency alerts are set up correctly.</p></div>'
-    );
-    res.json({ ok: result.sent || false, error: result.error });
-  } catch (err) {
-    console.error('[Safety] Error:', err.message);
-    res.json({ ok: false, error: 'Failed to process request' });
-  }
-});
-
 // A type mismatch must cost an SOS its location, never the SOS. Both routes call toFixed on these,
 // which throws on a string, and on /alert that would happen after the alert row is committed, with
 // nothing sent.
