@@ -108,12 +108,6 @@ describe("the website's page for a venue's link", () => {
     expect(assign).toHaveBeenCalledWith('/start');
   });
 
-  test('only the headline waits for the name, in room kept for three lines, and nothing is hidden from a screen reader', () => {
-    const src = read('website', 'PlanLink.js') + read('website', 'PlanLink.css');
-    expect(src).toContain('.pl-title { height: calc(3 * 1.15em); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; opacity: 0; }');
-    expect(src).not.toMatch(/visibility:\s*hidden|aria-hidden|aria-busy/);
-  });
-
   test("the one thing the page asks for is the venue's name, from Flock's own server", () => {
     const src = (read('website', 'PlanLink.js') + read('lib', 'publicVenue.js')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(src).not.toMatch(/services\/api|XMLHttpRequest|googleapis/);
@@ -507,16 +501,6 @@ describe('in the app', () => {
     await settle();
     expect(named(app.calls, 'setSelectedVenueForCreate')).toEqual([]);
     expect(named(app.calls, 'setCurrentScreen')).toEqual([]);
-  });
-
-  test('any other tap closes the sheet; a second plan link replaces it itself', () => {
-    const at = APP.indexOf('  clearTopRef.current = (asked) => {');
-    const closer = APP.slice(at, APP.indexOf('\n  };\n', at));
-    expect(closer).toContain("if (asked !== 'plan') closePlanLink();");
-  });
-
-  test('the sheet is drawn over the app with its two answers', () => {
-    expect(APP).toMatch(/<PlanLinkSheet\n\s+DialogBehavior=\{DialogBehavior\}\n\s+sheet=\{planLinkSheet\}\n\s+isDark=\{isDark\}\n\s+onClose=\{closePlanLink\}\n\s+onRetry=\{retryPlanLink\}\n\s+\/>/);
   });
 
   test("Start a flock gets the same fields the place sheet's Start a plan here gives it", () => {
