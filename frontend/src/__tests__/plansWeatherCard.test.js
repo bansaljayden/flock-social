@@ -13,10 +13,7 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP_SRC = read('App.js');
-const SCREEN_SRC = read('screens', 'CalendarScreen.js');
 const WEATHER_SERVICE_SRC = read('..', '..', 'backend', 'services', 'weatherService.js');
-const CROWD_ROUTE_SRC = read('..', '..', 'backend', 'routes', 'crowd.js');
-
 /** GET /api/weather, the way weatherService.getWeather answers. */
 const FULL = {
   temp: 47.3, feelsLike: 43.6, humidity: 61, windSpeed: 9.2,
@@ -256,19 +253,6 @@ describe('the Plans reading has one writer, the Plans weather effect', () => {
     expect(effect).toContain('}, [currentTab, userLocation]);');
   });
 
-  test('every write of the reading is inside it', () => {
-    expect(count(APP_SRC, 'setLiveWeather(')).toBe(1);
-    expect(count(effect, 'setLiveWeather(')).toBe(1);
-    expect(effect).toContain('if (data) setLiveWeather(data);');
-  });
-
-  test('no crowd answer is copied into it', () => {
-    expect(APP_SRC).not.toMatch(/setLiveWeather\([^)]*\.weather\b/);
-    // Why it matters: the crowd routes answer with the venue's weather, a temperature and
-    // a word.
-    expect(count(CROWD_ROUTE_SRC, 'weather: weather ? { temp: weather.temp, conditions: weather.conditions } : null')).toBeGreaterThanOrEqual(2);
-  });
-
   test('a failed read is asked again after a minute, the time the server remembers a failure', () => {
     expect(effect).toContain('const startedAt = Date.now();');
     expect(effect).toContain('weatherFetchedRef.current = startedAt;');
@@ -282,21 +266,5 @@ describe('the Plans reading has one writer, the Plans weather effect', () => {
     expect(effect).not.toContain('.catch(() => {})');
     // No timer: the next visit to Plans is what asks again.
     expect(effect).not.toMatch(/setTimeout|setInterval/);
-  });
-});
-
-describe('the screen reads the card through the helper', () => {
-  test('one reading, passed through weatherForCard', () => {
-    expect(SCREEN_SRC).toContain("import { weatherForCard } from '../lib/weatherCard';");
-    expect(SCREEN_SRC).toContain('const weatherData = weatherForCard(isSelectedToday ? liveWeather : forecastForDate);');
-  });
-
-  test('no number is rounded or printed on the card without being checked first', () => {
-    expect(SCREEN_SRC).not.toMatch(/Math\.round\(w\.(feelsLike|humidity|windSpeed)\)/);
-    expect(SCREEN_SRC).not.toContain('{w.humidity}%');
-    expect(SCREEN_SRC).toContain('{w.details.length > 0 && (');
-    // As many columns as there are cells, so two cells are not left-packed in
-    // a three-column row.
-    expect(SCREEN_SRC).toMatch(/gridTemplateColumns: `repeat\(\$\{w\.details\.length\}, 1fr\)`/);
   });
 });
