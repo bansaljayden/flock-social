@@ -1,16 +1,21 @@
 const fs = require('fs');
 const path = require('path');
 
-const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'components', 'EventDetailOverlay.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'components', 'SearchResultsOverlay.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatDetail.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'AddFriends.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'FlockDetail.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8')
-  + fs.readFileSync(path.join(__dirname, '..', 'components', 'venue', 'ConsumerVenueCard.js'), 'utf8');
+const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+const APP = [
+  ['App.js'],
+  ['components', 'EventDetailOverlay.js'],
+  ['components', 'SearchResultsOverlay.js'],
+  ['screens', 'ChatDetail.js'],
+  ['screens', 'DmDetail.js'],
+  ['screens', 'VenueDashboard.js'],
+  ['screens', 'AddFriends.js'],
+  ['screens', 'ProfileSettings.js'],
+  ['screens', 'FlockDetail.js'],
+  ['screens', 'CreateScreen.js'],
+  ['components', 'venue', 'ConsumerVenueCard.js'],
+  ['components', 'map', 'MapLibreMapView.js'],
+].map((p) => read(...p)).join('');
 
 /** call with its arguments, paren-balanced. */
 function iconCalls(src) {
@@ -66,9 +71,18 @@ describe('the 12px icon legibility floor holds across every call in App.js', () 
     const tooSmall = sized.filter((c) => Number(c.size) < 12);
     expect(tooSmall).toEqual([]);
   });
+
+  it('no inline <svg> icon is drawn below 12px either', () => {
+    const sizes = [...APP.matchAll(/<svg[^>]*?(?:width|height)=\{?["']?(\d+)["']?\}?/g)].map((m) => Number(m[1]));
+    expect(sizes.filter((size) => size < 12)).toEqual([]);
+  });
 });
 
 describe('no hand-rolled star rating survives outside the icon system', () => {
+  it('no star character is printed as text', () => {
+    expect(APP).not.toMatch(/[★☆⭐✮✭✩]/u);
+  });
+
   it('the create-screen StarRating is the labelled system row', () => {
     const i = APP.indexOf('const StarRating = ({ rating })');
     expect(i).toBeGreaterThan(-1);
@@ -128,4 +142,15 @@ describe('the delete-account refusals are announced and take focus', () => {
     );
     expect(effect).toMatch(/\[deleteError, deleteNeedsReauth\]/);
   });
+});
+
+test('checking in is per venue, and it says so when it works', () => {
+  const app = read('App.js') + read('components', 'venue', 'ConsumerVenueCard.js');
+  expect(app).toMatch(/setCheckinDoneAt\(\(prev\) => \(\{ \.\.\.prev, \[placeId\]: ts \}\)\)/);
+  expect(app).toMatch(/const lastCheckin = lastCheckinAt\(activeVenue\.place_id\)/);
+  expect(app).toMatch(/localStorage\.getItem\('flock_checkin_' \+ placeId\)/);
+  // And storage that throws reads as "not checked in", so the button is
+  // offered rather than withheld.
+  expect(app).toMatch(/catch \(err\) \{\s*return 0;/);
+  expect(app).toContain("showToast('Checked in', 'success')");
 });
