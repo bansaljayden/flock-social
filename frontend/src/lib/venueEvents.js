@@ -1,11 +1,10 @@
-// A venue's own events, as the venue card and the owner's dashboard print them.
 import { choiceOfClock, hourGoneAt, nextHourChoice } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-// Local midnight of a 'YYYY-MM-DD' that names a real day, otherwise null.
+// Null when it does not name a real day.
 export const parseEventDay = (text) => {
   if (typeof text !== 'string') return null;
   const m = ISO_DAY.exec(text.trim());
@@ -18,12 +17,11 @@ export const parseEventDay = (text) => {
   return day;
 };
 
-// The picker's own format for a local date.
 export const localDayString = (d) => (
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 );
 
-// What the date picker offers: today on the owner's calendar through a year on.
+// Today through a year on.
 export const eventPickerBounds = (now = new Date()) => ({
   min: localDayString(now),
   max: localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365)),
@@ -32,12 +30,11 @@ export const eventPickerBounds = (now = new Date()) => ({
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const daysBetween = (from, to) => Math.round((midnight(to) - midnight(from)) / DAY_MS);
 const weekdayName = (day) => day.toLocaleDateString('en-US', { weekday: 'long' });
-// "Every Tuesday", and from when while the next one is a week off or more.
+// And from when, while the next one is a week off or more.
 const everyWeek = (day, now) => `Every ${weekdayName(day)}${daysBetween(now, day) >= 7
   ? ` from ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`;
 
-// "Today", "Tomorrow", a weekday inside the coming week, or "Sat, Nov 1". A weekly event is
-// "Every Tuesday" on any day but its own and the one before.
+// A weekly event is "Every Tuesday" on any day but its own and the one before.
 export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = false } = {}) => {
   const day = parseEventDay(text);
   if (!day) return null;
@@ -56,14 +53,13 @@ export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = 
   });
 };
 
-// "20:00" reads "8 PM", like every other time in the app.
+// "20:00" reads "8 PM".
 export const timeShown = (time) => {
   const typed = typeof time === 'string' ? time.trim() : '';
   return (/^\d{2}:\d{2}$/.test(typed) && choiceOfClock(typed)) || typed;
 };
 
-// One line for when an event is: the day as above with the owner's time after
-// it, or, for an older event with no calendar date, the words as typed.
+// An older event with no calendar date keeps the words as typed.
 export const eventWhenLine = (date, time, now = new Date(), kind) => {
   const label = eventDayLabel(date, now, kind);
   const t = timeShown(time);
@@ -71,17 +67,17 @@ export const eventWhenLine = (date, time, now = new Date(), kind) => {
   return [typeof date === 'string' ? date.trim() : '', t].filter(Boolean).join(' · ');
 };
 
-// A weekly event as its owner sees it, by its first date: never "Today".
+// By its first date: never "Today".
 export const weeklyWhenLine = (firstDate, time, now = new Date()) => {
   const day = parseEventDay(firstDate);
   if (!day) return eventWhenLine(firstDate, time, now);
   return [everyWeek(day, now), timeShown(time)].filter(Boolean).join(' · ');
 };
 
-// The day and hour a plan made from an event on a card starts with: { day: 'YYYY-MM-DD', time: '7 PM'
-// or null }, or null once there is none left to go to. A single one that began under two hours ago is
-// planned for the next full hour, and a weekly one that has begun for its next date. The server keeps
-// an event until the morning after it, so its date can be yesterday here.
+// { day, time } a plan made from an event starts with, or null once none is left to go to. A single
+// event that began under two hours ago is planned for the next full hour, a weekly one that has begun
+// for its next date. The server keeps an event until the morning after it, so its date can be
+// yesterday here.
 export const eventPlanWhen = (e, now = new Date()) => {
   const day = parseEventDay(e && e.event_date);
   if (!day) return null;
@@ -105,14 +101,12 @@ export const eventPlanWhen = (e, now = new Date()) => {
   return { day: localDayString(next), time };
 };
 
-// That day as the create form's own choices name it.
 export const planDayChoice = (key, now = new Date()) => {
   const days = daysBetween(now, parseEventDay(key));
   return days === 0 ? 'Tonight' : days === 1 ? 'Tomorrow' : key;
 };
 
-// What the owner's list says under each event, keyed by the public_status the server
-// works out by the card's own rules (GET /api/venue-dashboard/events).
+// Keyed by the public_status of GET /api/venue-dashboard/events.
 export const EVENT_STATUS_LINE = {
   shown: 'Showing on your venue page in Flock.',
   needs_date: 'Not shown: it has no calendar date. Edit it and pick one.',
