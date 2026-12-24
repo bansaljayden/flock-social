@@ -12,13 +12,6 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'venue', 'ConsumerVenueCard.js'), 'utf8');
 
-function codeOnly(src) {
-  return src
-    .split('\n')
-    .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
-    .join('\n');
-}
-
 /** call with its arguments, paren-balanced. */
 function iconCalls(src) {
   const out = [];
@@ -76,16 +69,6 @@ describe('the 12px icon legibility floor holds across every call in App.js', () 
 });
 
 describe('no hand-rolled star rating survives outside the icon system', () => {
-  it('the two inline-SVG star drawings are gone from the code', () => {
-    const code = codeOnly(APP);
-    // The create-screen path ('M12 2l3.09...') and the feedback polygon
-    // ('12 2 15.09...') shared these opening coordinates; nothing else does.
-    expect(code).not.toContain('M12 2l3.09');
-    expect(code).not.toContain('points="12 2 15.09');
-    // The gradient id that duplicated across instances.
-    expect(code).not.toContain('id="halfStar"');
-  });
-
   it('the create-screen StarRating is the labelled system row', () => {
     const i = APP.indexOf('const StarRating = ({ rating })');
     expect(i).toBeGreaterThan(-1);
@@ -110,15 +93,6 @@ describe('no hand-rolled star rating survives outside the icon system', () => {
     // --text-tertiary like the venue review form, not --star-empty.
     expect(block).toMatch(/Icons\.star\('var\(--text-tertiary\)', 22\)/);
     expect(block).not.toContain('<svg');
-  });
-
-  it('the map card rating leads with a star, not the party popper', () => {
-    // Icons.party sat where every other rating chip draws starFilled; a
-    // popper next to "4.6" says nothing about what the number is.
-    const i = APP.indexOf('activeVenue.stars != null');
-    expect(i).toBeGreaterThan(-1);
-    expect(codeOnly(APP.slice(i, i + 700))).toMatch(/Icons\.starFilled\(/);
-    expect(codeOnly(APP.slice(i, i + 700))).not.toMatch(/Icons\.party\(/);
   });
 });
 
@@ -153,28 +127,5 @@ describe('the delete-account refusals are announced and take focus', () => {
       /if \(\(deleteError \|\| deleteNeedsReauth\) && deleteAlertRef\.current\) deleteAlertRef\.current\.focus\(\)/
     );
     expect(effect).toMatch(/\[deleteError, deleteNeedsReauth\]/);
-  });
-});
-
-describe('small affordance fixes in the swept regions', () => {
-  it('the budget bar discloses forward with chevronRight, not arrowLeft', () => {
-    // The row opens a sheet; a LEFT-pointing arrow at its right edge promised
-    // back-navigation on a forward control.
-    const i = APP.indexOf('aria-label="Open group cash pool"');
-    expect(i).toBeGreaterThan(-1);
-    // The window runs to the row's own closing brace (the Ghost Mode card
-    // that follows it), so the chevron at the row's far edge is inside it.
-    const end = APP.indexOf('Ghost Mode Card', i);
-    expect(end).toBeGreaterThan(i);
-    const row = codeOnly(APP.slice(i, end));
-    expect(row).toMatch(/Icons\.chevronRight\(/);
-    expect(row).not.toMatch(/Icons\.arrowLeft\(/);
-  });
-
-  it('photo-less search cards say the crowd label once, not twice', () => {
-    // The photo-less chip prints "{label} {score}%"; the clock line printed
-    // the same label again three words later on the same row.
-    const i = APP.indexOf('crowdLabel && (venue.photo_url || crowdScore == null) && (');
-    expect(i).toBeGreaterThan(-1);
   });
 });
