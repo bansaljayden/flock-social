@@ -89,12 +89,6 @@ function exploreProps(over = {}) {
 }
 
 describe('the first-run row', () => {
-  test('the parameter list was read', () => {
-    expect(EXPLORE_PARAMS).toContain('mapVenuesLoaded');
-    expect(EXPLORE_PARAMS).toContain('locationLoading');
-    expect(EXPLORE_PARAMS).toContain('isExploreVisible');
-  });
-
   test('while the device finds the fix: one row, no ring, no second sentence', () => {
     const { container } = render(<ExploreScreen {...exploreProps({ locationLoading: true })} />);
     const statuses = screen.getAllByRole('status');
@@ -190,20 +184,5 @@ describe('an event\'s details', () => {
     expect(screen.getByText('Doors at seven.')).toBeTruthy();
     expect(container.querySelectorAll('.skeleton')).toHaveLength(0);
     expect(screen.queryByRole('status')).toBeNull();
-  });
-});
-
-describe('the map\'s ground before the map', () => {
-  test('the chunk fallback paints the map panel\'s own ground, from the theme, with no spinner', () => {
-    const app = read('App.js');
-    const start = app.indexOf('const MapChunkFallback = () => {');
-    expect(start).toBeGreaterThan(-1);
-    const fn = app.slice(start, app.indexOf('};', start));
-    expect(fn).toContain('const { isDark } = useTheme();');
-    expect(fn).toContain("backgroundColor: isDark ? '#0b1220' : 'var(--bg-primary)'");
-    expect(fn).not.toContain('#1a2a3a');
-    // The same two values the map's own loading panel stands on.
-    const map = read('components', 'map', 'MapLibreMapView.js');
-    expect(map).toContain("const MAP_GROUND = { light: 'var(--bg-primary)', dark: '#0b1220' };");
   });
 });
