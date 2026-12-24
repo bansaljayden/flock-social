@@ -58,12 +58,9 @@ describe('App.js fetches the plan-hour scores into their own cache', () => {
 });
 
 describe('the vote panel badge answers the plan question when it can', () => {
-  test('the badge prefers the event score and falls back to the map score', () => {
+  test('the badge prefers the event score, with its hour, and falls back to the map score', () => {
     expect(CHAT).toContain('const ev = eventCrowd ? eventCrowd[venue.place_id] : undefined;');
-    expect(CHAT).toContain("const score = typeof ev === 'number' ? ev : (typeof venue.crowd === 'number' ? venue.crowd : null);");
-  });
-
-  test('an event score is labeled with its hour, and a now score is not', () => {
-    expect(CHAT).toContain("{score}%{typeof ev === 'number' && eventCrowdLabel ? ` ${eventCrowdLabel}` : ''}");
+    expect(CHAT).toContain("if (typeof ev === 'number') return { score: ev, label: eventCrowdLabel };");
+    expect(CHAT).toContain("return { score: typeof venue.crowd === 'number' ? venue.crowd : null };");
   });
 });

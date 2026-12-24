@@ -2,6 +2,7 @@
 import React from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
 import { useStableFn } from '../components/chat/useStableFn';
+import { ShareVenueList, SuggestedVenues } from '../components/chat/VenueLists';
 import { highlightMatches, PhotoViewer, useConnectionState, usePhotoViewer } from '../components/chat/threadParts';
 import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, userMessage } from '../services/api';
 import { leaveFlock } from '../services/socket';
@@ -31,10 +32,9 @@ import {
   VenueCardRow,
 } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
-import { crowdChipFor } from '../lib/crowd';
 // Google's attribution for the venue lists and the plan's venue, and the
 // button that takes a list row's photo to the venue sheet that credits it.
-import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
+import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { isEstimateBill, isQuarantinedBill, owedOn, shellEstimate } from '../lib/billShares';
 import { mergeBudgetUpdate, budgetCrowdSize } from '../lib/budgetStatus';
 import { askedCount } from '../lib/planAsked';
@@ -2626,50 +2626,15 @@ export default function ChatDetail({
                   </div>
                 )}
 
-                {/* Popular chains nearby */}
-                {suggestedVenues.length > 0 && (
-                  <>
-                    {/* "Nearby" is a claim about distance and it is only true
-                        when a real coordinate produced this list. */}
-                    <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{venuesFromLabel ? `Popular in ${venuesFromLabel}` : 'Popular nearby'}</p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {suggestedVenues.map(venue => {
-                        /* The row's tap votes, so the photo has its own button
-                           to the venue's sheet, laid over it (ThumbToSheet: 12
-                           of padding and 1 of border in from the row's edge). A
-                           venue with no place id has no sheet and shows the
-                           tile instead of a Google photo. */
-                        const showPhoto = !!(venue.photo_url && venue.place_id);
-                        return (
-                          <div key={venue.id || venue.name} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
-                            <button className="hit44 glass-btn glass-secondary" onClick={(e) => { confirmClick(e); handleQuickVote(venue.name, venue.type || venue.category || 'Venue', venue.place_id); }} style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px', transition: 'opacity 0.2s', position: 'relative', overflow: 'hidden' }}>
-                              {showPhoto ? (
-                                <img src={venue.photo_url} alt="" style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', objectFit: 'cover', flexShrink: 0 }} onError={onVenuePhotoError} />
-                              ) : (
-                                <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: getCategoryColor(venue.category), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                  {Icons.mapPin('white', 14)}
-                                </div>
-                              )}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{venue.name}</p>
-                                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{venue.type || venue.category}{venue.stars ? <> · {venue.stars} {Icons.starFilled('currentColor', 12)}</> : ''}{venue.price ? ` • ${venue.price}` : ''}</p>
-                              </div>
-                              <div style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', backgroundColor: `${colors.navy}08`, color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', flexShrink: 0 }}>
-                                {Icons.vote(colors.navy, 12)} Vote
-                              </div>
-                            </button>
-                            {showPhoto && <ThumbToSheet label={`Open ${venue.name}`} onOpen={() => openListVenue(venue)} left="13px" size="36px" radius="var(--r-sm)" />}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {suggestedVenues.some((v) => v.place_id) && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '6px 2px 0' }}>
-                        <GoogleMapsMark />
-                      </div>
-                    )}
-                  </>
-                )}
+                <SuggestedVenues
+                  venues={suggestedVenues}
+                  fromLabel={venuesFromLabel}
+                  onVote={(e, venue) => { confirmClick(e); handleQuickVote(venue.name, venue.type || venue.category || 'Venue', venue.place_id); }}
+                  onOpen={openListVenue}
+                  colors={colors}
+                  getCategoryColor={getCategoryColor}
+                  onVenuePhotoError={onVenuePhotoError}
+                />
 
                 {/* A pick from here goes on the vote for the host too, beside the plan's own place. */}
                 {!voteClosed && (
@@ -2720,8 +2685,9 @@ export default function ChatDetail({
               )}
 
               <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Or select a different venue:</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {budgetFilteredVenues.length === 0 ? (
+              <ShareVenueList
+                venues={budgetFilteredVenues}
+                empty={(
                   /* With venue search down there is nothing to list, so this says why and offers
                      the venue map. No "Try again", because nothing here can reload the nearby list. */
                   <div style={{ padding: '16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', textAlign: 'center' }}>
@@ -2736,85 +2702,20 @@ export default function ChatDetail({
                       <button className="hit44 glass-btn glass-secondary" onClick={() => { leaveChatScreen(); setShowVenueShareModal(false); setPickingVenueForCreate(true); setPickingVenueForFlockId(flock.id, { suggests: true }); setCurrentTab('explore'); setCurrentScreen('main'); }} style={{ padding: '10px 20px', borderRadius: 'var(--r-md)', border: `1.5px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Search for a place</button>
                     )}
                   </div>
-                ) : budgetFilteredVenues.map(venue => (
-                  /* The row's tap shares, so the photo has its own button to
-                     the venue's sheet, laid over it (ThumbToSheet: 12 of
-                     padding and 1 of border in from the row's edge). A venue
-                     with no place id has no sheet and shows the tile instead
-                     of a Google photo. */
-                  <div key={venue.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
-                    <button className="hit44"
-                      onClick={(e) => { confirmClick(e); shareVenueToChat(selectedFlockId, venue); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        padding: '12px',
-                        borderRadius: 'var(--r-md)',
-                        border: '1px solid var(--border-default)',
-                        backgroundColor: 'var(--bg-card-solid)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        transition: 'opacity 0.2s ease',
-                        position: 'relative',
-                        overflow: 'hidden'
-                      }}
-                    >
-                      {/* Same defect as the DM share list: shareVenueToChat sends
-                          this venue's photo_url onward, and the row drew a
-                          category gradient rather than the picture it was
-                          holding. Icon tile kept as the no-photo fallback. */}
-                      {venue.photo_url && venue.place_id ? (
-                        <img
-                          src={resolveVenuePhoto(venue.photo_url)}
-                          alt=""
-                          style={{ width: '44px', height: '44px', borderRadius: 'var(--r-md)', objectFit: 'cover', flexShrink: 0 }}
-                          onError={onVenuePhotoError}
-                        />
-                      ) : (
-                        <div style={{
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: 'var(--r-md)',
-                          backgroundColor: getCategoryColor(venue.category),
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>
-                          {venue.category === 'Food' ? Icons.pizza('white', 20) : venue.category === 'Nightlife' ? Icons.cocktail('white', 20) : venue.category === 'Live Music' ? Icons.music('white', 20) : Icons.sports('white', 20)}
-                        </div>
-                      )}
-                      <div style={{ flex: 1 }}>
-                        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0 }}>{venue.name}</p>
-                        {/* Every other venue row in the file already guards it this way. */}
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{venue.type}{venue.price ? ` · ${venue.price}` : ''}</p>
-                      </div>
-                      {(() => {
-                        /* The plan's own hour first. */
-                        const ev = eventCrowd ? eventCrowd[venue.place_id] : undefined;
-                        const score = typeof ev === 'number' ? ev : (typeof venue.crowd === 'number' ? venue.crowd : null);
-                        if (score === null) return null;
-                        return <div style={{
-                          padding: '4px 10px',
-                          borderRadius: 'var(--r-md)',
-                          ...crowdChipFor(score),
-                          fontSize: 'var(--t-meta)',
-                          fontWeight: '500',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {score}%{typeof ev === 'number' && eventCrowdLabel ? ` ${eventCrowdLabel}` : ''}
-                        </div>;
-                      })()}
-                    </button>
-                    {venue.photo_url && venue.place_id && <ThumbToSheet label={`Open ${venue.name}`} onOpen={() => openListVenue(venue)} left="13px" size="44px" radius="var(--r-md)" />}
-                  </div>
-                ))}
-              </div>
-              {budgetFilteredVenues.some((v) => v.place_id) && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '6px 2px 0' }}>
-                  <GoogleMapsMark />
-                </div>
-              )}
+                )}
+                crowdOf={(venue) => {
+                  /* The plan's own hour first. */
+                  const ev = eventCrowd ? eventCrowd[venue.place_id] : undefined;
+                  if (typeof ev === 'number') return { score: ev, label: eventCrowdLabel };
+                  return { score: typeof venue.crowd === 'number' ? venue.crowd : null };
+                }}
+                onShare={(e, venue) => { confirmClick(e); shareVenueToChat(selectedFlockId, venue); }}
+                onOpen={openListVenue}
+                colors={colors}
+                getCategoryColor={getCategoryColor}
+                onVenuePhotoError={onVenuePhotoError}
+                resolveVenuePhoto={resolveVenuePhoto}
+              />
             </div>
           </div>
         )}

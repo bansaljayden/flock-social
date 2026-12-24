@@ -383,11 +383,27 @@ describe('every container of Places data off a Google map carries the mark', () 
     expect(readSrc(...rel)).toMatch(/<GoogleMapsMark\b/);
   });
 
-  test('both chat screens end each venue list on the mark, and the current venue carries it', () => {
+  test('both chat venue lists end on the mark, their photos open the sheet, and the current venue carries the mark', () => {
+    const { ShareVenueList, SuggestedVenues } = require('../components/chat/VenueLists');
+    const venues = [{ id: 1, name: 'Kome', place_id: 'p1', photo_url: '/k.jpg', crowd: 40 }];
+    const shared = {
+      venues, onOpen: jest.fn(), colors: {}, getCategoryColor: () => 'red', onVenuePhotoError: jest.fn(),
+    };
+    for (const list of [
+      React.createElement(SuggestedVenues, shared),
+      React.createElement(ShareVenueList, { ...shared, crowdOf: () => ({ score: null }), resolveVenuePhoto: (u) => u }),
+    ]) {
+      const view = render(list);
+      expect(screen.getAllByTestId('google-maps-attribution')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Open Kome' }));
+      expect(shared.onOpen).toHaveBeenLastCalledWith(venues[0]);
+      view.unmount();
+    }
     for (const rel of [['screens', 'ChatDetail.js'], ['screens', 'DmDetail.js']]) {
       const src = readSrc(...rel);
-      // The vote list, the share list and the share sheet's current venue.
-      expect(`${rel[1]}: ${(src.match(/<GoogleMapsMark\b/g) || []).length}`).toBe(`${rel[1]}: 3`);
+      expect(src).toMatch(/<SuggestedVenues\b/);
+      expect(src).toMatch(/<ShareVenueList\b/);
+      expect(`${rel[1]}: ${(src.match(/<GoogleMapsMark\b/g) || []).length}`).toBe(`${rel[1]}: 1`);
     }
   });
 
@@ -548,10 +564,6 @@ describe('every thumbnail reaches the credited sheet', () => {
     fireEvent.click(thumb);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onRow).not.toHaveBeenCalled();
-    for (const rel of [['screens', 'ChatDetail.js'], ['screens', 'DmDetail.js']]) {
-      const src = readSrc(...rel);
-      expect(`${rel[1]}: ${(src.match(/<ThumbToSheet label=\{`Open \$\{venue\.name\}`\} onOpen=\{\(\) => openListVenue\(venue\)\}/g) || []).length}`).toBe(`${rel[1]}: 2`);
-    }
   });
 
   test('the Create screen\'s pick opens its sheet with its credit, and an event\'s own image stays', () => {
