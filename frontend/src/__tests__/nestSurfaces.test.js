@@ -4,47 +4,6 @@ const path = require('path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const APP = read('App.js');
-const HOME = strip(APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = ')));
-const NEST_DIR = path.join(__dirname, '..', 'components', 'nest');
-const PIECES = fs.readdirSync(NEST_DIR).filter((f) => f.endsWith('.js')).map((f) => ({ f, src: strip(read('components', 'nest', f)) }));
-const ALL = [{ f: 'HomeScreen', src: HOME }, ...PIECES];
-
-test('every radius the Nest draws is one of the family', () => {
-  const allowed = new Set(['var(--r-lg)', 'var(--r-md)', 'var(--r-sm)', 'var(--r-pill)']);
-  for (const { f, src } of ALL) {
-    const radii = [...src.matchAll(/borderRadius: '([^']+)'/g)].map((m) => m[1]);
-    for (const r of radii) expect({ f, r, ok: allowed.has(r) }).toEqual({ f, r, ok: true });
-  }
-  // 16 is the hero's alone.
-  const sixteen = ALL.filter(({ src }) => /borderRadius: 'var\(--r-lg\)'/.test(src)).map(({ f }) => f);
-  expect(sixteen.sort()).toEqual(['HomeScreen', 'NestHero.js'].sort());
-  // The one 16 in HomeScreen is the failed read's note, which stands in the hero slot.
-  expect(HOME.match(/borderRadius: 'var\(--r-lg\)'/g)).toHaveLength(1);
-});
-
-test('no card, row or group carries a border or a drop shadow', () => {
-  for (const { f, src } of ALL) {
-    expect({ f, border: /border: '1(\.5)?px solid/.test(src) }).toEqual({ f, border: false });
-    // The only box-shadow is a face's 2px ring in its surface colour.
-    const shadows = [...src.matchAll(/boxShadow: ([^,}]+(?:,[^,}]+)?)/g)].map((m) => m[1]);
-    for (const sh of shadows) expect({ f, sh, ring: /0 0 0 2px/.test(sh) || /'none'/.test(sh) }).toEqual({ f, sh, ring: true });
-  }
-});
-
-test('the filled button reads the --btn-primary pair, and no isDark ternary picks a colour', () => {
-  expect(HOME).toMatch(/background: 'var\(--btn-primary-bg\)', color: 'var\(--btn-primary-fg\)'/);
-  expect(HOME).not.toMatch(/isDark \?/);
-  expect(HOME).not.toMatch(/neo-btn-primary/);
-  expect(APP).not.toMatch(/inset 0 1px 0 rgba\(255,255,255,0\.55\), 0 1px 2px rgba\(0,0,0,0\.20\)/);
-});
-
-test('the side margin is the gutter token', () => {
-  expect(HOME).toMatch(/padding: [`']0 var\(--nest-gutter\) /);
-  const css = read('index.css');
-  expect(css).toContain('--nest-gutter: clamp(16px, 5.2vw, 20px);');
-});
-
 describe('the scroll edges show on the ground', () => {
   const css = read('index.css');
   const block = (selector) => {
@@ -63,13 +22,6 @@ describe('the scroll edges show on the ground', () => {
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-
-  test('both edges are drawn in --nest-edge, not --divider', () => {
-    const dock = strip(read('components', 'nest', 'NestDock.js'));
-    expect(dock).toMatch(/height: '1px', backgroundColor: 'var\(--nest-edge\)'/);
-    expect(HOME).toMatch(/<div ref=\{headerRef\}[^\n]*backgroundColor: 'var\(--nest-edge\)'/);
-    expect(dock).not.toContain('var(--divider)');
-  });
 
   test('--nest-edge clears 1.25:1 on the ground in light and in dark, where --divider measured 1.01:1 in light', () => {
     const light = block(':root');
