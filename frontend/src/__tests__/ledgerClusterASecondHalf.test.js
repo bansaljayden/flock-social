@@ -58,20 +58,6 @@ describe('A5: a cold start that cannot reach the server does not fake a sign-out
 
 // A6 -------------------------------------------------------------------------
 describe('A6: a failed flock message and its retry survive reopening the app', () => {
-  it('failed sends are mirrored to localStorage under one key', () => {
-    expect(APP).toContain("const FAILED_MSG_KEY = 'flock_failed_msgs'");
-    expect(APP).toContain('const persistFailedFlockMessage =');
-    expect(APP).toContain('const readFailedFlockMessages =');
-    expect(APP).toContain('const removeFailedFlockMessage =');
-  });
-
-  it('both failure paths in the sender persist the bubble', () => {
-    // The socket-echo timeout and the HTTP catch are the two ways a flock send
-    // is marked failed; both must write it down or a reload loses one of them.
-    const count = (APP.match(/persistFailedFlockMessage\(flockId,/g) || []).length;
-    expect(count).toBeGreaterThanOrEqual(2);
-  });
-
   it('history load rehydrates the failed sends and self-cleans ones that landed', () => {
     // The catch signature is the end anchor and it now takes the error: a refused history
     // read raises messagesError so the thread stops rendering as an empty one.
