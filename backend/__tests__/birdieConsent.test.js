@@ -7,6 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen, close } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'birdie-consent-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -85,13 +86,8 @@ app.use('/api/ai', aiRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+test.before(async () => { base = await listen(server); });
+test.after(() => close(server, pool));
 
 // A fresh account per test: the turn meter has no reset hook by design.
 let nextUserId = 5000;

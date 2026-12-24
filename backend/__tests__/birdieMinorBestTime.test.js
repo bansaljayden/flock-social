@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'birdie-minor-best-time-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -220,10 +221,7 @@ app.use(express.json());
 app.use('/api/ai', aiRouter);
 const server = http.createServer(app);
 let base;
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-  base = `http://127.0.0.1:${server.address().port}`;
-  resolve();
-})));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
 const years = (n) => new Date(Date.parse('2026-11-07T00:40:00Z') - n * 365.25 * 24 * 3600 * 1000).toISOString().slice(0, 10);

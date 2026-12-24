@@ -1,6 +1,7 @@
 // Run: node --test (from backend/)
 // "What's on tonight?" (services/whatsOn.js) on a small list of its own, and through POST /api/ai/chat.
 const test = require('node:test');
+const { listen } = require('./helpers/testServer');
 const { mock } = test;
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -185,10 +186,7 @@ app.use(express.json());
 app.use('/api/ai', aiRouter);
 const server = http.createServer(app);
 let base;
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-  base = `http://127.0.0.1:${server.address().port}`;
-  resolve();
-})));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
 const answered = (i = 1) => sends[i].message[0].functionResponse.response;

@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'birdie-flock-plan-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -92,10 +93,7 @@ app.use(express.json());
 app.use('/api/ai', aiRouter);
 const server = http.createServer(app);
 let base;
-test.before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-  base = `http://127.0.0.1:${server.address().port}`;
-  resolve();
-})));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => server.close(resolve)));
 test.beforeEach(() => {
   aiRouter.__clearBirdieSearchCache();
