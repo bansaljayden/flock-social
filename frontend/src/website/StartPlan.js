@@ -444,7 +444,8 @@ export default function StartPlan() {
     const link = typeof r.body.token === 'string' ? r.body.token : '';
     if (r.status >= 200 && r.status < 300 && !r.torn && link.length >= TOKEN_MIN && link.length <= TOKEN_MAX) {
       // The guest page reads this and knows the browser as the host (website/GuestInvite.js).
-      const marked = writeStore(guestKeyFor(link), { guestToken, name: who, status: 'in', host: true });
+      const place = r.body.flock && r.body.flock.chosenVenue;
+      const marked = writeStore(guestKeyFor(link), { guestToken, name: who, status: 'in', host: true, ...(place ? { vote: place } : {}) });
       // The plan has its link, so its identity is done with: a changed form starts another plan.
       forgetIdentity();
       madeRef.current = { sentAs, link };

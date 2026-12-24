@@ -230,6 +230,87 @@ describe('the host locks a place in from the vote', () => {
   });
 });
 
+describe('a plan with one place on it', () => {
+  const ONE = [{ venue_name: 'Bolete', votes: 1 }];
+  const at = (flock = {}, over = {}) => page({ chosenVenue: 'Bolete', ...flock }, { venues: ONE, ...over });
+  const heading = (name) => screen.queryByRole('heading', { level: 2, name });
+
+  test('is at that place, with nothing to vote between', async () => {
+    mount({ '': () => reply(200, at()) });
+    await loaded();
+    expect(facts()).toMatch(/WhereBolete$/);
+    expect(heading('Where should it be?')).toBeNull();
+    expect(heading('Somewhere else?')).toBeNull();
+  });
+
+  test('whoever is in can put another up, and then there is a vote', async () => {
+    const two = [...ONE, { venue_name: 'Kome', votes: 1 }];
+    let venues = ONE;
+    asRiley();
+    mount({
+      '': () => reply(200, at({}, { venues })),
+      '/me': () => reply(200, me(false, 'Riley')),
+      '/vote': () => { venues = two; return reply(201, { venues, venueName: 'Kome' }); },
+    });
+    await loaded();
+    expect(heading('Somewhere else?')).toBeInTheDocument();
+    expect(document.querySelector('.gi-venues')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Lock in/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Suggest a place'), { target: { value: 'Kome' } });
+    button('Add').focus();
+    fireEvent.click(button('Add'));
+    await screen.findByText('Counted. You picked Kome.');
+    expect(calls.find((c) => c.route === '/vote').body).toEqual({ guestToken: RILEY, place: 'Kome' });
+    expect(heading('Somewhere else?')).toBeNull();
+    expect(heading('Where should it be?')).toBeInTheDocument();
+    expect(document.querySelectorAll('.gi-venues li')).toHaveLength(2);
+    expect(facts()).toContain('Bolete, if the vote holds');
+    expect(button('Add')).toHaveFocus();
+  });
+
+  test('an answer to it is not asked where', async () => {
+    mount({ '': () => reply(200, at()), '/rsvp': () => reply(201, { guestToken: RILEY, status: 'in' }), '/me': () => reply(200, me(false, 'Riley')) });
+    await loaded();
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.click(button("I'm in"));
+    expect(await screen.findByText("You're in. Sam can see it.")).toBeInTheDocument();
+  });
+
+  test('its host locks it in or puts another up, and changes the day alone from the form', async () => {
+    asHost({ vote: 'Bolete' });
+    mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, (flock, body) => ({ chosenVenue: body.place, status: 'confirmed' })));
+    await open();
+    expect(screen.queryByLabelText('Where')).toBeNull();
+    expect(screen.getByLabelText('Suggest a place')).toBeInTheDocument();
+    button('Lock in Bolete').focus();
+    fireEvent.click(button('Lock in Bolete'));
+    await screen.findByText(`Locked in. ${SEND_AGAIN}`);
+    expect(button('Open the vote again')).toHaveFocus();
+    expect(screen.getByLabelText('Where')).toHaveValue('Bolete');
+  });
+
+  test("its host's vote is on it again for the next week", async () => {
+    asHost({ vote: 'Bolete' });
+    const next = new Date(COMING);
+    next.setDate(next.getDate() + 7);
+    mount(served({ chosenVenue: 'Bolete', weekly: everyWeek(COMING) }, { venues: ONE }, () => ({ when: next.toISOString() })));
+    await open();
+    fireEvent.click(button('Skip this week'));
+    fireEvent.click(button('Skip it'));
+    await screen.findByText(`The next one is ${label(next)}. Everybody answers again.`);
+    expect(stored()).toMatchObject({ vote: 'Bolete', when: next.toISOString() });
+  });
+
+  test('is over with no vote left on the page', async () => {
+    asRiley();
+    mount({ '': () => reply(200, at({ status: 'cancelled' })), '/me': () => reply(200, me(false, 'Riley')) });
+    await loaded();
+    expect(facts()).toMatch(/WhereBolete$/);
+    expect(heading('Where should it be?')).toBeNull();
+    expect(heading('Somewhere else?')).toBeNull();
+  });
+});
+
 describe('a week that is off, and a plan that is', () => {
   test('a weekly plan goes to its next date, with the answer to it still theirs', async () => {
     asHost({ vote: 'Kome' });

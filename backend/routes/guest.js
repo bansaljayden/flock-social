@@ -54,7 +54,7 @@ const { isPlaceIdShaped } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
 const { validTimeZone } = require('../utils/venueZone');
 const { weeklyClock, nextWeeklyTime, OTHER_WEEK_MS } = require('../utils/webPlanWeekly');
-const { lockPlace, unlockPlace, moveTime, toOtherWeek } = require('../utils/webPlanChange');
+const { voteForOwnPlace, lockPlace, unlockPlace, moveTime, toOtherWeek } = require('../utils/webPlanChange');
 const { planCalendar } = require('../utils/planCalendar');
 
 const router = express.Router();
@@ -137,8 +137,11 @@ const NEW_GUESTS_PER_IP_PER_FLOCK = 30;
 const NEW_GUEST_WINDOW_MS = 60 * 60 * 1000;
 const NEW_GUEST_MAX_KEYS = 5000;
 
-// The guest-rsvps ledger cap per flock.
+// The most guest answers one plan holds. A plan started on the website has no member list beside
+// them, and a club's weekly one keeps four weeks of names.
 const GUEST_ROWS_CAP = 50;
+const WEB_PLAN_ROWS_CAP = 200;
+const rowsCapOf = (link) => (link.from_web === true ? WEB_PLAN_ROWS_CAP : GUEST_ROWS_CAP);
 
 const newGuestCounter = createGuestCounter({
   name: 'guest-identity',
@@ -290,6 +293,7 @@ async function resolveLink(token) {
             f.venue_id, f.status, f.creator_id,
             COALESCE(u.name, hg.name, '') AS host_name,
             (f.creator_id IS NULL) AS unclaimed, hg.id AS host_guest_id,
+            (f.web_ip_hash IS NOT NULL) AS from_web,
             f.budget_enabled, f.budget_context, f.budget_locked,
             f.reconfirm_opened_at, f.web_weekly_zone,
             (f.event_time AT TIME ZONE 'UTC') AS event_at
@@ -376,7 +380,8 @@ async function withDeals(tallies, pickId = null) {
   };
 }
 
-// The roster — who is going, who is not, and who has not answered.
+// The roster — who is going, who is not, and who has not answered. A plan started on the website
+// lists everybody it holds: its host has no other place to see them.
 const ROSTER_LIMIT = 60;
 
 // The same reduction `host` uses, in one place, with a length cap so a 60-char
@@ -398,7 +403,7 @@ function toldApart(rows) {
 }
 
 // hostGuestId is the guest row that started a plan no account has kept yet, or null.
-async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId = null) {
+async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId = null, limit = ROSTER_LIMIT) {
   const [members, guests] = await Promise.all([
     // flock_members.status is invited | accepted | declined (CHECK constraint, migration
     // 000).
@@ -411,7 +416,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
          AND NOT (fm.user_id = ANY($3::int[]))
        ORDER BY CASE fm.status WHEN 'accepted' THEN 0 WHEN 'invited' THEN 1 ELSE 2 END, fm.id
        LIMIT $2`,
-      [flockId, ROSTER_LIMIT, Array.isArray(hiddenIds) ? hiddenIds : []]
+      [flockId, limit, Array.isArray(hiddenIds) ? hiddenIds : []]
     ),
     pool.query(
       `SELECT name, status, reconfirmed_at, id
@@ -419,7 +424,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
        WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false
        ORDER BY CASE status WHEN 'in' THEN 0 WHEN 'out' THEN 1 ELSE 2 END, id
        LIMIT $2`,
-      [flockId, ROSTER_LIMIT]
+      [flockId, limit]
     ),
   ]);
 
@@ -446,7 +451,7 @@ async function rosterFor(flockId, openedAt = null, hiddenIds = [], hostGuestId =
   // Yes first, then no, then silent, so the page's most useful line is its first one.
   const RANK = { in: 0, out: 1, none: 2 };
   rows.sort((a, b) => RANK[a.rsvp] - RANK[b.rsvp]);
-  return toldApart(rows.slice(0, ROSTER_LIMIT));
+  return toldApart(rows.slice(0, limit));
 }
 
 // Tell the members a guest answered the link.
@@ -759,6 +764,8 @@ router.post('/',
           );
           if (places.length > 1) {
             await putUpHostPlaces((q, p) => client.query(q, p), plan.rows[0].id, hostRow.rows[0].id, places);
+          } else if (pinned) {
+            await voteForOwnPlace((q, p) => client.query(q, p), plan.rows[0].id);
           }
           const minted = await client.query(
             `INSERT INTO flock_invite_links (token, flock_id, expires_at)
@@ -839,7 +846,8 @@ router.get('/:token',
           [link.flock_id]
         ),
         rosterFor(link.flock_id, link.reconfirm_opened_at || null, hiddenIds,
-          link.unclaimed === true ? link.host_guest_id : null),
+          link.unclaimed === true ? link.host_guest_id : null,
+          link.from_web === true ? WEB_PLAN_ROWS_CAP : ROSTER_LIMIT),
         guestBudgetSummary(link),
         // Only asked once a window has been opened; a plan that has never
         // had one costs nothing here.
@@ -871,7 +879,7 @@ router.get('/:token',
         full: going.rows[0].members >= LINK_JOIN_MEMBER_CAP,
         // Counts every row, hidden included, because that is what the RSVP door counts. One who has
         // not answered for this date yet has a row to answer on.
-        guestsFull: going.rows[0].guest_rows >= GUEST_ROWS_CAP,
+        guestsFull: going.rows[0].guest_rows >= rowsCapOf(link),
         // Who those people are, and what each of them said.
         people: reconfirm && reconfirm.open ? people : people.map((p) => ({ ...p, reconfirmed: false })),
         venues,
@@ -1078,11 +1086,13 @@ router.post('/:token/rsvp',
           again = (await client.query(ANSWER_AGAIN_SQL,
             [link.flock_id, name, status, pageToken, normalizeGuestName(name)])).rows[0] || null;
         }
-        if (!again && count.rows[0].n >= GUEST_ROWS_CAP) {
+        if (!again && count.rows[0].n >= rowsCapOf(link)) {
           await client.query('ROLLBACK');
           // A 429 tells the guest to wait, and waiting never helps.
           return res.status(409).json({
-            error: 'This plan already has as many guests as it can take. Ask whoever sent the link to add you in the app.',
+            error: link.unclaimed === true
+              ? 'This plan already has as many answers as it can take.'
+              : 'This plan already has as many guests as it can take. Ask whoever sent the link to add you in the app.',
             guestCapReached: true,
           });
         }

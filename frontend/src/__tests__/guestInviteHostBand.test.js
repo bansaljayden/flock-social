@@ -230,16 +230,20 @@ describe('the roster of a plan nobody has kept', () => {
     row.querySelector('.gi-who-kind') ? row.querySelector('.gi-who-kind').textContent : null,
   ]);
 
-  test('the row of whoever started it reads Host, and a friend who answered reads Guest', async () => {
+  test('the row of whoever started it reads Host, and nobody else is marked', async () => {
     const people = [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: true }, { name: 'Riley', rsvp: 'in', kind: 'guest' }];
     mount({ '': () => reply(200, { ...WEB_PLAN, going: 2, people }) });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
-    expect(kinds()).toEqual([['Sam', 'Host'], ['Riley', 'Guest']]);
+    expect(kinds()).toEqual([['Sam', 'Host'], ['Riley', null]]);
   });
 
-  test('only the server\'s own true marks a row: a page from a server that says nothing reads Guest', async () => {
+  test('only the server\'s own true marks the host, and a guest is marked beside members', async () => {
     const people = [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: 'yes' }, { name: 'Maya', rsvp: 'in', kind: 'member' }];
-    mount({ '': () => reply(200, { ...WEB_PLAN, going: 2, people }) });
+    const { unmount } = mount({ '': () => reply(200, { ...WEB_PLAN, going: 2, people }) });
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    expect(kinds()).toEqual([['Sam', null], ['Maya', null]]);
+    unmount();
+    mount({ '': () => reply(200, { ...WEB_PLAN, unclaimed: false, going: 2, people }) });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     expect(kinds()).toEqual([['Sam', 'Guest'], ['Maya', null]]);
   });
