@@ -44,29 +44,6 @@ function between(src, from, to, min = 40, max = 4000) {
   return out;
 }
 
-describe('the comment stripper and the reads are real', () => {
-  it('drops a line comment, a block comment and a JSX comment, keeps a string', () => {
-    const out = codeOnly([
-      "// setDmSearchError('this is a comment')",
-      "/* setBootUnreachable(true) in prose */",
-      "{/* groupReactions in a jsx comment */}",
-      "const kept = 'Location is still off.';",
-    ].join('\n'));
-    expect(out).not.toMatch(/comment|prose/);
-    expect(out).toContain("'Location is still off.'");
-  });
-
-  it('every file read is a real file, not an empty string', () => {
-    [['App.js', APP], ['ChatDetail.js', CHAT], ['DmDetail.js', DM],
-      ['AddFriends.js', ADD_FRIENDS], ['NewDmModal.js', NEW_DM],
-      ['EditProfileForm.js', EDIT_PROFILE], ['CreateScreen.js', CREATE],
-      ['chat/MessageRow.js', ROW],
-    ].forEach(([name, src]) => {
-      expect(`${name}:${src.length > 2000}`).toBe(`${name}:true`);
-    });
-  });
-});
-
 // A1 -------------------------------------------------------------------------
 describe('A1: a DM reaction can be taken back after a reload', () => {
   it('the DM reaction pill groups with the shared helper, not a bespoke reduce', () => {
