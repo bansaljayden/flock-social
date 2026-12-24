@@ -1,13 +1,10 @@
-/** Three rules every caller keeps. */
 import React from 'react';
 import { isNativeShell } from '../../lib/nativeShell';
 
 const px = (v) => (typeof v === 'number' ? `${v}px` : v);
 
-/** A bar: a line of text, a pill, a button. Every other part is one of these. */
 export function SkeletonBar({ width = '100%', height = 12, radius = 4, dark = false, style }) {
-  // A span drawn as a block, so a bar is valid inside a heading or a button as
-  // well as inside a div.
+  // A span, so a bar is valid inside a heading or a button.
   return (
     <span
       aria-hidden="true"
@@ -25,17 +22,14 @@ export function SkeletonBar({ width = '100%', height = 12, radius = 4, dark = fa
   );
 }
 
-/** A face, or a round control. */
 export function SkeletonCircle({ size = 40, dark = false, style }) {
   return <SkeletonBar width={size} height={size} radius="50%" dark={dark} style={style} />;
 }
 
-/** A card-sized area: a photo, a control strip, a whole button. */
 export function SkeletonBlock({ width = '100%', height = 64, radius = 'var(--r-md)', dark = false, style }) {
   return <SkeletonBar width={width} height={height} radius={radius} dark={dark} style={style} />;
 }
 
-/** A list row: a face, its lines of text, optional pills at the end. */
 export function SkeletonRow({
   thumb = 44,
   lines = ['60%', '40%'],
@@ -77,7 +71,6 @@ export function SkeletonRow({
   );
 }
 
-/** The spoken half of a skeleton. */
 export function SkeletonStatus({ label = 'Loading', children, style }) {
   return (
     <>
@@ -87,16 +80,14 @@ export function SkeletonStatus({ label = 'Loading', children, style }) {
   );
 }
 
-/** One plan card on the Nest's Coming up list (components/nest/NestComingUp.js). */
+/** components/nest/NestComingUp.js. */
 export function FlockCardSkeleton() {
   return (
     <div aria-hidden="true" style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-        {/* The name, a --t-title line in the display face. */}
         <SkeletonBar width="55%" height={19} radius="var(--r-xs)" style={{ margin: '2px 0' }} />
         <SkeletonBar width={72} height={24} radius="var(--r-pill)" />
       </div>
-      {/* When and where, a --t-label line. */}
       <SkeletonBar width="50%" height={13} style={{ margin: '6px 0 0' }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '14px' }}>
         <div style={{ display: 'flex', flexShrink: 0 }}>
@@ -110,15 +101,13 @@ export function FlockCardSkeleton() {
   );
 }
 
-/** One row of Past flocks (screens/PastFlocksScreen.js). */
+/** screens/PastFlocksScreen.js. */
 export function PastFlockSkeleton() {
   return (
     <div aria-hidden="true" style={{ padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', boxShadow: 'var(--card-shadow-sm)', overflow: 'hidden', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '8px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* The name, a --t-title line (19px on 1.2). */}
           <SkeletonBar width="55%" height={18} radius="var(--r-xs)" style={{ margin: '2px 0 3px' }} />
-          {/* The venue, a --t-meta line 3px under it. */}
           <SkeletonBar width="40%" height={12} style={{ margin: '5px 0 2px' }} />
         </div>
         <SkeletonBar width={84} height={20} radius="var(--r-pill)" />
@@ -138,7 +127,6 @@ export function PastFlockSkeleton() {
   );
 }
 
-/** In dark mode the tone is the one the hero already stepped up from. */
 const NEST_HERO_SKELETON = { background: 'var(--nest-hero-skel)' };
 
 function NestRowSkeleton({ first }) {
@@ -173,10 +161,8 @@ export function PastFlocksSkeleton() {
   );
 }
 
-/**
- * The plan screen's Going row (screens/FlockDetail.js, the roster map): a 44px face over
- * a first name, 54px wide and 12px apart.
- */
+/** The Going row in screens/FlockDetail.js: a 44px face over a first name, 54px wide and 12px
+ *  apart. */
 export function RosterSkeleton({ label = 'Loading who is going' }) {
   return (
     <SkeletonStatus label={label} style={{ display: 'flex', gap: '12px', paddingBottom: '4px', overflow: 'hidden' }}>
@@ -211,8 +197,7 @@ export function EventCardSkeleton() {
   );
 }
 
-// The app's own answer to "is this a phone" (App.js isFullBleedNow): inside the native
-// shell, or a window no wider than one.
+// The app's own answer (App.js isFullBleedNow).
 const phoneSized = () => {
   try {
     if (isNativeShell()) return true;
@@ -226,7 +211,7 @@ const themeIsDark = () => {
   try { return document.documentElement.getAttribute('data-theme') === 'dark'; } catch { return false; }
 };
 
-/** WHERE a cold start's first screen sits, for NestSkeleton and VenueBootSkeleton. */
+/** Where a cold start's first screen sits. */
 function BootFrame({ mark, label, top, children }) {
   const fullBleed = phoneSized();
   const named = { [`data-${mark}-skeleton`]: fullBleed ? 'phone' : 'frame' };
@@ -234,8 +219,7 @@ function BootFrame({ mark, label, top, children }) {
     return (
       <div {...named} style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)' }}>
         <p className="sr-only" role="status">{label}</p>
-        {/* The screen's column, one level down so it can carry aria-busy
-            without the line: it fills the root as the screen's parts did. */}
+        {/* One level down so it can carry aria-busy without the line. */}
         <div aria-busy="true" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ height: 'var(--safe-top)', backgroundColor: top, flexShrink: 0 }} />
           {children}
@@ -246,8 +230,7 @@ function BootFrame({ mark, label, top, children }) {
   return (
     <div {...named} style={{ position: 'fixed', inset: 0, overflow: 'auto', backgroundColor: '#1a1a2e', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'calc(20px + var(--notice-h, 0px)) 20px 20px', boxSizing: 'border-box' }}>
       <p className="sr-only" role="status">{label}</p>
-      {/* The window less the padding, as App.js sizes its frame (makeStyles,
-          phoneContainer), so the frame fits and does not move when the app arrives. */}
+      {/* As App.js sizes its frame (phoneContainer), so nothing moves when the app arrives. */}
       <div aria-busy="true" style={{
         width: '375px',
         maxWidth: '375px',
@@ -281,7 +264,6 @@ export function NestSkeleton() {
       <div aria-hidden="true" style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)', padding: '0 16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '14px 0 18px', flexShrink: 0 }}>
           <div>
-            {/* The day line at --t-label, then the title at --t-title. */}
             <SkeletonBar width={104} height={13} style={{ margin: '2px 0' }} />
             <SkeletonBar width={128} height={19} radius="var(--r-xs)" style={{ marginTop: '6px' }} />
           </div>
@@ -312,12 +294,11 @@ export function NestSkeleton() {
   );
 }
 
-// The navy the venue dashboard's header paints, per theme: colorsLight.navyBg and
-// colorsDark.navyBg in App.js (skeletonScreens.test.js holds the copies together).
+// colorsLight.navyBg and colorsDark.navyBg in App.js (skeletonScreens.test.js holds the copies
+// together).
 const HEADER_NAVY = { light: '#1e293b', dark: '#1e3a5c' };
 const headerNavy = () => (themeIsDark() ? HEADER_NAVY.dark : HEADER_NAVY.light);
 
-/** No numbers, because it has none. */
 function VenueDashboardShapes({ navyBg }) {
   return (
     <>
@@ -348,7 +329,7 @@ function VenueDashboardShapes({ navyBg }) {
   );
 }
 
-/** `colors` is the app's live palette, so the header follows the theme. */
+/** `colors` is the app's live palette. */
 export function VenueDashboardSkeleton({ colors }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
@@ -360,10 +341,7 @@ export function VenueDashboardSkeleton({ colors }) {
   );
 }
 
-/**
- * In BootFrame like NestSkeleton, with the safe-top strip in the header's navy, as the
- * app paints it over the dashboard.
- */
+/** The safe-top strip is in the header's navy, as the app paints it. */
 export function VenueBootSkeleton() {
   const navyBg = headerNavy();
   return (
@@ -375,7 +353,6 @@ export function VenueBootSkeleton() {
   );
 }
 
-/** No shapes, because none would be honest. */
 export function BootGround() {
   const fullBleed = phoneSized();
   return (
@@ -385,7 +362,7 @@ export function BootGround() {
   );
 }
 
-/** /checkin/<id> NfcCheckinView, #0f172a edge to edge. */
+/** /checkin/<id> is #0f172a edge to edge. */
 export function SessionBootSkeleton({ pathname = '', search = '', savedMode = null }) {
   if (/^\/checkin\/[^/?#]+/.test(pathname)) {
     return (
