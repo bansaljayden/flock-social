@@ -19,7 +19,6 @@ delete process.env.GUEST_VOTES_FULL;
 let pool;
 let migrate;
 let signUserToken;
-let registerHandlers;
 let venues;
 let options;
 let seq = 0;
@@ -34,7 +33,6 @@ test.before(async () => {
   await migrate(pool);
 
   ({ signUserToken } = require('../middleware/auth'));
-  ({ registerHandlers } = require('../sockets/handlers'));
   venues = require('../routes/venues');
   options = require('../utils/venueOptions');
 
@@ -118,25 +116,6 @@ const recorded = async (flockId) => (await pool.query(
   'SELECT venue_name FROM flock_venue_options WHERE flock_id = $1 ORDER BY created_at, id', [flockId]
 )).rows.map((r) => r.venue_name);
 
-function socketFor(user) {
-  seq += 1;
-  const handlers = new Map();
-  const sent = [];
-  registerHandlers(io, {
-    id: `venue-options-${seq}`,
-    user: { id: user.id, name: user.name, role: 'user' },
-    rooms: new Set(),
-    data: {},
-    handshake: { auth: {}, headers: {} },
-    on(event, fn) { handlers.set(event, fn); },
-    join() {},
-    leave() {},
-    emit(event, payload) { sent.push({ event, payload }); },
-    to() { const op = { except() { return op; }, emit() {} }; return op; },
-  });
-  return { fire: (event, data) => handlers.get(event)(data), sent };
-}
-
 test('a host puts three places up one after another and all three are on every list', async () => {
   const [host, friend] = [await mkUser('Hana'), await mkUser('Fox')];
   const { flockId, link } = await mkPlan(host, [friend]);
@@ -159,28 +138,6 @@ test('a host puts three places up one after another and all three are on every l
 
   const held = await pool.query('SELECT venue_name FROM venue_votes WHERE flock_id = $1', [flockId]);
   assert.deepEqual(held.rows, [{ venue_name: 'Corvid' }], 'one vote a person');
-});
-
-test('places put up over the socket stay too, and a refused name is never recorded', async () => {
-  const [host, friend] = [await mkUser('Hana'), await mkUser('Fox')];
-  const { flockId, link } = await mkPlan(host, [friend]);
-  const socket = socketFor(host);
-  emits.length = 0;
-  for (const place of ['Kome', 'Bolete', 'Corvid']) {
-    await socket.fire('vote_venue', { flockId, venue_name: place, venue_id: idOf(place) });
-  }
-  const all = [['Corvid', 1], ['Kome', 0], ['Bolete', 0]];
-  const own = socket.sent.filter((e) => e.event === 'new_vote');
-  assert.deepEqual(counts(own[own.length - 1].payload.votes), all);
-  const heard = emits.filter((e) => e.room === `user:${friend.id}` && e.event === 'new_vote');
-  assert.deepEqual(counts(heard[heard.length - 1].payload.votes), all);
-  assert.deepEqual(await guestList(link), all);
-
-  await socket.fire('vote_venue', { flockId, venue_name: 'Fuck This Bar' });
-  assert.equal(socket.sent[socket.sent.length - 1].event, 'error');
-  const r = await call('POST', `/api/flocks/${flockId}/vote`, { token: host.token, body: { venue_name: 'Fuck This Bar' } });
-  assert.equal(r.status, 400);
-  assert.deepEqual(await recorded(flockId), ['Kome', 'Bolete', 'Corvid']);
 });
 
 test('a guest on the link picks a place nobody votes for, and a vote alone never adds one', async () => {

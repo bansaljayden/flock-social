@@ -127,7 +127,6 @@ pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), rel
 
 const venuesRouter = require('../routes/venues');
 const { tailorVotes, voteDealsFor } = venuesRouter;
-const { registerHandlers, __resetRateLimiters } = require('../sockets/handlers');
 
 // Every room an event was addressed to.
 function fakeIo() {
@@ -227,37 +226,4 @@ test('a deals read that fails costs the options their deals, never the vote', as
   assert.ok(g.body.votes.every((o) => !('deal' in o)));
 });
 
-test('vote_venue: the voter and every member are sent their own view of each option\'s deal', async () => {
-  __resetRateLimiters();
-  const sockIo = fakeIo();
-  const emitted = [];
-  const handlers = new Map();
-  const socket = {
-    id: 's-milo',
-    user: { id: MILO.id, name: MILO.name },
-    rooms: new Set(),
-    handshake: null,
-    on(event, h) { handlers.set(event, h); },
-    join(room) { socket.rooms.add(room); },
-    leave(room) { socket.rooms.delete(room); },
-    emit(event, payload) { emitted.push({ target: 'self', event, payload }); },
-    to(room) { const op = { except() { return op; }, emit(event, payload) { emitted.push({ target: room, event, payload }); } }; return op; },
-    disconnect() {},
-  };
-  registerHandlers(sockIo, socket);
-  emitted.length = 0;
-  calls = [];
 
-  await handlers.get('vote_venue')({ flockId: FLOCK, venue_name: 'Taqueria', venue_id: TAQ });
-
-  const self = emitted.find((e) => e.target === 'self' && e.event === 'new_vote');
-  assert.ok(self, `no new_vote to the voter: ${JSON.stringify(emitted.map((e) => e.event))}`);
-  assert.deepStrictEqual(dealsByName(self.payload.votes), { Taqueria: CHURROS, 'Quiet Cafe': 'none' }, 'the 16-year-old voter');
-  const forAda = sockIo.emitted.find((e) => e.room === `user:${ADA.id}`);
-  const forNico = sockIo.emitted.find((e) => e.room === `user:${NICO.id}`);
-  assert.deepStrictEqual(dealsByName(forAda.payload.votes), { Taqueria: BASKET, 'Quiet Cafe': 'none' });
-  assert.deepStrictEqual(dealsByName(forNico.payload.votes), { Taqueria: CHURROS, 'Quiet Cafe': 'none' });
-  assert.strictEqual(sockIo.emitted.some((e) => e.room === `user:${MILO.id}`), false, 'the voter hears it on their own socket, once');
-  assert.strictEqual(calls.filter((c) => /FROM venue_promotions p/.test(c.sql)).length, 1);
-  assert.strictEqual(calls.filter((c) => /FROM users WHERE id = ANY/.test(c.sql)).length, 1);
-});

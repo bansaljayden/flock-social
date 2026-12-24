@@ -24,7 +24,6 @@ let signUserToken;
 let guestRsvp;
 let venues;
 let birdiePlan;
-let registerHandlers;
 let seq = 0;
 
 // Every socket event the routes send, by room.
@@ -46,7 +45,6 @@ test.before(async () => {
   guestRsvp = require('../utils/guestRsvp');
   venues = require('../routes/venues');
   birdiePlan = require('../services/birdiePlan');
-  ({ registerHandlers } = require('../sockets/handlers'));
 
   const app = express();
   app.set('trust proxy', 1);
@@ -156,27 +154,6 @@ const sentVotes = (flockId) => Object.fromEntries(emits
   .filter((e) => e.event === 'new_vote' && Number(e.payload.flockId) === Number(flockId))
   .map((e) => [e.room, counts(e.payload.votes)]));
 
-// A connected socket for `user`, driven through the real handlers.
-function socketFor(user) {
-  seq += 1;
-  const got = [];
-  const handlers = new Map();
-  const socket = {
-    id: `guest-votes-full-socket-${seq}`,
-    user: { id: user.id, name: user.name },
-    rooms: new Set(),
-    handshake: null,
-    disconnected: false,
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { socket.rooms.add(room); },
-    leave(room) { socket.rooms.delete(room); },
-    emit(event, payload) { got.push({ event, payload }); },
-    to() { const op = { except() { return op; }, emit() {} }; return op; },
-  };
-  registerHandlers(io, socket);
-  return { fire: (event, data) => handlers.get(event)(data), got };
-}
-
 // The pitched plan: its host voted Kome, and three guests who are coming voted Ramen. A guest who
 // is out and one a moderator hid voted Ramen too, and count in neither mode.
 async function pitchedPlan(label, { status = 'planning' } = {}) {
@@ -257,17 +234,17 @@ for (const [mode, value, want] of [
   ['off', OFF, {
     link: [['Kome', 1], ['Ramen', 1]],
     afterGuest: [['Kome', 1, 0], ['Ramen', 1, 3]],
-    afterSocket: [['Ramen', 3, 3], ['Kome', 1, 0]],
+    afterVote: [['Ramen', 3, 3], ['Kome', 1, 0]],
     afterRest: [['Kome', 2, 0], ['Ramen', 2, 3]],
   }],
   ['on', ON, {
     link: [['Ramen', 3], ['Kome', 1]],
     afterGuest: [['Ramen', 3, 3], ['Kome', 1, 0]],
-    afterSocket: [['Ramen', 4, 3], ['Kome', 1, 0]],
+    afterVote: [['Ramen', 4, 3], ['Kome', 1, 0]],
     afterRest: [['Ramen', 3, 3], ['Kome', 2, 0]],
   }],
 ]) {
-  test(`${mode}: a guest's vote, a socket vote and an app vote each answer and tell the members one tally`, async () => {
+  test(`${mode}: a guest's vote and an app vote each answer and tell the members one tally`, async () => {
     await withSwitch(value, async () => {
       const host = await mkUser(`Host Sent ${mode}`);
       const bo = await mkUser(`Bo Sent ${mode}`);
@@ -286,16 +263,13 @@ for (const [mode, value, want] of [
       assert.deepEqual(guestVoted.body.venues.map((v) => [v.venue_name, v.votes]), want.link);
       assert.deepEqual(sentVotes(flockId), { [`user:${host.id}`]: want.afterGuest, [`user:${bo.id}`]: want.afterGuest });
 
-      // Bo votes Ramen over the socket.
+      // Bo votes Ramen in the app.
       emits.length = 0;
-      const boSocket = socketFor(bo);
-      await boSocket.fire('vote_venue', { flockId, venue_name: 'Ramen' });
-      const own = boSocket.got.filter((e) => e.event === 'new_vote');
-      assert.equal(own.length, 1, JSON.stringify(boSocket.got));
-      assert.deepEqual(counts(own[0].payload.votes), want.afterSocket);
-      assert.deepEqual(sentVotes(flockId), { [`user:${host.id}`]: want.afterSocket });
+      const voted = await call('POST', `/api/flocks/${flockId}/vote`, { token: bo.token, body: { venue_name: 'Ramen' } });
+      assert.deepEqual(counts(voted.body.votes), want.afterVote);
+      assert.deepEqual(sentVotes(flockId), { [`user:${host.id}`]: want.afterVote });
 
-      // Bo moves to Kome in the app.
+      // Then moves to Kome.
       emits.length = 0;
       const moved = await call('POST', `/api/flocks/${flockId}/vote`, { token: bo.token, body: { venue_name: 'Kome' } });
       assert.ok(moved.status === 200 || moved.status === 201, moved.text);

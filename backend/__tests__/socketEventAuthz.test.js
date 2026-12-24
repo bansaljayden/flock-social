@@ -183,7 +183,7 @@ test('a member image send is billed exactly once, strictly after membership is c
 
 // --- 2. revoked membership mid-session: emit handlers re-read the database --
 
-test('a socket still sitting in the room cannot send, vote, type or share location once its membership row is gone', async () => {
+test('a socket still sitting in the room cannot send, type or share location once its membership row is gone', async () => {
   __resetRateLimiters();
   let memberRows = [{ id: 1 }];
   const calls = [];
@@ -206,10 +206,6 @@ test('a socket still sitting in the room cannot send, vote, type or share locati
     await fire(s, 'send_message', { flockId: 4102, message_text: 'still here?' });
     assert.deepStrictEqual(errorsOf(s).slice(-1), ["You're no longer in this plan."]);
     assert.ok(!calls.some((c) => /INSERT INTO messages/.test(c.text)));
-
-    await fire(s, 'vote_venue', { flockId: 4102, venue_name: 'Bar' });
-    assert.deepStrictEqual(errorsOf(s).slice(-1), ["You're no longer in this plan."]);
-    assert.ok(!calls.some((c) => /INSERT INTO venue_votes/.test(c.text)));
 
     await fire(s, 'typing', 4102);
     await fire(s, 'update_location', { flockId: 4102, lat: 1, lng: 2 });
@@ -488,125 +484,6 @@ test('update_location refuses coordinates that are not coordinates', async () =>
     assert.strictEqual(io.emitted.filter((e) => e.event === 'location_update').length, 0);
     assert.strictEqual(calls.length, 0, 'bad coordinates are refused before the membership query');
   } finally { restore(); }
-});
-
-test('vote_venue uses the REST closure reasons for completed and cancelled flocks', async () => {
-  __resetRateLimiters();
-  let status = 'completed';
-  const calls = [];
-  const restore = mockPool([
-    [MEMBERSHIP, [{ id: 1 }]],
-    [/SELECT status FROM flocks WHERE id = \$1/, () => [{ status }]],
-  ], calls);
-  try {
-    const cases = [
-      ['completed', 'This plan is finished, so its venue vote is closed'],
-      ['cancelled', 'This plan was cancelled, so its venue vote is closed'],
-    ];
-    for (const [nextStatus, message] of cases) {
-      status = nextStatus;
-      const s = fakeSocket(`vote-${nextStatus}`, { id: 210, name: 'Member' });
-      registerHandlers(fakeIo(), s);
-
-      await fire(s, 'vote_venue', { flockId: 4102, venue_name: 'Bar' });
-
-      assert.deepStrictEqual(errorsOf(s), [message]);
-    }
-    assert.strictEqual(calls.filter((c) => /SELECT status FROM flocks/.test(c.text)).length, 2);
-    assert.ok(!calls.some((c) => /INSERT INTO venue_votes/.test(c.text)),
-      'closed voting must be refused before the transaction starts');
-  } finally { restore(); }
-});
-
-test('vote_venue: a plan cancelled between the closure check and the write records nothing', async () => {
-  __resetRateLimiters();
-  let reads = 0;
-  const calls = [];
-  const restore = mockPool([
-    [MEMBERSHIP, [{ id: 1 }]],
-    // Open on the check before the transaction; cancelled by the time the write reads it
-    // back.
-    [/SELECT status FROM flocks WHERE id = \$1/, () => [{ status: reads++ === 0 ? 'planning' : 'cancelled' }]],
-    // The plan's row, locked after flockvote: and before any vote row
-    // (routes/venues.js VOTE_WRITE_LOCK_SQL). A cancel does not remove it.
-    [/SELECT id FROM flocks WHERE id = \$1 FOR SHARE/, [{ id: 4102 }]],
-    [/DELETE FROM venue_votes/, []],
-    [/INSERT INTO venue_votes/, [], 0],
-  ], calls);
-  // The vote runs on a checked-out client (advisory lock), which mockPool
-  // does not cover; BEGIN, the lock and ROLLBACK are answered here.
-  const realConnect = pool.connect;
-  const txn = [];
-  pool.connect = async () => ({
-    query: (text, params) => {
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK|SELECT pg_advisory)/i.test(text)) {
-        txn.push(text.trim().split(/\s+/)[0].toUpperCase());
-        return Promise.resolve({ rows: [] });
-      }
-      return pool.query(text, params);
-    },
-    release: () => {},
-  });
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('race-vote', { id: 211, name: 'Member' }, io);
-    registerHandlers(io, s);
-
-    await fire(s, 'vote_venue', { flockId: 4102, venue_name: 'Bar' });
-
-    assert.deepStrictEqual(errorsOf(s), ['This plan was cancelled, so its venue vote is closed']);
-    assert.ok(txn.includes('ROLLBACK'), 'a write that did not land must be rolled back');
-    assert.ok(!txn.includes('COMMIT'), 'and never committed');
-    const insert = calls.find((c) => /INSERT INTO venue_votes/.test(c.text));
-    assert.ok(insert, 'the write is what decides, so it must run');
-    assert.match(insert.text, /WHERE EXISTS \(SELECT 1 FROM flocks WHERE id = \$1::int AND status NOT IN \('completed', 'cancelled', 'confirmed', 'locked'\)\)/);
-    assert.strictEqual(io.emitted.filter((e) => e.event === 'new_vote').length, 0,
-      'a vote that was not recorded must not be announced');
-    assert.ok(!calls.some((c) => /FROM venue_votes vv/.test(c.text)), 'no tally is read for a refused vote');
-  } finally { pool.connect = realConnect; restore(); }
-});
-
-test('vote_venue: a write that lands nothing on a plan the re-read still calls open is rolled back, not committed', async () => {
-  __resetRateLimiters();
-  const calls = [];
-  const restore = mockPool([
-    [MEMBERSHIP, [{ id: 1 }]],
-    // Nothing explains it, so the transaction is rolled back and the caller is asked to
-    // try again.
-    [/SELECT status FROM flocks WHERE id = \$1/, [{ status: 'planning' }]],
-    [/SELECT id FROM flocks WHERE id = \$1 FOR SHARE/, [{ id: 4103 }]],
-    [/DELETE FROM venue_votes/, []],
-    [/INSERT INTO venue_votes/, [], 0],
-  ], calls);
-  const realConnect = pool.connect;
-  const txn = [];
-  const viaClient = [];
-  pool.connect = async () => ({
-    query: (text, params) => {
-      viaClient.push(String(text).replace(/\s+/g, ' ').trim());
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK|SELECT pg_advisory)/i.test(text)) {
-        txn.push(text.trim().split(/\s+/)[0].toUpperCase());
-        return Promise.resolve({ rows: [] });
-      }
-      return pool.query(text, params);
-    },
-    release: () => {},
-  });
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('race-vote-open', { id: 212, name: 'Member' }, io);
-    registerHandlers(io, s);
-
-    await fire(s, 'vote_venue', { flockId: 4103, venue_name: 'Bar' });
-
-    assert.deepStrictEqual(errorsOf(s), ['The plan changed while your vote was being saved. Try again.']);
-    assert.ok(txn.includes('ROLLBACK'), 'a write that did not land must be rolled back');
-    assert.ok(!txn.includes('COMMIT'), 'and never committed');
-    assert.strictEqual(viaClient.filter((t) => /^SELECT status FROM flocks/.test(t)).length, 1,
-      'the re-read runs on the transaction client, so a burst of refused votes cannot exhaust the pool');
-    assert.strictEqual(io.emitted.filter((e) => e.event === 'new_vote').length, 0,
-      'a vote that was not recorded must not be announced');
-  } finally { pool.connect = realConnect; restore(); }
 });
 
 // --- 7. DMs: blocks and relationships hold at the socket layer --------------

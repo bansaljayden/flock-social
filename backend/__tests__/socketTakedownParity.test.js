@@ -223,8 +223,6 @@ test('the reply-target lookup keeps its predicate, so the sweep stays swept', ()
   const guestReads = HANDLERS_SRC.split('\n').filter((l) => /guest_rsvps/.test(l) && !/^\s*\/\//.test(l.trim()));
   assert.strictEqual(guestReads.length, 0,
     'sockets/handlers.js grew its own guest_rsvps read again; the tally is routes/venues.js collectVoteRows, import it');
-  assert.match(HANDLERS_SRC, /require\('\.\.\/routes\/venues'\)/, 'the socket tally must come from routes/venues.js');
-  assert.match(HANDLERS_SRC, /const rows = await collectVoteRows\(flockId\)/, 'vote_venue must call the shared tally');
   const VENUES_SRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'routes', 'venues.js'), 'utf8');
   assert.match(VENUES_SRC, /JOIN guest_rsvps gr[\s\S]{0,200}?COALESCE\(gr\.is_hidden, false\) = false/,
     'the shared guest tally must carry the takedown predicate');
@@ -425,52 +423,6 @@ test('send_dm still delivers between two people who are connected', async () => 
   assert.strictEqual(ran(/INSERT INTO direct_messages/).length, 1,
     'the gate is a filter, not an off switch');
   assert.ok(socket.emitted.some((e) => e.event === 'new_dm' && e.target === 'user:7'));
-});
-
-test('the socket vote tally counts what the REST tally counts', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/SELECT status FROM flocks WHERE id = \$1/, [{ status: 'planning' }]],
-    [/pg_advisory_xact_lock/, []],
-    // The plan's row, locked after flockvote: and before any vote row
-    // (routes/venues.js VOTE_WRITE_LOCK_SQL).
-    [/SELECT id FROM flocks WHERE id = \$1 FOR SHARE/, [{ id: 42 }]],
-    [/flock_venue_options/, []],
-    [/DELETE FROM venue_votes/, []],
-    [/INSERT INTO venue_votes/, []],
-    // routes/venues.js collectVoteRows reads members, guests and the places put up.
-    [/FROM venue_votes vv/, [
-      { venue_name: "Joe's Bar", venue_id: 'abc', member_count: 1, voter_rows: [{ id: 1, name: 'Ava' }] },
-    ]],
-    // A venue only guests have voted for still has to appear.
-    [/FROM guest_votes gv/, [{ venue_name: 'The Diner', guest_count: 3 }]],
-    [/FROM flock_members WHERE flock_id = \$1 AND status/, [{ user_id: 1 }]],
-    [/FROM user_blocks/, []],
-  ];
-
-  await fire(socket, 'vote_venue', { flockId: 42, venue_name: "Joe's Bar", venue_id: 'abc' });
-
-  const tally = sqlFor(/FROM venue_votes vv/);
-  assert.match(tally.sql, /JOIN flock_members fm[\s\S]*?fm\.status = 'accepted'/,
-    "a departed member's vote does not count on REST, so leaving and voting from a second account must not skew the live tally");
-  const guests = sqlFor(/FROM guest_votes gv/);
-  assert.ok(guests, 'the REST tally adds guest-link votes; a live tally that ignores them ranks venues differently');
-  assert.match(guests.sql, /COALESCE\(gr\.is_hidden, false\) = false/,
-    'and a guest whose RSVP was taken down must not move either tally');
-
-  const emitted = socket.emitted.find((e) => e.event === 'new_vote');
-  const byName = Object.fromEntries(emitted.payload.votes.map((v) => [v.venue_name, v]));
-  assert.strictEqual(byName["Joe's Bar"].vote_count, 1);
-  // CAPPED, exactly as REST caps it.
-  assert.strictEqual(byName['The Diner'].vote_count, 1,
-    'guest votes are capped at the member turnout on REST and must be here too');
-  assert.strictEqual(byName['The Diner'].guest_count, 3, 'and guest_count is on the wire so the UI can say "+3 guests"');
-  assert.strictEqual(typeof byName["Joe's Bar"].vote_count, 'number',
-    'COUNT(*) comes back from node-pg as a string for a bigint; the REST payload carries a number');
-  // Blended totals tie at 1, and tailorVotes breaks the tie toward members.
-  assert.deepStrictEqual(emitted.payload.votes.map((v) => v.venue_name), ["Joe's Bar", 'The Diner'],
-    'ordering is by the blended total with members breaking ties, as on REST');
 });
 
 test('revalidateSession refuses a token that names a different account', async () => {

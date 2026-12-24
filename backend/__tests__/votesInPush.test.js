@@ -180,17 +180,6 @@ test('the REST vote pushes after answering, and only for a vote that changed som
   assert.strictEqual(route.split('notifyHostVotesIn(').length - 1, 1);
 });
 
-test('the socket vote calls the same function, after its tallies go out', () => {
-  const src = read('sockets', 'handlers.js');
-  assert.match(src, /const \{[^}]*\bnotifyHostVotesIn\b[^}]*\} = require\('\.\.\/routes\/venues'\);/);
-  const at = src.indexOf("socket.on('vote_venue'");
-  const end = src.indexOf("console.error('vote_venue error:'", at);
-  const body = src.slice(at, end);
-  const lastEmit = body.lastIndexOf("emit('new_vote'");
-  const call = body.indexOf('await notifyHostVotesIn(io, flockId, user.id, rows);');
-  assert.ok(call > lastEmit && lastEmit > 0, 'the push is after the live tallies, not before them');
-});
-
 test('the type is registered where a tap is routed, and lands on the vote panel', () => {
   const fb = read('services', 'firebaseService.js');
   const scoped = fb.slice(fb.indexOf('const FLOCK_SCOPED_TYPES = new Set('), fb.indexOf(']);', fb.indexOf('const FLOCK_SCOPED_TYPES')));
