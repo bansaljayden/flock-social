@@ -3,11 +3,9 @@ import { getVenueBillingStatus, startVenueCheckout, openVenuePortal } from '../.
 import { isNativeShell } from '../../lib/nativeShell';
 import useRestoredPage from '../../hooks/useRestoredPage';
 
-// Manage billing shows while the venue's Stripe subscription is still running (canManage: active,
-// trialing, past due or unpaid).
+// canManage: active, trialing, past due or unpaid.
 
-// One read shared by every consumer that mounts while it is in flight: the plans sheet
-// mounts two (its price and these buttons), and opening it asks once.
+// One read shared by everything that mounts while it is in flight.
 let statusInFlight = null;
 function readVenueBillingStatus() {
   if (statusInFlight) return statusInFlight;
@@ -40,15 +38,13 @@ export function useVenueBillingStatus() {
   return { native, status, failed: failed && !status };
 }
 
-// The same status for a line of dashboard copy, as a render prop, so the
-// dashboard itself stays free of state.
+// A render prop, so the dashboard itself stays free of state.
 export function VenueBillingStatus({ children }) {
   const billing = useVenueBillingStatus();
   return children(billing);
 }
 
-// The Roost price the plans sheet prints, from Stripe's own prices: the monthly one when
-// it is on sale, otherwise the yearly one.
+// From Stripe's own prices: the monthly one when it is on sale, otherwise the yearly one.
 export function roostPlanPriceLabel(status) {
   if (!status || !status.checkoutAvailable || !Array.isArray(status.plans)) return null;
   const monthly = status.plans.find((p) => p && p.interval === 'month' && p.label);
@@ -83,8 +79,7 @@ export function longDate(iso) {
     : null;
 }
 
-// The date a running plan is at, under Manage billing, from Stripe's own dates in the
-// status (trialEnd, currentPeriodEnd, cancelAt).
+// From Stripe's own dates (trialEnd, currentPeriodEnd, cancelAt).
 export function runningPlanNote(status) {
   if (!status || !status.subscriptionStatus) return null;
   if (status.cancelAt) {
@@ -110,7 +105,7 @@ export default function VenueBillingControl({ current = false, fallback = null }
 
   if (native) return current ? null : fallback;
   if (failed) return current ? null : fallback;
-  // The current plan's card has no request to keep, so it waits for the answer as before.
+  // The current plan's card has no request to keep, so it waits for the answer.
   if (!status) {
     if (current) return null;
     return (
@@ -159,7 +154,6 @@ export default function VenueBillingControl({ current = false, fallback = null }
         </>
       );
     }
-    // Yearly first.
     const plans = [...status.plans].sort((a, b) => (a.interval === 'year' ? -1 : 0) - (b.interval === 'year' ? -1 : 0));
     const trial = status.trialDays > 0;
     return (
