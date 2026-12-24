@@ -6,6 +6,7 @@ if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { PANDAS, skipWithout, runDriver } = require('./helpers/toPython');
 
 const ML_DIR = path.join(__dirname, '..', 'scripts', 'ml');
 const TRAIN_DIR = path.join(ML_DIR, 'train');
@@ -374,8 +375,6 @@ test('the trainer only writes numbers it measured, and never invents a search re
 // The source pins say what the code must contain; the fixture run says what it must DO to
 // a row, which is the half a regex cannot check.
 
-const { spawnSync } = require('child_process');
-const os = require('os');
 
 // export_training_data.js is read as TEXT, never required: requiring it runs
 // dotenv against backend/.env, which points at the live Railway database.
@@ -530,13 +529,6 @@ test('no blanket fill, and coordinates are a contract rather than an equator', (
 });
 
 // The fixture run. Skipped, not failed, where Python with pandas is absent.
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
 
 const FIXTURE_DRIVER = `
 import sys, json, os
@@ -607,20 +599,8 @@ except pf.CorpusContractError:
 print('RESULT ' + json.dumps(out))
 `;
 
-test('prepare_features.py, run on fixtures', { skip: PY_PANDAS ? false : 'python with pandas not available' }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-prep-fixture-'));
-  const driver = path.join(dir, 'drive.py');
-  fs.writeFileSync(driver, FIXTURE_DRIVER);
-  let r;
-  try {
-    r = spawnSync(PY_PANDAS, [driver, TRAIN_DIR], { encoding: 'utf8', env: { ...process.env } });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  assert.equal(r.status, 0, r.stderr);
-  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-  assert.ok(line, `no RESULT line in:\n${r.stdout}\n${r.stderr}`);
-  const out = JSON.parse(line.slice(7));
+test('prepare_features.py, run on fixtures', { skip: skipWithout(PANDAS) }, () => {
+  const out = runDriver(FIXTURE_DRIVER);
 
   // (a) 'concert' trains as music, 'film' as other, case and whitespace do not
   // matter, an absent type lights no slot, and a sixth word stops the run.
