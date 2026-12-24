@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-owner-test-secret';
 delete process.env.VENUE_BILLING_ENABLED;
@@ -12,28 +13,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).slice(0, 140)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: sql.trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner' };
@@ -55,18 +35,7 @@ app.get('/gated-anon', requireVenueTier('premium'), (_req, res) => res.json({ ok
 // A bottom-tier gate, which is where a null rank would slip through.
 app.get('/gated-free', (req, _res, next) => { req.user = CURRENT_USER; next(); }, requireVenueTier('free'), (_req, res) => res.json({ ok: true }));
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -75,23 +44,10 @@ test.beforeEach(() => {
   delete process.env.VENUE_BILLING_ENABLED;
 });
 
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
-
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const noClaimConflict = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [] })];
 const roleUpdate = [/UPDATE users SET role/, () => ({ rows: [], rowCount: 1 })];
 const profileRow = { id: 7, user_id: 1, business_name: 'Bar', tier: 'free', verified: false };
-
 
 test('POST /venue-profile ignores a client-supplied tier', async () => {
   handlers = [
@@ -228,7 +184,6 @@ test('requireVenueTier refuses to build a gate for an unknown tier name', () => 
   assert.throws(() => requireVenueTier(undefined), /unknown tier/);
 });
 
-
 test('claiming a place another account has already had verified is a 409', async () => {
   handlers = [
     [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [{ '?column?': 1 }] })],
@@ -351,7 +306,6 @@ test('the route mounts requireVerified — the real middleware, not a copy', () 
   assert.match(src, /require\('\.\.\/middleware\/auth'\)/, 'and it must come from middleware/auth');
 });
 
-
 test('PUT /venue-profile actually reads its validators', async () => {
   handlers = [];
   const res = await call('PUT', '/api/venue-profile', { goals: 'free drinks' });
@@ -423,7 +377,6 @@ test('a legitimate profile save still goes through untouched', async () => {
   assert.strictEqual(res.status, 200);
   assert.strictEqual(ran(/UPDATE venue_profiles SET/).length, 1);
 });
-
 
 const isMember = () => ({ rows: [{ id: 9 }] });
 
