@@ -12,61 +12,13 @@ jest.mock('../services/api', () => ({
 }));
 
 const FlockDetail = require('../screens/FlockDetail').default;
-
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'FlockDetail.js'), 'utf8').replace(/\r\n/g, '\n');
+const { flockDetailProps } = require('./helpers/screenProps.cjs');
 
 // Every name in the component's destructured parameter list.
-const PARAMS = (() => {
-  const start = SRC.indexOf('export default function FlockDetail({');
-  const end = SRC.indexOf('}) {', start);
-  return SRC.slice(start, end)
-    .split('\n')
-    .slice(1)
-    .map((l) => l.replace(/\/\/.*$/, '').trim())
-    .filter(Boolean)
-    .flatMap((l) => l.split(','))
-    .map((s) => s.trim())
-    .filter(Boolean);
-})();
-
 const HOST = 9;
 const MEMBER = 2;
 
-function detailProps(flock, over = {}) {
-  const props = {};
-  for (const name of PARAMS) props[name] = jest.fn();
-  Object.assign(props, {
-    DialogBehavior: () => null,
-    MissingFlockPanel: () => null,
-    MOMENTUM_STAGES: [],
-    authUser: { id: HOST },
-    checkinSaving: false,
-    colors: {},
-    confirmingPlan: false,
-    crowdPredictions: {},
-    feedbackState: { crowdLevel: null, priceWorth: null, rating: null },
-    feedbackSubmitting: false,
-    getSelectedFlock: () => flock,
-    recapSharing: false,
-    rerunningFlockId: null,
-    rosterError: null,
-    savingEventTime: false,
-    selectedFlockId: flock.id,
-    showTimeEditor: false,
-    slideFillRef: { current: null },
-    slidePctRef: { current: 0 },
-    slideRef: { current: null },
-    slideStage: 'idle',
-    slideThumbRef: { current: null },
-    slidingRef: { current: false },
-    styles: { card: {} },
-    submittedFeedback: new Set(),
-    timeEditDay: 'Tonight',
-    timeEditHour: '9 PM',
-    voteTotal: () => 0,
-  }, over);
-  return props;
-}
+const detailProps = (flock, over) => flockDetailProps(flock, { authUser: { id: HOST }, ...over });
 
 // A plan whose night was last night, at a real venue, with a roster nobody
 // has marked yet. Only the status changes between the cases below.
