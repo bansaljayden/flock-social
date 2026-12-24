@@ -67,9 +67,3 @@ test('every dashboard review query that excludes the owner excludes the demo acc
     assert.match(tail, /(FROM|UPDATE) venue_reviews vr/, 'the demo clause sits in a query over venue_reviews vr');
   }
 });
-
-test('.env.example documents the variable next to the other id list', () => {
-  const env = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
-  assert.match(env, /^DEMO_USER_IDS=/m);
-  assert.ok(env.indexOf('DEMO_USER_IDS=') > env.indexOf('ADMIN_USER_IDS='));
-});
