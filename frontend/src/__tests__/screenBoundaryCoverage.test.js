@@ -13,6 +13,10 @@ const path = require('path');
 const APP = fs
   .readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   .replace(/\r\n/g, '\n');
+const BOUNDARY = fs
+  .readFileSync(path.join(__dirname, '..', 'components', 'ErrorBoundary.js'), 'utf8')
+  .replace(/\r\n/g, '\n');
+
 function codeOnly(src) {
   return src
     .split('\n')
@@ -383,6 +387,25 @@ describe('App.js routes every screen through a boundary', () => {
 });
 
 describe('ErrorBoundary gained a reset key and nothing else', () => {
+  test('it cannot loop: a child that throws again is caught, not re-reset', () => {
+    // The guard is that the clear is keyed on the PROP changing, never on the
+    // error state alone.
+    const body = BOUNDARY.slice(
+      BOUNDARY.indexOf('componentDidUpdate(prevProps) {'),
+      BOUNDARY.indexOf('reload() {')
+    );
+    expect(body).toMatch(/if \(!this\.state\.error\) return;/);
+    // componentStack rides along since the crash report button, and is
+    // dropped with the error it describes.
+    expect(body).toMatch(/return;\n\s*this\.setState\(\{ error: null, eventId: null, componentStack: null \}\)/);
+  });
+
+  test('a late Sentry id cannot be filed under the wrong crash', () => {
+    expect(BOUNDARY).toMatch(
+      /if \(eventId && this\._mounted && this\.state\.error === error\) this\.setState\(\{ eventId \}\);/
+    );
+  });
+
   test('the root boundary in index.js is untouched and still the last net', () => {
     const INDEX = fs
       .readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')
