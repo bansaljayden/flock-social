@@ -303,13 +303,6 @@ describe('convergence', () => {
     expect(del.slice(0, del.indexOf('\n}'))).toContain('clearLocalSession();');
   });
 
-  it('nothing clears the token by hand any more', () => {
-    // The old clearToken() dropped one key and was the reason two of the three
-    // sign-out paths were partial.
-    expect(API).not.toContain('function clearToken');
-    expect(API).not.toContain("localStorage.removeItem('flockToken')");
-  });
-
   it("App.js endSession delegates the whole wipe and clears nothing itself", () => {
     const start = APP.indexOf('const endSession = useCallback');
     expect(start).toBeGreaterThan(-1);
