@@ -263,8 +263,7 @@ test('every link token this router takes carries the same width', () => {
     assert.ok(/isLength\(\{ max: MAX_LINK_TOKEN \}\)/.test(chain),
       `a token chain has no width of its own: ${chain.slice(0, 80)}`);
   }
-  // And the check route READS its chain. It made its own typeof test and never
-  // called validationResult, so a rule declared there was decoration.
+  // And the check route READS its chain.
   const at = src.indexOf("router.post('/reset-password/check'");
   assert.ok(at > 0, 'the reset check route moved');
   assert.match(src.slice(at, at + 1400), /const errors = validationResult\(req\);/,
