@@ -9213,8 +9213,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
     const unsubGhost = onGhostCommitted((data) => {
       if (data.flockId === selectedFlockId) {
-        // The committer refetches for themselves; everybody else needs the same read when
-        // the id is new.
+        // The committer refetches for themselves; everybody else reads when the id is new.
         setBillSplit(prev => {
           if (!prev) return prev;
           const known = (prev.shares || []).some(s => String(s.userId) === String(data.userId));
@@ -9234,30 +9233,25 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     showToast('Budget set. Showing spots that work for everyone');
   });
 
-  // Listen for real-time venue votes
   useEffect(() => {
     const unsub = onNewVote((data) => {
       if (!data) return;
-      // Guest-link votes broadcast the venue name with no tallies attached.
+      // Guest-link votes broadcast the venue name with no tallies.
       if (!Array.isArray(data.votes)) {
         loadFlockVotes(data.flockId);
         return;
       }
       setFlocks(prev => prev.map(f => {
         if (f.id !== data.flockId) return f;
-        // Server rows are { venue_name, voters: [names] }; the UI reads
-        // { venue, voters: [... 'You'] }.
         return { ...f, votes: normalizeVotes(data.votes, meRef.current, f.votes) };
       }));
     });
     return unsub;
   }, [loadFlockVotes]);
 
-  // Listen for venue confirmed (flock status → confirmed)
   useEffect(() => {
     const unsub = onVenueSelected((data) => {
-      // A server from before that sends none of those keys, and what this app holds
-      // stays.
+      // A key the event does not carry keeps what this app holds.
       const sent = (key) => Object.prototype.hasOwnProperty.call(data, key);
       setFlocks(prev => prev.map(f => {
         if (f.id !== data.flockId) return f;
@@ -9278,7 +9272,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [showToast]);
 
-  // Listen for flock message reactions (real-time)
   useEffect(() => {
     const unsubAdd = onFlockReactionAdded((data) => {
       setFlocks(prev => prev.map(f => ({
@@ -9303,18 +9296,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubAdd(); unsubRemove(); };
   }, []);
 
-  /* This interrupts, and that is the whole point of it. */
   const [safetyAlert, setSafetyAlert] = useState(null);
-  // The alarm on screen, for the two ways a stand-down arrives (the live one
-  // below and a tapped one), which decide against it outside a render.
+  // For the two ways a stand-down arrives, which decide outside a render.
   const safetyAlertRef = useRef(null);
   useEffect(() => { safetyAlertRef.current = safetyAlert; }, [safetyAlert]);
 
   useEffect(() => {
     const unsub = onSafetyAlert((data) => {
       if (!data || !data.fromUserId) return;
-      // As for a tapped alarm: the maps sheet, above every overlay, would
-      // cover this one, so it comes down first.
+      // The maps sheet sits above every overlay and would cover this one.
       closePlanChooser();
       closeMapsChooser();
       setSafetyAlert({
@@ -9322,11 +9312,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         name: String(data.fromUserName || 'Someone on your plan').slice(0, 80),
         lat: Number.isFinite(data.latitude) ? data.latitude : null,
         lng: Number.isFinite(data.longitude) ? data.longitude : null,
-        // The phone's radius for that fix, when it gave one, so a coarse fix
-        // is drawn as an area rather than a spot (see sosAccuracyPhrase).
+        // So a coarse fix is drawn as an area rather than a spot (sosAccuracyPhrase).
         ...(Number.isFinite(data.latitude) && Number.isFinite(Number(data.accuracy)) && Number(data.accuracy) > 0
           ? { accuracy: Number(data.accuracy) } : {}),
-        // Absent stays absent: the sentence then says nothing it cannot know.
+        // Absent stays absent: the sentence says nothing it cannot know.
         ...(Number.isFinite(Number(data.contactsAlerted)) ? { contactsAlerted: Number(data.contactsAlerted) } : {}),
         at: data.at || new Date().toISOString(),
       });
@@ -9334,15 +9323,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, []);
 
-  // The other half of the alarm.
   useEffect(() => {
     const unsub = onSafetyAlertCancelled((data) => {
       if (!data || !data.fromUserId) return;
-      // Remembered, so the alarm's own notification still in the tray cannot
-      // redraw the alarm when it is tapped later (pushNavigation.js).
+      // So the alarm's own notification, still in the tray, cannot redraw it (pushNavigation.js).
       noteSafetyStandDown(data.fromUserId, data.at);
-      // It calls off the alarms raised before it and never a newer one, by the two times
-      // the server stamped (standDownCovers).
+      // It calls off the alarms raised before it and never a newer one.
       const from = String(data.fromUserId);
       const shown = safetyAlertRef.current;
       if (shown && shown.userId === from && !standDownCovers(shown.at, data.at)) return;
@@ -9352,20 +9338,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [showToast]);
 
-  // Listen for flock deleted
   useEffect(() => {
     const unsub = onFlockDeleted((data) => {
       setFlocks(prev => prev.filter(f => f.id !== data.flockId));
       setPendingFlockInvites(prev => prev.filter(f => f.id !== data.flockId));
-      // Every pin shown from the deleted plan comes off with it.
       setFlockMemberLocations(prev => withoutFlockPins(prev, data.flockId));
       if (selectedFlockId === data.flockId) {
-        // 'main' is the name every other caller uses.
         if (currentScreen === 'chatDetail' || currentScreen === 'detail') setCurrentScreen('main');
         setSelectedFlockId(null);
       }
-      // 'emptied' is the last member walking out: nobody deleted the plan, so
-      // there is nobody to name, and the payload deliberately carries no name.
+      // 'emptied' is the last member walking out: there is nobody to name.
       showToast(data.reason === 'emptied'
         ? `Everybody left ${data.flockName || 'your plan'}, so it is closed.`
         : `${data.flockName || 'A flock'} was deleted by ${data.deletedBy}`);
@@ -9373,15 +9355,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [selectedFlockId, currentScreen, showToast]);
 
-  // Listen for flock updated (name, venue, time, status)
   useEffect(() => {
     const unsub = onFlockUpdated((data) => {
-      // The actor's own optimistic flip already matches the payload, so they get no
-      // second sentence.
+      // The actor's own optimistic flip already matches the payload.
       const before = flocksRef.current.find(f => f.id === data.flockId);
       if (before) {
         const name = data.name || before.name || 'Your plan';
-        // A host calling the plan off.
         if (data.status === 'cancelled' && before.status !== 'cancelled' && data.updatedBy) {
           showToast(`${name} was cancelled by ${data.updatedBy}.`);
         } else if (data.status === 'confirmed' && before.status !== 'confirmed') {
@@ -9395,11 +9374,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           showToast(`You're the host of ${name} now.`);
         }
       }
-      // The venue block is taken as sent: the PUT sends it whole, and a null for a new venue with
-      // no coordinates, photo, rating or place id is on purpose (routes/flocks.js). Only a key the
-      // event does not carry at all keeps what this app holds.
+      // The venue block is taken as sent, nulls included (routes/flocks.js). Only a key the event
+      // does not carry keeps what this app holds.
       const sent = (key) => Object.prototype.hasOwnProperty.call(data, key);
-      // Only that hand-on carries creator_id.
+      // Only a hand-on of the plan carries creator_id.
       const hostChanged = data.creator_id != null;
       setFlocks(prev => prev.map(f => {
         if (f.id !== data.flockId) return f;
@@ -9417,12 +9395,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           time: data.event_time ? formatEventTime(data.event_time) : f.time,
           eventTime: data.event_time || f.eventTime || null,
           status: data.status === 'planning' ? 'voting' : (data.status || f.status),
-          // The sweep opens a fresh one at the new lead.
           reconfirm: data.reconfirm_reset ? null : f.reconfirm,
         };
       }));
-      // Pending invitees hear it too: the card
-      // follows the time and venue, and leaves when the plan finishes.
+      // The card follows the time and venue, and leaves when the plan finishes.
       setPendingFlockInvites(prev => prev.map(f => {
         if (f.id !== data.flockId) return f;
         return {
@@ -9434,15 +9410,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           status: data.status === 'planning' ? 'voting' : (data.status || f.status),
         };
       }).filter(f => f.status !== 'completed' && f.status !== 'cancelled'));
-      // The account that handed the plan on was in its roster, and its
-      // membership went with the account, so the faces are read again.
+      // The old host's membership went with the account, so the faces are read again.
       if (hostChanged && before) refreshFlockRoster(data.flockId);
     });
     return unsub;
   }, [showToast, refreshFlockRoster]);
 
-  // Opened by the server a few hours before a confirmed plan (one event per member,
-  // wherever they are); each answer moves the count.
+  // Opened by the server a few hours before a confirmed plan; each answer moves the count.
   useEffect(() => {
     const offOpened = onFlockReconfirmOpened((data) => {
       if (!data || !data.flockId) return;
@@ -9450,8 +9424,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const f = flocksRef.current.find(x => x.id === data.flockId);
       showToast(`Still in? ${f?.name || 'Your plan'} is in a few hours.`);
     });
-    // `me` is not derived here: the sender's own answer sets it in
-    // reconfirmFlock below before any echo arrives, and the echo keeps it.
+    // `me` is set by the sender's own answer, and the echo keeps it.
     const offAnswered = onFlockReconfirmed((data) => {
       if (!data || !data.flockId) return;
       setFlocks(prev => prev.map(f => f.id !== data.flockId ? f : {
@@ -9464,24 +9437,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           me: !!(f.reconfirm && f.reconfirm.me),
         },
         members: (f.members || []).map(m => (!data.isGuest && String(m.id) === String(data.userId)) ? { ...m, reconfirmed: true } : m),
-        // A guest's answer from the link marks the guest's own roster row;
-        // the server names it by the same namespaced id the roster carries.
+        // The same namespaced id the roster carries.
         guests: (f.guests || []).map(g => (data.isGuest && String(g.id) === String(data.guestId)) ? { ...g, reconfirmed: true } : g),
       }));
     });
     return () => { offOpened(); offAnswered(); };
   }, [showToast, refreshFlockRoster]);
 
-  // Unsent messages leave every open screen the moment the server confirms the tombstone.
   const clearUnsentFlockMessage = useCallback((flockId, messageId) => {
-    // Already cleared once this session: the server's echo of an unsend this
-    // device confirmed, or the same event twice. Nothing new to count.
+    // Already cleared once: the echo of this device's own unsend, or the same event twice.
     const seen = retractionsRef.current.log.some(e => e.kind === 'flock' && sameContentId(e.messageId, messageId));
     noteRetraction(retractionsRef, { kind: 'flock', messageId });
-    // The count is the other members' messages after your read cursor, so a removed message comes
-    // off it only when it is one of those. This can show that only when the plan held here ends at
-    // the server's newest row (historyIsCurrent) and holds at least `unread` of theirs. Otherwise
-    // nothing is subtracted and the count is read again (loadFlocks, 'reread').
+    // Unread counts the others' messages after your read cursor. Taken off only when the plan held
+    // here is current and holds at least `unread` of theirs; otherwise the count is read again.
     const badge = (f) => {
       const unread = f.unread || 0;
       if (unread <= 0) return null;
@@ -9513,8 +9481,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return badge(was) === 'drop' ? { ...f, unread: (f.unread || 0) - 1 } : f;
       });
     });
-    // And the reply bar, if it was quoting it: a send from there would be
-    // refused ("That message is no longer there to reply to").
+    // A reply that quotes it would be refused.
     setFlockReplyingTo((cur) => (cur && sameContentId(cur.id, messageId) ? null : cur));
   }, [historyIsCurrent, loadFlocks]);
 
@@ -9525,21 +9492,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [clearUnsentFlockMessage]);
 
-  // loadDmConversations is declared further down; the unsend handler below
-  // reaches it through this.
   const loadDmConversationsRef = useRef(null);
 
   useEffect(() => {
     const unsub = onDmMessageUnsent((data) => {
       // Logged first, so a DM read already in flight cannot restore it.
       noteRetraction(retractionsRef, { kind: 'dm', messageId: data.messageId });
-      // The same rule as clearUnsentFlockMessage: an unsent message comes off the row's unread
-      // count, unless it was yours or already read. Their newest `unread` messages are the ones
-      // still counted.
-      //
-      // The thread can only show which those are when it ends at the server's newest row
-      // (historyIsCurrent) and holds at least `unread` of theirs. Otherwise nothing is subtracted
-      // here, and the count is read again from the server ('reread').
+      // The rule of clearUnsentFlockMessage, for a DM row.
       const badge = (d) => {
         const unread = d.unread || 0;
         if (unread <= 0) return null;
@@ -9549,9 +9508,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (theirs.length < unread || !historyIsCurrent(`dm:${d.userId}`)) return 'reread';
         return at >= theirs.length - unread ? 'drop' : null;
       };
-      // Decided from the list as last rendered, so not from that render's count
-      // (clearUnsentFlockMessage says why: a message and its unsend can land in one
-      // batch).
+      // From the list as last rendered: a message and its unsend can land in one batch.
       const fromThem = data.senderId != null && String(data.senderId) !== String(meRef.current?.id);
       const needsReread = (d) => {
         if (String(d.userId) !== String(data.senderId)) return false;
@@ -9564,19 +9521,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         loadDmConversationsRef.current?.();
       }
       setDirectMessages(prev => {
-        // The takedown helper, not a bare filter: it also nulls reply quotes
-        // that would keep the unsent words on screen, and clears a preview
-        // that a removal just emptied.
+        // Also nulls reply quotes of it and clears a preview it emptied.
         const removed = applyTakedownToDms(prev, { contentType: 'dm', contentId: data.messageId });
         const cleaned = removed === prev ? prev : removed.map((d, i) => {
           const was = prev[i];
           if (d === was) return d;
           return badge(was) === 'drop' ? { ...d, unread: (d.unread || 0) - 1 } : d;
         });
-        // A thread not loaded this session keeps only a stored lastMessage,
-        // and nothing local can tell whether that preview IS the unsent
-        // message. Clear it rather than leak: an empty preview until the
-        // next list load beats unsent words sitting on the inbox screen.
+        // A thread not loaded keeps only lastMessage, and nothing here can tell whether that is the
+        // unsent one: clear it rather than leak.
         return cleaned.map(d => (
           d.userId === data.senderId && (!d.messages || d.messages.length === 0) && (d.lastMessage || d.lastMessageTime)
             ? { ...d, lastMessage: '', lastMessageTime: null, lastMessageIsYou: false }
@@ -9587,7 +9540,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [historyIsCurrent]);
 
-  // The confirm half of unsend, one per chat.
   const unsendingRef = useRef(new Set());
   const handleUnsendFlockMessage = useCallback(async (flockId, messageId) => {
     const key = `flock:${messageId}`;
@@ -9617,9 +9569,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDirectMessages(prev => markUnsending(prev, messageId, true));
     const clearUnsentDm = () => {
       noteRetraction(retractionsRef, { kind: 'dm', messageId });
-      // Same helper the takedown path uses: removal plus reply-quote nulling
-      // plus preview clearing, so the unsent words leave every surface at
-      // once instead of only the thread.
       setDirectMessages(prev => applyTakedownToDms(prev, { contentType: 'dm', contentId: messageId }));
     };
     try {
@@ -9638,8 +9587,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [showToast]);
 
-  // The server pushes the fresh score when a host marks attendance; the payload carries
-  // it, so no refetch.
+  // The payload carries the score.
   useEffect(() => {
     const unsub = onReliabilityUpdated((data) => {
       if (data && data.reliabilityScore !== undefined) setReliabilityScore(readReliability(data.reliabilityScore));
@@ -9647,10 +9595,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, []);
 
-  // Listen for flock member left
   useEffect(() => {
     const unsub = onFlockMemberLeft((data) => {
-      // The seat that left, so a late receipt about it cannot put them back.
+      // So a late receipt about that seat cannot put them back.
       const plan = (flocksRef.current || []).find(f => f.id === data.flockId);
       const leaving = plan && Array.isArray(plan.readers)
         ? plan.readers.find(r => Number(r.userId) === Number(data.userId))
@@ -9661,26 +9608,22 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return {
           ...f,
           members: (f.members || []).filter(m => m.id !== data.userId),
-          // Leaving deletes the membership row, so they were asked and are
-          // not any more: the plan screen's "of 5" drops with their face.
+          // The plan screen's "of 5" drops with their face.
           askedIds: Array.isArray(f.askedIds) ? f.askedIds.filter(a => a !== String(data.userId)) : f.askedIds,
           notGoing: Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== String(data.userId)) : f.notGoing,
           memberPreviews: Array.isArray(f.memberPreviews) ? f.memberPreviews.filter(m => m.id !== data.userId) : f.memberPreviews,
-          // Their receipts go with their seat.
           readers: Array.isArray(f.readers) ? f.readers.filter(r => Number(r.userId) !== Number(data.userId)) : f.readers,
           memberCount: Math.max(0, (f.memberCount || 1) - 1),
         };
       }));
-      // Their pin in that plan goes with their seat.
       setFlockMemberLocations(prev => withoutPersonPin(prev, data.userId, data.flockId));
       if (plan && Array.isArray(plan.votes) && plan.votes.length > 0) loadFlockVotes(data.flockId);
     });
     return unsub;
   }, [loadFlockVotes]);
 
-  // Somebody else in the plan asked more people, so "Going (3 of 5)" counts them. The event
-  // carries ids alone: a plan whose roster was read is read again for their names and faces.
-  // The event can repeat as fast as a socket sends, so those reads keep a gap.
+  // For "Going (3 of 5)". The event carries ids alone and can repeat as fast as a socket sends, so
+  // the reads keep a gap.
   useEffect(() => {
     const reread = spacedReads((flockId) => refreshFlockRosterRef.current?.(flockId), ROSTER_REREAD_GAP_MS);
     const off = onFlockMembersInvited((data) => {
@@ -9693,12 +9636,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { off(); reread.stop(); };
   }, []);
 
-  // Typing indicator — throttled: emit once, suppress until stopped
+  // Emitted once, then held until it stops.
   const typingTimeoutRef = useRef(null);
   const typingActiveRef = useRef(false);
   const handleChatInputChange = useCallback((e) => {
     chatInputRef.current = e.target.value;
-    // TRIMMED, and that word is the whole fix.
     const hasText = !!e.target.value.trim();
     setChatInputHasText(prev => prev !== hasText ? hasText : prev);
     if (selectedFlockId) {
@@ -9714,15 +9656,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [selectedFlockId]);
 
-  // transmitFlockMessage keeps its dependency list short on purpose (it is
-  // the identity the retry and send paths key on), so the avatar is read
-  // through a ref: closed over, a picture changed via confirmCrop rode on
-  // every optimistic bubble of the session as the OLD picture until a
-  // history reload replaced it.
+  // Through a ref: transmitFlockMessage's identity is what the retry and send paths key on.
   const profilePicRef = useRef(profilePic);
   profilePicRef.current = profilePic;
-  // Each change now waits for the one before it, and only the newest is allowed to change
-  // what is on screen (isNewest).
   const pictureChainRef = useRef(Promise.resolve());
   const pictureChangeRef = useRef(0);
   const changePicture = useCallback((run) => {
@@ -9737,18 +9673,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const image = opts.image_url || null;
     const venueData = opts.venue_data || null;
     const msgType = opts.message_type || (venueData ? 'venue_card' : image ? 'image' : 'text');
-    // The quote travels as two things: an id for the server and a display shape for the
-    // optimistic bubble, which has to draw the quote before any echo comes back.
+    // An id for the server, and a shape for the bubble to draw before the echo.
     const replyToId = opts.reply_to_id || null;
     const replyQuote = replyToId ? (opts.reply_to || null) : null;
-    // Derived here, once, so the socket and the HTTP fallback carry the same pair and a
-    // retry regenerates it from the same bytes.
+    // Once, so the socket and the HTTP fallback carry the same pair.
     const sentBy = currentAccount();
     const thumb = image ? await makeChatThumb(image) : null;
     if (image && currentAccount() !== sentBy) return;
     const clientId = opts.client_id || newClientId();
     const afterId = newestServerId((flocksRef.current.find(f => f.id === flockId) || {}).messages);
-    // Optimistic local update
     const tempId = Date.now();
     addMessageToFlock(flockId, {
       id: tempId,
@@ -9768,16 +9701,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       pending: true,
     });
 
-    // One emit, carrying whatever this message actually is.
     const sock = getSocket();
     const sentOverSocket = !!sock?.connected
       && socketSendMessage(flockId, text, { message_type: msgType, image_url: image, thumb_url: thumb, venue_data: venueData, client_id: clientId, reply_to_id: replyToId });
     if (sentOverSocket) {
-      // The socket is the normal transport, so this is where the count of flock messages
-      // actually lives.
       trackFlockMessageSent({ message_type: msgType, image_url: image, venue_data: venueData });
-      // A connected socket doesn't prove persistence — rate limits, moderation, or a DB
-      // failure drop the message with no echo.
+      // A connected socket doesn't prove persistence: a rate limit, moderation or a DB failure
+      // drops the message with no echo.
       const timer = setTimeout(() => {
         if (!pendingEchoRef.current.has(tempId)) return;
         pendingEchoRef.current.delete(tempId);
@@ -9789,8 +9719,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           if (f.id !== flockId) return f;
           return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true } : m)) };
         }));
-        // The late-echo reclaim self-heals either way; the longer leash just stops the
-        // fail-then-unfail theater.
       }, image ? 30000 : 8000);
       pendingEchoRef.current.set(tempId, { flockId, text, message_type: msgType, image, venue_data: venueData, clientId, timer });
     } else {
@@ -9799,23 +9727,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         const savedId = data?.message?.id;
         setFlocks(prev => prev.map(f => {
           if (f.id !== flockId) return f;
-          // The row is the server's copy, so the bubble goes, which is what the echo does
-          // in the same case.
+          // The row is already the server's copy, so the bubble goes.
           if (isServerId(savedId) && (f.messages || []).some(m => m.id === savedId)) {
             return { ...f, messages: (f.messages || []).filter(m => m.id !== tempId) };
           }
-          // The REST twin echoes the same `status: 'sent'` on the sender's copy, so the
-          // bubble picks up the first rung of the ladder on this transport too.
           return { ...f, messages: orderByServerId((f.messages || []).map(m => (m.id === tempId ? { ...m, ...(isServerId(savedId) ? { id: savedId } : {}), ...(data?.message?.created_at ? { sentAt: data.message.created_at } : {}), status: data?.message?.status || null, pending: false } : m))) };
         }));
       } catch (err) {
-        // Failed only if the newest state still shows it sending, the echo timer's rule
-        // (sendFailuresRef).
+        // Failed only if the newest state still shows it sending (sendFailuresRef).
         sendFailuresRef.current.set(tempId, {
           flockId,
           report: () => {
-            // The server words a moderation refusal ("that image can't be sent") and
-            // api.js words the network cases.
             showToast(userMessage(err, "That didn't send. Tap it to retry."), 'error');
             persistFailedFlockMessage(flockId, { id: tempId, sender: 'You', senderId: authUser?.id, time: 'Now', text, reactions: [], message_type: msgType, reply_to: replyQuote, clientId, afterId, ...(image ? { image } : {}), ...(venueData ? { venue_data: venueData } : {}), failed: true });
           },
@@ -9828,7 +9750,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [addMessageToFlock, authUser, showToast]);
 
-  // Tap-to-retry: drop the failed bubble, send the same message fresh.
+  // Drop the failed bubble, send the same message fresh.
   const discardFailedMessage = useCallback((flockId, failedMsg) => {
     if (!flockId || !failedMsg) return;
     removeFailedFlockMessage(flockId, failedMsg.id);
@@ -9837,14 +9759,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       : f)));
   }, []);
 
-  /* PIN and unpin (migration 068). */
   const applyPins = useCallback((flockId, pins) => {
     const kept = (Array.isArray(pins) ? pins : []).filter(p => !saidByAny(p && p.senderId, blockedIdsRef.current));
     setFlocks(prev => prev.map(f => (f.id === flockId ? { ...f, pins: kept } : f)));
   }, []);
 
-  /* The bar changes at once now, and the whole list the server answers with replaces it
-     (applyPins), so anything else that moved meanwhile is the server's to say. */
+  // The bar changes at once, and the server's whole list then replaces it.
   const pinBusyRef = useRef(new Set());
   const editPins = useCallback((flockId, edit) => {
     setFlocks(prev => prev.map(f => (f.id === flockId ? { ...f, pins: edit(f.pins || []) } : f)));
@@ -9859,8 +9779,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const message = flock ? (flock.messages || []).find(m => sameContentId(m.id, messageId)) : null;
     const isThisPin = (p) => sameContentId(p.messageId != null ? p.messageId : p.id, messageId);
     const me = meRef.current;
-    // The row the server will answer with, built from the message on screen
-    // (backend routes/messages.js pinPayload).
+    // The row the server will answer with (backend routes/messages.js pinPayload).
     const drawn = message && !pins.some(isThisPin) && pins.length < FLOCK_PIN_SEATS
       ? {
         id: messageId,
@@ -9903,40 +9822,34 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [applyPins, editPins, showToast]);
 
-  /* Take a DM's pinned venue down. */
   const unpinDmVenueNow = useCallback(async (userId) => {
     const previous = dmPinnedVenue;
     setDmPinnedVenue(null);
     try {
       await apiUnpinDmVenue(userId);
     } catch (err) {
-      // Put back only into the thread it came from: a notification tap can
-      // open another conversation while the request is out.
+      // Only into the thread it came from: a notification tap can open another one meanwhile.
       if (dmVenueSlotsForRef.current === String(userId)) setDmPinnedVenue(previous);
       showToast(userMessage(err, "That didn't unpin. Try again."), 'error');
     }
   }, [dmPinnedVenue, showToast]);
 
-  /* Optimistic like the unpin, and — like the unpin — it puts the old value back when the
-     write fails. */
+  // Puts the old value back when the write fails.
   const pinDmVenueNow = useCallback(async (userId, venue) => {
     const previous = dmPinnedVenue;
     setDmPinnedVenue(venue);
-    // The socket path returns false when it could not emit at all; only then is REST the
-    // fallback.
+    // false when the socket could not emit; only then is REST the fallback.
     if (dmPinVenue(userId, venue)) return;
     try {
       await pinDmVenue(userId, venue);
     } catch (err) {
-      // Into the thread it came from only, as the unpin above.
       if (dmVenueSlotsForRef.current === String(userId)) setDmPinnedVenue(previous);
       showToast(userMessage(err, 'Could not pin that place. Try again.'), 'error');
     }
   }, [dmPinnedVenue, showToast]);
 
   const retryFailedMessage = useCallback((flockId, failedMsg) => {
-    // The old failed bubble is dropped from state and from the reload store; the
-    // resend below mints a fresh one that persists again only if it fails again.
+    // Dropped from state and from the reload store; the resend mints a fresh one.
     removeFailedFlockMessage(flockId, failedMsg.id);
     setFlocks(prev => prev.map(f => {
       if (f.id !== flockId) return f;
@@ -9946,29 +9859,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       message_type: failedMsg.message_type,
       image_url: failedMsg.image || null,
       venue_data: failedMsg.venue_data || null,
-      // A retry is the SAME message, so it quotes the same thing.
       reply_to_id: failedMsg.reply_to?.id || null,
       reply_to: failedMsg.reply_to || null,
-      // And it keeps its id, so a send that had landed is not stored again.
+      // The same id, so a send that had landed is not stored again.
       client_id: failedMsg.clientId || null,
     });
   }, [transmitFlockMessage]);
 
-  // Send chat message — emit via WebSocket, fall back to HTTP
   const sendChatMessage = useCallback(async () => {
     const currentInput = chatInputRef.current;
     if (currentInput.trim()) {
       const text = currentInput;
       chatInputRef.current = '';
       setChatInputHasText(false);
-      // See the note in setChatInput.
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
         stopTyping(selectedFlockId);
       }
-      // Resetting the throttle latch is not optional.
       typingActiveRef.current = false;
-      // Read and cleared in the same act as the send, the way the DM composer does it.
       const quoting = flockReplyingTo;
       setFlockReplyingTo(null);
       transmitFlockMessage(selectedFlockId, text, quoting
@@ -9996,7 +9904,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [colors]);
 
-  // Relative time formatter
   const getRelativeTime = (timeStr) => {
     if (!timeStr) return '';
     if (timeStr === 'Now') return 'Just now';
@@ -10005,9 +9912,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return times[timeStr] || timeStr;
   };
 
-  // SVG icon set lives in components/ui/Icons.js (Tier C geometric system).
-
-  // One message's reactions as the server holds them, written over what this screen has.
+  // One message's reactions as the server holds them.
   const refreshFlockReactions = useCallback((flockId, messageId) => {
     getFlockMessageReactions(flockId, messageId)
       .then((reactions) => {
@@ -10043,14 +9948,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         : f
     )));
 
-    // An optimistic bubble still carries its Date.now() placeholder id until the server
-    // echo lands.
+    // An optimistic bubble carries a placeholder id until the echo lands.
     if (!isServerId(messageId) || typeof flockId !== 'number') return;
 
     (hadIt ? removeReaction(messageId, emoji) : addReaction(messageId, emoji))
       .catch((err) => {
-        // An add answered "already reacted" means the reaction this tap drew IS on the
-        // server, and a remove answered 404 means it is already gone.
+        // "Already reacted" to an add, or a 404 to a remove, means the server already has what the
+        // tap drew.
         const alreadyThere = !hadIt && err?.status === 400
           && (err?.code === 'ALREADY_REACTED' || /already reacted/i.test(err?.message || ''));
         const alreadyGone = hadIt && err?.status === 404;
@@ -10071,12 +9975,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, refreshFlockReactions]);
 
-  // Simulate typing indicator with user name
-  // Typing indicators now driven by real WebSocket events
   const simulateTyping = useCallback(() => {}, []);
 
-  // All three are gone by construction now: a venue card is just a message with an
-  // attachment, and it takes the one send path text and photos take.
   const shareVenueToChat = useCallback((flockId, venue) => {
     const venueData = {
       place_id: venue.place_id || null,
@@ -10100,13 +10000,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowVenueShareModal(false);
   }, [transmitFlockMessage]);
 
-  // What both venue cards do with a pick for a plan that already exists (lib/venuePick.js).
+  // For both venue cards, with a plan that already exists (lib/venuePick.js).
   const pickVenueForFlock = useCallback((flockId, venue) => {
     const flock = flocksRef.current.find(f => f.id === flockId);
     const suggests = Boolean(flock) && (pickingVenueSuggests || onlySuggests(flock, meRef.current));
     if (!suggests) { updateFlockVenue(flockId, venue); return; }
     shareVenueToChat(flockId, venue);
-    // A place locked in takes no more votes, so there the pick is only a card in the chat.
+    // A place locked in takes no more votes, so the pick is only a card in the chat.
     if (['confirmed', 'locked', 'completed', 'cancelled'].includes(flock && flock.status)) { showToast(`${venue.name} is in the chat.`); return; }
     updateFlockVotes(flockId, withMyVoteOn(flock.votes || [], venue));
     showToast(`${venue.name} is on the table, with your vote.`);
@@ -10114,13 +10014,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const pickingFlock = pickingVenueForFlockId != null ? flocks.find(f => f.id === pickingVenueForFlockId) : null;
   const pickSuggests = Boolean(pickingFlock) && (pickingVenueSuggests || onlySuggests(pickingFlock, authUser));
 
-  // The pending image is cleared FIRST so a second tap on Send cannot queue the same
-  // photo twice while the first is still in flight.
+  // Cleared first, so a second tap cannot send the same photo twice.
   const shareImageToChat = useCallback((flockId) => {
     if (!pendingImage) return;
     const image = pendingImage;
     const caption = chatInputRef.current || '';
-    // A photo picked while replying is the reply.
     const quoting = flockReplyingTo;
     setFlockReplyingTo(null);
     setPendingImage(null);
@@ -10147,16 +10045,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [pendingImage, transmitFlockMessage, setChatInput, flockReplyingTo]);
 
-  // Handle image selection. The picked file is sized for sending BEFORE it
-  // becomes the preview, so what is on screen is what goes out.
+  // Sized before it becomes the preview, so what is on screen is what goes out.
   const handleChatImageSelect = useCallback((e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    // Cleared on the refusal too: an input that still holds the file fires no
-    // change event when the same photo is picked again.
+    // Cleared on the refusal too: otherwise the same photo picked again fires no change event.
     if (file.size > PICKED_PHOTO_MAX_BYTES) { e.target.value = ''; showToast(PICKED_PHOTO_TOO_BIG, 'error'); return; }
-    // The conversation this photo was picked in (threadEpochRef). Left while
-    // the photo was being read and sized, it arms nothing anywhere.
+    // Left while the photo was being read, it arms nothing anywhere.
     const epoch = threadEpochRef.current;
     const reader = new FileReader();
     reader.onload = () => {
@@ -10173,9 +10068,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     e.target.value = '';
   }, [showToast]);
 
-  /* stopCameraTracks() is the ONLY way a stream held in cameraStreamRef is released and
-     it is called on close, on flip, on capture and on unmount. Each call also ends any
-     start still waiting for its stream (cameraSessionRef). */
+  // The only way a stream in cameraStreamRef is released: close, flip, capture and unmount. Each
+  // call also ends a start still waiting for its stream.
   const stopCameraTracks = useCallback(() => {
     cameraSessionRef.current += 1;
     const stream = cameraStreamRef.current;
@@ -10201,18 +10095,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (caps.zoom) setCameraZoom(settings.zoom ?? caps.zoom.min);
   }, []);
 
-  // Acquire (or re-acquire) the preview stream for one facing direction. A start that
-  // something has stopped since ends quietly; only a refusal somebody is waiting on throws.
+  // A start that something has stopped since ends quietly.
   const startCameraStream = useCallback(async (facing, session = cameraSessionRef.current) => {
-    // A start for a viewfinder that has closed since does nothing. Stopping
-    // tracks here would stop the stream of a viewfinder opened after it.
+    // Stopping tracks here would stop the stream of a viewfinder opened later.
     if (cameraSessionRef.current !== session) return;
     stopCameraTracks();
     const mine = cameraSessionRef.current;
     setCameraTorch(false);
     let stream = null;
     let refusal = null;
-    // Some devices have exactly one camera and reject the hint outright.
+    // Some devices have exactly one camera and reject the hint.
     for (const video of [{ facingMode: { ideal: facing }, ...CAMERA_RES }, { ...CAMERA_RES }, true]) {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
@@ -10244,9 +10136,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setCameraFacing('environment');
     setCameraCaps({});
     setCameraFocusPoint(null);
-    // Noted before the wait, so a close inside it counts (cameraSessionRef).
+    // Noted before the wait, so a close inside it counts.
     const session = cameraSessionRef.current;
-    // One tick for the <video> to mount before the stream is attached.
+    // One tick for the <video> to mount.
     setTimeout(async () => {
       try {
         await startCameraStream('environment', session);
@@ -10269,8 +10161,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setCameraBusy(false);
   }, [stopCameraTracks]);
 
-  // Last line of defence: if this component ever unmounts with the viewfinder
-  // open (logout, hot reload, an error boundary), the camera still goes dark.
+  // However this unmounts, the camera goes dark.
   useEffect(() => () => stopCameraTracks(), [stopCameraTracks]);
 
   const flipCamera = useCallback(async () => {
@@ -10305,9 +10196,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try { await track.applyConstraints({ advanced: [{ zoom: value }] }); } catch { /* rejected mid-gesture */ }
   }, []);
 
-  // Tap to focus. Chrome on Android honours pointsOfInterest; iOS does not
-  // expose focusMode at all, so the ring is only drawn where it means
-  // something and the tap is otherwise inert.
+  // Android Chrome honours pointsOfInterest; iOS exposes no focusMode, so there the tap does
+  // nothing.
   const focusCameraAt = useCallback(async (e) => {
     const track = cameraStreamRef.current?.getVideoTracks?.()[0];
     if (!track || !cameraCaps.focus) return;
@@ -10316,8 +10206,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const y = (e.clientY - rect.top) / rect.height;
     const at = Date.now();
     setCameraFocusPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top, at });
-    // Clear only THIS ring, so a quick second tap is not cut short by the
-    // first tap's timer.
+    // Only this ring, so a quick second tap is not cut short.
     setTimeout(() => setCameraFocusPoint(prev => (prev && prev.at === at ? null : prev)), 900);
     try {
       await track.applyConstraints({ advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] }] });
@@ -10331,26 +10220,22 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
-    // The front camera preview is mirrored (everyone expects to see themselves, not a
-    // stranger), so the capture is mirrored to match.
+    // The front preview is mirrored, so the capture is too.
     if (cameraFacing === 'user') {
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
     }
     ctx.drawImage(video, 0, 0);
-    // Reviewed at the quality it was taken at. The wire-sizing pass happens on
-    // accept instead, so what is judged on screen is the real frame.
+    // Sized for the wire on accept, so what is judged on screen is the real frame.
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     setCameraShutter(true);
     setTimeout(() => setCameraShutter(false), 160);
-    // The preview is a still, so the live track has no more work to do and the camera
-    // light goes out while the photo is being looked at.
+    // The camera light goes out while the photo is being looked at.
     setCameraReview({ dataUrl, source: showCameraViewfinder });
     setCameraFocusPoint(null);
     stopCameraTracks();
   }, [showCameraViewfinder, cameraFacing, stopCameraTracks]);
 
-  // Back to the viewfinder, same lens as before.
   const retakePhoto = useCallback(async () => {
     setCameraReview(null);
     setCameraFocusPoint(null);
@@ -10382,16 +10267,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [cameraReview, cameraBusy, closeCameraViewfinder, showToast]);
 
-  // Crop flow state
   const [cropImageSrc, setCropImageSrc] = useState(null); // raw image data URL for cropping
   const [cropZoom, setCropZoom] = useState(1);
-  // Whether the picture in the cropper is wider than tall, known once it has loaded.
   const [cropWide, setCropWide] = useState(false);
-  // Renders that DO happen mid-drag (a toast, a socket event) paint the ref's value, so
-  // the picture never jumps back.
+  // A render mid-drag paints the ref's value, so the picture never jumps back.
   const cropOffsetRef = useRef({ x: 0, y: 0 });
-  // The two Edit Photo buttons reopen the cropper on a picture that is already saved and
-  // centre it as they go, so the write has to stay something they can be handed.
   const setCropOffset = useCallback((next) => { cropOffsetRef.current = next; }, []);
   const cropDragRef = useRef(null);
   const cropImgRef = useRef(null);
@@ -10414,7 +10294,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     reader.onload = () => {
       setCropImageSrc(reader.result);
       setCropZoom(1);
-      // A new picture opens centred, the way a new zoom does.
       cropOffsetRef.current = { x: 0, y: 0 };
       setShowPicModal(false);
     };
@@ -10429,14 +10308,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const img = cropImgRef.current;
     if (!img || !cropImageSrc) return;
 
-    // Draw cropped region to a square canvas.
     const canvas = document.createElement('canvas');
     const outputSize = AVATAR_EDGE;
     canvas.width = outputSize;
     canvas.height = outputSize;
     const ctx = canvas.getContext('2d');
 
-    // Calculate crop area from zoom + offset
     const imgAspect = img.naturalWidth / img.naturalHeight;
     const containerSize = 280; // crop preview container
     let drawW, drawH;
@@ -10447,15 +10324,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       drawW = containerSize * cropZoom;
       drawH = drawW / imgAspect;
     }
-    // The visible circle is centered in the container; compute source coords
+    // The visible circle is centred in the container.
     const visibleCenterX = containerSize / 2;
     const visibleCenterY = containerSize / 2;
-    // The ref, not state: it is what the last pointermove wrote and what the
-    // picture on screen is showing.
+    // The ref is what the picture on screen shows.
     const cropOffset = cropOffsetRef.current;
     const imgDrawX = (containerSize - drawW) / 2 + cropOffset.x;
     const imgDrawY = (containerSize - drawH) / 2 + cropOffset.y;
-    // Source pixels
     const sx = ((visibleCenterX - containerSize / 2) - imgDrawX) / drawW * img.naturalWidth;
     const sy = ((visibleCenterY - containerSize / 2) - imgDrawY) / drawH * img.naturalHeight;
     const sSize = (containerSize / drawW) * img.naturalWidth;
@@ -10468,13 +10343,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast("That photo couldn't be read. Pick another.", 'error');
       return;
     }
-    // Preview immediately, remembering what it replaces: a failed upload puts that back.
+    // A failed upload puts `before` back.
     const before = profilePicRef.current;
     setProfilePic(encoded);
     setCropImageSrc(null);
 
-    // Upload, after any picture change still on the wire, and held to the
-    // account that picked it.
+    // After any picture change still on the wire, and held to the account that picked it.
     const account = currentAccount();
     try {
       const file = new File([blob], 'profile.jpg', { type: 'image/jpeg' });
@@ -10486,19 +10360,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast('Profile picture updated.', 'success');
     } catch (err) {
       console.error('Profile pic upload failed:', err);
-      // Only if the failed preview is still what is showing: a later pick
-      // that went through must not be undone by this one's failure.
+      // A later pick that went through must not be undone by this failure.
       setProfilePic((cur) => (cur === encoded ? before : cur));
       showToast(userMessage(err, "That photo didn't upload. Try again."), 'error');
     }
   }, [cropImageSrc, cropZoom, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Once per launch at most (the ref), and never again for a picture the
-  // server has already refused (the marker): a refusal is an answer about that
-  // picture, and asking again every launch would pay for the same screening
-  // every time. A failure with no answer, like a dropped connection or an
-  // expired session, writes no marker and the next launch tries again. The
-  // marker is a flock_ key, so sign-out sweeps it (services/api.js).
+  // Once per launch at most, and never again for a picture the server refused: asking again would
+  // pay for the same screening. A failure with no answer writes no marker.
   const avatarRefitTriedRef = useRef(false);
   useEffect(() => {
     const original = profilePic;
@@ -10506,15 +10375,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     avatarRefitTriedRef.current = true;
     const marker = `${authUser.id}:${original.length}`;
     if (lsGet(AVATAR_REFIT_MARKER_KEY) === marker) return;
-    // Whose picture this is, taken before the redraw: a sign-out and another sign-in
-    // while it drew uploaded the first person's picture onto the next account.
+    // Taken before the redraw, so another sign-in meanwhile does not get this picture.
     const account = currentAccount();
     let ended = false;
     (async () => {
       const refit = await refitAvatar(original);
       const blob = dataUrlToBlob(refit);
-      // The person may have picked a new photo while this was drawing, and
-      // that one must not be overwritten by a copy of the old one.
+      // A new photo picked meanwhile must not be overwritten.
       if (ended || !blob || profilePicRef.current !== original) return;
       try {
         await changePicture(async () => {
@@ -10533,7 +10400,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { ended = true; };
   }, [authUser?.id, profilePic]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // This one drew the new avatar, closed the sheet, and sent the failure to the console.
   const generateAIAvatar = useCallback(async () => {
     const avatarStyles = ['adventurer', 'avataaars', 'bottts', 'personas', 'pixel-art'];
     const bytes = new Uint8Array(7);
@@ -10551,7 +10417,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       await changePicture(async (isNewest) => {
         stillNewest = isNewest;
         const saved = await saveProfileImageUrl(url, { account });
-        // The server stores one canonical form; show the one it kept.
+        // The server stores one canonical form.
         if (typeof saved?.profile_image_url === 'string') {
           setProfilePic((cur) => (cur === url ? saved.profile_image_url : cur));
         }
@@ -10560,7 +10426,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       console.error('Avatar save failed:', err);
       if (stillNewest()) setProfilePic((cur) => (cur === url ? previousPic : cur));
-      // A dead session has already announced itself through api.js's own toast.
       if (err?.sessionExpired) return;
       showToast(userMessage(err, "That avatar didn't save. Try again."), 'error');
     }
@@ -10578,21 +10443,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast('Photo removed.', 'success');
     } catch (err) {
       console.error('Photo removal failed:', err);
-      // Only while the removal is still what is showing (no picture): an avatar or photo
-      // picked during the wait stays.
+      // An avatar or photo picked during the wait stays.
       if (stillNewest()) setProfilePic((cur) => (cur === null ? previousPic : cur));
       if (err?.sessionExpired) return;
       showToast(userMessage(err, "That photo didn't come off. Try again."), 'error');
     }
   }, [profilePic, showToast, changePicture]);
 
-  // Bottom Navigation — hidden only when actually on venue/admin dashboard screens
+  // Hidden on the venue and admin dashboards.
   const BottomNav = () => {
     if (currentScreen === 'venueDashboard' || currentScreen === 'adminRevenue') return null;
     if (showVenueOnboarding || showModeSelection) return null;
 
     const handleTabClick = (tabId) => {
-      /* Tapping the tab you are already on takes you back to the top of it. */
+      // The tab you are already on goes back to its top.
       if (tabId === currentTab && currentScreen === 'main') {
         const el = scrollEls.current[tabId];
         if (el && el.scrollTop > 0) {
@@ -10600,30 +10464,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           try { el.scrollTo({ top: 0, behavior: 'smooth' }); } catch { el.scrollTop = 0; }
         }
       }
-      // The selection tick when the tab changes (iOS: selection feedback is
-      // for a changed selection only), and none for the tab you are on.
+      // iOS selection feedback is for a changed selection only.
       if (tabId !== currentTab) hapticSelection();
       setCurrentTab(tabId);
       setCurrentScreen('main');
       setProfileScreen('main');
       setActiveVenue(null);
       setShowConnectPanel(false);
-      // Auto-load venues when switching to Discover, unless the person turned Location
-      // services off.
+      // Unless the person turned Location services off.
       if (tabId === 'explore' && locationEnabled && (!mapVenuesLoaded || !userLocation)) {
         requestUserLocation();
       }
     };
 
-    // One number over both chat lists: DM unread is server truth already and flock unread
-    // is the migration 056 cursor.
     const messagesTabUnreadMessages = directMessages.reduce((sum, d) => sum + (Number(d.unread) || 0), 0)
       + flocks.reduce((sum, f) => sum + (Number(f.unread) || 0), 0);
-    // An invite waits on the Messages tab, and nothing badged it: three
-    // friends could invite you and the app opened to "2 flocks".
     const messagesTabInvites = pendingFlockInvites.length;
     const messagesTabUnread = messagesTabUnreadMessages + messagesTabInvites;
-    // The badge is one number because the tab is one destination.
     const messagesTabParts = [];
     if (messagesTabUnreadMessages > 0) {
       messagesTabParts.push(`${messagesTabUnreadMessages > 99 ? 'more than 99' : messagesTabUnreadMessages} unread`);
@@ -10634,12 +10491,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const messagesTabLabel = messagesTabParts.length ? `Messages, ${messagesTabParts.join(' and ')}` : undefined;
 
     return (
-      // Landmark, not a bare div: this is the app's primary navigation and it
-      // is how a screen-reader user jumps between the five screens.
+      // A landmark: how a screen-reader user jumps between the five screens.
       <nav aria-label="Main" style={{
         ...styles.bottomNav,
         boxShadow: 'var(--nav-shadow)',
-        // No `padding` here on purpose.
       }}>
         {[
           { id: 'home', label: 'Nest' },
@@ -10657,19 +10512,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               padding: '8px 14px',
               position: 'relative'
             }}>
-            {/* One flat red, white figures, 6.47:1. */}
             {t.id === 'chat' && messagesTabUnread > 0 && (
               <div aria-hidden="true" style={{ position: 'absolute', top: '2px', right: '6px', minWidth: '18px', height: '18px', borderRadius: 'var(--r-pill)', padding: '0 5px', boxSizing: 'border-box', backgroundColor: '#B91C1C', boxShadow: '0 0 0 2px var(--bg-nav)', color: '#ffffff', fontSize: 'var(--t-micro)', fontWeight: '700', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{messagesTabUnread > 99 ? '99+' : messagesTabUnread}</div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              {/* The icon strokes currentColor, so this is where its colour comes from,
-                  and it has to be here: `colors` is the live palette only inside
+              {/* The icon strokes currentColor, and `colors` is the live palette only inside
                   FlockAppInner. */}
               <div style={{ display: 'flex', color: currentTab === t.id ? colors.navy : colors.textTertiary }}>
                 <NavIcon id={t.id} selected={currentTab === t.id} />
               </div>
-              {/* One sign of the tab you are on: its icon and label in navy, the label at
-                  600. */}
               <span style={{
                 fontSize: 'var(--t-meta)',
                 fontWeight: currentTab === t.id ? '600' : '500',
@@ -10684,21 +10535,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   };
 
-  // GET /api/auth/me, which is where `authUser` comes from, does not select
-  // phone_discoverable.
+  // GET /api/auth/me does not select phone_discoverable.
   const [phoneDiscoverable, setPhoneDiscoverable] = useState(null);
   // Where the switch is heading while the write is out, or null.
   const [phoneDiscoveryTo, setPhoneDiscoveryTo] = useState(null);
   const phoneDiscoveryBusy = phoneDiscoveryTo !== null;
   const [phoneDiscoveryError, setPhoneDiscoveryError] = useState('');
-  // Set when the server refuses because there is no usable number on the
-  // account, which is the only failure with somewhere for the user to go.
+  // No usable number on the account: the only failure with somewhere to go.
   const [phoneDiscoveryNeedsNumber, setPhoneDiscoveryNeedsNumber] = useState(false);
-  // The stored number, mirrored here because `authUser` is a prop that never
-  // refreshes and Edit Profile has to seed its field from something current.
+  // `authUser` never refreshes, and Edit Profile seeds its field from this.
   const [profilePhone, setProfilePhone] = useState(authUser?.phone || '');
-  // Whether there is a number to be found by at all, for Add Friends' "Let
-  // friends find you" card, which sends somebody to Edit profile when not.
   const phoneOnFile = Boolean(profilePhone);
   useEffect(() => { setPhoneDiscoveryNeedsNumber(false); }, [profilePhone]);
 
@@ -10708,32 +10554,27 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setPhoneDiscoverable(Boolean(data.user?.phone_discoverable));
       setProfilePhone(data.user?.phone || '');
     } catch {
-      // Leave it null. A switch that guesses its own state is worse than one
-      // that admits it has not read it yet.
+      // Left null: a switch that guesses its own state is worse than one that has not read it.
     }
   }, []);
   useEffect(() => { loadPhoneDiscovery(); }, [loadPhoneDiscovery]);
 
   const phoneDiscoveryBusyRef = useRef(false);
-  // `want` is where the caller wants the switch: Add Friends' card says so (true, to turn
-  // it on), and the settings row passes nothing, which flips it.
+  // `want` is where the caller wants the switch; without it the tap flips it.
   const handleTogglePhoneDiscovery = useCallback(async (want) => {
     if (phoneDiscoveryBusyRef.current) return;
     if (typeof want === 'boolean' && phoneDiscoverable !== null && want === phoneDiscoverable) return;
     phoneDiscoveryBusyRef.current = true;
     const next = typeof want === 'boolean' ? want : !phoneDiscoverable;
-    // The switch moves on the tap, except where the server is certain to say no: turning
-    // it on with no number on the account.
+    // Moves on the tap, except where the server is certain to say no.
     setPhoneDiscoveryTo(next && !profilePhone ? Boolean(phoneDiscoverable) : next);
     setPhoneDiscoveryError('');
     setPhoneDiscoveryNeedsNumber(false);
     try {
       const data = await setPhoneDiscovery(next);
-      // The server's answer, not `next`: turning it on is refused outright when
-      // there is no number to hash, and the switch must land where the row did.
+      // The server's answer, not `next`: the switch lands where the row did.
       setPhoneDiscoverable(Boolean(data.phone_discoverable));
     } catch (err) {
-      // The server writes that sentence and it is the one worth showing.
       setPhoneDiscoveryNeedsNumber(err?.status === 400);
       if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't change that. Try again."), 'error');
     } finally {
@@ -10742,28 +10583,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [phoneDiscoverable, profilePhone, showToast]);
 
-  // Edit profile, from outside the You tab: the one place a phone number is
-  // added, for Add Friends' "Let friends find you" when there is none on the
-  // account. The working idiom for reaching a You sub-screen (the SOS sheet's
-  // "Add contacts" uses it too): the tab, the sub-screen, and the screen back
-  // to 'main'.
+  // Edit profile from outside the You tab, the one place a phone number is added.
   const openEditProfile = useCallback(() => {
     setProfileScreen('edit');
     setCurrentTab('profile');
     setCurrentScreen('main');
   }, []);
-  // The app's page in Settings, in the iPhone app only: on the web there is no
-  // such page, and the screen hides the button when this is undefined.
+  // The web has no such page, and the screen hides the button when this is undefined.
   const handleOpenAppSettings = isNativeShell() ? openAppSettings : undefined;
 
-  // Where each server-backed switch on the settings screen is heading while its write is
-  // out, keyed by the label the screen draws it with.
+  // Keyed by the label the screen draws each switch with.
   const pendingSwitches = useMemo(() => ({
     ...(phoneDiscoveryTo !== null ? { [PHONE_DISCOVERY_SWITCH]: phoneDiscoveryTo } : {}),
     ...(birdieConsentTo !== null ? { [BIRDIE_CONSENT_SWITCH]: birdieConsentTo } : {}),
   }), [phoneDiscoveryTo, birdieConsentTo]);
 
-  // --- Blocked accounts ---
   const loadBlockedUsers = useCallback(async () => {
     setBlockedLoading(true);
     setBlockedError('');
@@ -10771,47 +10605,40 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const data = await (takeBootRead('blocks') || getBlockedUsers());
       const list = data.blocked || [];
       setBlockedUsers(list);
-      // Re-seed rather than merge. This response is the server's whole answer,
-      // so an id missing from it is an id that is no longer blocked.
+      // Re-seed rather than merge: an id missing here is no longer blocked.
       blockedIdsRef.current = new Set(list.map(b => String(b.user_id)));
     } catch (err) {
       // A failed load must never render as "you have not blocked anyone".
-      // That is a claim about the user's data and it would be the wrong one.
       setBlockedError(userMessage(err, 'Could not load your blocked accounts.'));
     } finally {
       setBlockedLoading(false);
     }
   }, []);
 
-  // Seed the block set once at start.
   useEffect(() => { loadBlockedUsers(); }, [loadBlockedUsers]);
 
   const handleUnblock = useCallback(async (user) => {
     const id = String(user.user_id);
-    // Null, not a pronoun: "They was already unblocked" is what a fallback of
-    // 'They' produces in the second branch.
+    // Null, not a pronoun: a fallback of 'They' reads "They was already unblocked".
     const who = user.name || null;
     setUnblockingId(id);
     try {
       await unblockUser(user.user_id);
       setBlockedUsers(prev => prev.filter(b => String(b.user_id) !== id));
       blockedIdsRef.current.delete(id);
-      // And back within reach of a contacts check.
       contactsBlockedRef.current.delete(id);
       setUnblockTarget(null);
       showToast(who ? `${who} can contact you again` : 'Unblocked');
     } catch (err) {
       if (err?.status === 404) {
-        // Already unblocked somewhere else. Leaving the row would be the one
-        // wrong state here: it would claim a block that no longer exists.
+        // Already unblocked somewhere else.
         setBlockedUsers(prev => prev.filter(b => String(b.user_id) !== id));
         blockedIdsRef.current.delete(id);
         contactsBlockedRef.current.delete(id);
         setUnblockTarget(null);
         showToast(who ? `${who} was already unblocked` : 'Already unblocked');
       } else {
-        // The block is still in force, so the row stays exactly as it was and
-        // goes back to offering Unblock. Nothing is removed on a guess.
+        // The block is still in force, so the row stays.
         showToast(userMessage(err, 'Could not unblock. Try again.'), 'error');
       }
     } finally {
@@ -10819,7 +10646,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [showToast]);
 
-  // Everything the client has to forget the moment a block lands.
   const onUserUpdated = useCallback((patch) => { if (onUserPatch) onUserPatch(patch); }, [onUserPatch]);
 
   const handleUserBlocked = useCallback((blockedId, { keepDmOpen = false } = {}) => {
@@ -10831,25 +10657,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         ? { ...d, messages: [], unread: 0 }
         : d)));
     } else {
-      // Drop the blocked user's DM thread and leave their conversation.
+      // Drop their thread and leave the conversation.
       setDirectMessages(prev => prev.filter(d => String(d.userId) !== id));
       if (String(selectedDmId) === id) {
         setSelectedDmId(null);
         setCurrentScreen('main');
       }
     }
-    // Logged, so a history read already in flight when the block landed
-    // cannot bring their messages back (retractionsRef).
+    // So a history read already in flight cannot bring their messages back.
     noteRetraction(retractionsRef, { senderId: id });
-    // The server hides their messages from the next fetch; this is the copy already
-    // rendered, and their seat in the roster.
+    // The server hides their messages from the next fetch; this is the copy already rendered.
     setFlocks(prev => prev.map(f => {
-      // Their words inside other people's rows go too: a reply that quotes one of their
-      // messages, and a pin of one in the bar over the chat.
+      // Their words inside other people's rows go too: quotes and pins, by message and by author.
       const theirs = new Set((f.messages || []).filter(m => String(m.senderId) === id).map(m => String(m.id)));
-      // And by the author ID a quote and a pin carry (mapFlockRow, the pin payload).
       const them = new Set([id]);
-      // Their reactions on OTHER people's messages go too.
       const messages = Array.isArray(f.messages)
         ? f.messages
           .filter(m => String(m.senderId) !== id)
@@ -10861,7 +10682,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           })
         : null;
       const members = Array.isArray(f.members) ? f.members.filter(m => String(m.id) !== id) : null;
-      // Off the asked count too, as the next roster read leaves them off it.
+      // Off the asked count too, as the next roster read leaves them.
       const askedIds = Array.isArray(f.askedIds) ? f.askedIds.filter(a => a !== id) : null;
       const notGoing = Array.isArray(f.notGoing) ? f.notGoing.filter(p => String(p.id) !== id) : null;
       const pins = Array.isArray(f.pins)
@@ -10876,12 +10697,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (!msgChanged && !memChanged && !askedChanged && !pinChanged && !notGoingChanged) return f;
       return { ...f, ...(msgChanged ? { messages } : {}), ...(memChanged ? { members } : {}), ...(askedChanged ? { askedIds } : {}), ...(notGoingChanged ? { notGoing } : {}), ...(pinChanged ? { pins } : {}) };
     }));
-    // The reply bar too, if it was quoting them.
     setFlockReplyingTo(cur => (cur && String(cur.senderId) === id ? null : cur));
     setFriendsPulses(prev => prev.filter(p => String(p.id) !== id));
     refreshFriendsPulses();
-    // Friend-finding lists hold a name and a face too, and a search result or a
-    // pending request is one of the places you are most likely to block from.
+    // Friend-finding lists hold a name and a face too.
     setPendingRequests(prev => prev.filter(r => String(r.id) !== id));
     setOutgoingRequests(prev => prev.filter(r => String(r.id) !== id));
     setAddFriendsResults(prev => prev.filter(u => String(u.id) !== id));
@@ -10895,29 +10714,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       decliningRef.current.delete(key);
     });
     setDecliningRequests(prev => prev.filter(r => String(r.id) !== id));
-    // The contacts and phone-lookup rows render the same avatar and Add button.
     setContactsUsers(prev => (Array.isArray(prev) ? prev.filter(u => String(u.id) !== id) : prev));
     forgetContactsMatch(authUser?.id, id);
     contactsBlockedRef.current.add(id);
     setPhoneLookupUsers(prev => (Array.isArray(prev) ? prev.filter(u => String(u.id) !== id) : prev));
-    // And the status pill, so the id cannot reappear wearing "Friends".
+    // So the id cannot reappear wearing "Friends".
     setFriendStatuses(prev => { if (!prev || !(id in prev)) return prev; const next = { ...prev }; delete next[id]; return next; });
-    // The server stops sending either the moment the block lands, so the last one
-    // received would otherwise stay on the map for the rest of the session.
+    // The server stops sending their pin the moment the block lands, so the last one would stay.
     setFlockMemberLocations(prev => withoutPersonPin(prev, id));
     if (keepDmOpen && String(selectedDmId) === id) setDmMemberLocation(null);
-    // Then ask the server, so the counts under the roster are its numbers rather than our
-    // subtraction.
+    // So the counts are the server's rather than our subtraction.
     if (selectedFlockId) {
       refreshFlockRoster(selectedFlockId);
       loadFlockMessages(selectedFlockId, { keepOlder: true });
     }
-    // Refresh the blocked list from the server too.
     loadBlockedUsers();
   }, [selectedDmId, selectedFlockId, refreshFlockRoster, refreshFriendsPulses, loadBlockedUsers, loadFlockMessages, authUser?.id]);
 
-  // Open the person card. Callers hand over exactly what their own row already
-  // renders; anything missing stays missing rather than being fetched.
+  // Callers hand over what their own row renders; nothing missing is fetched.
   const openUserProfile = useCallback((person) => {
     if (!person || person.id == null) return;
     setProfileBlockStep(false);
@@ -10930,7 +10744,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       name: person.name || 'This person',
       image: person.image || null,
     });
-    // The bio arrives lazily; the sheet is complete without it.
+    // The bio arrives later; the sheet is complete without it.
     setUserProfileCard({ forId: person.id, status: 'loading', bio: null });
     getUserCard(person.id)
       .then((card) => {
@@ -10952,8 +10766,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setProfileBlockStep(false);
     setProfileRemoveStep(null);
   }, [profileSheetBusy]);
-  // The grabber on the person card pulls it down to close it, with the same close and the
-  // same refusal while a block is being sent (hooks/useSheetDrag.js).
+  // Refuses while a block is being sent.
   const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileSheetBusy });
 
   const confirmProfileBlock = useCallback(async () => {
@@ -10981,7 +10794,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       await removeFriend(person.id);
     } catch (err) {
-      // A 404 is a friendship that is already over, from their side or another device.
+      // A 404 is a friendship that is already over.
       if (err?.status !== 404) {
         setProfileRemoveStep('ask');
         if (!err?.sessionExpired) showToast(userMessage(err, `Couldn't remove ${person.name}. Try again.`), 'error');
@@ -10998,7 +10811,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setProfileRemoveStep(null);
   }, [userProfileTarget, applyRelationship, refreshFriendCount, refreshFriendsPulses, showToast]);
 
-  // --- Safety handlers ---
   const loadTrustedContacts = useCallback(async () => {
     try {
       setSafetyLoading(true);
@@ -11007,9 +10819,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setTrustedContacts(data.contacts || []);
       setTrustedContactsLoaded(true);
     } catch (err) {
-      // A console warning is not a user interface. The screen now says the
-      // read failed and offers the retry, and the list already on screen (if
-      // any) is left alone rather than deleted by a failed refresh.
+      // A failed refresh leaves the list on screen alone.
       console.warn('Failed to load trusted contacts:', err);
       setTrustedContactsError(userMessage(err, "Your trusted contacts couldn't be loaded."));
     } finally {
@@ -11017,8 +10827,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, []);
 
-  // The sheet counts contacts to decide what it can offer, so the moment it is opened is
-  // the moment that count has to be true.
+  // The sheet counts contacts to decide what it can offer.
   const sosContactRetryRef = useRef(0);
   useEffect(() => {
     if (!showSOS) { sosContactRetryRef.current = 0; return undefined; }
@@ -11066,30 +10875,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [newContact, editingContact, showToast, loadTrustedContacts]);
 
   const handleDeleteContact = useCallback(async (contactId) => {
-    // One mis-tap must not remove an emergency contact; Unblock has this
-    // confirm and the stakes here are strictly higher.
+    // One mis-tap must not remove an emergency contact.
     if (typeof window !== 'undefined' && !window.confirm('Remove this trusted contact? They will no longer get your emergency alerts.')) return;
     try {
       await deleteTrustedContact(contactId);
       setTrustedContacts(prev => prev.filter(c => c.id !== contactId));
       showToast('Contact removed');
     } catch (err) {
-      // 404 "Contact not found" means it is already gone, most often removed
-      // on another device while this list sat open. That is the outcome the
-      // tap asked for, and every retry would 404 again, so the row leaves the
-      // list the same way a withdrawn friend request does.
+      // A 404 means it is already gone, which is what the tap asked for.
       if (err?.status === 404) {
         setTrustedContacts(prev => prev.filter(c => c.id !== contactId));
         showToast('Contact removed');
         return;
       }
-      // Any other failure keeps the row and says why: the server's sentence
-      // when it wrote one, or api.js's plain line for a dropped connection.
       showToast(userMessage(err, 'Could not remove that contact. Try again.'), 'error');
     }
   }, [showToast]);
 
-  // The alert has already gone out with no location.
+  // For an alert that has already gone out with no location.
   const [sosFollowUp] = useState(() => createSosFollowUp(
     () => getSosPosition(SOS_FOLLOW_UP_FIX_MS, 0),
     sendEmergencyAlert,
@@ -11099,25 +10902,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [sosFollowUp]);
   useEffect(() => () => cancelSosLocationFollowUp(), [cancelSosLocationFollowUp]);
 
-  // `alertId` is the alert the fix belongs to, as the server answered it.
+  // `alertId` is the alert the fix belongs to.
   const startSosLocationFollowUp = useCallback((alertId) => {
     const sentAt = Date.now();
-    // `sentAt` stays for the log line.
     sosFollowUp.start(alertId, {
       onSent: (data) => {
-        // Still a live alert, and possibly the send that first reached a
-        // contact, so the stand-down band is kept current with it.
+        // Possibly the send that first reached a contact.
         rememberSosAlert(Date.now(), Number(data?.contactsAlerted) > 0);
         showToast('Your location has been sent to your contacts');
       },
-      // The person already said they are OK, here or on another phone, and the server
-      // refused the location for that reason.
+      // They already said they are OK, here or on another phone.
       onWithdrawn: () => {
         rememberSosAlert(0);
         showToast('You already said you are OK, so your location was not sent.');
       },
-      // The alert itself was delivered, so this is a smaller failure than it
-      // sounds and the copy has to say which half worked.
+      // The alert itself was delivered, so the copy says which half worked.
       onFailed: () => {
         showToast('Could not send your location. Your alert already went out.', 'error');
       },
@@ -11131,20 +10930,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast("Add a trusted contact first. It's under You, then SOS and safety.", 'error');
       return;
     }
-    // A fresh press supersedes any location follow-up still chasing the last one.
+    // A fresh press supersedes a follow-up still chasing the last one.
     cancelSosLocationFollowUp();
     setSosAlertSending(true);
-    // Whose alert this is, taken before the wait for a fix: a sign-out and
-    // another sign-in in those seconds must not send it from the next account.
+    // Taken before the wait for a fix: another sign-in meanwhile must not send it.
     const account = currentAccount();
     try {
-      // Nothing is worth that in an emergency.
       hapticAlarm();
       const first = geolocationAvailable() ? await getSosPosition(SOS_FIRST_FIX_MS, 60000) : { coords: null, denied: false };
       const loc = first.coords;
-      // `fresh` says this is somebody pressing SOS, not the location chase,
-      // so after "I'm OK" the server holds it only for the one minute floor
-      // and not the two minutes it keeps for an older build's untagged chase.
+      // `fresh`: somebody pressed SOS, so the server holds it only for the one minute floor.
       const data = await sendEmergencyAlert({
         latitude: loc?.latitude,
         longitude: loc?.longitude,
@@ -11153,17 +10948,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         fresh: true,
         account,
       });
-      // There is now something to withdraw. Recorded before the toast so a
-      // render triggered by the toast already knows. A 200 means at least one
-      // contact's email was accepted; the server answers 502 otherwise.
+      // Recorded before the toast, so its render knows. A 200 means at least one email was
+      // accepted.
       rememberSosAlert(Date.now(), true);
       const sent = data.message || 'Emergency alert sent';
-      // No promise about the follow-up here: it may never arrive, and a safety screen is
-      // the last place to write a cheque the next sixty seconds might not cash.
+      // No promise about the follow-up: it may never arrive.
       showToast(loc ? sent : `${sent}. Your location was not available.`);
       setShowSOS(false);
-      // Skip the chase when there is nothing to chase: no geolocation at all, or a
-      // permission the user has already refused.
+      // Nothing to chase with no geolocation or a refused permission.
       if (!loc && !first.denied && geolocationAvailable()) startSosLocationFollowUp(data.alertId);
     } catch (err) {
       const { reached, text } = sosFailure(err, userMessage(err, 'Your alert was not sent.'), standingSosAlert());
@@ -11174,21 +10966,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, rememberSosAlert, standingSosAlert]);
 
-  /* The person has said they are OK, so nothing more from the chase may go out, even if this
-     request then fails. A follow-up already on the wire cannot be recalled, so the stand-down waits
-     for it and goes second: the server then withdraws it too. */
+  // Nothing more from the chase may go out, even if this request fails. A follow-up already on the
+  // wire goes first, so the server withdraws it too.
   const handleStandDown = useCallback(async () => {
     setSosStandingDown(true);
     cancelSosLocationFollowUp();
-    // Whose alert this stands down, taken before the wait for a follow-up on
-    // the wire: after a sign-out and another sign-in it withdrew the next
-    // account's live alert and sent its contacts an all-clear.
+    // Taken before the wait: another sign-in meanwhile must not withdraw the next account's alert.
     const account = currentAccount();
     try {
       await sosFollowUp.settled();
       const data = await cancelEmergencyAlert({ account });
       if (data.contactsMissed > 0) {
-        // The message names who was missed. The sheet stays, and the next tap goes to them alone.
+        // The message names who was missed, and the next tap goes to them alone.
         keepSosAlert(sosAlertMemoryRef.current.at || Date.now(), 'untold');
         showToast(data.message, 'error');
         return;
@@ -11202,13 +10991,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(userMessage(err, 'There is no recent alert to stand down.'));
         return;
       }
-      // api.js replaces the message on 502/503/504 with "Flock's servers are
-      // having a moment. Try again in a minute." That is the right generic copy
-      // for a gateway, and it is the wrong sentence for this one endpoint: the
-      // server's own 502 body says the contacts still have the alert and to
-      // CALL them. Telling somebody to wait a minute instead, while people who
-      // think they are in danger sit with an un-withdrawn alarm, is the one
-      // substitution on this screen that could matter.
+      // The server's own 502 says the contacts still have the alert and to call them. api.js's "try
+      // again in a minute" must not replace it here.
       const serverSaid = typeof err?.data?.error === 'string' ? err.data.error : null;
       if (!serverSaid && err?.isNetworkError) {
         showToast(SOS_STAND_DOWN_UNREACHED, 'error');
@@ -11231,7 +11015,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         ({ payload, deliverExport } = held);
       } else {
         payload = await exportMyData(exportPassword || undefined);
-        // Fetched here rather than imported at the top of the file.
+        // Fetched here, not imported at the top.
         ({ deliverExport } = await import('./services/dataExport'));
       }
       const how = await deliverExport(payload);
@@ -11241,8 +11025,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return;
       }
       if (how === 'cancelled') {
-        // They saw the share sheet and said no. The export slot is spent, so
-        // say what happened rather than closing the sheet on a success toast.
+        // They closed the share sheet, and the export slot is spent.
         if (held) { setExportError('Nothing was saved. Tap Save my data to open the share sheet again.'); return; }
         setExportError('Nothing was saved. Tap Get my data to open the share sheet again.');
         return;
@@ -11251,7 +11034,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setExportReady(false);
       setShowExportData(false);
       setExportPassword('');
-      // Say which of the three actually happened.
       showToast(
         how === 'shared' ? 'Your data is ready to save.'
           : how === 'downloaded' ? 'Your data has been downloaded.'
@@ -11260,12 +11042,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       const reauth = err?.data?.reauthRequired;
       if (err?.status === 429) {
-        // A lockout or the export limit. The server's sentence names which.
+        // A lockout or the export limit; the server says which.
         setExportError(userMessage(err, 'Too many tries. Wait a few minutes and try again.'));
       } else if (reauth === 'reauth') {
-        // The sheet says what to do and offers the account's own sign-in in place
-        // (components/auth/OAuthReconfirm.js), so there is no second sentence to put
-        // under it.
+        // The sheet offers the account's own sign-in in place.
         setExportNeedsReauth(true);
         setExportError('');
       } else if (reauth === 'password') {
@@ -11282,8 +11062,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [exportPassword, showToast]);
 
-  // A held export does not outlive the sheet: it is every message and every
-  // contact in one object, and closing the sheet is the person saying no.
+  // Every message and contact in one object does not outlive the sheet.
   useEffect(() => {
     if (showExportData) return;
     exportHeldRef.current = null;
