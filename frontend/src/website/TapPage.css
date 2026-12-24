@@ -26,7 +26,6 @@
   line-height: 1.6;
   color: var(--cream);
 
-  /* Flat navy, the whole ground. */
   background: var(--navy);
 
   position: relative;
@@ -259,10 +258,6 @@
   .tap-more { margin-top: 14px; font-size: 14px; }
 }
 
-/* ============ reduced motion ============ */
-
-/* Asked for less movement, gets a page with none: the breath stops on its
-   first frame rather than mid-cycle. */
 @media (prefers-reduced-motion: reduce) {
   .tap-perch { animation: none; transform: none; }
   .tap-btn { transition: none; }

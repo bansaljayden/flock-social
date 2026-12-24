@@ -2,8 +2,6 @@
 
 :root {
   --chat-strip-bg: #ffffff;
-  /* Non-text: a 6px dot. Full saturation is correct here and the WCAG text
-     floor does not apply, which is why this is not --accent-green-text. */
   --chat-presence: #16a34a;
 
   /* Measurements. No dark variant exists for a height. */
@@ -123,8 +121,6 @@
 
 /* ── groups and rows ─────────────────────────────── */
 
-/* Rule 3: groups are separated by the page background, never one card per
-   row. Rule 4: the label sits outside the container. */
 .cs-group {
   margin: 0 0 18px;
 }
@@ -578,7 +574,6 @@
   background: var(--bg-card-solid);
   border: 1px solid var(--border-default);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
-  /* The one scale the spec allows. */
   transform-origin: top right;
   animation: cs-menu-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -717,8 +712,6 @@
   to { opacity: 1; transform: scale(1); }
 }
 
-/* index.css collapses animation globally under reduced motion. This scoped
-   rule keeps the folder correct if that global rule ever moves. */
 @media (prefers-reduced-motion: reduce) {
   .cs-backdrop,
   .cs-sheet,

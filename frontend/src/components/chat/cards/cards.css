@@ -29,7 +29,6 @@
   --chat-on-fill: #0f172a;
 }
 
-/* A tappable card is the whole tap target, so it carries a real focus ring. */
 /* The identity class every card in the stream carries. */
 .chat-card {
   position: relative;
@@ -77,8 +76,6 @@
   to { opacity: 0; }
 }
 
-/* index.css already carries a global reduce block that flattens every animation and
-   transition in the app. */
 @media (prefers-reduced-motion: reduce) {
   .chat-card-tappable,
   .chat-poll-bar,
@@ -95,7 +92,6 @@
   }
 }
 
-/* A system row is one line. */
 .chat-system-row {
   white-space: nowrap;
   overflow: hidden;
@@ -122,7 +118,6 @@
   justify-content: center;
 }
 
-/* No picture and no placeholder. */
 .chat-venue-thumb--empty {
   background-color: var(--bg-tertiary);
 }
