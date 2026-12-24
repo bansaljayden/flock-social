@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 
@@ -12,7 +12,7 @@ const { createUserBudget } = require('../utils/probeBudget');
 // One canonical form for a phone number, and a keyed digest to match it by.
 const { normalizePhoneList, discoveryDigest } = require('../utils/phone');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { rejectIfProfane } = require('../utils/moderation');
 // The one message a request can carry (migration 142).
 const { holdFirstMessage, deliverFirstMessage, sendAsFriend, PAIR_CAN_TALK, FIRST_MESSAGE_MAX, FIRST_MESSAGE_TOO_LONG } = require('../utils/firstMessage');
@@ -263,10 +263,7 @@ router.post('/request',
   freeText(body('message').optional({ values: 'null' }), 'message').isLength({ max: FIRST_MESSAGE_MAX }).withMessage(FIRST_MESSAGE_TOO_LONG),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const user_id = parseInt(req.body.user_id, 10);
 
@@ -453,10 +450,7 @@ router.post('/accept',
   scalarUserId(),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { user_id } = req.body;
 
@@ -577,10 +571,7 @@ router.post('/decline',
   scalarUserId(),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { user_id } = req.body;
 
@@ -900,10 +891,7 @@ router.post('/add-by-code',
   scalarOnly(body('code'), 'friend code').trim().isLength({ min: 1, max: 512 }).withMessage('Friend code is required'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       // Any shape people paste: without FLOCK-, with a space or a full stop, a whole invite,
       // the QR's link or its old JSON. The format check has the last word.
@@ -1063,10 +1051,7 @@ router.post('/find-by-phone',
   body('phones').isArray({ min: 1 }).withMessage('Phone numbers array required'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { phones } = req.body;
       // Bounded before anything else: the list is walked, normalised and hashed, so an
