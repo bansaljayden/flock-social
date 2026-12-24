@@ -1,21 +1,19 @@
-// A venue's link for planning a night there: https://flockcorp.com/plan/<Google place id>.
-
 export const PLAN_LINK_BASE = 'https://flockcorp.com';
-// How many days ahead a plan made without an account can be (backend/routes/guest.js takes 60).
+// backend/routes/guest.js takes 60.
 export const START_DAYS_AHEAD = 59;
 
-// The shape the server checks before any Places read (backend/utils/places.js).
+// The shape the server checks (backend/utils/places.js).
 const PLACE_ID = /^[A-Za-z0-9_-]{6,128}$/;
 
 export const isPlaceId = (id) => typeof id === 'string' && PLACE_ID.test(id);
 
-/** The link for a place, or '' when the id is not a place id. */
+/** '' when the id is not a place id. */
 export function planLinkFor(placeId, base = PLAN_LINK_BASE) {
   if (!isPlaceId(placeId)) return '';
   return `${String(base || PLAN_LINK_BASE).replace(/\/+$/, '')}/plan/${placeId}`;
 }
 
-// null for any other path; placeId is null when the id is missing or not a place id.
+// null for any other path.
 export function planFromPath(pathname) {
   const m = /^\/plan\/(.*)$/i.exec(String(pathname || ''));
   if (!m) return null;
@@ -25,10 +23,8 @@ export function planFromPath(pathname) {
 }
 
 // The place a /plan/ page keeps for a day, so it outlives the sign-up and the email confirm. It is
-// this tab's (sessionStorage) until someone signs in or up here; then a copy names that account
-// (localStorage), for the confirm link, which can open in another tab. The app reads it back at boot
-// into the queue a /plan/ universal link waits in (services/pushNavigation.js) and forgets it by its
-// id once used, so another tab's or another account's place is never touched.
+// this tab's until someone signs in or up here; then a copy names that account, for a confirm link
+// opened in another tab. Forgotten by its id once used.
 export const KEPT_PLAN_KEY = 'flock_plan_place';
 export const PLAN_FOR_KEY = 'flock_plan_place_for';
 export const PLAN_USED_KEY = 'flock_plan_place_used';
@@ -44,11 +40,11 @@ const read = (s, key) => {
 const drop = (s, key) => {
   try { if (s) s.removeItem(key); } catch { /* storage blocked */ }
 };
-// Whether anything sits under the key, an entry that does not parse included.
+// An entry that does not parse included.
 const held = (s, key) => {
   try { return Boolean(s) && s.getItem(key) !== null; } catch { return false; }
 };
-// The ids of the places already opened or put away, newest last. One bare id was kept here before.
+// Newest last. One bare id was kept here before.
 const usedIds = (local) => {
   let raw = null;
   try { raw = local ? local.getItem(PLAN_USED_KEY) : null; } catch { /* storage blocked */ }
@@ -61,7 +57,7 @@ const usedIds = (local) => {
     return [];
   }
 };
-// A missing or future time reads as expired, never as kept for ever.
+// A missing or future time reads as expired.
 const fresh = (e) => Boolean(e) && isPlaceId(e.placeId) && typeof e.id === 'string' && e.id.length > 0
   && Number.isFinite(Number(e.at)) && Date.now() - Number(e.at) <= KEPT_TTL_MS && Number(e.at) <= Date.now() + 60000;
 
@@ -76,7 +72,7 @@ export function keepPlanPlace(placeId) {
   }
 }
 
-/** On a sign-in or sign-up in this tab: this tab's kept place is that account's, in any tab. The first account keeps it. */
+/** The first account to sign in or up in this tab keeps it. */
 export function bindPlanPlace(userId) {
   if (userId === null || userId === undefined || userId === '') return;
   const tab = store('tab');
@@ -93,7 +89,7 @@ export function bindPlanPlace(userId) {
   try { store('local').setItem(PLAN_FOR_KEY, owned); } catch { /* then only this tab has it */ }
 }
 
-/** This tab's kept place, else one an account here took: { id, placeId, at[, userId] }, or null. Stale entries go. */
+/** This tab's, else one an account here took: { id, placeId, at[, userId] }, or null. */
 export function keptPlanEntry() {
   const tab = store('tab');
   const local = store('local');
@@ -113,28 +109,27 @@ export function keptPlanEntry() {
   return null;
 }
 
-/** The kept place id, or null. */
 export function keptPlanPlace() {
   const kept = keptPlanEntry();
   return kept ? kept.placeId : null;
 }
 
-/** Whether a place read at boot may open for this signed-in user: this tab's own, or one that names them. */
+/** This tab's own, or one that names them. */
 export function keptPlanFits(kept, user) {
   if (!fresh(kept)) return false;
   if (kept.userId === undefined) return true;
   return Boolean(user) && user.id !== null && user.id !== undefined && String(user.id) === kept.userId;
 }
 
-/** Whether a place queued at boot is still the one kept here, and may open for this signed-in user. */
+/** Still the one kept here, and may open for this signed-in user. */
 export function keptPlanStillFits(kept, user) {
   const live = keptPlanEntry();
   return Boolean(kept && live) && live.id === kept.id && keptPlanFits(live, user);
 }
 
-/** Forgets the kept place with this id, in every tab of this browser; with no id, this tab's and the account's copy. */
+/** In every tab of this browser; with no id, this tab's and the account's copy. */
 export function forgetPlanPlace(...only) {
-  // Another tab's own copy is out of reach, so it learns here that this place was used or put away.
+  // Another tab's own copy is out of reach, so it learns here that this place was used.
   if (typeof only[0] === 'string' && only[0]) {
     const local = store('local');
     const list = usedIds(local).filter((id) => id !== only[0]).concat(only[0]).slice(-USED_KEPT);
