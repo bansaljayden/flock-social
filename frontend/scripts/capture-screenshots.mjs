@@ -275,8 +275,6 @@ function startBackend(dbUrl, dbPort) {
   };
 }
 
-export { backendEnv }; // exported for eyeballing in a REPL, nothing imports it
-
 // The reviewer seed script gives auth-safe accounts; everything else here writes the rows
 // that make screens look inhabited.
 const DEMO = {
@@ -547,7 +545,7 @@ async function seed(dbUrl) {
   }
   await q(`INSERT INTO ml_venue_baselines (google_place_id, day_of_week, hour, baseline, source) VALUES ${values.join(',')} ON CONFLICT DO NOTHING`);
 
-  // strip, the roster marks and the guest link are photographed against.
+  // The night-of plan the chat strip, the roster marks and the guest link are shot against.
   const night = await q(
     `INSERT INTO flocks (name, creator_id, venue_id, venue_name, event_time, status, budget_enabled, reconfirm_opened_at)
      VALUES ($1,$2,$3,$4,(NOW() AT TIME ZONE 'UTC') + interval '2 hours','confirmed',TRUE,NOW())
@@ -1121,7 +1119,6 @@ function allowLocalApiInCsp() {
   const html = fs.readFileSync(indexPath, 'utf8');
   const wsOrigin = API_ORIGIN.replace(/^http/, 'ws');
 
-  /* some four hundred characters before the real rule. */
   const metaRe = /(<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*content=")([^"]*)(")/i;
   const meta = html.match(metaRe);
   if (!meta) {
@@ -1189,8 +1186,6 @@ function startStaticServer() {
   });
 }
 
-// Filled in below (SCREENS + drive functions).
-
 async function main() {
   if (SITE) {
     const refused = siteRefusal(SITE_CLOCK);
@@ -1255,14 +1250,11 @@ const SCREENS = [
   { id: 'plans', title: 'Plans tab', appstore: false },
   { id: 'you', title: 'Profile tab', appstore: false },
   { id: 'venue-dash', title: 'Venue dashboard (reviews tab)', appstore: false },
-  /* The analytics tab, which nothing ever looked at. */
   { id: 'venue-analytics', title: 'Venue dashboard (analytics tab)', appstore: false },
   /* The events tab, where the incoming-flocks feed lives ("Flocks With You in
      Their Vote"): the one screen that shows a venue the demand Flock sends it. */
   { id: 'venue-events', title: 'Venue dashboard (events tab, incoming flocks)', appstore: false },
   { id: 'venue-promos', title: 'Venue dashboard (promotions tab)', appstore: false },
-  /* question in the chat and on the roster, and the link itself answered by someone with
-     no account. */
   { id: 'made', title: 'Create: the plan is made, send the link', appstore: false, narrow: true },
   { id: 'stillin', title: 'Night-of window: chat strip and roster marks', appstore: false, narrow: true },
   { id: 'guestlink', title: 'Guest link: answered, still in, budget given', appstore: false, narrow: true },
@@ -1825,7 +1817,6 @@ async function captureAll(dbUrl, seeded) {
       for (const mode of MODES) {
         await setServerTheme(dbUrl, mode);
         await resetNightRows(dbUrl, seeded && seeded.night);
-        /* OWNER_SCREENS, not a hardcoded 'venue-dash'. */
         const consumerScreens = screens.filter((s) => !OWNER_SCREENS.has(s.id) && !GUEST_SCREENS.has(s.id) && wantsSize(s, size));
         if (consumerScreens.length) {
           const { context, page } = await newAppContext(browser, { size, mode, token: userToken, userMode: 'user' });
