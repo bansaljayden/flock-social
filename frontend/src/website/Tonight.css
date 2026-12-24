@@ -71,6 +71,7 @@
 .tn-eve a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .tn-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
+.tn a.tn-kind[hidden] { display: none; }
 .tn a.tn-kind {
   display: inline-flex;
   align-items: center;
@@ -179,18 +180,19 @@
 .tn-list[data-show="dancing"] .tn-row:not([data-kind~="dancing"]),
 .tn-list[data-show="other"] .tn-row:not([data-kind~="other"]) { display: none; }
 /* A rule of its own: a browser without :has() drops the whole list it is in. */
-.tn-list[data-show="trivia"] .tn-day:not(:has([data-kind~="trivia"])),
-.tn-list[data-show="music"] .tn-day:not(:has([data-kind~="music"])),
-.tn-list[data-show="karaoke"] .tn-day:not(:has([data-kind~="karaoke"])),
-.tn-list[data-show="open-mic"] .tn-day:not(:has([data-kind~="open-mic"])),
-.tn-list[data-show="bingo"] .tn-day:not(:has([data-kind~="bingo"])),
-.tn-list[data-show="bowling"] .tn-day:not(:has([data-kind~="bowling"])),
-.tn-list[data-show="skating"] .tn-day:not(:has([data-kind~="skating"])),
-.tn-list[data-show="running"] .tn-day:not(:has([data-kind~="running"])),
-.tn-list[data-show="games"] .tn-day:not(:has([data-kind~="games"])),
-.tn-list[data-show="climbing"] .tn-day:not(:has([data-kind~="climbing"])),
-.tn-list[data-show="dancing"] .tn-day:not(:has([data-kind~="dancing"])),
-.tn-list[data-show="other"] .tn-day:not(:has([data-kind~="other"])) { display: none; }
+.tn-list .tn-day:not(:has(.tn-row:not([hidden]))),
+.tn-list[data-show="trivia"] .tn-day:not(:has([data-kind~="trivia"]:not([hidden]))),
+.tn-list[data-show="music"] .tn-day:not(:has([data-kind~="music"]:not([hidden]))),
+.tn-list[data-show="karaoke"] .tn-day:not(:has([data-kind~="karaoke"]:not([hidden]))),
+.tn-list[data-show="open-mic"] .tn-day:not(:has([data-kind~="open-mic"]:not([hidden]))),
+.tn-list[data-show="bingo"] .tn-day:not(:has([data-kind~="bingo"]:not([hidden]))),
+.tn-list[data-show="bowling"] .tn-day:not(:has([data-kind~="bowling"]:not([hidden]))),
+.tn-list[data-show="skating"] .tn-day:not(:has([data-kind~="skating"]:not([hidden]))),
+.tn-list[data-show="running"] .tn-day:not(:has([data-kind~="running"]:not([hidden]))),
+.tn-list[data-show="games"] .tn-day:not(:has([data-kind~="games"]:not([hidden]))),
+.tn-list[data-show="climbing"] .tn-day:not(:has([data-kind~="climbing"]:not([hidden]))),
+.tn-list[data-show="dancing"] .tn-day:not(:has([data-kind~="dancing"]:not([hidden]))),
+.tn-list[data-show="other"] .tn-day:not(:has([data-kind~="other"]:not([hidden]))) { display: none; }
 
 .tn-more + .tn-more { margin-top: 28px; }
 .tn-areas { border-top: 1px solid var(--tn-rule); }

@@ -5,7 +5,9 @@ import DATA from './tonight.json';
 import NightsPage, { AreaLinks, AreasByState, EveLink, OtherLists } from './NightsPage';
 import { nightNow } from './tonightNow';
 import { useOwners } from './ownersNights';
-import { asOwnersSay, headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, startHref } from './tonightList';
+import {
+  asOwnersSay, headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, startHref,
+} from './tonightList';
 
 const FIX = { label: 'Add or fix a night', subject: 'A night for flockcorp.com/tonight' };
 
@@ -46,9 +48,11 @@ function AreaNights({ area }) {
   const now = useMemo(() => asOwnersSay(area, owners), [area, owners]);
   const days = useMemo(() => nightsByDay(now), [now]);
   const kinds = useMemo(() => kindsIn(now), [now]);
+  // The kinds with a night this week: a class can start next month.
+  const here = useMemo(() => ['', ...kindsIn(nightsWithin(now, { date, through })).map(([id]) => id)], [now, date, through]);
   const [show, setShow] = useState(() => {
     const asked = new URLSearchParams(window.location.search).get('show');
-    return kinds.some(([id]) => id === asked) ? asked : '';
+    return here.includes(asked) ? asked : '';
   });
   const pick = (e, kind) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
@@ -61,7 +65,7 @@ function AreaNights({ area }) {
     <div className="tn-list" data-day={day} data-show={show}>
       <nav className="tn-kinds" aria-label="What kind of night">
         {[['', 'All'], ...kinds].map(([id, label]) => (
-          <a key={id} className="tn-kind" data-kind={id} href={id ? `${path}?show=${id}` : path} aria-current={show === id ? 'true' : undefined} onClick={(e) => pick(e, id)}>{label}</a>
+          <a key={id} className="tn-kind" data-kind={id} href={id ? `${path}?show=${id}` : path} hidden={!here.includes(id)} aria-current={show === id ? 'true' : undefined} onClick={(e) => pick(e, id)}>{label}</a>
         ))}
       </nav>
       <div className="tn-week">

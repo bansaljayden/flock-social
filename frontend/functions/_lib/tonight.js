@@ -9,17 +9,20 @@ import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
 const NOTE = /(<p class="tn-note" data-for="([a-z]+)">)[^<]*/g;
 const DATED = /(<li class="tn-row" data-kind="[a-z -]*")(?: data-from="([\d-]+)")?(?: data-until="([\d-]+)")?(?: hidden="")?>/g;
+const SHOWN = /<li class="tn-row" data-kind="([a-z -]*)"(?![^>]* hidden="")/g;
+const CHIP = /(<a class="tn-kind" data-kind="([a-z-]+)" href="[^"]*")(?: hidden="")?/g;
 const SEASON = /<li class="tn-row" data-until="([\d-]+)">.*?<\/li>/g;
 const EVE = /<p class="tn-eve">.*?<\/p>/;
 
 export function forTonight(html, show, now = new Date()) {
   const { day, date, through, notes } = nightNow(now);
-  const kind = /^[a-z-]+$/.test(show || '') && html.includes('class="tn-kind" data-kind="' + show + '"') ? show : '';
-  return html
-    .replace(LIST, (all, before, between) => before + day + between + kind + '"')
+  const dated = html.replace(DATED, (all, row, from, until) => row + (from > through ? ' data-from="' + from + '"' : '')
+    + (until ? ' data-until="' + until + '"' : '') + (from > through || until < date ? ' hidden=""' : '') + '>');
+  const here = new Set([...dated.matchAll(SHOWN)].flatMap(([, kinds]) => kinds.split(' ')));
+  return dated
+    .replace(LIST, (all, before, between) => before + day + between + (here.has(show) ? show : '') + '"')
     .replace(NOTE, (all, open, id) => open + (notes[id] || ''))
-    .replace(DATED, (all, row, from, until) => row + (from > through ? ' data-from="' + from + '"' : '')
-      + (until ? ' data-until="' + until + '"' : '') + (from > through || until < date ? ' hidden=""' : '') + '>')
+    .replace(CHIP, (all, chip, id) => chip + (here.has(id) ? '' : ' hidden=""'))
     .replace(EVE, (all) => (eveAhead(now) ? all : ''));
 }
 

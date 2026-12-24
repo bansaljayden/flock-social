@@ -26,6 +26,12 @@ export const kindsOf = (what) => {
 
 const countOf = (area, id) => area.places.reduce((n, place) => n + place.on.filter(([, , what]) => kindsOf(what).includes(id)).length, 0);
 
+/** An area with only the nights that are on between two dates. */
+export const nightsWithin = (area, { date, through }) => ({
+  ...area,
+  places: area.places.map((place) => ({ ...place, on: place.on.filter(([, , , from, until]) => !(from > through || until < date)) })),
+});
+
 /** The kinds an area has: [id, chip]. */
 export const kindsIn = (area) => [...KIND_OF, OTHER].filter(([id]) => countOf(area, id) > 0).map(([id, chip]) => [id, chip]);
 
