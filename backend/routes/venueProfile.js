@@ -2,28 +2,18 @@ const express = require('express');
 const { body } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate, requireVerified } = require('../middleware/auth');
-// routes/admin.js reads both into the venue verification queue. A value that can
-// BE markup on the way into a column is a value nobody downstream can assume is
-// text. phone, photoUrl and googlePlaceId keep the plain scalar guard: stripping
-// a URL or an id would corrupt it, and each has a stricter rule of its own below.
+// freeText for prose, so it can never be markup. Ids and URLs keep the scalar guard, since
+// stripping would corrupt them.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
-// ONE definition of "is that a place id", shared with routes/checkin.js,
-// routes/flocks.js, routes/feedback.js and sockets/handlers.js. See the note on
-// placeIdRule below for why this router is the one that had to adopt it.
 const { isPlaceIdShaped } = require('../utils/places');
-// ONE definition of "which photo URLs does this app vouch for" — the same helper that
-// clamps venue-card and DM-pin photos to our own Places photo proxy.
+// Only our own photo proxy.
 const { safeVenuePhotoUrl } = require('../utils/venuePayload');
 const {
   intakeRules, buildIntakeSet, INTAKE_TEXT_FIELDS,
 } = require('../validators/venueIntake');
-// Free text from a business account is still free text. Same screen, same
-// placement (after freeText's sanitizer has fired, so markup cannot split a
-// word past the filter) as the three owner-typed strings on a venue event —
-// routes/venueDashboard.js POST /events.
+// After freeText, so markup cannot split a word past it.
 const { rejectIfProfane } = require('../utils/moderation');
-// The dashboard has to be able to tell the owner what they hold and until when, and it
-// has to be the SAME answer the gate enforces.
+// The answer the gate enforces.
 const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueEntitlements');
 // Whether the Monday digest sends at all (DIGEST_ENABLED).
 const { digestEnabled } = require('../services/venueDigest');
@@ -37,16 +27,14 @@ const {
 const router = express.Router();
 router.use(authenticate);
 
-// freeText on the four prose fields, so nothing stored here can be markup. No profanity check,
-// unlike personal text: this is a business's own name and address, and the word list refuses plenty
-// of real ones. Nothing a venue says reaches a user until an admin verifies it.
+// No profanity check: these are business names and addresses, and the word list refuses real ones.
+// Users see nothing until an admin verifies it.
 const MAX_BUSINESS_NAME = 255;
 const MAX_CATEGORY = 100;
 const MAX_LOCATION = 255;
 const MAX_DESCRIPTION = 2000;
 const MAX_PLACE_ID = 255;
-// Google's photo names make the proxy path run past 500 characters. The path alone may be 1024
-// (safeVenuePhotoUrl), and the dashboard sends it with the API origin in front.
+// The proxy path can be 1024 characters, and the dashboard puts the API origin in front.
 const MAX_PHOTO_URL = 1200;
 const MAX_GOALS = 20;
 const MAX_GOAL_LEN = 80;
@@ -67,8 +55,7 @@ const goalsRule = body('goals').optional({ nullable: true }).custom((v) => {
   return true;
 });
 
-// operating_hours is JSONB: the dashboard writes rows of { days, open, close } and lets
-// the owner add as many as they like.
+// JSONB rows of { days, open, close }, as many as the owner adds.
 const hoursRule = body('operatingHours').optional({ nullable: true }).custom((v) => {
   if (!Array.isArray(v)) throw new Error('Operating hours must be a list');
   if (v.length > MAX_HOURS_ROWS) throw new Error(`Too many operating-hours rows (max ${MAX_HOURS_ROWS})`);
@@ -94,8 +81,7 @@ const prefsRule = body('notificationPrefs').optional({ nullable: true }).custom(
   return true;
 });
 
-// The write merges these into the stored preferences, so a request with one key leaves the
-// others alone.
+// Merged into the stored ones, so one key leaves the others alone.
 const PREF_KEYS = ['bookings', 'reviews', 'weekly', 'tables'];
 function sanitizePrefs(prefs) {
   const out = {};
@@ -105,8 +91,7 @@ function sanitizePrefs(prefs) {
   return out;
 }
 
-// photo_url is shown as an image in the dashboard, so only our own photo proxy path is
-// accepted, not any https address.
+// Shown as an image in the dashboard, so only our own photo proxy.
 const PHOTO_URL_MESSAGE = 'Photo URL must be a venue photo served by this app (/api/venues/photo?...)';
 const photoRule = scalarOnly(body('photoUrl').optional({ nullable: true }), 'photo URL').trim()
   .isLength({ max: MAX_PHOTO_URL }).withMessage('Photo URL is too long')
@@ -116,8 +101,8 @@ const photoRule = scalarOnly(body('photoUrl').optional({ nullable: true }), 'pho
     throw new Error(PHOTO_URL_MESSAGE);
   });
 
-// Checked before it is stored, because routes/venueDashboard.js puts this column into a Places URL
-// that carries our API key. The encodeURIComponent there stays, for rows written before this check.
+// routes/venueDashboard.js puts this column into a URL with our key. It encodes it too, for older
+// rows.
 const placeIdRule = scalarOnly(body('googlePlaceId').optional({ nullable: true }), 'Google place id').trim()
   .isLength({ max: MAX_PLACE_ID }).withMessage('Google place id is too long').bail()
   .custom((v) => v === '' || isPlaceIdShaped(v)).withMessage('That is not a valid Google place id');
@@ -125,8 +110,7 @@ const placeIdRule = scalarOnly(body('googlePlaceId').optional({ nullable: true }
 // Claim integrity One venue, one owner.
 const CLAIMED_MSG = 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com and we will sort it out.';
 
-// A Roost plan is bought for one Google listing (services/venueBilling.js), and the grant is served
-// only while the claim names it.
+// A plan is bought for one listing and served only while the claim names it.
 const ROOST_LISTING_MSG = 'Your Roost plan is for the Google listing your venue has now. Cancel it from Manage billing first, or write to social@flockcorp.com and we will move it to the new listing.';
 
 async function claimedByAnother(placeId, userId) {
@@ -138,7 +122,6 @@ async function claimedByAnother(placeId, userId) {
   return rows.length > 0;
 }
 
-// Not a transaction, and that is a considered choice rather than an omission.
 async function applyIntakeAndCorpus(userId, bodyIn, row, forceCorpus = false) {
   if (!row) return row;
 
@@ -170,23 +153,20 @@ async function applyIntakeAndCorpus(userId, bodyIn, row, forceCorpus = false) {
   return rows[0] || row;
 }
 
-// What every handler answers with.
 function profileView(row) {
   if (!row) return row;
   return {
     ...row,
     corpus_summary: corpusSummary(row),
     has_model_backed_data: hasModelBackedData(row),
-    // 'unverified' means the request button is the next step; 'pending' means a human has
-    // it; 'verified' means done.
+    // 'unverified': ask next. 'pending': a person has it. 'verified': done.
     verification_status: row.verified
       ? 'verified'
       : (row.verification_requested_at ? 'pending' : 'unverified'),
   };
 }
 
-// The three owner-typed intake strings, screened together. Returns true when a
-// response has already been sent.
+// True when a response has been sent.
 function screenIntakeText(req, res) {
   for (const field of INTAKE_TEXT_FIELDS) {
     if (req.body[field] && rejectIfProfane(res, req.body[field])) return true;
@@ -194,7 +174,6 @@ function screenIntakeText(req, res) {
   return false;
 }
 
-// POST /api/venue-profile — create venue profile (onboarding)
 router.post('/', requireVerified, [
   freeText(body('businessName'), 'business name')
     .isLength({ min: 1 }).withMessage('Business name is required')
@@ -217,7 +196,6 @@ router.post('/', requireVerified, [
       return res.status(409).json({ error: CLAIMED_MSG });
     }
 
-    // Upsert venue profile
     const result = await pool.query(
       `WITH before AS (
          SELECT vp.google_place_id FROM venue_profiles vp WHERE vp.user_id = $1
@@ -292,8 +270,7 @@ router.post('/', requireVerified, [
       return res.status(409).json({ error: ROOST_LISTING_MSG, code: 'ROOST_ON_LISTING' });
     }
 
-    // forceCorpus: a claim is the moment the place id is captured, so whatever
-    // answer an earlier claim left behind is about a different venue.
+    // An earlier claim's answer is about a different venue.
     const saved = await applyIntakeAndCorpus(req.user.id, req.body, result.rows[0], true);
 
     // What the role still is NOT: proof of ownership.
@@ -317,10 +294,8 @@ router.post('/', requireVerified, [
   }
 });
 
-// GET /api/venue-profile — get current user's venue profile
-// GET /api/venue-profile/claim?placeId=... — whether a verified owner already
-// holds this place. Onboarding asks at step one, so an owner learns it while
-// picking the place rather than after eleven more screens.
+// GET /claim?placeId= says whether a verified owner already holds a place, so onboarding can say so
+// at step one.
 router.get('/claim', async (req, res) => {
   try {
     const placeId = typeof req.query.placeId === 'string' ? req.query.placeId : '';
@@ -347,7 +322,6 @@ router.get('/', async (req, res) => {
     // A READ that can WRITE, on purpose and only ever one column group.
     const saved = await applyIntakeAndCorpus(req.user.id, {}, result.rows[0], false);
 
-    // A failed lookup is NOT a downgrade in the UI.
     let entitlement = null;
     try {
       entitlement = await getVenueEntitlement(req.user.id);
@@ -356,19 +330,15 @@ router.get('/', async (req, res) => {
     }
     res.json({
       ...profileView(saved),
-      // This is what lets it say the true thing instead.
       billing_enabled: venueBillingEnabled(),
-      // Off, the Monday email never sends, so the switch that promises it
-      // stays off the screen.
+      // Off, no Monday email goes out, so its switch stays off the screen.
       digest_enabled: digestEnabled(),
       ...(entitlement ? {
         tier: entitlement.tier,
         tier_expires_at: entitlement.expiresAt,
         tier_source: entitlement.source,
         tier_reason: entitlement.reason,
-        // The plan's state and Stripe's dates, so the card can name the date it means:
-        // the day a trial is charged, the day the plan renews, or the day a plan set to
-        // end ends.
+        // With Stripe's dates, so the card can name the one it means.
         tier_status: entitlement.status,
         tier_trial_end: entitlement.trialEnd,
         tier_current_period_end: entitlement.currentPeriodEnd,
@@ -386,15 +356,12 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/venue-profile/request-verification: the owner asks to be verified. Sets
-// venue_profiles.verification_requested_at (migration 047); the admin queue puts requested claims
-// first, oldest request first, and the admin's decision clears it either way.
+// Sets verification_requested_at (migration 047), which puts the claim at the front of the admin
+// queue.
 router.post('/request-verification', requireVerified, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      // business_name / location / the owner's address are here for the operator
-      // notification at the bottom of this handler, not for the response. The two flags
-      // are for the automatic check.
+      // For the email to us at the bottom, and for the automatic check.
       `SELECT p.id, p.google_place_id, p.verified, p.verification_requested_at,
               p.business_name, p.location, u.email AS owner_email,
               u.email_verified AS owner_email_verified, u.is_banned AS owner_banned
@@ -414,8 +381,7 @@ router.post('/request-verification', requireVerified, async (req, res) => {
     };
     if (profile.verified) return res.json(alreadyVerified);
     if (!profile.google_place_id) {
-      // A claim on nothing cannot be checked against anything. Same next step
-      // the advisor and dashboard name for the same condition.
+      // Nothing to check a claim against.
       return res.status(400).json({ error: 'No Google listing is linked to this venue yet. Verification confirms you own a specific listed place, so that comes first. Write to social@flockcorp.com to link one.' });
     }
     if (await claimedByAnother(profile.google_place_id, req.user.id)) {
@@ -434,8 +400,7 @@ router.post('/request-verification', requireVerified, async (req, res) => {
     const already = claimed.rows.length === 0;
     let requestedAt = already ? null : claimed.rows[0].verification_requested_at;
     if (already) {
-      // The answer has to carry the ORIGINAL timestamp: the copy below says the request
-      // is already in, and a null beside that sentence reads as a request that is not.
+      // The original time, because the words say the request is already in.
       const existing = await pool.query(
         'SELECT verified, verification_requested_at FROM venue_profiles WHERE user_id = $1',
         [req.user.id]
@@ -446,8 +411,7 @@ router.post('/request-verification', requireVerified, async (req, res) => {
       requestedAt = existing.rows[0].verification_requested_at;
     }
 
-    // A claim still waiting is checked on every press. Anything short of a clean automatic
-    // verify leaves it exactly as it was: pending, for a person.
+    // Checked on every press. Anything short of a clean yes leaves it for a person.
     const auto = requestedAt != null ? await autoVerifyClaim(profile, req.user.id) : null;
     if (auto) {
       res.json({
@@ -475,15 +439,12 @@ router.post('/request-verification', requireVerified, async (req, res) => {
     }
   } catch (err) {
     console.error('Request venue verification error:', err);
-    // Same guard, same reason, as the post-response push work in
-    // routes/flocks.js and routes/users.js.
+    // This can run after the response, so a failure must not answer twice.
     if (!res.headersSent) res.status(500).json({ error: 'Failed to request verification' });
   }
 });
 
-// PUT /api/venue-profile — update venue profile (all settings)
 router.put('/', [
-  // Same shape rule as the create route — the two must not drift.
   freeText(body('businessName').optional({ nullable: true }), 'business name').isLength({ max: MAX_BUSINESS_NAME }).withMessage('Business name is too long'),
   freeText(body('category').optional({ nullable: true }), 'category').isLength({ max: MAX_CATEGORY }).withMessage('Category is too long'),
   freeText(body('location').optional({ nullable: true }), 'location').isLength({ max: MAX_LOCATION }).withMessage('Location is too long'),
@@ -493,11 +454,8 @@ router.put('/', [
   hoursRule,
   prefsRule,
   placeIdRule,
-  // The same intake chain as the create route, which is the whole reason it is a shared
-  // array and not two copies.
   ...intakeRules,
-  // `verified` is admin-only for the same reason: it is what unlocks speaking publicly as
-  // the business.
+  // `verified` is for an admin only: it unlocks speaking as the business.
   photoRule,
 ], async (req, res) => {
   try {
@@ -586,9 +544,7 @@ router.put('/', [
       [businessName || null, category || null, location || null, description || null, goals || null,
        phone || null, operatingHours ? JSON.stringify(operatingHours) : null,
        notificationPrefs ? JSON.stringify(sanitizePrefs(notificationPrefs)) : null, googlePlaceId || null,
-       // Stored NORMALIZED: safeVenuePhotoUrl re-anchors an absolute spelling of our
-       // proxy path to the relative form, the same value the DM-pin and venue-card paths
-       // store.
+       // Stored in the relative form, as DM pins and venue cards are.
        photoUrl ? safeVenuePhotoUrl(photoUrl) : null,
        req.user.id,
        phone === '',
@@ -596,8 +552,7 @@ router.put('/', [
     );
 
     if (result.rows.length === 0) {
-      // Nothing was written, which is "no profile" or, only when this request
-      // named a listing, the refusal above. A re-read tells them apart.
+      // No profile, or the refusal above. A re-read tells which.
       if (googlePlaceId) {
         const exists = await pool.query('SELECT 1 FROM venue_profiles WHERE user_id = $1', [req.user.id]);
         if (exists.rows.length > 0) return res.status(409).json({ error: ROOST_LISTING_MSG, code: 'ROOST_ON_LISTING' });
