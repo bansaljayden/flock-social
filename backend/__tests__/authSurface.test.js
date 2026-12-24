@@ -9,33 +9,13 @@ delete process.env.APPLE_PRIVATE_KEY;
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const { listen } = require('./helpers/testServer');
+const { appleIdentityToken } = require('./helpers/appleKeys');
+const withGoogle = require('./helpers/withGoogle');
 
 // Apple JWKS stub — installed in the require cache BEFORE routes/auth.js is loaded, so
 // its module-level jwksClient() resolves to our local key pair.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath,
-  filename: jwksPath,
-  loaded: true,
-  exports: () => ({
-    getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }),
-  }),
-};
-
-const appleIdentityToken = (claims) => jwt.sign(
-  { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
-  APPLE_PRIV,
-  { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
-);
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
@@ -236,20 +216,6 @@ const reset = () => {
   // Independent tests must not inherit each other's spent credentials.
   authRouter.__testing.clearOauthIdentityClaims();
 };
-
-// Google's tokeninfo + userinfo endpoints, stubbed for the duration of one call.
-async function withGoogle(profile, fn) {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = String(url);
-    if (u.includes('googleapis.com')) {
-      if (u.includes('tokeninfo')) return { ok: true, json: async () => ({ aud: process.env.GOOGLE_CLIENT_ID }) };
-      return { ok: true, json: async () => profile };
-    }
-    return saved(url, init);
-  };
-  try { return await fn(); } finally { globalThis.fetch = saved; }
-}
 
 // A token_version bump never reached a LIVE Socket.io connection.
 test('Google account claim disconnects the squatter\'s live sockets, not just their REST token', async () => {

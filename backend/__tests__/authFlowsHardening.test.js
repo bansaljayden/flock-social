@@ -17,46 +17,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
+require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
+const withGoogle = require('./helpers/withGoogle');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const { publicKey: APPLE_PUB } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
 let sentMail = [];
-const resendPath = require.resolve('resend');
-require.cache[resendPath] = {
-  id: resendPath, filename: resendPath, loaded: true,
-  exports: {
-    Resend: class {
-      constructor() {
-        this.emails = {
-          send: async (msg) => {
-            sentMail.push(msg);
-            return { data: { id: `mail-${sentMail.length}` }, error: null };
-          },
-        };
-      }
-    },
+stubModule(require.resolve('resend'), {
+  Resend: class {
+    constructor() {
+      this.emails = {
+        send: async (msg) => {
+          sentMail.push(msg);
+          return { data: { id: `mail-${sentMail.length}` }, error: null };
+        },
+      };
+    }
   },
-};
+});
 
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({}),
+  revokeAppleToken: async () => {},
+});
 
 // Wall-clock timing tests pass by accident on a fast machine and flake on a slow one; a
 // call counter does neither.
@@ -289,19 +274,6 @@ const CHILD_DOB = (() => {
   return `${t.getFullYear() - 10}-01-01`;
 })();
 const ADULT_DOB = '2000-01-01';
-
-async function withGoogle(profile, fn) {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = String(url);
-    if (u.includes('googleapis.com')) {
-      if (u.includes('tokeninfo')) return { ok: true, json: async () => ({ aud: process.env.GOOGLE_CLIENT_ID }) };
-      return { ok: true, json: async () => profile };
-    }
-    return saved(url, init);
-  };
-  try { return await fn(); } finally { globalThis.fetch = saved; }
-}
 
 // Enumeration by work done — counted, not timed.
 test('every /login failure branch costs exactly one bcrypt compare and says the same sentence', async () => {

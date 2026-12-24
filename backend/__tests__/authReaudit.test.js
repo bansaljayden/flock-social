@@ -14,33 +14,21 @@ const assert = require('node:assert');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const { listen } = require('./helpers/testServer');
+const { appleIdentityToken } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
+const withGoogle = require('./helpers/withGoogle');
 
 // Module stubs, installed in the require cache BEFORE the routers load.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
 let sentMail = [];
-const resendPath = require.resolve('resend');
-require.cache[resendPath] = {
-  id: resendPath, filename: resendPath, loaded: true,
-  exports: {
-    Resend: class {
-      constructor() {
-        this.emails = { send: async (msg) => { sentMail.push(msg); return { data: { id: 'm' }, error: null }; } };
-      }
-    },
+stubModule(require.resolve('resend'), {
+  Resend: class {
+    constructor() {
+      this.emails = { send: async (msg) => { sentMail.push(msg); return { data: { id: 'm' }, error: null }; } };
+    }
   },
-};
+});
 
 const appleAuthPath = require.resolve('../services/appleAuth');
 require.cache[appleAuthPath] = {
@@ -60,12 +48,6 @@ const authMod = require('../middleware/auth');
 const { signUserToken } = authMod;
 const { canonicalEmail, suppliedDob } = authRouter.__testing;
 const { proofFailures, phoneChangeAttempts } = usersRouter.__testing;
-
-const appleIdentityToken = (claims) => jwt.sign(
-  { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
-  APPLE_PRIV,
-  { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
-);
 
 // A sql-executing fake Everything below is deliberately generic.
 
@@ -501,19 +483,6 @@ function reset() {
   authRouter.__testing.clearUnderageAttempts();
   // Independent tests must not inherit each other's spent credentials.
   authRouter.__testing.clearOauthIdentityClaims();
-}
-
-async function withGoogle(profile, fn) {
-  const saved = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = String(url);
-    if (u.includes('googleapis.com')) {
-      if (u.includes('tokeninfo')) return { ok: true, json: async () => ({ aud: process.env.GOOGLE_CLIENT_ID }) };
-      return { ok: true, json: async () => profile };
-    }
-    return saved(url, init);
-  };
-  try { return await fn(); } finally { globalThis.fetch = saved; }
 }
 
 const PASSWORD = 'Password1';
@@ -1012,7 +981,6 @@ test('routes/users.js and routes/auth.js compare in the SAME canonical alphabet'
   assert.strictEqual(typeof authRouter.canonicalEmail, 'function');
 });
 
-
 test('a password change bumps the version, drops the sockets and hands back a usable token', async () => {
   reset();
   const row = addUser({
@@ -1261,7 +1229,6 @@ test('the ordinary shapes still work after the type guard', async () => {
   assert.strictEqual(login.status, 200, await login.text());
 });
 
-
 test('a ban landing between reading and spending a reset link stops the reset', async () => {
   reset();
   const user = addUser({
@@ -1330,7 +1297,6 @@ test('the ordinary reset still works, and still does not verify the address', as
     'the write guard must re-check the ban the read checked');
   assert.ok(!/email_verified/.test(guardSql), 'and must never touch the verification columns');
 });
-
 
 test('a derived date on an existing account is refused with needsDob and nothing is written', async () => {
   reset();

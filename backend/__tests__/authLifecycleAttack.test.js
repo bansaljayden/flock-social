@@ -20,13 +20,10 @@ const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { listen } = require('./helpers/testServer');
+const { APPLE_PUB, APPLE_PRIV } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
 
 // Module stubs, installed in the require cache BEFORE the routers load.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
 // An attacker key pair: same shape, not Apple's.
 const { privateKey: EVIL_PRIV } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -34,34 +31,20 @@ const { privateKey: EVIL_PRIV } = crypto.generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
 });
 
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
-
 let sentMail = [];
-const resendPath = require.resolve('resend');
-require.cache[resendPath] = {
-  id: resendPath, filename: resendPath, loaded: true,
-  exports: {
-    Resend: class {
-      constructor() {
-        this.emails = { send: async (msg) => { sentMail.push(msg); return { data: { id: 'm' }, error: null }; } };
-      }
-    },
+stubModule(require.resolve('resend'), {
+  Resend: class {
+    constructor() {
+      this.emails = { send: async (msg) => { sentMail.push(msg); return { data: { id: 'm' }, error: null }; } };
+    }
   },
-};
+});
 
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({ refresh_token: 'apple-refresh' }),
-    revokeAppleToken: async () => true,
-  },
-};
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({ refresh_token: 'apple-refresh' }),
+  revokeAppleToken: async () => true,
+});
 
 const bcrypt = require('bcryptjs');
 const pool = require('../config/database');

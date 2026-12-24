@@ -15,58 +15,33 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const crypto = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const { appleIdentityToken } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
 const bcrypt = require('bcryptjs');
 
 const BACKEND = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(BACKEND, rel), 'utf8');
 
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
-
 // Apple's server-to-server config stays UNconfigured, so authorizationCode is
 // optional and no code exchange is attempted.
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({}),
+  revokeAppleToken: async () => {},
+});
 
 let googlePayload = null;
-const googleLibPath = require.resolve('google-auth-library');
-require.cache[googleLibPath] = {
-  id: googleLibPath, filename: googleLibPath, loaded: true,
-  exports: {
-    OAuth2Client: class {
-      async verifyIdToken() {
-        if (!googlePayload) throw new Error('Invalid token');
-        return { getPayload: () => googlePayload };
-      }
-    },
+stubModule(require.resolve('google-auth-library'), {
+  OAuth2Client: class {
+    async verifyIdToken() {
+      if (!googlePayload) throw new Error('Invalid token');
+      return { getPayload: () => googlePayload };
+    }
   },
-};
-
-const appleIdentityToken = (claims) => jwt.sign(
-  { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
-  APPLE_PRIV,
-  { algorithm: 'RS256', expiresIn: '10m', keyid: 'test-kid' }
-);
+});
 
 const pool = require('../config/database');
 const authMod = require('../middleware/auth');
@@ -484,7 +459,6 @@ test('an oversized token on the reset check is refused without a query', async (
   assert.equal(res.body.reason, 'invalid');
   assert.deepEqual(noQueries(), [], 'an oversized token must not reach a query');
 });
-
 
 test('signup takes a password of exactly MAX_PASSWORD and refuses one more', async () => {
   const at = `Aa1${pad(A.MAX_PASSWORD - 3)}`;
