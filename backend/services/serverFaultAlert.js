@@ -115,8 +115,5 @@ async function runServerFaultAlert(inputs = {}) {
 
 module.exports = {
   runServerFaultAlert,
-  faultBody,
-  jobBody,
   SERVER_FAULT_ALERT_THRESHOLD,
-  JOB_CONSEQUENCE,
 };
