@@ -165,7 +165,6 @@ module.exports = {
   sendKeyApproved,
   sendKeyRevoked,
   notify,
-  approvalLinks,
   when,
   day,
 };
