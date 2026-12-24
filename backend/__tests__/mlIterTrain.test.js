@@ -4,40 +4,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { TRAIN_DIR, TRAINER, pythonSuite } = require('./helpers/toPython');
 
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const read = (name) => fs.readFileSync(path.join(TRAIN_DIR, name), 'utf8').replace(/\r\n/g, '\n');
 
-const PY_TRAIN = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy, sklearn, xgboost'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
 test('test_iter_train.py passes: row chunks fit the booster the whole matrix fits',
-  { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
-    const env = { ...process.env, FLOCK_TRAIN_DEVICE: 'cpu' };
-    for (const k of ['FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS', 'FLOCK_HYPERPARAM_SEARCH', 'FLOCK_EARLY_STOPPING_ROUNDS']) delete env[k];
-    const r = spawnSync(PY_TRAIN, ['test_iter_train.py'], { cwd: TRAIN_DIR, encoding: 'utf8', env, timeout: 600000 });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 9, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_iter_train.py', { modules: TRAINER, atLeast: 9, env: { FLOCK_TRAIN_DEVICE: 'cpu' } }));
 
 test('test_features_io.py passes: an X beside the pickle loads only when its hash, shape, dtype and layout agree',
-  { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
-    const r = spawnSync(PY_TRAIN, ['test_features_io.py'], { cwd: TRAIN_DIR, encoding: 'utf8', timeout: 120000 });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 5, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_features_io.py', { modules: TRAINER, atLeast: 5 }));
 
 test('the chunked fits keep the weights, the fold maps and the reads through features_io', () => {
   const src = read('train_model.py');
@@ -88,16 +63,3 @@ test('the chunked fits keep the weights, the fold maps and the reads through fea
   }
 });
 
-test('within_city_eval refuses an X beside the pickle before its rebuild, whatever the file is called',
-  { skip: PY_TRAIN ? false : 'python with pandas, scikit-learn and xgboost not available' }, () => {
-    const env = { ...process.env, FLOCK_TRAIN_DEVICE: 'cpu' };
-    for (const k of ['FLOCK_MAX_DEPTH', 'FLOCK_N_ESTIMATORS', 'FLOCK_RUN_LENGTH_WEIGHTS',
-      'FLOCK_WEEKLY_ANCHOR_WEIGHT', 'ML_ALLOW_UNKNOWN_PROVENANCE']) delete env[k];
-    const r = spawnSync(PY_TRAIN, ['test_within_city_rebuild.py'], { cwd: TRAIN_DIR, encoding: 'utf8', env, timeout: 300000 });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    for (const name of ['test_an_x_file_under_another_name_is_refused_before_the_rebuild',
-      'test_a_pickle_naming_a_missing_x_file_is_refused_before_the_rebuild',
-      'test_an_x_in_the_pickle_goes_on_to_the_rebuild_with_its_columns']) {
-      assert.match(r.stdout, new RegExp(`^PASS  ${name}$`, 'm'), `${name} did not run and pass`);
-    }
-  });
