@@ -365,3 +365,22 @@ describe('who is told of a lock-in or a cancel', () => {
     expect(run([ME, { id: 11, name: 'Jo Park', status: 'accepted' }])).toBe('Locked in. Everyone in the flock has been told.');
   });
 });
+
+describe('App.js keeps askedIds', () => {
+  test('both roster loaders store it from the server\'s members and the block list', () => {
+    expect(app).toMatch(/import \{ askedMemberIds, notGoingPeople, othersOnPlan, withMoreAsked \} from '\.\/lib\/planAsked';/);
+    const stores = app.match(/askedIds: askedMemberIds\(data\.members, blockedIdsRef\.current\)/g) || [];
+    expect(stores).toHaveLength(2);
+    // One in refreshFlockRoster, one in the plan screen's own read.
+    const refresh = app.slice(app.indexOf('const refreshFlockRoster = useCallback('), app.indexOf("const historyReadAtRef = useRef({});"));
+    expect(refresh).toContain('askedIds: askedMemberIds(data.members, blockedIdsRef.current)');
+    const detail = app.slice(app.indexOf('// Fetch flock members + momentum when opening flock detail overview'), app.indexOf('// Listen for real-time messages via WebSocket'));
+    expect(detail).toContain('askedIds: askedMemberIds(data.members, blockedIdsRef.current)');
+  });
+
+  test('the list refresh carries it, and a leaver and a block take the person off it', () => {
+    expect(app).toContain('askedIds: old.askedIds !== undefined ? old.askedIds : f.askedIds,');
+    expect(app).toMatch(/askedIds: Array\.isArray\(f\.askedIds\) \? f\.askedIds\.filter\(a => a !== String\(data\.userId\)\) : f\.askedIds,/);
+    expect(app).toMatch(/const askedIds = Array\.isArray\(f\.askedIds\) \? f\.askedIds\.filter\(a => a !== id\) : null;/);
+  });
+});
