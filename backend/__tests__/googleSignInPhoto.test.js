@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'google-photo-test-secret';
 process.env.GOOGLE_CLIENT_ID = 'flock-photo.apps.googleusercontent.com';

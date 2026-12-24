@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test __tests__/googleSignInRealDb.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
