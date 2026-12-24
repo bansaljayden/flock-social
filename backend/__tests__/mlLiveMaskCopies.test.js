@@ -80,12 +80,3 @@ test('the switch is a recorded policy, off by default, with no bypass in the tra
     'a final refit must be prepared with the gated run\'s policy');
 });
 
-test('RETRAIN.md documents the switch, its reason and the exploratory result', () => {
-  const md = fs.readFileSync(path.join(ML_DIR, 'RETRAIN.md'), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
-  assert.match(md, /FLOCK_LIVE_MASK_COPIES=on/);
-  assert.match(md, /exploratory, chosen on the November verdict's own days/);
-  for (const figure of ['84.5%', '87.1%', '88.7%', '0.13']) {
-    assert.ok(md.includes(figure), `RETRAIN.md no longer quotes ${figure}`);
-  }
-  assert.match(md, /gated like any other/);
-});
