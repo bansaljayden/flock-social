@@ -1,0 +1,275 @@
+// The weekly nights read off venues' own pages (data/weeklyNights.json): on a place's card, near a
+// person, and in the account of a venue that joins.
+// Run: node --test (from backend/)
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+
+const EP = require('embedded-postgres');
+const EmbeddedPostgres = EP.default || EP;
+const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
+const { removeTempDir } = require('./helpers/removeTempDir');
+
+const PG_PORT = pickEmbeddedPgPort('listedNightsRealDb');
+const DB_NAME = 'flock_listed_nights_test';
+process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
+for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
+process.env.PGSSLMODE = 'disable';
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-secret-for-listed-nights';
+delete process.env.FIREBASE_SERVICE_ACCOUNT;
+delete process.env.RESEND_API_KEY;
+delete process.env.VENUE_BILLING_ENABLED;
+
+// The list, read this morning, with its nights set by how far off they are, so the suite reads the
+// same on any day of the week.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayAhead = (n) => new Date(Date.now() + n * DAY_MS).toISOString().slice(0, 10);
+const weekdayAhead = (n) => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(Date.now() + n * DAY_MS).getUTCDay()];
+const HOLIDAY = dayAhead(4);
+const spot = (n) => [40.6 + n / 100, -75.4];
+const BALTIMORE = [39.287, -76.609];
+const LISTED = {
+  corner: ['ChIJlistedCorner00001', 'Corner Pub', 'Bethlehem', ...spot(2), [[weekdayAhead(3), '20:00', 'Karaoke night'], [weekdayAhead(2), '19:00', 'Trivia night']]],
+  mill: ['ChIJlistedMill0000001', 'Mill House', 'Allentown', ...spot(5), [[weekdayAhead(2), '18:30', 'Music bingo']]],
+  harbor: ['ChIJlistedHarbor00001', 'Harbor Bar', 'Baltimore', ...BALTIMORE, [[weekdayAhead(2), '19:00', 'Trivia night']]],
+  holiday: ['ChIJlistedHoliday0001', 'Holiday Inn Lounge', 'Easton', ...spot(3), [[weekdayAhead(4), '19:00', 'Live music']]],
+  later: ['ChIJlistedLater000001', 'Later Lounge', 'Easton', ...spot(3), [[weekdayAhead(5), '19:00', 'Quizzo', dayAhead(12)]]],
+  joiner: ['ChIJlistedJoiner00001', 'Joiner Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '19:00', 'Trivia night'], [weekdayAhead(5), '21:00', 'Karaoke night']]],
+  busy: ['ChIJlistedBusy0000001', 'Busy Tap Room', 'Easton', ...spot(1), [[weekdayAhead(2), '18:00', 'Trivia night']]],
+};
+const LIST_FILE = require.resolve('../data/weeklyNights.json');
+require.cache[LIST_FILE] = {
+  id: LIST_FILE, filename: LIST_FILE, loaded: true, children: [], paths: [],
+  exports: { read: dayAhead(0), off: [HOLIDAY], places: Object.values(LISTED) },
+};
+const { listedNightsAt, GOOD_FOR_DAYS } = require('../services/listedNights');
+
+let pg;
+let pool;
+let dataDir;
+let server;
+let base;
+let signUserToken;
+let decideVenueClaim;
+let seq = 0;
+
+test.before(async () => {
+  dataDir = path.join(os.tmpdir(), `flock-listed-nights-pg-${Date.now()}`);
+  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'listedNightsRealDb', port: PG_PORT, databaseDir: dataDir });
+  await startEmbeddedPostgres(pg);
+  await pg.createDatabase(DB_NAME);
+  pool = require('../config/database');
+  const { migrate } = require('../db/migrate');
+  await migrate(pool);
+  ({ signUserToken } = require('../middleware/auth'));
+  ({ decideVenueClaim } = require('../services/venueClaimDecision'));
+  const app = express();
+  app.use(express.json());
+  app.set('io', null);
+  app.use('/api/venue-dashboard', require('../routes/venueDashboard'));
+  app.use('/api/venues', require('../routes/venueSearch'));
+  app.use('/api', require('../routes/moderation'));
+  server = await new Promise((resolve) => {
+    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.after(async () => {
+  if (server) await new Promise((r) => server.close(r));
+  await pool?.end().catch(() => {});
+  await pg?.stop().catch(() => {});
+  removeTempDir(dataDir, 'listedNightsRealDb');
+});
+
+async function user(name, { role = 'user', dob = null } = {}) {
+  seq += 1;
+  const { rows: [u] } = await pool.query(
+    `INSERT INTO users (email, password, name, email_verified, role, date_of_birth) VALUES ($1, 'x', $2, true, $3, $4) RETURNING *`,
+    [`listed${seq}.${Date.now()}@example.com`, name, role, dob]
+  );
+  return { ...u, token: signUserToken(u) };
+}
+
+async function venue(name, placeId, { verified = true, at = null } = {}) {
+  const owner = await user(name, { role: 'venue_owner' });
+  const { rows: [profile] } = await pool.query(
+    `INSERT INTO venue_profiles (user_id, business_name, google_place_id, verified, verification_requested_at)
+     VALUES ($1, $2, $3, $4, NOW()) RETURNING id`,
+    [owner.id, name, placeId, verified]
+  );
+  if (at) await pool.query('INSERT INTO venue_place_spots (google_place_id, latitude, longitude, located_at) VALUES ($1, $2, $3, NOW())', [placeId, ...at]);
+  return { ...owner, profileId: profile.id };
+}
+
+const event = (owner, placeId, title, date, extra = {}) => pool.query(
+  `INSERT INTO venue_events (venue_user_id, google_place_id, title, event_date, event_time, repeats_weekly) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+  [owner.id, placeId, title, date, extra.time ?? '19:00', extra.weekly ?? false]
+).then(({ rows }) => rows[0].id);
+
+async function call(method, url, who, body) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: `Bearer ${who.token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let json = null;
+  try { json = await res.json(); } catch (_) { /* empty body */ }
+  return { status: res.status, body: json };
+}
+async function card(who, placeId) {
+  const r = await call('GET', `/api/venue-dashboard/public-events/${placeId}`, who);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  return r.body.events;
+}
+async function near(who, [lat, lng] = [40.6, -75.4]) {
+  const r = await call('GET', `/api/venues/nights?lat=${lat}&lng=${lng}`, who);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  return r.body.nights;
+}
+const eventsOf = (owner) => pool.query('SELECT * FROM venue_events WHERE venue_user_id = $1 ORDER BY event_date, id', [owner.id]).then(({ rows }) => rows);
+const verify = (owner, placeId, verified = true) => decideVenueClaim({ verified, profileId: owner.profileId, moderatorId: null, reviewedPlaceId: placeId });
+
+test('a place nobody runs on Flock shows its listed nights on its card, soonest first', async () => {
+  const viewer = await user('Viewer');
+  assert.deepStrictEqual(await card(viewer, LISTED.corner[0]), [
+    { id: `listed:${LISTED.corner[0]}:${weekdayAhead(2)}:19:00`, title: 'Trivia night', event_date: dayAhead(2), event_time: '7 PM', starts_at: '19:00', repeats_weekly: true },
+    { id: `listed:${LISTED.corner[0]}:${weekdayAhead(3)}:20:00`, title: 'Karaoke night', event_date: dayAhead(3), event_time: '8 PM', starts_at: '20:00', repeats_weekly: true },
+  ]);
+  assert.deepStrictEqual(await card(viewer, 'ChIJnobodyListed00001'), []);
+  assert.deepStrictEqual((await card(viewer, LISTED.mill[0])).map((e) => e.event_time), ['6:30 PM']);
+});
+
+test('a listed night that is wrong can be reported, and the report says which one it is', async () => {
+  const viewer = await user('Viewer');
+  const [trivia, karaoke] = await card(viewer, LISTED.corner[0]);
+  const report = (contentId, extra = {}) => call('POST', '/api/reports', viewer, { content_type: 'venue_event', content_id: contentId, reason: 'other', ...extra });
+  const filed = () => pool.query('SELECT content_type, content_id, reported_user_id, details FROM content_reports WHERE reporter_id = $1 ORDER BY id', [viewer.id]).then(({ rows }) => rows);
+
+  const first = await report(trivia.id, { details: 'They stopped doing this' });
+  assert.strictEqual(first.status, 201, JSON.stringify(first.body));
+  assert.strictEqual((await report(trivia.id)).body.report.id, first.body.report.id);
+  assert.strictEqual((await report(karaoke.id)).status, 201);
+  const day = (n) => new Date(Date.now() + n * DAY_MS).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  assert.deepStrictEqual(await filed(), [
+    { content_type: 'venue_event', content_id: null, reported_user_id: null, details: `Listed night: Trivia night, ${day(2)} 7 PM, Corner Pub, Bethlehem\n\nThey stopped doing this` },
+    { content_type: 'venue_event', content_id: null, reported_user_id: null, details: `Listed night: Karaoke night, ${day(3)} 8 PM, Corner Pub, Bethlehem` },
+  ]);
+
+  for (const made of [`listed:${LISTED.corner[0]}:${weekdayAhead(2)}:23:00`, 'listed:nowhere:tue:19:00', 'listed:', ['listed:x']]) {
+    assert.strictEqual((await report(made)).status, 400, String(made));
+  }
+  assert.strictEqual((await call('POST', '/api/reports', viewer, { content_type: 'dm', content_id: trivia.id, reason: 'other' })).status, 400);
+  assert.strictEqual((await filed()).length, 2);
+});
+
+test('a night skips a holiday, waits for its first date, and goes when the list is old', () => {
+  assert.strictEqual(listedNightsAt(LISTED.holiday[0])[0].event_date, dayAhead(11));
+  assert.strictEqual(listedNightsAt(LISTED.later[0])[0].event_date, dayAhead(12));
+  assert.strictEqual(listedNightsAt(LISTED.corner[0], new Date(Date.now() + (GOOD_FOR_DAYS - 2) * DAY_MS)).length, 2);
+  assert.deepStrictEqual(listedNightsAt(LISTED.corner[0], new Date(Date.now() + (GOOD_FOR_DAYS + 1) * DAY_MS)), []);
+});
+
+test('once a venue is verified only its own events show, and an unchecked claim changes nothing', async () => {
+  const viewer = await user('Viewer');
+  const owner = await venue('Corner Pub', LISTED.corner[0], { verified: false });
+  assert.strictEqual((await card(viewer, LISTED.corner[0])).length, 2);
+  await pool.query('UPDATE venue_profiles SET verified = true WHERE id = $1', [owner.profileId]);
+  assert.deepStrictEqual(await card(viewer, LISTED.corner[0]), []);
+  assert.deepStrictEqual((await near(viewer)).filter((n) => n.place_id === LISTED.corner[0]), []);
+  await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [owner.id]);
+  assert.strictEqual((await card(viewer, LISTED.corner[0])).length, 2);
+  await pool.query('DELETE FROM venue_profiles WHERE id = $1', [owner.profileId]);
+});
+
+test('near a point: the soonest day first, then the nearest, then the earliest, within the week and the distance', async () => {
+  const viewer = await user('Viewer');
+  const nights = await near(viewer);
+  assert.deepStrictEqual(nights.map((n) => [n.name, n.town, n.title, n.event_date, n.starts_at]), [
+    ['Busy Tap Room', 'Easton', 'Trivia night', dayAhead(2), '18:00'],
+    ['Joiner Tap Room', 'Easton', 'Trivia night', dayAhead(2), '19:00'],
+    ['Corner Pub', 'Bethlehem', 'Trivia night', dayAhead(2), '19:00'],
+    ['Mill House', 'Allentown', 'Music bingo', dayAhead(2), '18:30'],
+    ['Corner Pub', 'Bethlehem', 'Karaoke night', dayAhead(3), '20:00'],
+    ['Joiner Tap Room', 'Easton', 'Karaoke night', dayAhead(5), '21:00'],
+  ]);
+  assert.deepStrictEqual(Object.keys(nights[0]).sort(), ['event_date', 'event_time', 'name', 'place_id', 'repeats_weekly', 'starts_at', 'title', 'town']);
+  assert.deepStrictEqual((await near(viewer, BALTIMORE)).map((n) => n.name), ['Harbor Bar']);
+  assert.deepStrictEqual(await near(viewer, [34.05, -118.24]), []);
+});
+
+test('a point that is not one is refused, and so is a visitor with no account', async () => {
+  const viewer = await user('Viewer');
+  for (const query of ['', '?lat=40.6', '?lat=abc&lng=1', '?lat=91&lng=1', '?lat=40&lat=41&lng=-75']) {
+    assert.strictEqual((await call('GET', `/api/venues/nights${query}`, viewer)).status, 400, query);
+  }
+  assert.strictEqual((await call('GET', '/api/venues/nights?lat=40.6&lng=-75.4', null)).status, 401);
+});
+
+test("a verified venue's own events are near people too, by the same rules as its card", async () => {
+  const viewer = await user('Viewer');
+  const adult = await user('Adult', { dob: `${new Date().getUTCFullYear() - 30}-01-01` });
+  const placeId = 'ChIJownedLanes0000001';
+  const owner = await venue('Main Street Lanes', placeId, { at: [40.601, -75.4] });
+  const league = await event(owner, placeId, 'League night', dayAhead(1), { weekly: true });
+  await event(owner, placeId, 'Bourbon tasting', dayAhead(1), { time: '20:00' });
+  await event(owner, placeId, 'Next month', dayAhead(30));
+  const mine = (nights) => nights.filter((n) => n.place_id === placeId);
+
+  const [first] = await near(viewer);
+  assert.deepStrictEqual(first, {
+    title: 'League night', event_date: dayAhead(1), event_time: '19:00', starts_at: '19:00', repeats_weekly: true, place_id: placeId, name: 'Main Street Lanes',
+  });
+  assert.deepStrictEqual(mine(await near(viewer)).map((n) => n.title), ['League night']);
+  assert.deepStrictEqual(mine(await near(adult)).map((n) => n.title), ['League night', 'Bourbon tasting']);
+
+  const reported = await call('POST', '/api/reports', viewer, { content_type: 'venue_event', content_id: league, reason: 'spam' });
+  assert.ok(reported.status < 300, JSON.stringify(reported.body));
+  assert.deepStrictEqual(mine(await near(viewer)), []);
+  assert.strictEqual(mine(await near(adult)).length, 2);
+
+  // Where it is comes from Google and is kept for 30 days.
+  await pool.query(`UPDATE venue_place_spots SET located_at = NOW() - INTERVAL '31 days' WHERE google_place_id = $1`, [placeId]);
+  assert.deepStrictEqual(mine(await near(adult)), []);
+});
+
+test('a listed venue that is verified starts with its nights as its own', async () => {
+  const viewer = await user('Viewer');
+  const placeId = LISTED.joiner[0];
+  const owner = await venue('The Joiner', placeId, { verified: false });
+  await verify(owner, placeId, false);
+  assert.deepStrictEqual(await eventsOf(owner), []);
+
+  await pool.query('UPDATE venue_profiles SET verification_requested_at = NOW() WHERE id = $1', [owner.profileId]);
+  const row = await verify(owner, placeId);
+  assert.strictEqual(row.verified, true);
+  const given = await eventsOf(owner);
+  assert.deepStrictEqual(given.map((e) => [e.title, e.event_date, e.event_time, e.repeats_weekly, e.capacity, e.google_place_id]), [
+    ['Trivia night', dayAhead(2), '7 PM', true, null, placeId],
+    ['Karaoke night', dayAhead(5), '9 PM', true, null, placeId],
+  ]);
+  assert.deepStrictEqual((await card(viewer, placeId)).map((e) => [e.id, e.title, e.starts_at]), given.map((e, i) => [e.id, e.title, ['19:00', '21:00'][i]]));
+  // Still near people, under the name it goes by here, in its listed town until its spot is on file.
+  assert.deepStrictEqual((await near(viewer)).filter((n) => n.place_id === placeId).map((n) => [n.name, n.town, n.title]), [
+    ['The Joiner', 'Easton', 'Trivia night'], ['The Joiner', 'Easton', 'Karaoke night'],
+  ]);
+
+  // Its owner's to change and delete, and never given twice.
+  const edited = await call('PUT', `/api/venue-dashboard/events/${given[0].id}`, owner, { title: 'Team trivia' });
+  assert.strictEqual(edited.status, 200, JSON.stringify(edited.body));
+  for (const e of given) assert.strictEqual((await call('DELETE', `/api/venue-dashboard/events/${e.id}`, owner)).status, 200);
+  await verify(owner, placeId);
+  assert.deepStrictEqual(await card(viewer, placeId), []);
+});
+
+test('a venue that has written events keeps only those', async () => {
+  const placeId = LISTED.busy[0];
+  const owner = await venue('Busy Tap Room', placeId, { verified: false });
+  await event(owner, placeId, 'Chili cook-off', dayAhead(6));
+  await verify(owner, placeId);
+  assert.deepStrictEqual((await eventsOf(owner)).map((e) => e.title), ['Chili cook-off']);
+});

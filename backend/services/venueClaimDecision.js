@@ -3,6 +3,7 @@
 
 const pool = require('../config/database');
 const emailService = require('./emailService');
+const { giveListedNights } = require('./listedNights');
 const { venueBillingEnabled, getVenueTier } = require('./venueEntitlements');
 const { willCostUpstreamCall, fetchPlaceDetails } = require('./placeDetailsCache');
 const { allowPlacesSearch } = require('../utils/placesBudget');
@@ -267,7 +268,9 @@ async function decideVenueClaim({ verified, profileId, moderatorId, reason, revi
        LEFT JOIN users ou ON ou.id = t.user_id`,
     [verified, profileId, moderatorId ?? null, reason || null, reviewedPlaceId ?? null, ...(selfGrant ? [provedEmail] : [])]
   );
-  return result.rows[0] || null;
+  const row = result.rows[0] || null;
+  if (verified && row && row.id) await giveListedNights(row.owner_user_id, row.google_place_id);
+  return row;
 }
 
 const SHARED_SITE_HOSTS = [

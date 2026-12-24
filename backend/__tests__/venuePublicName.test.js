@@ -38,10 +38,10 @@ pool.query = async (sql, params) => {
       .sort((a, b) => b.id - a.id)[0];
     return hit ? { rows: [{ business_name: hit.business_name, category: hit.category ?? null }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
-  if (flat.startsWith('SELECT e.id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e JOIN venue_profiles vp')) {
+  if (flat.startsWith('SELECT e.id, e.google_place_id, e.title, e.event_date, e.event_time, e.repeats_weekly FROM venue_events e JOIN venue_profiles vp')) {
     if (world.eventsFail) throw new Error('connection terminated: host db.internal');
     eventReads.push(params);
-    const rows = params[0] === PLACE ? world.events : [];
+    const rows = params[0].length === 1 && params[0][0] === PLACE ? world.events : [];
     return { rows, rowCount: rows.length };
   }
   unknown.push(flat);
@@ -123,7 +123,7 @@ test('what is on there next comes with the name, for someone with no account', a
     { title: 'Open mic', event_date: dayAhead(9), event_time: 'doors at 9' },
   ]);
   // Read for nobody in particular: no account's reports are looked up.
-  assert.deepStrictEqual(eventReads.map((p) => [p[0], p[2]]), [[PLACE, null]]);
+  assert.deepStrictEqual(eventReads.map((p) => [p[0], p[2]]), [[[PLACE], null]]);
   assert.strictEqual(r.cache, 'no-store');
 
   world.events = Array.from({ length: 9 }, (_, i) => ({ id: i, title: `Night ${i}`, event_date: dayAhead(i + 1), event_time: null, repeats_weekly: false }));

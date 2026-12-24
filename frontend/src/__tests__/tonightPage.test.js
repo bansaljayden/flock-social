@@ -368,6 +368,30 @@ describe('the served file, opened on another day than the build', () => {
   });
 });
 
+describe('the copy the app reads (backend/data/weeklyNights.json)', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'weeklyNights.json'), 'utf8'));
+
+  test('it has the same places and nights, each night under the name of its plan', () => {
+    const planOf = (area, place, night) => new URLSearchParams(startHref(area, place, night).split('?')[1]).get('plan');
+    expect(app.places.map(([, name, town, , , nights]) => [name, town, nights])).toEqual(
+      DATA.areas.flatMap((area) => area.places.map((place) => [place.n, place.t, place.on.map((night) => [night[0], night[1], planOf(area, place, night), ...night.slice(3)])])),
+    );
+  });
+
+  test('each place is one listing, in a town between New York and Baltimore', () => {
+    expect(new Set(app.places.map(([id]) => id)).size).toBe(app.places.length);
+    app.places.forEach(([id, name, , lat, lng]) => {
+      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.5 && lat < 42.5, lng > -78 && lng < -71.5]).toEqual([name, true, true, true]);
+    });
+  });
+
+  test('its days off are the holidays the page has a line for', () => {
+    const days = Array.from({ length: 366 }, (_, i) => new Date(Date.parse(app.read) + i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+    const holiday = (day) => { const now = nightNow(new Date(`${day}T17:00:00Z`)); return Boolean(now.notes[now.day]); };
+    expect(app.off).toEqual(days.filter(holiday));
+  });
+});
+
 describe('where the pages live', () => {
   test('on the website, never in the iPhone app', () => {
     expect(read('src', 'index.js').match(/id: 'tonight',\n\s*test: \(p\) => (?:p === '\/tonight'|p\.startsWith\('\/tonight\/'\)) && !isNativeShell,/g)).toHaveLength(2);

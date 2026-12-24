@@ -1729,8 +1729,8 @@ export async function getPublicReviews(placeId) {
 export async function getPublicPromotions(placeId) {
   return request(`/api/venue-dashboard/public-promotions/${encodeURIComponent(placeId)}`);
 }
-// A verified venue's upcoming events, soonest first, for the venue card's "Happening
-// here" list.
+// A verified venue's upcoming events, soonest first, or the weekly nights listed for a place
+// nobody runs on Flock, for the venue card's "Happening here" list.
 export async function getPublicEvents(placeId) {
   return request(`/api/venue-dashboard/public-events/${encodeURIComponent(placeId)}`);
 }
@@ -2324,6 +2324,12 @@ export async function searchVenues(query, location, { signal } = {}) {
     data.venues = data.venues.map(v => ({ ...v, photo_url: resolvePhotoUrl(v.photo_url) }));
   }
   return data;
+}
+
+// What is on in the coming week near a spot written "40.6,-75.4" (lib/nightsNear.js roughSpot).
+export async function getNightsNear(spot) {
+  const [lat, lng] = String(spot).split(',');
+  return request(`/api/venues/nights?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
 }
 
 // A place tapped on the Discover map (a glyph the basemap draws from street

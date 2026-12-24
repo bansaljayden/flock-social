@@ -44,8 +44,9 @@ const {
 // IDs-only Text Search. The cost note and the match rule live in that file.
 const { lookupPoiPlace, normalizePoiName } = require('../services/poiPlaceResolver');
 const { placesOnFlockNear } = require('../services/venuesOnFlock');
+const { nightsNear } = require('../services/nightsNear');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
-const { venueEventIsOver21 } = require('../utils/over21');
+const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
 // The photo cache and the photo money, both durable, both in Postgres.
 const {
   PHOTO_CACHE_TTL_MS, photoCacheKey, readStoredPhoto, writeStoredPhoto,
@@ -808,6 +809,31 @@ router.get('/public-name/:placeId', async (req, res) => {
 
 // All other routes require authentication
 router.use(authenticate);
+
+// GET /api/venues/nights?lat=40.6&lng=-75.4: what is on near a point in the coming week, for the
+// Nest. The app rounds the point to a tenth of a degree. No Places call. An event about drinks shows
+// only when we know the viewer is 21.
+router.get('/nights',
+  [
+    query('lat').isFloat({ min: -90, max: 90 }).withMessage('That spot is not on the map.'),
+    query('lng').isFloat({ min: -180, max: 180 }).withMessage('That spot is not on the map.'),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      const at = { lat: Number(req.query.lat), lng: Number(req.query.lng) };
+      if (!Number.isFinite(at.lat) || !Number.isFinite(at.lng)) return res.status(400).json({ error: 'That spot is not on the map.' });
+      let nights = await nightsNear(at, { viewerId: req.user.id });
+      if (nights.some(venueEventIsOver21) && !(await viewerKnownOver21(pool, req.user.id))) {
+        nights = nights.filter((e) => !venueEventIsOver21(e));
+      }
+      return res.json({ nights });
+    } catch (err) {
+      console.error('Nights near a point error:', err);
+      return res.status(500).json({ error: 'Could not load what is on near you' });
+    }
+  });
 
 // Every write to this map is behind allowPlacesSearch, one unit per entry, so one account spending
 // its 30 an hour all day writes 720 entries, fewer than the cache holds, and cannot evict the

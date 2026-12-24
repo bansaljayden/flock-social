@@ -24,6 +24,7 @@ const { activeDealsForVenues } = require('../utils/venueDeals');
 // When a venue event is on and whether it has passed: only a real calendar date
 // can be shown to anyone (utils/venueEventDate.js says why).
 const { eventDay, isUpcoming, dayOfEvent, eventDayProblem } = require('../utils/venueEventDate');
+const { listedNightsFor } = require('../services/listedNights');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 
 const router = express.Router();
@@ -953,14 +954,15 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
 });
 
 // GET /api/venue-dashboard/public-events/:placeId: a venue's upcoming events, for the venue card's
-// "Happening here". Signed-in users only. One about drinks shows only when we know the viewer is 21
-// (utils/over21.js).
+// "Happening here", or the weekly nights listed for a place nobody runs on Flock. Signed-in users
+// only. One about drinks shows only when we know the viewer is 21 (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
 
     let served = await upcomingVenueEvents(req.params.placeId, { viewerId: req.user.id });
+    if (served.length === 0) served = await listedNightsFor(req.params.placeId);
     // Same rule and the same economy as the promotions read: the birthday is
     // read only when a drink event is in the set.
     if (served.some(venueEventIsOver21) && !(await viewerKnownOver21(pool, req.user.id))) {

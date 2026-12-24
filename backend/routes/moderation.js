@@ -14,6 +14,7 @@ const { storyVisibilitySql } = require('../utils/relationships');
 // Per-user probe budget, the same primitive routes/users.js and routes/friends.js
 // ration their directory answers with. See blockProbeBudget below.
 const { createUserBudget } = require('../utils/probeBudget');
+const { listedNightNamed } = require('../services/listedNights');
 
 const router = express.Router();
 router.use(authenticate);
@@ -46,8 +47,20 @@ function allowReport(userId) {
   return true;
 }
 
+// The flag on a listed weekly night (services/listedNights.js). No account posted it, so the report
+// says which one it is in place of a row's id.
+function nameListedNight(req, res, next) {
+  const night = req.body && req.body.content_type === 'venue_event' ? listedNightNamed(req.body.content_id) : null;
+  if (night) {
+    req.listedNight = night;
+    delete req.body.content_id;
+  }
+  next();
+}
+
 // POST /api/reports — file a report against content or a user.
 router.post('/reports',
+  nameListedNight,
   [
     scalarOnly(body('content_type'), 'content type').isIn(VALID_CONTENT_TYPES).withMessage('Invalid content type'),
     scalarOnly(body('reason'), 'reason').isIn(VALID_REASONS).withMessage('Invalid reason'),
@@ -69,7 +82,8 @@ router.post('/reports',
 
       // Both ids are optional, but a report with neither cannot be acted on: nothing to hide
       // and nobody to ban.
-      if (!content_id && !reported_user_id) {
+      const listedNight = req.listedNight || null;
+      if (!content_id && !reported_user_id && !listedNight) {
         return res.status(400).json({ error: 'A report has to name the message or the person it is about.' });
       }
 
@@ -224,8 +238,9 @@ router.post('/reports',
              AND content_id IS NOT DISTINCT FROM $3::int
              AND reported_user_id IS NOT DISTINCT FROM $4::int
              AND status IN ('open', 'under_review')
+             AND ($5::text IS NULL OR starts_with(details, $5::text))
            LIMIT 1`,
-          [req.user.id, content_type, content_id || null, reportedId]
+          [req.user.id, content_type, content_id || null, reportedId, listedNight]
         );
         if (dupe.rows.length > 0) {
           // A message written since the first report is added to it. The block
@@ -247,7 +262,7 @@ router.post('/reports',
            RETURNING id, status, created_at`,
           // The author-mismatch check above already holds the two consistent when both
           // are present; a guest row resolves to null.
-          [req.user.id, reportedId, content_type, content_id || null, reason, [details, evidence].filter(Boolean).join('\n\n') || null]
+          [req.user.id, reportedId, content_type, content_id || null, reason, [listedNight, details, evidence].filter(Boolean).join('\n\n') || null]
         );
         await client.query('COMMIT');
       } catch (txErr) {

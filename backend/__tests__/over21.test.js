@@ -320,7 +320,7 @@ const WINE = { id: 22, title: 'Wine tasting', event_date: dayAhead(5), event_tim
 // Nothing in the title, and the time box says it.
 const AFTER = { id: 23, title: 'Open mic', event_date: dayAhead(6), event_time: 'happy hour first' };
 const scriptEvents = (rows, ...extra) => {
-  handlers = [[/^SELECT e\.id, e\.title, e\.event_date, e\.event_time, e\.repeats_weekly FROM venue_events e/, () => ({ rows })], ...extra];
+  handlers = [[/^SELECT e\.id, e\.google_place_id, e\.title, e\.event_date, e\.event_time, e\.repeats_weekly FROM venue_events e/, () => ({ rows })], ...extra];
 };
 const eventIds = (res) => res.body.events.map((e) => e.id);
 
@@ -473,7 +473,9 @@ test('venue events reach their owner, admins, moderators, and everyone else thro
     .filter((f) => f.endsWith('.js') && /venue_events/.test(read(`${dir}/${f}`)))
     .sort();
   assert.deepStrictEqual(readersIn('routes'), ['admin.js', 'moderation.js', 'venueDashboard.js']);
-  assert.deepStrictEqual(readersIn('services'), ['upcomingVenueEvents.js']);
+  assert.deepStrictEqual(readersIn('services'), ['listedNights.js', 'upcomingVenueEvents.js']);
+  // A new venue's listed nights are written into its own account, which is all that file reads.
+  assert.deepStrictEqual(read('services/listedNights.js').match(/FROM venue_events[^)`]*/g), ['FROM venue_events WHERE venue_user_id = $1::int']);
   const src = read('routes/venueDashboard.js').replace(/\r\n/g, '\n');
   // In the dashboard, every read of the table is scoped to the caller's own rows.
   const reads = src.match(/FROM venue_events[^`']*/g) || [];
@@ -497,6 +499,11 @@ test('venue events reach their owner, admins, moderators, and everyone else thro
   const route = src.slice(at, src.indexOf('\n});', at));
   assert.match(route, /upcomingVenueEvents\(req\.params\.placeId, \{ viewerId: req\.user\.id \}\)/);
   assert.match(route, /served\.some\(venueEventIsOver21\) && !\(await viewerKnownOver21\(pool, req\.user\.id\)\)/);
+  // What is on near a person comes through the same read, and out by the same 21 rule.
+  const nearCallers = ['routes', 'services'].flatMap((dir) => fs.readdirSync(path.join(__dirname, '..', dir))
+    .filter((f) => f.endsWith('.js') && /upcomingEventsAt|nightsNear\(/.test(read(`${dir}/${f}`))));
+  assert.deepStrictEqual(nearCallers, ['venueSearch.js', 'nightsNear.js', 'upcomingVenueEvents.js']);
+  assert.match(read('routes/venueSearch.js').replace(/\r\n/g, '\n'), /let nights = await nightsNear\(at, \{ viewerId: req\.user\.id \}\);\n\s+if \(nights\.some\(venueEventIsOver21\) && !\(await viewerKnownOver21\(pool, req\.user\.id\)\)\) \{\n\s+nights = nights\.filter\(\(e\) => !venueEventIsOver21\(e\)\);/);
   // The /plan/ page is open to anyone, so nobody there is known to be 21.
   assert.match(read('routes/venueSearch.js'), /await upcomingVenueEvents\(placeId\);\s+return events\.filter\(\(e\) => !venueEventIsOver21\(e\)\)/);
 });
