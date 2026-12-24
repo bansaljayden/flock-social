@@ -1,36 +1,30 @@
-// Add friends: search, requests, contacts and your code.
 import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import InviteFriendButton from '../components/ui/InviteFriendButton';
 import { BAND_HEAD } from '../components/nest/nestBand';
-// The name search's rows, the sent requests and the Flock code, while they load.
 import { SkeletonBar, SkeletonBlock, SkeletonRow, SkeletonStatus } from '../components/ui/Skeleton';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard, { revealInBox } from '../hooks/useScrollBoxKeyboard';
 import { localeTime } from '../lib/localeFormat';
 import { friendCodeFrom, friendQrText } from '../lib/friendCode';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
-// How many numbers one contacts check sends, for the "Check the next N" button.
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
 import { initialOf } from '../lib/initialOf';
 
-/* The QR GENERATOR is lazy. */
+/* Lazy: only the QR tab needs it. */
 const QRCodeSVG = React.lazy(() => import('qrcode.react').then((m) => ({ default: m.QRCodeSVG })));
 
-/* White, with dark modules, in BOTH themes. */
+/* White with dark modules in BOTH themes, or cameras do not read it. */
 const QR_SIZE = 208;
 const QR_PAPER = '#ffffff';
 const QR_INK = '#1e293b';
 
-/* One contacts check sends at most this many numbers (services/contacts.js). */
 const CHECK_RUN = CONTACT_BATCH_SIZE * MAX_BATCHES;
 
-/* A friend code is printed and read in capitals, so a code typed into the box is shown in
-   capitals. */
+/* Friend codes are read in capitals; a pasted link or JSON is left alone. */
 const codeCase = (value) => (/[\s:/{]/.test(value) ? value : value.toUpperCase());
 
-/* The QR mark on the scan button. */
 const qrScanMark = (color, size) => (
   <span className="flock-icon-wrap" aria-hidden="true" style={{ color, display: 'inline-flex' }}>
     <svg className="flock-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={Math.round(Math.min(4.5, Math.max(1, size / 10.5)) * 100) / 100} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -43,7 +37,6 @@ const qrScanMark = (color, size) => (
 
 const count = (n) => (Number(n) || 0).toLocaleString('en-US');
 
-/* Tokens only, so both themes come from index.css. */
 const FIELD = {
   width: '100%', height: '44px', boxSizing: 'border-box', padding: '0 12px',
   borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)',
@@ -52,7 +45,6 @@ const FIELD = {
 };
 const GROUP = { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)' };
 const ROW = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '60px', padding: '0 12px', position: 'relative' };
-// The line between two rows, inset to start under the names, not the faces.
 const HAIRLINE = { position: 'absolute', left: '64px', right: 0, top: 0, height: '1px', backgroundColor: 'var(--nest-edge)' };
 const FACE = {
   width: '40px', height: '40px', flexShrink: 0, borderRadius: 'var(--r-pill)', border: 'none', padding: 0,
@@ -63,7 +55,6 @@ const FACE_IMG = { width: '40px', height: '40px', borderRadius: 'var(--r-pill)',
 const ROW_TEXT = { flex: 1, minWidth: 0 };
 const ROW_NAME = { margin: 0, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const ROW_META = { margin: '2px 0 0', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-// What somebody wrote with their request.
 const ROW_MESSAGE = {
   margin: '4px 0 0', fontSize: 'var(--t-label)', lineHeight: 1.4, color: 'var(--text-secondary)', overflowWrap: 'anywhere',
   display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 6, overflow: 'hidden',
@@ -101,8 +92,7 @@ const RETRY = {
   padding: '8px 14px', flexShrink: 0, borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)',
   backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer',
 };
-// The small inline ring for an action running, over its word held invisible so
-// the button keeps its width, with the words for a screen reader.
+// The word is held invisible under the ring so the button keeps its width.
 const RING = {
   position: 'absolute', top: '50%', left: '50%', width: '16px', height: '16px', margin: '-8px 0 0 -8px', boxSizing: 'border-box',
   border: '2px solid var(--border-mid)', borderTopColor: 'var(--text-primary)', borderRadius: '50%', animation: 'spin 0.8s linear infinite',
@@ -113,16 +103,12 @@ const BADGE = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
 };
 
-/* Return, unless an input method is still composing a word (Japanese, Chinese,
-   the iPhone's own dictation): that Enter belongs to the composition. */
+/* Not while an input method is composing: that Enter belongs to the composition. */
 const isReturn = (e) => e.key === 'Enter' && !(e.nativeEvent && e.nativeEvent.isComposing);
 
 export default function AddFriends({
-  // Module-level helpers and components that live in App.js and are shared
-  // with screens that are not this one, so they stay there and come in here.
   EmailConfirmLine,
   SearchInputLocal,
-  // Everything else is declared in FlockAppInner and stays declared there.
   addFriendsError,
   addFriendsResults,
   addFriendsSearch,
@@ -194,7 +180,6 @@ export default function AddFriends({
   startNewDmWithUser,
   styles,
 }) {
-    // Back, from the arrow or a swipe from the left edge (hooks/useEdgeSwipeBack.js).
     const leave = () => setCurrentScreen('main');
     const edgeBack = useEdgeSwipeBack(leave);
 
@@ -212,10 +197,8 @@ export default function AddFriends({
       ...(contactsSupported ? [{ id: 'contacts', label: 'Contacts' }] : []),
       { id: 'qr', label: 'QR code' },
     ];
-    // A tab that is not on screen must not be the one rendering.
     const activeTab = tabs.some((t) => t.id === addFriendsTab) ? addFriendsTab : 'username';
 
-    // The scroller, and what keeps its fields above the keys.
     const scrollRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     const codeRef = React.useRef(null);
@@ -228,8 +211,7 @@ export default function AddFriends({
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     }, [activeTab]);
 
-    // The segmented control is one tab stop, and the arrow keys move along it
-    // (the WAI-ARIA tabs pattern).
+    // One tab stop, with the arrow keys moving along it (the WAI-ARIA tabs pattern).
     const onTabKey = (e, index) => {
       let next = null;
       if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
@@ -244,8 +226,8 @@ export default function AddFriends({
       if (el && typeof el.focus === 'function') el.focus();
     };
 
-    // The scanner is drawn at the App root; when that is used, App.js counts it in
-    // focusCodeFieldRequest and the code box here takes focus, on the QR tab.
+    // The scanner is drawn at the App root; focusCodeFieldRequest hands focus back to the code box
+    // here.
     const seenCodeFocusRequest = React.useRef(focusCodeFieldRequest);
     const wantsCodeFocus = React.useRef(false);
     React.useEffect(() => {
@@ -272,7 +254,6 @@ export default function AddFriends({
       revealInBox(scrollRef.current, byNumberRef.current);
     }, [phoneLookupUsers, phoneLookupError, activeTab]);
 
-    // The count on the Requests tab, worked out once in App.js.
     const requestsBadge = Math.max(0, Number(requestsTabBadge) || 0);
 
     const [findMePending, setFindMePending] = React.useState(null);
@@ -288,8 +269,7 @@ export default function AddFriends({
       try {
         await handleTogglePhoneDiscovery(next);
       } catch (err) {
-        // The handler says why with a toast, and the switch goes back to the
-        // value the server holds.
+        // The switch goes back to the value the server holds.
       } finally {
         setFindMePending(null);
       }
@@ -332,8 +312,8 @@ export default function AddFriends({
     };
     const card = { ...styles.card, marginTop: '16px', marginBottom: 0 };
 
-    /* Flock name and photo only: a contacts match never shows anything the phone knows
-       about the contact. */
+    /* Flock name and photo only: a contacts match never shows what the phone knows about the
+       contact. */
     const personRow = (user, { index = 0, meta = null, message = null, actions = null } = {}) => (
       <div key={user.id} style={message ? { ...ROW, padding: '10px 12px' } : ROW}>
         {index > 0 && <span aria-hidden="true" style={HAIRLINE} />}
@@ -349,7 +329,6 @@ export default function AddFriends({
       </div>
     );
 
-    // What a row offers, by relationship.
     const relationActions = (user, { message = false } = {}) => {
       const relation = relationOf(user);
       return (
@@ -412,15 +391,13 @@ export default function AddFriends({
       ? (React.isValidElement(EmailConfirmLine) ? EmailConfirmLine : <EmailConfirmLine />)
       : null;
 
-    // What the QR carries is App.js's (the server's) to say; read again here so
-    // a code on screen always has a QR that scans back to it.
+    // Read again here so a code on screen always has a QR that scans back to it.
     const qrValue = friendQrText(myFriendCode, myFriendCodeQr);
     const query = addFriendsSearch.trim();
 
     return (
       <div key="add-friends-container" ref={edgeBack} className="screen-enter" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
-        {/* Navy in both themes, so the status strip above it stays navy
-            (services/systemBars.js). */}
+        {/* Navy in both themes, so the status strip above stays navy (services/systemBars.js). */}
         <div style={{ background: colors.navyBg, flexShrink: 0, paddingBottom: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', height: '44px', padding: '0 calc(var(--nest-gutter) - 10px) 0 4px' }}>
             <button aria-label="Back" className="hit44 af-on-navy" onClick={leave} type="button" style={{ width: '44px', height: '44px', flexShrink: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowLeft('white', 20)}</button>
@@ -430,7 +407,6 @@ export default function AddFriends({
               {Icons.share('white', 18)} Invite
             </button>
           </div>
-          {/* Text only, so it reads as one control and not as a second tab bar. */}
           <div role="tablist" aria-label="Ways to add friends" style={{ display: 'flex', gap: '2px', height: '36px', boxSizing: 'border-box', padding: '2px', margin: '0 var(--nest-gutter)', borderRadius: 'var(--r-pill)', backgroundColor: 'rgba(255,255,255,0.14)' }}>
             {tabs.map((tab, i) => {
               const selected = tab.id === activeTab;
@@ -463,12 +439,11 @@ export default function AddFriends({
           </div>
         </div>
 
-        {/* iOS gives one prompt per install and a denial is permanent, so the prompt is
-            reached from the button and never from an effect or a tab change. */}
+        {/* iOS gives one prompt per install, so it is raised from the button and never from an
+            effect. */}
         {outgoingRequests.length > 0 && notifStatus !== 'granted' && notifStatus !== 'denied'
           && notifStatus !== 'unsupported' && !notifAskDismissed && (
-          // No confirmClick here, unlike the chat's row: no button on this screen draws a
-          // tick before there is an answer, and the answer to this one is the phone's.
+          // No confirmClick: the answer to this one is the phone's.
           <NotifyAsk
             line="Flock can tell you when a friend accepts your request."
             padding="10px var(--nest-gutter)"
@@ -493,17 +468,13 @@ export default function AddFriends({
         >
           {emailLine && <div style={{ paddingTop: '12px' }}>{emailLine}</div>}
 
-          {/* TAB: Search */}
           {activeTab === 'username' && (
             <div>
-              {/* The field is the first thing on the tab and stays at the top of the
-                  scroller, and while a query is typed nothing sits between it and the
-                  results. */}
+              {/* Stays at the top of the scroller, with nothing between it and the results. */}
               <div data-kb-keep="top" style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'var(--bg-primary)', margin: '0 calc(-1 * var(--nest-gutter))', padding: '12px var(--nest-gutter) 8px' }}>
                 <div style={{ position: 'relative' }}>
                   <span aria-hidden="true" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', display: 'flex', pointerEvents: 'none' }}>{Icons.search(query ? 'var(--text-primary)' : 'var(--text-tertiary)', 16)}</span>
-                  {/* Return puts the keys away; the box publishes what it holds
-                      and the search runs, so the results get the whole screen. */}
+                  {/* Return publishes what the box holds and puts the keys away. */}
                   <SearchInputLocal aria-label="Search by name" type="text" initialValue={addFriendsSearch} onCommit={handleAddFriendsSearch} placeholder="Search by name"
                     autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
                     onKeyDown={(e) => { if (!isReturn(e)) return; e.preventDefault(); e.currentTarget.blur(); }}
@@ -515,8 +486,6 @@ export default function AddFriends({
 
               {query ? (
                 <>
-                  {/* The rows that are coming, in the row's own shape: the
-                      face, the name, the Add and Message buttons. */}
                   {addFriendsSearching && (
                     <SkeletonStatus label="Searching people">
                       <div style={GROUP}>
@@ -527,8 +496,7 @@ export default function AddFriends({
                     </SkeletonStatus>
                   )}
 
-                  {/* A network or server failure, in the server's own words,
-                      rather than "no one" drawn over a search that never ran. */}
+                  {/* Not "no one" over a search that never ran. */}
                   {!addFriendsSearching && addFriendsError && (
                     <BirdNote layout="row" size={48} role="alert" body={addFriendsError} style={{ padding: '12px 4px' }}
                       action={<button type="button" className="hit44" onClick={() => handleAddFriendsSearch(addFriendsSearch)} style={RETRY}>Try again</button>} />
@@ -546,11 +514,8 @@ export default function AddFriends({
                 </>
               ) : (
                 <>
-                  {/* People you may know: mutual friends, then people from
-                      plans. A failed read is its own sentence with a retry, and
-                      the empty state is held back while it stands, because "no
-                      one yet" over a read that never landed would tell a person
-                      with twenty friends they had none. */}
+                  {/* A failed read is its own sentence with a retry, and holds back the empty
+                      state. */}
                   {friendSuggestionsError && (
                     <div role="status" style={ERROR_ROW}>
                       <p style={ERROR_TEXT}>{friendSuggestionsError}</p>
@@ -585,7 +550,6 @@ export default function AddFriends({
             </div>
           )}
 
-          {/* TAB: Requests */}
           {activeTab === 'requests' && (
             <div>
               {/* Plain text, no bird: an error must not read like an empty inbox. */}
@@ -596,8 +560,7 @@ export default function AddFriends({
                 </div>
               )}
 
-              {/* Said to a screen reader as it happens. Always here while the
-                  tab is, so the words arrive in a region it already knows. */}
+              {/* Always mounted, so the words arrive in a region a screen reader already knows. */}
               <p className="sr-only" role="status">{declinedNow}</p>
 
               {requestRows.length > 0 && (
@@ -613,8 +576,8 @@ export default function AddFriends({
                       message: req.first_message || null,
                       actions: (
                         <>
-                          {/* No success tick on the tap: the row leaves at once, and
-                              "accepted" is said when the server has said it. */}
+                          {/* No tick on the tap: "accepted" is said when the server has said
+                              it. */}
                           <button aria-label="Accept friend request" onClick={() => handleAcceptFriendRequest(req.id)} type="button" className="hit44 glass-btn glass-navy" style={pill}>Accept</button>
                           <button aria-label="Decline friend request" className="hit44" onClick={() => handleDeclineFriendRequest(req.id)} type="button" style={TEXT_BUTTON}>Decline</button>
                         </>
@@ -624,9 +587,8 @@ export default function AddFriends({
                 </>
               )}
 
-              {/* Read when the screen opens, so it can land a moment after the rest: two
-                  rows in its shape until then, under its own heading, where nothing it
-                  pushes can move. */}
+              {/* Read a moment after the rest, under its own heading, where nothing it pushes
+                  can move. */}
               {(outgoingRequests.length > 0 || outgoingRequestsLoaded === false || outgoingRequestsError) && (
                 <>
                   <h2 style={BAND}>Sent</h2>
@@ -670,15 +632,12 @@ export default function AddFriends({
           )}
 
           {/* TAB: Contacts */}
-          {/* The address book card's states. Denied: where the switch is, a way there (Open
-              Settings, in the app), and Try again, which reads the permission again and can never
-              raise a second prompt, because iOS does not ask twice. */}
+          {/* Denied offers Open Settings and Try again, which can never raise a second prompt:
+              iOS does not ask twice. */}
           {activeTab === 'contacts' && (() => {
-            // Which card. contactsPermission is the permission as App.js last read it without
-            // asking (null until it has); contactsDenied and contactsUnavailable are what the last
-            // check ran into. A fresh reading outranks them. In the app, 'prompt' means the next
-            // look raises the system dialog, so the only card offered is the one that explains it
-            // first.
+            // A fresh reading of the permission outranks what the last check ran into. In the app,
+            // 'prompt' means the next look raises the system dialog, so only the card that explains
+            // it is offered.
             const inApp = typeof handleOpenAppSettings === 'function';
             const willPrompt = inApp && contactsPermission === 'prompt';
             const denied = contactsPermission === 'denied'
@@ -691,8 +650,7 @@ export default function AddFriends({
             const notReached = result && result.notReached != null ? Number(result.notReached) || 0 : Math.max(0, total - sent);
             const unreadable = result && result.unreadable != null ? Number(result.unreadable) || 0 : 0;
             const reached = Math.max(0, total - notReached);
-            // Every number it looked at was one it could not read as a phone
-            // number, so nothing was compared with anybody.
+            // No number it looked at read as a phone number, so nothing was compared.
             const nothingReadable = !!result && checked === 0 && notReached === 0;
             const matches = [...contactsUsers].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
@@ -702,8 +660,7 @@ export default function AddFriends({
                 : checked > 0 ? `Checked ${count(checked)} ${checked === 1 ? 'number' : 'numbers'}.` : '',
               unreadable > 0 ? `${count(unreadable)} couldn't be read as ${unreadable === 1 ? 'a phone number' : 'phone numbers'}.` : '',
             ].filter(Boolean).join(' ');
-            // iOS 18 lets a person share only some contacts. Said in one line,
-            // and never as a push for more.
+            // iOS 18 lets a person share only some contacts. Said once, never as a push for more.
             const sharedCount = result ? Number(result.contactCount) || 0 : 0;
             const sharedLine = !result || result.permission !== 'limited' ? ''
               : sharedCount === 0 ? "You haven't shared any contacts with Flock."
@@ -733,7 +690,6 @@ export default function AddFriends({
 
             return (
               <div>
-                {/* The wait draws the rows it is about to fill, not a spinner. */}
                 {contactsLoading && (
                   <SkeletonStatus label="Checking your contacts" style={{ marginTop: '16px' }}>
                     <div style={GROUP}>
@@ -744,7 +700,6 @@ export default function AddFriends({
                   </SkeletonStatus>
                 )}
 
-                {/* STATE 2: denied. */}
                 {!contactsLoading && denied && (
                   <div style={card}>
                     <BirdNote
@@ -765,8 +720,8 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* The contacts service could not be reached at all, which is
-                    not a refusal and must not send anyone to Settings. */}
+                {/* The contacts service could not be reached, which is not a refusal and must
+                    not send anyone to Settings. */}
                 {!contactsLoading && unavailable && (
                   <div style={card}>
                     <BirdNote
@@ -780,9 +735,7 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* Nothing above this line has spoken to the contacts service, so the
-                    system prompt has not fired and cannot fire until the button below is
-                    pressed. */}
+                {/* The system prompt cannot fire until the button below is pressed. */}
                 {!contactsLoading && !denied && !unavailable && !contactsResult && (
                   <div style={card}>
                     <h2 style={CARD_TITLE}>Find friends from your contacts</h2>
@@ -794,17 +747,15 @@ export default function AddFriends({
                         <button type="button" className="hit44 glass-btn glass-primary" onClick={() => handleSyncContacts()} disabled={contactsLoading || waitingForRetry} style={PRIMARY}>
                           Continue
                         </button>
-                        {/* A check the server refused before it checked
-                            anything: no result to show, only when to try. */}
+                        {/* Refused before anything was checked, so only when to try again. */}
                         {retryLine && <p role="status" style={{ ...NOTE, margin: '10px 0 0', textAlign: 'center' }}>{retryLine}</p>}
                       </>
                     )}
                   </div>
                 )}
 
-                {/* STATE 3: matches. Flock name and photo only. Numbers on profiles are not
-                    verified, so a match is somebody using a number from the address book, not the
-                    contact itself. */}
+                {/* STATE 3: matches. Numbers on profiles are not verified, so a match is somebody using a number
+                    from the address book. */}
                 {!contactsLoading && !denied && result && matches.length > 0 && (
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', margin: '20px 0 8px' }}>
@@ -818,8 +769,7 @@ export default function AddFriends({
                   </>
                 )}
 
-                {/* Said as what the server knows, with the counts, never as a claim about
-                    every number on the phone. */}
+                {/* With the counts, never a claim about every number on the phone. */}
                 {!contactsLoading && !denied && result && matches.length === 0 && (
                   <div style={{ ...card, textAlign: 'center' }}>
                     <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 10px' }} />
@@ -836,8 +786,7 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* A check of somebody else's contacts only finds people who turned this
-                    on, and it is off until they do, two screens deep in Settings. */}
+                {/* A check only finds people who turned this on, and it is off by default. */}
                 {(phoneDiscoverable === false || (findMeShown && phoneDiscoverable !== null)) && (
                   <div style={card}>
                     <h2 style={{ ...CARD_TITLE, marginBottom: '12px' }}>Let friends find you</h2>
@@ -851,8 +800,8 @@ export default function AddFriends({
                           <span aria-hidden="true" style={{ position: 'absolute', top: '2px', left: findMeOn ? '22px' : '2px', width: '20px', height: '20px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-card-solid)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
                         </button>
                       </div>
-                      {/* The server refused a number that IS on file: it has no area
-                          code, or is another country's national form. */}
+                      {/* The number on file has no area code, or is another country's national
+                          form. */}
                       {phoneDiscoveryNeedsNumber && !findMeOn && (
                         <button type="button" className="hit44 glass-btn glass-secondary" onClick={() => openEditProfile()} style={{ ...SECONDARY, marginTop: '12px' }}>Fix your number</button>
                       )}
@@ -863,14 +812,12 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* The half that needs no permission, so it works in every state above,
-                    including the one where the address book is closed for good. */}
+                {/* Needs no permission, so it works in every state above. */}
                 <div data-kb-keep="" ref={byNumberRef}>
                   <h2 style={{ ...BAND, marginTop: '24px' }}>By number</h2>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    {/* The number is typed into the box and reaches App.js on a pause;
-                        Look up and Return hand over what the box shows, so neither can
-                        look up a number one digit short. */}
+                    {/* Look up and Return hand over what the box shows, so neither can run one
+                        digit short. */}
                     <SearchInputLocal aria-label="Phone number" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="search" inputRef={phoneRef} initialValue={phoneLookupInput}
                       onCommit={(value) => { setPhoneLookupInput(value); setPhoneLookupError(''); setPhoneLookupUsers(null); }}
                       onKeyDown={(e) => { if (!isReturn(e)) return; e.preventDefault(); const typed = e.currentTarget.value; e.currentTarget.blur(); lookUp(typed); }}
@@ -898,8 +845,8 @@ export default function AddFriends({
                     </div>
                   )}
 
-                  {/* "Not on Flock" would be a false statement about somebody who has an
-                      account and simply has not opted in to being found by their number. */}
+                  {/* "Not on Flock" would be false for somebody who has not opted in to being
+                      found. */}
                   {!phoneLookupError && phoneLookupUsers && phoneLookupUsers.length === 0 && (
                     <BirdNote layout="row" bird={WARM_BIRD} size={48} body="Nobody on Flock has that number, or they have not turned on being found by it." style={{ marginTop: '10px' }} />
                   )}
@@ -923,21 +870,18 @@ export default function AddFriends({
                       <QRCodeSVG value={qrValue} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title={`QR code for ${myFriendCode || 'your Flock code'}`} style={{ display: 'block' }} />
                     </React.Suspense>
                   ) : myFriendCodeFailed ? (
-                    // The code comes from the server, so a failed read is said, with a
-                    // retry, inside the tile, instead of a square that waits for ever.
+                    // A failed read is said, with a retry, instead of a tile that waits for ever.
                     <div role="status" style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
                       <p style={{ margin: 0, fontSize: 'var(--t-label)', color: QR_INK, textAlign: 'center' }}>Your code did not load.</p>
                       <button type="button" className="hit44" onClick={() => loadAddFriendsData()} style={{ ...RETRY, backgroundColor: QR_PAPER, color: QR_INK, border: '1px solid #d1d5db' }}>Try again</button>
                     </div>
                   ) : (
-                    /* The tile's square while the server mints the code. */
                     <SkeletonStatus label="Loading your Flock code">
                       <SkeletonBlock width={QR_SIZE} height={QR_SIZE} radius={0} />
                     </SkeletonStatus>
                   )}
                 </div>
 
-                {/* Whose code this is, for the friend looking at the screen. */}
                 {myName ? (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', maxWidth: '100%', marginTop: '14px' }}>
                     {myPhotoUrl && <img src={myPhotoUrl} alt="" draggable="false" style={{ width: '28px', height: '28px', flexShrink: 0, borderRadius: '50%', objectFit: 'cover' }} />}
@@ -945,7 +889,6 @@ export default function AddFriends({
                   </div>
                 ) : null}
 
-                {/* The code itself, which copies, and Share, which sends the link. */}
                 {myFriendCode ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
                     <button type="button" className="hit44" aria-label={`Copy your code, ${myFriendCode}`} onClick={copyCode}
@@ -966,13 +909,11 @@ export default function AddFriends({
                 ) : null}
               </div>
 
-              {/* The scanner opens over the whole app (App.js), not inside this
-                  tab, so nothing on this screen shows through it. */}
+              {/* The scanner opens over the whole app (App.js), not inside this tab. */}
               <button type="button" className="hit44 glass-btn glass-primary" onClick={() => openQrScanner()} style={{ ...PRIMARY, marginTop: '20px' }}>
                 {qrScanMark('currentColor', 18)} Scan a friend's code
               </button>
 
-              {/* Return sends it, Add sends it, and both put the keys away. */}
               <div data-kb-keep="" ref={codeKeepRef}>
                 <h2 style={{ ...BAND, marginTop: '24px' }}>Have a code?</h2>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -995,7 +936,7 @@ export default function AddFriends({
             </div>
           )}
 
-          {/* The keyboard's room: the hook sizes this while the keys are up. */}
+          {/* Sized by the keyboard hook. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
       </div>
