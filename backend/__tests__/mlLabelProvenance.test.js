@@ -4,16 +4,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { stubModule } = require('./helpers/toStubModule');
+const { realDb } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '025_ml_label_provenance.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
@@ -21,13 +16,8 @@ const CONSTRAINT = 'ml_training_data_label_provenance_valid';
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlLabelProvenance');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_prov_test`;
+const db = realDb('mlLabelProvenance');
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
 // Belt and braces on the "ZERO paid API calls" rule: even if a stub were ever
 // dropped, bestTimeService returns null with no key rather than calling out.
 delete process.env.BESTTIME_API_KEY;
@@ -37,17 +27,13 @@ let LIVE_RESPONSE = {
   forecastedBusyness: 40, liveBusyness: 75, liveAvailable: true, hour: null, venueOpen: true,
 };
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => ({
     temp: 71, humidity: 44, windSpeed: 5, conditions: 'few clouds', conditionId: 801, isRaining: false,
   }),
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   fetchWeeklyForecast: async () => ({
     venueId: 'bt_prov_venue',
     days: [0, 1, 2, 3, 4, 5, 6].map((dayInt) => ({ dayInt, dayText: 'x', hours: Array(24).fill(30) })),
@@ -55,7 +41,7 @@ stubModule('../scripts/ml/bestTimeService', {
   }),
   fetchLiveBusyness: async () => LIVE_RESPONSE,
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => ({
     event_nearby: false, event_distance_km: null, event_size: null, event_type: null, event_hours_until: null,
   }),
@@ -69,7 +55,6 @@ const { classifyReading, LABEL_LIVE, LABEL_FORECAST } = collectRealtime;
 // scope, so the global sweep is opted into once for the whole process.
 process.argv.push('--all-cities');
 
-
 // collectRealtime.run() ends its pool, so a second run needs a fresh instance.
 // The stubs above stay in the cache.
 function freshCollector() {
@@ -82,9 +67,7 @@ const FC_PLACE = 'ChIJprovForecastVen1';
 const REFUSE_PLACE = 'ChIJprovRefuseVenu1';
 const COST_CITY = 'costbulk';
 
-let pg;
 let pool;
-let dataDir;
 const venueIds = {};
 const legacyIds = {};
 
@@ -128,15 +111,8 @@ async function onlyCollectable(id) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-prov-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlLabelProvenance', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_prov_test');
-  pool = new Pool({ connectionString: CONN });
+  await db.open();
+  pool = new Pool({ connectionString: db.url });
 
   // The REAL chain, via the REAL runner. If 025 cannot apply in order,
   // production's boot dies with it (server.js awaits migrate() before listen).
@@ -163,12 +139,7 @@ test.before(async () => {
   }
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'mlLabelProvenance');
-});
-
+test.after(() => db.stop(pool));
 
 test('025 exists at its number, alone, and carries no transaction directive', () => {
   const dir = path.join(__dirname, '..', 'migrations');
@@ -249,7 +220,6 @@ test('the CHECK is present, NOT VALID, and still enforces every new write', asyn
   await pool.query('DELETE FROM ml_training_data WHERE id = ANY($1)', [ok]);
 });
 
-
 test('025 leaves every pre-existing row exactly as it found it', async () => {
   const rows = await snapshotTraining();
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
@@ -291,7 +261,6 @@ test('re-applying 025 writes nothing: same xmin on every row, same constraint oi
     'the constraint was dropped and re-added, which would silently discard a VALIDATE '
     + 'someone had run by hand between the two applications');
 });
-
 
 test('classifyReading names the two BestTime numbers correctly', () => {
   const cases = [
