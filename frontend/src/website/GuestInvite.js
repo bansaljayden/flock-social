@@ -1387,7 +1387,7 @@ export default function GuestInvite() {
             </div>
             <Feedback where="host" feedback={feedback} />
             <button type="button" className="gi-host-btn" onClick={() => joinWhenAnswered('/signup')}>
-              Keep this plan in the app
+              Keep this plan with an account
             </button>
           </div>
         </div>

@@ -187,7 +187,7 @@ const EditProfileForm = ({
                         setEditSuccess('Saved. ' + userMessage(err, 'We could not send the confirmation link just now.'));
                       }
                     } else {
-                      setEditSuccess('Profile updated successfully!');
+                      setEditSuccess('Profile updated');
                     }
                     setCurrentPw('');
                     setNewPw('');

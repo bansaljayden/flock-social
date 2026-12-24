@@ -106,8 +106,8 @@ const VERIFICATION_LINES = {
     free: 'Replies to reviews, your live number and deals on your venue card are on.',
   },
   pending: {
-    roost: 'We confirm ownership by hand. Replies to reviews, your live number, deals on your venue card and your own forecast turn on once that clears. Nothing more is needed from you.',
-    free: 'We confirm ownership by hand. Replies to reviews, your live number and deals on your venue card turn on once that clears.',
+    roost: 'We confirm ownership by hand and email you either way. Replies to reviews, your live number, deals on your venue card and your own forecast turn on once that clears. Nothing more is needed from you.',
+    free: 'We confirm ownership by hand and email you either way. Replies to reviews, your live number and deals on your venue card turn on once that clears.',
   },
   unrequested: {
     roost: 'We confirm you own this venue before replies to reviews, your live number, deals on your venue card and your own forecast turn on.',
@@ -1639,16 +1639,16 @@ export default function VenueDashboard({
 
               {flockLink && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                  <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Your Flock link</h3>
+                  <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Your plan-a-visit link</h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span ref={flockLinkRef} className="selectable" data-testid="flock-link" style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', color: colors.navy, overflowWrap: 'anywhere' }}>{flockLink}</span>
-                    <button className="hit44" onClick={copyFlockLink} aria-label="Copy your Flock link" style={{ flexShrink: 0, padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
+                    <button className="hit44" onClick={copyFlockLink} aria-label="Copy your plan-a-visit link" style={{ flexShrink: 0, padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
                       Copy
                     </button>
                   </div>
                   <div ref={flockQrRef} style={{ width: `${QR_SIZE}px`, height: `${QR_SIZE}px`, margin: '12px auto 0', overflow: 'hidden', borderRadius: 'var(--r-lg)', backgroundColor: QR_PAPER, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
                     <React.Suspense fallback={<SkeletonBlock width={QR_SIZE} height={QR_SIZE} radius={0} />}>
-                      <QRCodeSVG value={flockLink} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title="QR code for your Flock link" style={{ display: 'block' }} />
+                      <QRCodeSVG value={flockLink} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title="QR code for your plan-a-visit link" style={{ display: 'block' }} />
                     </React.Suspense>
                   </div>
                   <button className="hit44" onClick={saveFlockQr} style={{ display: 'block', margin: '10px auto 0', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
@@ -1954,7 +1954,7 @@ export default function VenueDashboard({
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.shield(colors.navy, 14)} Verification</h3>
                 <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: colors.navy, margin: '0 0 2px' }}>
-                  {venueIsVerified ? 'Verified' : venueVerificationPending ? 'Requested' : 'Not verified yet'}
+                  {venueIsVerified ? 'Verified' : venueVerificationPending ? `Requested ${reviewWhen(venueProfile.verification_requested_at)}`.trim() : 'Not verified yet'}
                 </p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
                   {verificationLine({

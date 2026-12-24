@@ -73,14 +73,14 @@ const settle = () => act(async () => {});
 beforeEach(() => { mockQrDrawn.length = 0; });
 afterEach(() => { delete window.navigator.clipboard; });
 
-describe("a claimed venue's Flock link", () => {
+describe("a claimed venue's plan-a-visit link", () => {
   test('Promotions shows the link, a Copy button and its QR code', async () => {
     dashboard();
     await settle();
-    expect(screen.getByRole('heading', { name: 'Your Flock link' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your plan-a-visit link' })).toBeTruthy();
     expect(screen.getByTestId('flock-link').textContent).toBe(LINK);
-    expect(screen.getByRole('button', { name: 'Copy your Flock link' }).textContent.trim()).toBe('Copy');
-    expect(screen.getByTestId('qr').getAttribute('aria-label')).toBe('QR code for your Flock link');
+    expect(screen.getByRole('button', { name: 'Copy your plan-a-visit link' }).textContent.trim()).toBe('Copy');
+    expect(screen.getByTestId('qr').getAttribute('aria-label')).toBe('QR code for your plan-a-visit link');
     // The friend code's drawing, with the link in it.
     expect(mockQrDrawn[mockQrDrawn.length - 1]).toMatchObject({
       value: LINK, size: 208, level: 'M', marginSize: 4, bgColor: '#ffffff', fgColor: '#1e293b',
@@ -92,7 +92,7 @@ describe("a claimed venue's Flock link", () => {
     Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { props } = dashboard();
     await settle();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your Flock link' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your plan-a-visit link' })); });
     expect(writeText).toHaveBeenCalledWith(LINK);
     expect(props.showToast).toHaveBeenCalledWith('Link copied');
   });
@@ -102,7 +102,7 @@ describe("a claimed venue's Flock link", () => {
     Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { props } = dashboard();
     await settle();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your Flock link' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy your plan-a-visit link' })); });
     expect(props.showToast).toHaveBeenCalledWith("Couldn't copy. The link is selected, so you can copy it yourself.", 'error');
     // The link itself is left selected, so the system's Copy still works.
     expect(String(window.getSelection())).toBe(LINK);
@@ -128,7 +128,7 @@ describe("a claimed venue's Flock link", () => {
       const { unmount } = dashboard(over);
       await settle();
       expect(screen.getByRole('button', { name: /Create promotion/ })).toBeTruthy();
-      expect(screen.queryByRole('heading', { name: 'Your Flock link' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Your plan-a-visit link' })).toBeNull();
       expect(screen.queryByTestId('qr')).toBeNull();
       unmount();
     }
@@ -138,8 +138,26 @@ describe("a claimed venue's Flock link", () => {
     for (const venueTab of ['settings', 'events', 'reviews']) {
       const { unmount } = dashboard({ venueTab });
       await settle();
-      expect([venueTab, screen.queryByRole('heading', { name: 'Your Flock link' })]).toEqual([venueTab, null]);
+      expect([venueTab, screen.queryByRole('heading', { name: 'Your plan-a-visit link' })]).toEqual([venueTab, null]);
       unmount();
     }
+  });
+});
+
+describe('a claim that is waiting', () => {
+  const waiting = (at) => ({ business_name: 'Hoppers', verification_status: 'pending', google_place_id: PLACE, verification_requested_at: at });
+
+  test('its card says the day it was asked for, and that an email follows', async () => {
+    dashboard({ venueTab: 'settings', venueProfile: waiting('2026-12-23T17:00:00.000Z') });
+    await settle();
+    expect(screen.getByText('Requested Dec 23')).toBeTruthy();
+    expect(screen.getByText(/We confirm ownership by hand and email you either way\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request verification' })).toBeNull();
+  });
+
+  test('with no day on file it says Requested', async () => {
+    dashboard({ venueTab: 'settings', venueProfile: waiting(null) });
+    await settle();
+    expect(screen.getByText('Requested')).toBeTruthy();
   });
 });

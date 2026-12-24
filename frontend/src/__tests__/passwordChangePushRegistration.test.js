@@ -79,7 +79,7 @@ it('leaves the registration alone when the password did not change', async () =>
   fireEvent.click(screen.getByText('Save changes'));
 
   await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
-  expect(await screen.findByText('Profile updated successfully!')).toBeTruthy();
+  expect(await screen.findByText('Profile updated')).toBeTruthy();
   expect(connectSocket).not.toHaveBeenCalled();
   expect(syncPushRegistration).not.toHaveBeenCalled();
 });

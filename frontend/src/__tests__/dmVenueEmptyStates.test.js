@@ -193,14 +193,14 @@ describe('the DM vote panel with nothing to vote on', () => {
     // A coordinate exists and the nearby list came back empty, so nobody having
     // voted really is the whole story and suggesting one is a real next step.
     render(React.createElement(DmDetail, openPanel({ userLocation: HAS_LOCATION })));
-    expect(screen.getByText(/be the first to suggest a venue/i)).toBeTruthy();
+    expect(screen.getByText(/put the first place up/i)).toBeTruthy();
     expect(screen.queryByText(/needs your location/i)).toBeNull();
   });
 
   test('with no location, it names the reason instead of an action with nothing behind it', () => {
     render(React.createElement(DmDetail, openPanel()));
     expect(screen.getByText(/Flock needs your location/i)).toBeTruthy();
-    expect(screen.queryByText(/be the first to suggest a venue/i)).toBeNull();
+    expect(screen.queryByText(/put the first place up/i)).toBeNull();
   });
 
   test('and offers the door that actually fills the list', () => {
@@ -218,7 +218,7 @@ describe('the DM vote panel with nothing to vote on', () => {
   test('a failed votes read still speaks for itself, not for the location', () => {
     // dmVenueVotesError already suppresses this whole block.
     render(React.createElement(DmDetail, openPanel({ dmVenueVotesError: 'Votes did not load.' })));
-    expect(screen.queryByText(/be the first to suggest a venue/i)).toBeNull();
+    expect(screen.queryByText(/put the first place up/i)).toBeNull();
     expect(screen.queryByText(/Flock needs your location/i)).toBeNull();
   });
 });

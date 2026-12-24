@@ -268,6 +268,43 @@ const inBoundary = (Next) => (p, on = 'create') => React.createElement(
   on === 'create' ? React.createElement(CreateScreen, p) : React.createElement(Next),
 );
 
+describe('a link the connection dropped', () => {
+  const dropped = () => Object.assign(new Error('offline'), { isNetworkError: true });
+  beforeEach(() => { jest.useFakeTimers(); api.createFlockInviteLink.mockReset(); });
+  afterEach(() => { jest.useRealTimers(); });
+  const make = async (...answers) => {
+    api.createFlock.mockResolvedValue({ flock: FLOCK, invited_user_ids: [ANA.id, BEN.id] });
+    for (const answer of answers) api.createFlockInviteLink.mockImplementationOnce(answer);
+    const p = props();
+    render(alone(p));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create flock/ })); });
+    return p;
+  };
+  const wait = (ms) => act(async () => { jest.advanceTimersByTime(ms); });
+
+  test('is asked for again, so the first tap shares it', async () => {
+    const share = jest.fn(() => Promise.resolve());
+    giveBrowser({ share });
+    const p = await make(() => Promise.reject(dropped()), () => Promise.resolve({ url: LINK }));
+    await wait(1500);
+    expect(api.createFlockInviteLink.mock.calls).toEqual([[FLOCK.id], [FLOCK.id]]);
+    await tapSend();
+    expect(share.mock.calls).toEqual([[SHARED]]);
+    expect(p.showToast).not.toHaveBeenCalled();
+  });
+
+  test('is asked for three times at most, and an answer that is a no is not asked again', async () => {
+    await make(() => Promise.reject(dropped()), () => Promise.reject(dropped()), () => Promise.reject(dropped()));
+    await wait(1500); await wait(5000); await wait(60000);
+    expect(api.createFlockInviteLink).toHaveBeenCalledTimes(3);
+    cleanup();
+    api.createFlockInviteLink.mockReset();
+    await make(() => Promise.reject(new Error('refused')));
+    await wait(60000);
+    expect(api.createFlockInviteLink).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a plan that finishes being made while its screen is hidden', () => {
   test('does not take the place of the plan on show, and says where it went', async () => {
     const create = waiting();
