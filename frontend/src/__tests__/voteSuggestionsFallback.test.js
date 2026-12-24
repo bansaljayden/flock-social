@@ -5,6 +5,7 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const APP = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
 const CHAT = fs.readFileSync(path.join(SRC, 'screens', 'ChatDetail.js'), 'utf8');
+const LISTS = fs.readFileSync(path.join(SRC, 'components', 'chat', 'VenueLists.js'), 'utf8');
 const DM = fs.readFileSync(path.join(SRC, 'screens', 'DmDetail.js'), 'utf8');
 
 const region = (text, from, to) => {
@@ -48,11 +49,8 @@ describe.each([['ChatDetail', CHAT], ['DmDetail', DM]])(
   '%s says where the list came from',
   (_name, text) => {
     test('"nearby" is used only when the coordinate was real', () => {
-      // The heading is conditional, and the fallback branch names a city rather
-      // than asserting proximity.
-      expect(text).toMatch(
-        /venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular nearby'/,
-      );
+      expect(text).toMatch(/<SuggestedVenues\s+venues=\{suggestedVenues\}\s+fromLabel=\{venuesFromLabel\}/);
+      expect(LISTS).toMatch(/fromLabel \? `Popular in \$\{fromLabel\}` : 'Popular nearby'/);
     });
 
     test('the screen takes the label as a prop', () => {
