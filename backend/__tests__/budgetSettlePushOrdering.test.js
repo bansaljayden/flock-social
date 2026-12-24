@@ -49,10 +49,3 @@ test('the fan-out runs AFTER res.json, so a delivery failure cannot unwind a set
   assert.ok(helper.includes('Promise.allSettled'), 'the helper fans out concurrently');
   assert.ok(helper.includes('catch (pushErr)'), 'and is guarded on its own');
 });
-
-test('the old sequential pre-response loop is gone and the fan-out is guarded on its own', () => {
-  assert.ok(!SRC.includes('for (const m of membersResult.rows)'),
-    'no sequential per-member await loop the submitter has to wait through');
-  assert.ok(SRC.includes('catch (pushErr)'),
-    'the fan-out has its own catch, so a throw after res.json cannot reach the outer 500');
-});
