@@ -5,7 +5,7 @@ const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 // Shape before content — see validators/shape.js. Nothing a sensor sends is
 // ever legitimately structured.
-const { scalarOnly } = require('../validators/shape');
+const { scalarOnly, rejectInvalid } = require('../validators/shape');
 // Table monitoring: the `tables` string a reading may carry, and what is done with it.
 const {
   MAX_TABLES_LENGTH, readTables, tableCounts, noteIgnoredTables, applyTableReading, applySilentReading,
@@ -413,8 +413,7 @@ router.get('/:placeId/current',
   param('placeId').isString().isLength({ min: 1, max: 255 }).withMessage('placeId required'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const { placeId } = req.params;
 
@@ -458,8 +457,7 @@ router.get('/:placeId/history',
   query('hours').optional().isInt({ min: 1, max: 168 }).withMessage('hours must be 1-168'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const { placeId } = req.params;
       const hours = parseInt(req.query.hours, 10) || 24;
@@ -507,8 +505,7 @@ router.get('/:placeId/status',
   param('placeId').isString().isLength({ min: 1, max: 255 }).withMessage('placeId required'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const { placeId } = req.params;
 
@@ -576,11 +573,7 @@ async function tablesPlanRefusal(callerId, placeId) {
 
 // Resolves to true when the handler may go on; otherwise the refusal has been written.
 async function ownerMayReadTables(req, res) {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    res.status(400).json({ error: errors.array()[0].msg });
-    return false;
-  }
+  if (rejectInvalid(req, res)) return false;
   const { placeId } = req.params;
   if (!(await isVerifiedOwner(req.user.id, placeId))) {
     res.status(403).json(NOT_THE_OWNER);
@@ -754,8 +747,7 @@ router.get('/:placeId/tables/settings',
   placeIdParam(),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const settings = await tableHistory.readTableSettings(req.user.id, req.params.placeId);
       if (!settings) return res.status(403).json(NOT_THE_OWNER);
       res.json(settings);
@@ -780,8 +772,7 @@ router.put('/:placeId/tables/settings',
     .withMessage('alerts must be true or false'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const showInApp = switchValue(req.body.show_in_app);
       const alerts = switchValue(req.body.alerts);
       if (showInApp === null && alerts === null) {
@@ -816,8 +807,7 @@ router.get('/:placeId/tables/summary',
   partyQuery(),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const { placeId } = req.params;
       const party = parseInt(req.query.party, 10) || tableHistory.PUBLIC_PARTY_DEFAULT;
       const summaries = await tableHistory.publicSummaries([placeId], party);
@@ -840,8 +830,7 @@ router.post('/tables/summaries',
     .withMessage(`party must be 1-${tableHistory.PUBLIC_PARTY_MAX}`),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const party = parseInt(req.body.party, 10) || tableHistory.PUBLIC_PARTY_DEFAULT;
       res.json({ summaries: await tableHistory.publicSummaries(req.body.place_ids, party) });
     } catch (err) {
