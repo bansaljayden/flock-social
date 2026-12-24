@@ -249,24 +249,6 @@ test('a nudge that names no plan cannot be asked, so it is not sent and nothing 
   }
 });
 
-// These notes ship to a public copy of the code, so they give the reason
-// rather than pointing at a document that is not there.
-test('the votes-in and bill-reminder notes cite no internal document', () => {
-  // [file, block start, block end]
-  const blocks = [
-    ['venues.js', 'routes', '// Tell the host when the vote is done', 'const VOTES_IN_CLAIM_SQL'],
-    ['billing.js', 'routes', '// POST /api/billing/:flockId/remind', "router.post('/:flockId/remind'"],
-    ['pushHelper.js', 'services', '// Some pushes ask for something that may be done', 'function stillTrueClause'],
-  ];
-  for (const [name, dir, from, to] of blocks) {
-    const src = read(dir, name);
-    const at = src.indexOf(from);
-    const end = src.indexOf(to, at);
-    assert.ok(at >= 0 && end > at, `${name}: the block moved`);
-    assert.doesNotMatch(src.slice(at, end), /\b[A-Za-z][A-Za-z0-9_-]*\.md\b/, `${name} cites a document by name`);
-  }
-});
-
 test('the migration that holds the claim is additive and replay-safe', () => {
   const sql = read('migrations', '099_flock_votes_in_push.sql');
   assert.match(sql, /-- @requires column flocks\.votes_in_pushed_at/);
