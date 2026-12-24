@@ -1,4 +1,6 @@
 // Run: node --test (from backend/)
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'mutation-gaps-test-secret';
 process.env.PUBLIC_WEB_URL = 'https://flockcorp.com';
@@ -9,7 +11,6 @@ delete process.env.NODE_ENV;
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 
@@ -78,30 +79,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 140)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    // The mail budgets are claimed under an advisory lock inside a transaction
-    // (routes/auth.js claimResetRequest, claimVerificationSend).
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || String(sql).includes('pg_advisory_xact_lock')) {
-      log.push({ sql: String(sql).trim(), params: params || [] });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
@@ -131,18 +109,7 @@ app.use(express.json());
 app.use('/api/auth', authRouter);
 app.use('/api/billing', billingRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -150,18 +117,6 @@ test.beforeEach(() => {
   pushes = [];
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
 });
-
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
 
 const ran = (prefix) => log.filter((q) => q.sql.startsWith(prefix));
 
@@ -524,7 +479,6 @@ test('a squat that verifies itself mid-request is not evicted', async () => {
     'and no second account is created on an address the first one still holds');
 });
 
-
 test('the send budgets are still small enough to be budgets', () => {
   assert.deepStrictEqual(
     {
@@ -657,18 +611,23 @@ test('the tip is applied to the nearest cent, not truncated', async () => {
   }
 });
 
-test('a custom share is read to the nearest cent, not truncated', async () => {
-  scriptBill();
-  const res = await createBill({
-    totalAmount: 100,
-    splitType: 'custom',
-    customShares: [{ userId: 1, amount: 50.005 }, { userId: 2, amount: 49.995 }],
+// 50.005 and 49.995 read as 5001c and 5000c, a cent over, which comes off the largest.
+for (const [what, totalAmount, asked, stored] of [
+  ['a custom share is read to the nearest cent, not truncated', 100, [50.005, 49.995], [50, 50]],
+  ['a member who owes nothing can be given a zero share', 100, [100, 0], [100, 0]],
+  ['when two shares tie for largest, the first takes the absorbed cent', 100.01, [50, 50], [50.01, 50]],
+]) {
+  test(what, async () => {
+    scriptBill();
+    const res = await createBill({
+      totalAmount,
+      splitType: 'custom',
+      customShares: asked.map((amount, i) => ({ userId: i + 1, amount })),
+    });
+    assert.strictEqual(res.status, 201, res.text);
+    assert.deepStrictEqual(res.body.bill.shares.map((s) => s.amount), stored);
   });
-  assert.strictEqual(res.status, 201, res.text);
-  // 50.005 -> 5001c and 49.995 -> 5000c, one cent over, absorbed off the
-  // largest. Truncating reads 5000/4999 and answers 50.01 / 49.99 instead.
-  assert.deepStrictEqual(res.body.bill.shares.map((s) => s.amount), [50, 50]);
-});
+}
 
 test('the total a custom split is checked against is the bill, not a cent under it', async () => {
   // Truncating there makes the bill a cent smaller than it is: shares that add up exactly
@@ -707,29 +666,6 @@ test('the bill-created push names the flock, not the word "Flock"', async () => 
   assert.deepStrictEqual(pushes.map((p) => p.userId).sort(), [2, 3]);
 });
 
-test('a member who owes nothing can be given a zero share', async () => {
-  scriptBill();
-  const res = await createBill({
-    totalAmount: 100,
-    splitType: 'custom',
-    customShares: [{ userId: 1, amount: 100 }, { userId: 2, amount: 0 }],
-  });
-  assert.strictEqual(res.status, 201, res.text);
-  assert.deepStrictEqual(res.body.bill.shares.map((s) => s.amount), [100, 0]);
-});
-
-test('when two shares tie for largest, the absorbed cent has one settled owner', async () => {
-  scriptBill();
-  const res = await createBill({
-    totalAmount: 100.01,
-    splitType: 'custom',
-    customShares: [{ userId: 1, amount: 50 }, { userId: 2, amount: 50 }],
-  });
-  assert.strictEqual(res.status, 201, res.text);
-  assert.deepStrictEqual(res.body.bill.shares.map((s) => s.amount), [50.01, 50],
-    'the FIRST of the tied shares takes the cent, every time');
-});
-
 test('an empty custom-share list is an equal split, and is recorded as one', async () => {
   // `customShares.length > 0` decides which branch runs.
   scriptBill();
@@ -758,7 +694,6 @@ test('a split the payer really did type is still recorded as custom', async () =
   assert.strictEqual(res.body.bill.splitType, 'custom');
   assert.strictEqual(ran('INSERT INTO bill_splits')[0].params[2], 'custom');
 });
-
 
 test('a ghost-commit shell belongs to nobody, so the payer can still open the bill', async () => {
   // paid_by NULL means no one has claimed the bill. An earlier change fixed this branch
