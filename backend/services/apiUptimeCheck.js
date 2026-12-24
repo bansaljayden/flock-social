@@ -143,4 +143,4 @@ async function runApiUptimeCheck({ db, fetchImpl, retryAfterMs = RETRY_AFTER_MS,
   }
 }
 
-module.exports = { runApiUptimeCheck, probeApi, healthUrl, ALERT_KEY, HEALTH_TIMEOUT_MS, RETRY_AFTER_MS };
+module.exports = { runApiUptimeCheck, probeApi, ALERT_KEY, RETRY_AFTER_MS };
