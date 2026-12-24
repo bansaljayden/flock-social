@@ -1,4 +1,8 @@
-/* Playwright config for the local end to end stack. */
+/* Playwright config for the local end to end stack.
+ *
+ * Restart stack.js before a full run: some specs read rows an earlier run leaves behind.
+ * page.waitForFunction cannot run here (the page's CSP refuses eval); poll page.evaluate.
+ * Look for a toast inside getByRole('status'), or text already on screen answers for it. */
 'use strict';
 
 const { defineConfig, devices } = require('@playwright/test');
