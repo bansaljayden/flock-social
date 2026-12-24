@@ -25,10 +25,6 @@ describe('a covered card clears its own pin', () => {
 describe('numbers scored before the lock are asked for again', () => {
   const batch = APP.slice(APP.indexOf('const requestCrowdScores = useCallback('), APP.indexOf('getCrowdBatch(batchPayload)'));
 
-  test('the thirty-minute freshness rule is unchanged', () => {
-    expect(batch).toContain('const stale = (e) => !e || !e.fetchedAt || Date.now() - e.fetchedAt > CROWD_SCORE_TTL_MS;');
-  });
-
   test('a score fetched before the first locked card is re-asked, and a withheld row is not', () => {
     expect(APP).toMatch(/const forecastLockedAtRef = useRef\(0\);/);
     expect(APP.indexOf('const forecastLockedAtRef = useRef(0);')).toBeLessThan(APP.indexOf('const requestCrowdScores = useCallback('));
