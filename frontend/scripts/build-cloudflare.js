@@ -95,8 +95,7 @@ const ROUTE_CHUNKS = [
 
 // The routes with a copy of the shell to themselves (APP_ROUTES) whose first chunk is named in
 // src/index.js. The copy asks for the chunk with the HTML. /i's copy also answers /i/<token>
-// and /w/<token>, and /plan's answers /plan/<place id> (functions/_middleware.js). The named chunk is all the manifest tells: a
-// route's shared chunks are still found by main.js.
+// and /w/<token>, and /plan's answers /plan/<place id> (functions/_middleware.js).
 const SHELL_CHUNKS = [
   { route: '/start', chunk: 'startplan' },
   { route: '/app', chunk: 'app' },
@@ -297,13 +296,30 @@ function withOpening(html, route, out) {
 }
 
 // What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
-// them and the build holds them.
+// them and the build holds them. The chunks it shares come too on a page with an opening. On the
+// others the loading screen would wait behind them.
 function shellPreloads(out, route) {
   const named = SHELL_CHUNKS.find((s) => s.route === route);
   const urls = named && manifestUrls(out);
   if (!urls) return [];
-  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js')]
+  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js'), ...(OPENINGS[route] ? sharedChunks(out, urls, named.chunk) : [])]
     .filter((url) => url && fs.existsSync(path.join(out, url)));
+}
+
+// The other chunks a named one is loaded with. Only main.js knows them, as webpack wrote it:
+// {3432:"startplan"} for the names, Promise.all([n.e(9234),n.e(3432)]) for each import.
+function sharedChunks(out, urls, name) {
+  const main = urls.find((u) => /^\/static\/js\/main\.[0-9a-f]+\.js$/.test(u));
+  if (!main || !fs.existsSync(path.join(out, main))) return [];
+  const source = fs.readFileSync(path.join(out, main), 'utf8');
+  const listed = /\{((?:\d+:"[\w-]+",?)+)\}\[[\w$]+\]\|\|/.exec(source);
+  const names = new Map([...(listed ? listed[1] : '').matchAll(/(\d+):"([\w-]+)"/g)].map((m) => [m[1], m[2]]));
+  const [id] = [...names].find((entry) => entry[1] === name) || [];
+  const [group = []] = [...source.matchAll(/Promise\.all\(\[((?:[\w$]+\.e\(\d+\),?)+)\]\)/g)]
+    .map((m) => [...m[1].matchAll(/\((\d+)\)/g)].map((n) => n[1]))
+    .filter((ids) => ids.includes(id))
+    .sort((a, b) => a.length - b.length);
+  return group.filter((other) => other !== id).map((other) => chunkFile(urls, names.get(other) || other, 'js'));
 }
 
 // cloudflare/paint-first.js under a name that changes with its bytes, since

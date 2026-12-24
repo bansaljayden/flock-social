@@ -485,6 +485,9 @@ describe('finishing an output directory', () => {
     };
     // The manifest names a guestinvite script that this output does not hold.
     for (const url of Object.values(files)) if (url !== files['guestinvite.js']) put(url, url === files['main.css'] ? 'body{margin:0}' : '');
+    // The lists webpack writes into main.js: what each import waits for.
+    const load = (...ids) => `load:()=>Promise.all([${ids.map((id) => `n.e(${id})`).join(',')}]).then(n.bind(n,7))`;
+    put(files['main.js'], `n.u=e=>"static/js/"+({11:"startplan",12:"app",13:"guestinvite"}[e]||e)+"."+{11:"0a"}[e];${load(4242, 13, 11)};${load(4242, 13)};${load(4242, 12)}`);
     fs.writeFileSync(path.join(out, 'asset-manifest.json'), JSON.stringify({ files }));
     const finish = () => withEnv({ APPLE_TEAM_ID: fakeTeamId(), CF_PAGES: '1' }, () => build.finishOutput(out));
     finish();
@@ -495,11 +498,13 @@ describe('finishing an output directory', () => {
     const style = (url) => `<link rel="preload" as="style" href="${url}">`;
     const app = style(files['app.css']) + script(files['app.js']);
     const hints = {
-      '/start': script(files['startplan.js']),
+      // With the chunk it shares, which main.js would only ask for once it had run.
+      '/start': script(files['startplan.js']) + script(files['static/js/4242.6a6a6a6a.chunk.js']),
+      // Not here: this page draws nothing until main.js has run.
       '/app': app,
       '/signup': app,
-      '/i': '',
-      '/w': '',
+      '/i': script(files['static/js/4242.6a6a6a6a.chunk.js']),
+      '/w': script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/plan': script(files['planlink.js']),
     };
     expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
