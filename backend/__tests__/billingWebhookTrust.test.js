@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'billing-webhook-trust-test-secret';
 delete process.env.PAYWALL_ENABLED;
@@ -88,17 +89,7 @@ const SECRET = 'trust-sweep-revenuecat-shared-secret-0123456789';
 
 // Raw header control: every auth test below needs to send something other than
 // the one blessed spelling, including nothing at all.
-async function post(body, headers = {}) {
-  const res = await fetch(`${base}/api/revenuecat/webhook`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const post = (body, headers = {}) => jsonRequest('POST', `${base}/api/revenuecat/webhook`, body, { headers });
 
 const signed = (body, secret = SECRET) => post(body, { Authorization: `Bearer ${secret}` });
 

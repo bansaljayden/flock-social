@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'bill-split-e2e-secret';
 
@@ -87,17 +88,7 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
 });
 
-async function call(method, path_, body) {
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path_, body) => jsonRequest(method, base + path_, body);
 
 // Everything after the response is awaited by the route but not by fetch, so a
 // tick is needed before asserting on pushes and emits.
