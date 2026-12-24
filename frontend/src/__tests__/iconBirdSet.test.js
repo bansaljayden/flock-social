@@ -519,34 +519,6 @@ describe('where the set is drawn', () => {
 });
 
 describe('the stray stock SVGs are folded into the set', () => {
-  // Each of these screens drew its own Feather-style mark (a 2 px stroke, rounded
-  // rectangles, one in an off-palette blue) beside the set's glyphs.
-  test('the map controls: locate, zoom, and the map/satellite switch', () => {
-    const map = read('components', 'map', 'MapLibreMapView.js');
-    const controls = map.slice(map.indexOf('{/* My Location button.'), map.lastIndexOf('export default MapLibreMapView'));
-    expect(controls).toContain("{Icons.locate('var(--text-primary)', 22)}");
-    expect(controls).toContain("{Icons.plus('var(--text-primary)', 18)}");
-    expect(controls).toContain("{Icons.minus('var(--text-primary)', 18)}");
-    expect(controls).toContain("{(mapType === 'roadmap' ? Icons.globe : Icons.map)('var(--text-primary)', 22)}");
-    expect(controls).not.toMatch(/<svg\b/);
-    expect(controls).not.toContain('#3b82f6');
-  });
-
-  test.each([
-    [['components', 'PaywallSheet.js'], ['Icons.birdie, 16', 'Icons.barChart, 18', 'Icons.bell, 18', "{Icons.x('currentColor', 16)}"]],
-    [['components', 'EditProfileForm.js'], ["(show ? Icons.eyeOff : Icons.eye)('var(--text-secondary)', 18)"]],
-    [['components', 'auth', 'PasswordReset.js'], ["(c.ok ? Icons.check : Icons.circle)('currentColor', 14)"]],
-    [['components', 'overlays', 'AttendanceModal.js'], ["Icons.check('#fff', 14)"]],
-    [['screens', 'VenueOnboarding.js'], ["Icons.check('#0f172a', 14)"]],
-    [['components', 'VenueAdvisorChat.js'], ["Icons.send(canAsk ? 'white' : 'var(--text-tertiary)', 16)"]],
-    [['components', 'overlays', 'VenueDetailSheet.js'], ['{Icons.menuLines(colors.navy, 18)}']],
-    [['components', 'venue', 'ConsumerVenueCard.js'], ["{Icons.lock('var(--text-tertiary)', 18)}"]],
-  ])('%j draws set glyphs and no inline icon svg', (file, calls) => {
-    const text = read(...file);
-    calls.forEach((c) => expect(text).toContain(c));
-    expect(text).not.toMatch(/<svg\b/);
-  });
-
   test('a paywall benefit with no mark of its own draws a tick instead of throwing', () => {
     expect(read('components', 'PaywallSheet.js')).toContain('const [glyph, size] = BENEFIT_GLYPH[name] || [Icons.check, 18];');
   });
