@@ -18,8 +18,7 @@ const PLANS = ['monthly', 'yearly'];
 // Where a checkout was started from (services/proBilling.js successUrl).
 const RETURN_FROM = ['forecast', 'birdie', 'settings', 'pro_page'];
 
-async function describePlans() {
-  const prices = billing.planPrices();
+async function describePrices(prices) {
   const plans = [];
   for (const id of PLANS) {
     if (!prices[id]) continue;
@@ -29,17 +28,20 @@ async function describePlans() {
   return plans;
 }
 
+const describePlans = () => describePrices(billing.planPrices());
+
 router.use(authenticate);
 
-function sendError(res, err, fallback) {
+const errorSender = (tag) => (res, err, fallback) => {
   const status = err && Number.isInteger(err.status) ? err.status : 500;
-  if (status >= 500) console.error(`[pro] ${fallback}:`, err?.message || err);
+  if (status >= 500) console.error(`[${tag}] ${fallback}:`, err?.message || err);
   res.status(status).json({
     error: status >= 500 ? fallback : err.message,
     // Only our own codes reach the client.
     ...(status < 500 && err && err.code ? { code: err.code } : {}),
   });
-}
+};
+const sendError = errorSender('pro');
 
 router.get('/status', async (req, res) => {
   try {
@@ -214,3 +216,5 @@ router.post('/sync', async (req, res) => {
 
 module.exports = router;
 module.exports.describePlans = describePlans;
+module.exports.describePrices = describePrices;
+module.exports.errorSender = errorSender;
