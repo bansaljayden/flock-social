@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -127,7 +126,6 @@ async function capture(method, fn) {
   }
 }
 
-
 test('a premium lookup that errors denies access, and never claims the user simply has not paid', async () => {
   premiumErrors();
   const { lines, result } = await capture('error', () => isPremium(freshId()));
@@ -200,7 +198,6 @@ test('the premium read is parameterised and asks for one row by id', async () =>
   // the same statement so metering never costs a second lookup.
   assert.deepStrictEqual(log[0].params, [id, NEW_ACCOUNT_GRACE_DAYS]);
 });
-
 
 test('with the paywall unset, everything is free and nothing is metered', async () => {
   const id = freshId();
@@ -342,7 +339,6 @@ test('a snapshot read across UTC midnight counts and resets on the same day', as
     assert.deepStrictEqual(next.birdie, { limit: FREE_DAILY_LIMIT, used: 0, remaining: FREE_DAILY_LIMIT, resetsAt: null });
   });
 });
-
 
 test('a kill switch is on for the exact string "true" and nothing else', async () => {
   for (const off of ['1', 'TRUE', 'True', 'yes', 'on', 'false', '', ' true']) {
@@ -489,7 +485,6 @@ test('turning venue billing on with no admin able to grant a tier is announced',
   }
 });
 
-
 test('the endpoint answers the contract and forbids every cache between us and the client', async () => {
   CURRENT_USER = { id: freshId() };
   premiumIs(true);
@@ -552,7 +547,6 @@ test('nothing is cached: two calls are two reads', async () => {
   assert.strictEqual(second.body.isPremium, false, 'a revoked subscriber kept premium from a cache');
   assert.strictEqual(ran(/SELECT is_premium/).length, 2);
 });
-
 
 test('with billing off the gate is inert and reads no tier at all', async () => {
   for (const p of ['/venue/free', '/venue/premium', '/venue/pro']) {

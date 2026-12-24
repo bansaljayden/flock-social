@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const { NO_MODEL } = require('./helpers/trainedModel');
@@ -50,7 +48,6 @@ const OBSERVED_QUIET = {
   hasEvent: false, nearestAttendance: 0, totalEvents: 0, totalAttendance: 0,
   nearestType: null, nearestDistance: 0, nearestName: null,
 };
-
 
 test('an unobserved lookup fills the event slots the way a quiet night does, and that is the decision', { skip: NO_MODEL }, async () => {
   await mlPredictor.init();
@@ -108,7 +105,6 @@ test('a shape with no observed flag keeps its numbers: the vector fires on a sta
   assert.strictEqual(map.total_nearby_events, 3);
 });
 
-
 test('a prediction made without an event lookup says so, names the reason, and pays for it', { skip: NO_MODEL }, async () => {
   const ready = await mlPredictor.init();
   const r = await mlPredictor.predictBusyness(VENUE, WEATHER, TS);
@@ -138,7 +134,6 @@ test('every hour of the strip carries the same honesty, not just the first', asy
       'an event outage must not cost the strip an hour');
   }
 });
-
 
 test('the hourly strip states the event provenance on every entry, not just the score', async () => {
   const strip = await mlPredictor.predictHourlyForecast(VENUE, WEATHER, 18, 4, TS);
