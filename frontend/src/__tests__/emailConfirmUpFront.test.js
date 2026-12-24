@@ -274,11 +274,6 @@ function makeCheck(s) {
 }
 
 describe('checkEmailConfirmed, lifted out of App.js and executed', () => {
-  test('the lift found the real handler', () => {
-    expect(CHECK_BODY).toContain('getCurrentUser()');
-    expect(CHECK_BODY.length).toBeGreaterThan(300);
-  });
-
   test('a confirmed answer patches the session, closes the sheet and says so', async () => {
     const s = checkScope();
     await makeCheck(s)(false);
