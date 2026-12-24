@@ -181,8 +181,3 @@ export function openJoinedFlock(result) {
   emitPushNavigation({ screen: 'flock', flockId: result.flockId, type: 'invite_link' });
   return true;
 }
-
-const inviteHandoff = {
-  rememberInvite, pendingInvite, pendingGuestName, forgetGuestName, forgetInvite, redeemPendingInvite, openJoinedFlock, storedGuestTokens,
-};
-export default inviteHandoff;
