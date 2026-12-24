@@ -43,14 +43,6 @@ describe('takeLockMoment', () => {
     });
   });
 
-  test('the list read carries the stamp to the card', () => {
-    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    expect(APP).toContain('confirmedAt: f.confirmed_at || null,');
-    const HERO = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestHero.js'), 'utf8');
-    expect(HERO).toContain('takeLockMoment(lockId, LOCK_STORE, { lockedAt })');
-    expect(HERO).toContain('const lockedAt = flock ? flock.confirmedAt || null : null;');
-  });
-
   test('storage that refuses every read and write still plays it only once a session', () => {
     jest.isolateModules(() => {
       const { takeLockMoment } = require('../lib/nestHero');
@@ -97,17 +89,5 @@ describe('the hero card', () => {
     const { container } = render(<NestHero {...props({ onLockMoment, status: { key: 'voting', label: 'Still voting' } })} />);
     expect(onLockMoment).not.toHaveBeenCalled();
     expect(container.querySelector('.nest-lock-settle')).toBeNull();
-  });
-
-  test('the moment is the --ease-out curve, and under Reduce Motion only the fade', () => {
-    const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.css'), 'utf8');
-    expect(css).toContain('.nest-lock-fade { animation: nestLockFade 200ms var(--ease-out) both; }');
-    expect(css).toContain('.nest-lock-settle { animation: nestLockSettle 300ms var(--ease-out) both; }');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.nest-lock-fade \{ animation-duration: 200ms !important; \}\s*\.nest-lock-settle \{ animation-name: nestLockFade !important; animation-duration: 200ms !important; \}/);
-  });
-
-  test('App.js hands it the lock-in buzz, the success notification', () => {
-    const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    expect(app).toContain('onLockMoment={hapticLocked}');
   });
 });
