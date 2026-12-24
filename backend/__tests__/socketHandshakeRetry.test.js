@@ -17,7 +17,6 @@ const TOKEN = signUserToken(ME);
 
 // The lookup either answers with ME or throws the way a saturated pool does.
 let lookupFails = 0;
-const realQuery = pool.query;
 test.before(() => {
   pool.query = async (text) => {
     if (String(text).includes('FROM users WHERE id = $1')) {
@@ -30,7 +29,6 @@ test.before(() => {
     return { rows: [], rowCount: 0 };
   };
 });
-test.after(() => { pool.query = realQuery; });
 
 function handshake(auth) {
   return new Promise((resolve) => {

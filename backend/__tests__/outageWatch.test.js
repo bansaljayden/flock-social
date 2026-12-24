@@ -18,9 +18,7 @@ emailService.sendEmail = async (msg) => {
   return out;
 };
 
-const realError = console.error;
 test.before(() => { console.error = () => {}; });
-test.after(() => { console.error = realError; });
 
 const { createDbWatch, DOWN_TICKS_BEFORE_ALERT, MIN_GAP_MS } = require('../services/dbOutageAlert');
 const uptime = require('../services/apiUptimeCheck');
