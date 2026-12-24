@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -80,7 +79,6 @@ function script({ blocked = false, connected = true } = {}) {
 
 const pinnedEvents = () => emitted.filter((e) => e.event === 'dm_venue_pinned');
 
-
 test('unpinning clears the row for the PAIR, not for the pinner', async () => {
   script();
   const res = await call('DELETE', '/api/dm/7/pinned-venue');
@@ -123,7 +121,6 @@ test('unpinning nothing is a 200, not a 404', async () => {
   const res = await call('DELETE', '/api/dm/7/pinned-venue');
   assert.strictEqual(res.status, 200, res.text);
 });
-
 
 test('the clear reaches BOTH people, addressed from each one\'s point of view', async () => {
   script();

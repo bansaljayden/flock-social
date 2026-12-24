@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -185,7 +184,6 @@ const dealsByName = (rows) => Object.fromEntries((rows || []).map((o) => [o.venu
 const dealReads = () => calls.filter((c) => /FROM venue_promotions p/.test(c.sql)).length;
 const birthdayReads = () => calls.filter((c) => /FROM users WHERE id = ANY/.test(c.sql)).length;
 
-
 test('dmVotesFor: one deals statement and one birthday read for both people, each answered for themselves', async () => {
   const rows = tally(...pairOf(ADA, TESS));
   const votesOf = await dmVotesFor(rows, [TESS.id, ADA.id]);
@@ -212,7 +210,6 @@ test('dmVotesFor: no place id among the options asks nothing and changes nothing
   assert.deepStrictEqual(await dmVotesFor([], [ADA.id]).then((f) => f(ADA.id)), []);
   assert.strictEqual(calls.length, 0);
 });
-
 
 test('GET /api/dm/:userId/venue-votes: each of the two reads their own deal on each option', async () => {
   const ada = await call('GET', `/api/dm/${TESS.id}/venue-votes`, ADA);
@@ -270,7 +267,6 @@ test('the un-vote: what is left is told with the voter\'s own deals, and nothing
   assert.deepStrictEqual(ada.body.votes, []);
 });
 
-
 test('dm_vote_venue: the voter and the other person are each sent their own view of each option\'s deal', async () => {
   const tess = connect(TESS);
   await tess.fire('dm_vote_venue', { receiverId: ADA.id, venue_name: 'Taqueria', venue_id: TAQ });
@@ -308,7 +304,6 @@ test('dm_vote_venue as an un-vote: the copies of what is left follow the same ru
   assert.deepStrictEqual(dealsByName(adaOwn.payload.votes), { 'Brunch Spot': MIMOSAS });
   assert.deepStrictEqual(dealsByName(tessCopy.payload.votes), { 'Brunch Spot': 'none' });
 });
-
 
 // Every door now sends the voters' account ids beside their names, in the same order,
 // from the one statement, and `voters` stays for display and for an older client.
@@ -348,7 +343,6 @@ test('every door sends each option\'s voter ids beside its voters\' names, in th
   for (const s of sent) assert.strictEqual(s, one, 'every door sends the one statement');
   assert.match(one, ASKS_FOR_IDS, 'the names and the ids are aggregated in the one order, the order the votes were cast in');
 });
-
 
 test('a deals read that fails costs the options their deals, never the vote or the tally', async () => {
   dealsFail = true;
