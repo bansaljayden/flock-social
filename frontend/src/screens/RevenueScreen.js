@@ -1,4 +1,4 @@
-/** The admin routes enforce that on the server. */
+/** The admin routes check on the server that the caller is an admin. */
 import React from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -46,7 +46,6 @@ import {
   hubTime,
 } from '../lib/moneyHubSummary';
 
-// Saves the expense list as a CSV file.
 async function downloadExpensesCsv() {
   const r = await exportAdminExpenses();
   const blob = new Blob([r.csv], { type: 'text/csv;charset=utf-8' });
@@ -61,7 +60,6 @@ async function downloadExpensesCsv() {
   return r;
 }
 
-// One reconciled line's save form.
 const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -134,21 +132,16 @@ const HUB_STORE_LABEL = {
 };
 
 const hubStyle = {
-  // scrollMarginTop so a card the attention list jumps to lands with a gap
-  // above it rather than flush against the tab bar.
   card: { backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-md)', padding: '14px', boxShadow: 'var(--card-shadow-sm)', minWidth: 0, scrollMarginTop: '12px' },
   sub: { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: 1.45 },
-  // A heading inside a card, in sentence case.
   kicker: { fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '16px 0 4px', lineHeight: 1.3 },
   big: { fontSize: 'var(--t-display)', fontWeight: '600', margin: '2px 0 0', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' },
   note: { fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '2px 0 0', lineHeight: 1.45, overflowWrap: 'anywhere' },
   foot: { fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45, overflowWrap: 'anywhere' },
   input: { padding: '8px 10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', minWidth: 0, width: '100%', boxSizing: 'border-box' },
   fieldLabel: { display: 'flex', flexDirection: 'column', gap: '3px', fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-secondary)', flex: '1 1 130px', minWidth: 0 },
-  // A quiet button with an outline, the Nest's ghost button.
   textButton: { display: 'inline-flex', alignItems: 'center', gap: '5px', border: '1px solid var(--border-default)', background: 'transparent', borderRadius: 'var(--r-sm)', padding: '6px 10px', fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', cursor: 'pointer' },
-  // A command to paste. One tap selects all of it, and it wraps rather than
-  // scrolling sideways on a narrow phone.
+  // One tap selects all of it, and it wraps rather than scrolling on a narrow phone.
   command: { display: 'block', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 'var(--t-meta)', color: 'var(--text-primary)', background: 'var(--bg-tertiary)', borderRadius: 'var(--r-sm)', padding: '8px', margin: '6px 0 2px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'all', WebkitUserSelect: 'all' },
   link: { display: 'inline-block', marginTop: '4px', fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', textDecoration: 'underline', textUnderlineOffset: '2px' },
 };
@@ -167,8 +160,6 @@ const HUB_TONE_BG = {
   muted: 'var(--bg-tertiary)',
 };
 
-// A short status word beside a label: Optional, Unverified, Stated. Sentence
-// case at the meta size, on its tone's own wash.
 function hubTag(tone) {
   return {
     display: 'inline-block',
@@ -184,12 +175,10 @@ function hubTag(tone) {
   };
 }
 
-// A whole-percent share from the server. One that rounds to 0 reads as under
-// 1%, never as a 0% that looks free.
+// One that rounds to 0 reads as under 1%, never as free.
 const hubShare = (pct) => (Number.isFinite(pct) ? (pct < 1 ? 'Under 1%' : `${pct}%`) : 'An unknown share');
 
-// Figures first, as tiles, bars and chips. Each explanation is one tap away in a native
-// <details>, which the keyboard and screen readers already understand.
+// Explanations sit in native <details>, which the keyboard and screen readers already understand.
 const HUB_CSS = `
 .hub-root { --hub-c1: #2d5a87; --hub-c2: #a3bfdc; --hub-c3: #586376; --hub-c4: #d8d2c6; }
 [data-theme="dark"] .hub-root { --hub-c1: #6d9ac3; --hub-c2: #c8c3b2; --hub-c3: #7c8aa0; --hub-c4: #3f5068; }
@@ -292,7 +281,6 @@ const HUB_CSS = `
 .hub-stat-note { font-size: var(--t-meta); color: var(--text-tertiary); margin: 4px 0 0; line-height: 1.4; overflow-wrap: anywhere; }
 `;
 
-// A status word on its tone's wash, for a card's header or a row's value.
 function HubChip({ tone = 'muted', children }) {
   return (
     <span className="hub-chip" style={{ color: HUB_TONE[tone] || 'var(--text-secondary)', backgroundColor: HUB_TONE_BG[tone] || 'var(--bg-tertiary)' }}>
@@ -301,12 +289,8 @@ function HubChip({ tone = 'muted', children }) {
   );
 }
 
-// The chevron on everything that opens. Decorative: the disclosure itself
-// tells assistive tech whether it is open.
 const hubChevron = () => <span className="hub-chev">{Icons.chevronRight('currentColor', 14)}</span>;
 
-// A card: a heading, and a chip or two on the right that answer the card's question
-// before anything inside it is read.
 function HubCard({ id, title, chips = null, children }) {
   return (
     <section id={id} data-hub-card="" className="hub-card">
@@ -323,7 +307,6 @@ function HubCard({ id, title, chips = null, children }) {
   );
 }
 
-// "How this is counted": the sentences that explain a figure, behind one tap.
 // Each string is its own paragraph; anything else is drawn as it comes.
 function HubWhy({ children, label = 'How this is counted' }) {
   const parts = (Array.isArray(children) ? children : [children]).filter((c) => c !== null && c !== undefined && c !== false && c !== '');
@@ -338,7 +321,6 @@ function HubWhy({ children, label = 'How this is counted' }) {
   );
 }
 
-// One labelled figure in a card.
 function HubRow({ label, value, note, tone, tag, navy, children, sub, chip = false }) {
   const shown = value !== undefined && value !== null && value !== '';
   const valueNode = !shown ? null : chip
@@ -370,8 +352,6 @@ function HubRow({ label, value, note, tone, tag, navy, children, sub, chip = fal
   );
 }
 
-// A big figure on a tile of its own: what it is, the number, a short line on what the
-// number means, and how it is counted one tap below.
 function HubTile({ label, value, tone, sub, why, navy, wash }) {
   return (
     <div className="hub-tile" data-hub-fig="" style={wash ? { backgroundColor: wash } : undefined}>
@@ -383,8 +363,6 @@ function HubTile({ label, value, tone, sub, why, navy, wash }) {
   );
 }
 
-// A row of figures as horizontal bars on one scale, the largest full width, or on a scale
-// given as `max` (100 for shares of a whole).
 function HubBarList({ rows, color, max: scale }) {
   const max = Number.isFinite(scale) && scale > 0 ? scale : rows.reduce((m, r) => (Number.isFinite(r.value) && r.value > m ? r.value : m), 0);
   return (
@@ -407,8 +385,7 @@ function HubBarList({ rows, color, max: scale }) {
   );
 }
 
-// A count against a target: how far along, with the target as a mark or, for a target
-// that is a range, a shaded band from its low end to its high end.
+// The target is a mark, or a shaded band when it is a range.
 function HubMeter({ value, low, high, color }) {
   const top = Math.max(Number.isFinite(high) ? high : 0, Number.isFinite(low) ? low : 0, Number.isFinite(value) ? value : 0);
   if (!(top > 0)) return null;
@@ -425,8 +402,7 @@ function HubMeter({ value, low, high, color }) {
   );
 }
 
-// The words for a source that gave no numbers. `not_connected` means nothing
-// was asked because the key is not set; anything else means it was asked.
+// `not_connected`: nothing was asked because the key is not set. Anything else was asked.
 function HubNotice({ status, reason }) {
   const word = status === 'not_connected' ? 'Not connected' : status === 'refused' ? 'Key cannot read this' : 'Could not load';
   return (
@@ -455,8 +431,6 @@ function hubPlanRows(summary, prefix, navy) {
   return rows;
 }
 
-// The four figures the owner opens the console for, as tiles, on the page itself under
-// the month's name, the way the Nest puts its greeting.
 function HubMonth({ h, colors, loading, onRefresh }) {
   const w = hubSummaryWords(h);
   const { costsMissing, netMissing } = w;
@@ -464,8 +438,7 @@ function HubMonth({ h, colors, loading, onRefresh }) {
   const navy = colors.navy;
   const at = hubTime(h.generatedAt);
   const holdMinutes = Math.round(((h.cache && h.cache.ttlSeconds) || 300) / 60);
-  // Each tile's figure, the short line under it and its tone come from
-  // lib/moneyHubSummary.js, which the admin tool prints as well.
+  // Figures, lines and tones come from lib/moneyHubSummary.js, which the admin tool prints too.
   const why = {
     in: [
       w.revenueNote,
@@ -499,7 +472,6 @@ function HubMonth({ h, colors, loading, onRefresh }) {
   );
 }
 
-// The chip answers the title in a word before any of it is read.
 function HubCover({ h, colors }) {
   const w = hubSummaryWords(h);
   const { n, be, netBurnMissing, burnMissing } = w;
@@ -587,13 +559,8 @@ function HubCover({ h, colors }) {
   );
 }
 
-// Only you can do these: the steps the code cannot take for itself
-// (backend/services/moneyHub.js). The server checks the
-// ones it can see and sends each as done, to do or not read, in its own
-// words, with the fix as a command where there is one. The ones it cannot see
-// arrive with no state, and this card marks them Check yourself rather than
-// guessing. No step carries a variable's value, only whether it is set, and
-// the database step names its network, private or public, never its host.
+// The steps the code cannot take (backend/services/moneyHub.js). One the server cannot see has no
+// state and reads Check yourself. No step carries a variable's value.
 const HUB_STEP_STATE = {
   done: { text: 'Done', tone: 'good' },
   todo: { text: 'To do', tone: 'warn' },
@@ -605,12 +572,9 @@ const HUB_NETWORK_TAG = {
   public: { tone: 'warn', text: 'Public proxy' },
 };
 
-// Only an https link is drawn. The hrefs are the server's own constants, and
-// this keeps anything else from becoming a link on an admin screen.
+// Only an https link is drawn.
 const hubHttps = (href) => (typeof href === 'string' && /^https:\/\/\S+$/.test(href) ? href : null);
 
-// A round trip to the precision it deserves: hundredths under a millisecond,
-// tenths under ten, whole milliseconds above.
 function hubMs(ms) {
   if (!Number.isFinite(ms) || ms < 0) return null;
   if (ms < 1) return `${ms.toFixed(2)} ms`;
@@ -634,8 +598,7 @@ function hubStepSummary(counts) {
   return `${parts.join(', ')}.`;
 }
 
-// MapTiler's usage this billing period, in one line, from the hub's costs.maptilerUsage
-// (services/maptilerUsage.js, judged in moneyHub.js).
+// From costs.maptilerUsage (services/maptilerUsage.js, judged in moneyHub.js).
 function hubMaptilerLine(u) {
   if (!u) return null;
   if (u.status === 'unset') return 'Not read yet: needs MAPTILER_SERVICE_TOKEN.';
@@ -665,8 +628,7 @@ function hubMaptilerLine(u) {
   return `${parts.join(' · ')}, ${where}.`;
 }
 
-// Resend's email usage today and this month, in one line, from the hub's
-// costs.resendUsage (services/resendUsage.js, judged in moneyHub.js).
+// From costs.resendUsage (services/resendUsage.js, judged in moneyHub.js).
 function hubResendLine(u) {
   if (!u) return null;
   if (u.status === 'unset') return 'Not read yet: needs RESEND_API_KEY.';
@@ -755,8 +717,6 @@ function HubRevenue({ h, colors }) {
   const overview = rc.overview || null;
   const stripeReady = s.status === 'ok';
 
-  // What each subscription bills a month, named for what it is rather than as
-  // "recurring revenue": the note under it gives the year and the fees.
   const recurringRows = (summary, prefix) => (
     <HubRow
       navy={navy}
@@ -772,7 +732,6 @@ function HubRevenue({ h, colors }) {
     return mt.value.toLocaleString('en-US');
   };
   const periodWords = (p) => (p === 'P0D' || !p ? 'now' : p === 'P28D' ? 'the last 28 days' : p);
-  // What is switched on, as chips: green for on, quiet for off.
   const flag = (on, name) => <HubChip key={name} tone={on ? 'good' : 'muted'}>{`${name} ${on ? 'on' : 'off'}`}</HubChip>;
 
   return (
@@ -950,7 +909,6 @@ function HubRevenue({ h, colors }) {
   );
 }
 
-// The colour each kind of bill takes on the split bar.
 function hubKindColors() {
   return { infrastructure: 'var(--hub-c1)', tooling: 'var(--hub-c2)', legal: 'var(--hub-c3)', other: 'var(--hub-c4)' };
 }
@@ -984,13 +942,11 @@ function HubCosts({ h, colors }) {
   const biggest = c.biggest && Array.isArray(c.biggest.lines) ? c.biggest : null;
   const kinds = (Array.isArray(c.byKind) ? c.byKind : []).filter((k) => Number.isFinite(k.perMonthCents));
   const kindColor = hubKindColors();
-  // The split bar draws each kind's share of the month's bills.
   const drawn = kinds.filter((k) => k.perMonthCents > 0);
   const drawnTotal = drawn.reduce((sum, k) => sum + k.perMonthCents, 0);
   const whole = c.status === 'ok' && !truncated && Number.isFinite(totals.perMonthCents);
   const mtu = c.maptilerUsage;
   const rsu = c.resendUsage;
-  // A meter against its allowance, for the MapTiler and Resend lines below.
   // Drawn only from a reading, never from a meter that was not asked.
   const allowanceBar = (key, label, used, included) => (Number.isFinite(used) && Number.isFinite(included) && included > 0 ? (
     <div key={key} style={{ margin: '8px 0 0' }}>
@@ -1015,8 +971,7 @@ function HubCosts({ h, colors }) {
         <p style={hubStyle.note}>Totals withheld until the expense list fits: the bills past the first {h.expenses.limit || 500} are not in them.</p>
       ) : (
         <>
-          {/* Every bill in the burn, largest first (moneyHub.js): the
-              code's lines and the expense list in one ranking, as bars on one scale. */}
+          {/* The code's lines and the expense list in one ranking. */}
           {biggest && biggest.lines.length > 0 && (
             <>
               <p style={{ ...hubStyle.kicker, marginTop: '6px' }}>Biggest bills</p>
@@ -1140,11 +1095,9 @@ function HubCosts({ h, colors }) {
   );
 }
 
-// How far off a day is, as a person says it.
 const hubWhen = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
-// What the dated bills on the expense list charge next, on a line a month long, with the
-// bills set to end beside them.
+// What the dated bills charge next, on a line a month long.
 const HUB_TIMELINE_DAYS = 30;
 
 function HubTimeline({ items, todayYmd, colors }) {
@@ -1295,7 +1248,6 @@ function HubComingUp({ h, colors }) {
   );
 }
 
-// An expense row's amount as the list shows it.
 function hubExpenseAmount(x) {
   const cents = x.isCredit ? -x.amountCents : x.amountCents;
   if (x.currency === 'USD') return hubMoney(cents);
@@ -1347,8 +1299,7 @@ function hubFormFromExpense(x) {
   };
 }
 
-// What the expense routes take. Blank optional fields go as null, so the
-// server stores nothing rather than an empty string.
+// Blank optional fields go as null, so the server stores nothing rather than an empty string.
 function hubBodyFromForm(f) {
   return {
     vendor: f.vendor,
@@ -1405,8 +1356,7 @@ function HubExpenseForm({ expense, kinds, cadences, codeLines, colors, onDone, o
     }
   };
   const I = hubStyle.input;
-  // Label and control side by side rather than nested, so a select's label is
-  // its own words and not its words plus every option's.
+  // Side by side rather than nested, so a select's label is not its words plus every option's.
   const field = (key, label, control, wide = false) => (
     <div key={key} style={{ ...hubStyle.fieldLabel, ...(wide ? { flexBasis: '100%' } : null) }}>
       <label htmlFor={`${uid}-${key}`}>{label}</label>
@@ -1455,8 +1405,7 @@ function HubExpenseForm({ expense, kinds, cadences, codeLines, colors, onDone, o
         </label>
       </div>
       {form.isCredit && <p style={hubStyle.note}>Type the amount as a plain number. It is taken off the totals instead of added.</p>}
-      {/* A usage bill is billed after the use, so its last bill comes after
-          the day it ends (moneyHub.js). */}
+      {/* A usage bill comes after the use, so its last one lands after the day it ends. */}
       {form.endsOn && form.cadence !== 'one_time' && (
         <p style={hubStyle.note}>
           {form.cadence === 'usage'
@@ -1679,12 +1628,9 @@ function HubExpenses({ h, colors, onChanged }) {
   );
 }
 
-// A receipt the server could not read or record is listed by its sender and subject, so
-// it can be found in Gmail, and it is also in Needs you.
 const HUB_RECEIPT_NOTHING = 'No receipts yet. Each receipt your Gmail forwards shows here once it is read.';
 
-// The vendor and the product, once each: an App Store item's product already
-// carries the app's name ("Example Chat Plus" from "Example Chat").
+// An App Store item's product already carries the app's name.
 function hubReceiptLabel(r, fallback = 'A receipt') {
   const vendor = r.vendor || '';
   const product = r.product || '';
@@ -1717,8 +1663,7 @@ function hubReceiptWords(r) {
   }
 }
 
-// The calendar day an instant falls on where the browser is: a receipt that
-// arrived on an evening in New York arrived that day, not the next.
+// The day where the browser is, not the UTC day.
 function hubInstantDay(iso) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
@@ -1875,8 +1820,6 @@ const HUB_VERDICT = {
 };
 const HUB_VERDICT_ORDER = ['mismatch', 'missing', 'unset', 'unchecked', 'unsold', 'match'];
 
-// Every bill and rate card in one list, oldest check first (moneyHub.js
-// buildPriceSheet).
 function HubPriceSheet({ h, colors }) {
   const ps = h.priceSheet;
   if (!ps || !Array.isArray(ps.rows) || ps.rows.length === 0) return null;
@@ -2031,8 +1974,8 @@ function HubHealth({ h, colors }) {
   );
 }
 
-// The keys a tool on the owner's computer uses to call these admin routes
-// (backend/middleware/adminKeys.js, tools/flock-admin/admin.mjs).
+// Keys a tool on the owner's computer uses on these routes (backend/middleware/adminKeys.js,
+// tools/flock-admin/admin.mjs).
 const HUB_KEY_STATE = {
   active: { text: 'Active', tone: 'good' },
   pending: { text: 'Pending', tone: 'warn' },
@@ -2049,11 +1992,8 @@ const HUB_KEY_REFUSED = {
   ended: 'refused, ended',
 };
 const HUB_KEY_REVOKED_HOW = { key: ' by the key itself', email: " from the email's link" };
-// Under this many days left, the card says when the soonest key runs out.
 const HUB_KEY_EXPIRY_WARN_DAYS = 14;
 
-// "Nov 5", or "Nov 5, 2027" in another year, from an ISO time, in the
-// browser's own zone.
 function hubIsoDay(iso) {
   if (!iso) return null;
   const d = new Date(iso);
@@ -2188,11 +2128,8 @@ function HubAccessKeys({ colors }) {
   );
 }
 
-// So the plan rows are the code's and tagged as stated or worked out, the
-// admissions used and left say Not reported instead of showing a number, and
-// the counters appear under BestTime's own names with what they are not. The
-// collector's rows are the Health card's read, shown here as well because they
-// are what the plan paid for.
+// The plan rows are the code's, so they are tagged stated or worked out; admissions used and left
+// say Not reported.
 const HUB_STATED_TAG = { tone: 'muted', text: 'Stated' };
 const HUB_WORKED_OUT_TAG = { tone: 'muted', text: 'Worked out' };
 
@@ -2330,12 +2267,10 @@ function HubCrowdData({ h, colors }) {
   );
 }
 
-// Under the minimum the server sends no share at all, and this card says there are not
-// enough observations yet rather than printing a noisy one.
+// Under the minimum the server sends no share, and this card says so.
 const hubPct = (n) => `${n.toFixed(1)}%`;
 
-// What answered a forecast, in words, keyed by the prediction_method
-// services/mlPredictor.js and routes/crowd.js write on each serve.
+// Keyed by the prediction_method services/mlPredictor.js and routes/crowd.js write on each serve.
 const HUB_METHOD_WORDS = {
   ml: "a venue's own data",
   rule_engine: 'no model was loaded on the server',
@@ -2344,23 +2279,19 @@ const HUB_METHOD_WORDS = {
   rule_engine_baseline_error: "the venue's baseline could not be read",
   rule_engine_no_weather_norm: 'there was no weather reading and no usual weather to stand in',
   rule_engine_fallback: 'an error on the request',
-  // The server's no-curve fallback (CROWD_NO_CURVE_FALLBACK): a venue with no baseline
-  // and 200+ reviews, given its category's typical level instead of the rule engine.
+  // The no-curve fallback (CROWD_NO_CURVE_FALLBACK): no baseline and 200+ reviews.
   rule_engine_category_table: "the venue has no baseline yet, so its category's typical level for the hour",
   owner_report: "the venue owner's live report",
   unknown: 'not recorded',
 };
 const hubMethodWords = (m) => HUB_METHOD_WORDS[m] || m;
-// The two fallbacks for a venue with no baseline, both of which end once the
-// collector has read the venue.
+// Both end once the collector has read the venue.
 const HUB_NO_BASELINE_METHODS = ['rule_engine_no_baseline', 'rule_engine_category_table'];
 
-// The two things that make a forecast from a venue's own data.
 const HUB_FROM_CURVE = "the venue's own curve and live readings";
 const HUB_FROM_MODEL = 'the trained model';
 
-// What made `total` forecasts from a venue's own data, given how many of them the venue's
-// curve made; the rest the trained model made.
+// fromCurve of `total` came from the venue's curve; the trained model made the rest.
 function hubMadeBy(fromCurve, total) {
   if (!Number.isFinite(fromCurve) || !Number.isFinite(total) || total <= 0) return null;
   const curve = Math.min(Math.max(fromCurve, 0), total);
@@ -2392,8 +2323,6 @@ function hubFallbackNotServedWords(p) {
   return `${lead}.`;
 }
 
-// What makes the numbers, in a few words for the row, by the serve mode the server
-// reports (mlPredictor).
 function hubServeModeLabel(mode) {
   if (mode === 'curve_offset') return "Venue's own curve";
   if (mode === 'model') return 'Trained model';
@@ -2401,7 +2330,6 @@ function hubServeModeLabel(mode) {
   return 'Not read';
 }
 
-// The serve mode in words, for the Overview and the Costs tab alike.
 function hubServeModeWords(mode, nowcast) {
   let words = null;
   if (mode === 'curve_offset') words = "Serve mode is curve_offset: each venue's own weekly curve plus its live offset, with no model run.";
@@ -2420,7 +2348,6 @@ function HubModel({ h, colors }) {
   const a = m.accuracy || {};
   // A server from before the coverage read sends none: no rows, not empty ones.
   const cov = m.coverage || null;
-  // Likewise the serve mode: no row from a server that does not send it.
   const serving = m.serving || null;
   const servingWords = serving ? hubServeModeWords(serving.mode, serving.nowcast) : null;
   const goal = m.goal || {};
@@ -2445,16 +2372,14 @@ function HubModel({ h, colors }) {
         ? 'The version this server loaded, from its model_metadata.json. Serve mode model_when_fresh runs it where a venue has a live reading from the hour before.'
         : 'The version this server loaded, from its model_metadata.json.';
   } else versionNote = 'No model is loaded in this server process yet, so this is the version of the artifact on disk, scripts/ml/models/model_metadata.json.';
-  // What made the venue-hours scored below: the venue's curve, the trained
-  // model, or some of each, as the server counted them.
   const scoredMadeBy = ready && Number.isFinite(a.matched) ? hubMadeBy(a.fromCurve, a.matched) : null;
   let gapValue = 'Not measured yet';
   let gapTone = 'muted';
   let gapNote = 'Waits for the check above to answer.';
   if (shareArrived) gapNote = 'Waits for both shares above.';
   else if (ready) gapNote = 'Waits for enough observations to measure the shares.';
-  // Only beside a share this card draws: a gap from a sample under the
-  // minimum would be the noisy percentage by another name.
+  // Only beside a share this card draws: a gap from a small sample is the noisy percentage by
+  // another name.
   if (measured && Number.isFinite(gap)) {
     gapValue = gap > 0 ? `${gap.toFixed(1)} points` : 'Met';
     gapTone = gap > 0 ? 'warn' : 'good';
@@ -2495,8 +2420,7 @@ function HubModel({ h, colors }) {
                   <p style={hubStyle.note}>landed within one level, the reading&apos;s or the one next to it</p>
                 </div>
               </div>
-              {/* Both shares on one 0 to 100 scale, the exact one darker inside the
-                  within-one one, with the goal as a mark. */}
+              {/* Both shares on one 0 to 100 scale, with the goal as a mark. */}
               <div className="hub-meter" aria-hidden="true" style={{ marginTop: '12px' }}>
                 <div className="hub-meter-fill" style={{ width: `${Math.min(100, Math.max(0, a.percent))}%`, backgroundColor: 'var(--hub-c2)' }} />
                 <div className="hub-meter-fill" style={{ width: `${Math.min(100, Math.max(0, a.exactPercent))}%`, backgroundColor: colors.steel }} />
@@ -2541,7 +2465,7 @@ function HubModel({ h, colors }) {
             </p>
           </HubWhy>
         </div>
-        {/* This is that split, from the same table, beside it, as bars on one scale. */}
+        {/* From the same table, as bars on one scale. */}
         {cov && (
           <div style={{ minWidth: 0 }}>
             <p style={hubStyle.kicker}>What answered, last {Number.isFinite(cov.windowDays) ? cov.windowDays : 7} days</p>
@@ -2551,7 +2475,6 @@ function HubModel({ h, colors }) {
             )}
             {cov.status === 'ok' && cov.total > 0 && (() => {
               const madeBy = hubMadeBy(cov.mlFromCurve, cov.ml);
-              // The ml count named by what made it, where the server split it.
               const pairs = cov.byMethod.flatMap((x) => {
                 if (x.method !== 'ml' || !Number.isFinite(cov.mlFromCurve)) return [[hubMethodWords(x.method), x.served, x.method === 'ml']];
                 const curve = Math.min(Math.max(cov.mlFromCurve, 0), x.served);
@@ -2596,10 +2519,6 @@ function HubModel({ h, colors }) {
   );
 }
 
-// Every figure is the server's count (backend/services/moneyHub.js, PEOPLE), of people
-// accounts only, and each row says what it counts.
-
-// The fortnight of signups as one plain bar per New York day.
 function HubSignupBars({ days, navy }) {
   const peak = days.reduce((m, d) => Math.max(m, d.n), 0);
   const H = 48;
@@ -2634,8 +2553,7 @@ function HubPeople({ h, colors }) {
   if (!p) return null;
   const navy = colors.navy;
   const pct = (x) => `${Math.round(x)}%`;
-  // The server withholds a share under its floor; this is the screen's own
-  // half of that rule, so an older or broken server cannot put one here.
+  // The server withholds a share under its floor; this is the screen's half of that rule.
   const shown = (share, whole, floor) => Number.isFinite(share) && Number.isFinite(floor) && whole >= floor;
   let body;
   if (p.status !== 'ok') {
@@ -2672,8 +2590,6 @@ function HubPeople({ h, colors }) {
         <HubSignupBars days={s.days} navy={colors.steel} />
         {fortnight === 0 && <p style={hubStyle.note}>Nobody signed up in the last 14 days.</p>}
         <div style={{ marginTop: '8px' }}>
-          {/* The week before is on the line under each weekly count, so the trend reads
-              without opening anything; what each count counts is behind the row. */}
           <HubRow
             navy={navy}
             label="Signups, last 7 days"
@@ -2709,8 +2625,6 @@ function HubPeople({ h, colors }) {
   );
 }
 
-// The picture beside each problem, by what it is about rather than how bad
-// it is: the chip beside it carries the tone, in words.
 const HUB_NEED_ICON = {
   collector: 'activity',
   besttime: 'zap',
@@ -2739,8 +2653,7 @@ const HUB_NEED_ICON = {
 const hubNeedIcon = (key) => HUB_NEED_ICON[key]
   || (/^(past-due|unpaid)-/.test(key) ? 'clock' : /^resend/.test(key) ? 'mail' : 'alertCircle');
 
-// Whole calendar days from one YYYY-MM-DD to another, or null. Both are New
-// York dates from the server, so no zone is involved.
+// Whole calendar days. Both dates are New York dates from the server, so no zone is involved.
 function hubDaysUntil(fromYmd, toYmd) {
   const utc = (ymd) => {
     if (typeof ymd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
@@ -2752,8 +2665,7 @@ function hubDaysUntil(fromYmd, toYmd) {
   return a === null || b === null ? null : Math.round((b - a) / 86400000);
 }
 
-// Moves the Overview to a card without touching the address bar, where a hash
-// would ride along on every refresh and every copied link afterwards.
+// Without the address bar, where a hash would ride along on every refresh.
 function hubJump(id) {
   return (e) => {
     e.preventDefault();
@@ -2769,13 +2681,10 @@ function hubJump(id) {
   };
 }
 
-// One problem per line: a picture for what it is about, its name, and a chip with the
-// count or the state in its tone.
 function HubAttention({ h }) {
   const { problems } = hubAttention(h);
   const at = hubTime(h.generatedAt);
   const checked = at ? `Checked at ${at}.` : '';
-  // The quiet morning is one line, and says when it was true.
   if (problems.length === 0) {
     return (
       <HubCard id="hub-needs">
@@ -2799,8 +2708,6 @@ function HubAttention({ h }) {
                 {hubChevron()}
               </div>
             </summary>
-            {/* The jump sits at the end of the sentence rather than on a line
-                of its own. */}
             <div className="hub-need-more">
               <p className="hub-note">
                 {r.note}{' '}
@@ -2827,8 +2734,7 @@ function MoneyHub({ colors, onExpensesChanged }) {
       hubMemoChanged();
       setData(d);
     } catch (e) {
-      // A failed read shows no numbers rather than the last ones under a live
-      // label, the same rule the Costs tab keeps.
+      // A failed read shows no numbers rather than the last ones under a live label.
       hubMemo.data = null;
       setData(null);
       setError((e && e.message) || 'The money hub did not load.');
@@ -2856,7 +2762,6 @@ function MoneyHub({ colors, onExpensesChanged }) {
             </button>
           )}
         </div>
-        {/* Where the tiles are about to land, while the first read is out. */}
         {loading && (
           <div className="hub-tiles" aria-hidden="true" style={{ marginTop: '12px' }}>
             {[0, 1, 2, 3].map((i) => <div key={`tile-skeleton-${i}`} className="skeleton" style={{ height: '96px', borderRadius: 'var(--r-md)' }} />)}
@@ -2869,9 +2774,8 @@ function MoneyHub({ colors, onExpensesChanged }) {
     );
   }
 
-  // The cards after them sit in two stacks on the wide console and one column on a phone, in the
-  // order written here. Stacks and not a grid, whose rows are as tall as their taller card. The
-  // expense list, crowd data and the model read across a row, so they take the full width.
+  // Two stacks on the wide console, one column on a phone. Not a grid, whose rows are as tall as
+  // their taller card.
   const full = { margin: '0 0 12px', minWidth: 0 };
   return (
     <div>
@@ -2895,9 +2799,8 @@ function MoneyHub({ colors, onExpensesChanged }) {
           <HubRevenue h={data} colors={colors} />
         </div>
       </div>
-      {/* An expense saved here is also in the Costs tab's all-in figure and the
-          Projections burn, which read the separate costs payload. */}
-      {/* Receipts from email feed the expense list, so they sit right above it. */}
+      {/* An expense saved here is also in the Costs and Projections figures, which read the
+          separate costs payload. */}
       {data.emailReceipts && (
         <div style={full}><HubFromEmail h={data} colors={colors} onChanged={() => { load(false); if (onExpensesChanged) onExpensesChanged(); }} /></div>
       )}
@@ -2947,30 +2850,23 @@ export default function RevenueScreen({
   switchMode,
   takeRate,
 }) {
-    // Every field on every tab stays above the keyboard.
     const pageRef = React.useRef(null);
     const kbSpacerRef = React.useRef(null);
     useScrollBoxKeyboard(pageRef, kbSpacerRef);
 
-    // adminTab state is now at App level to persist across re-renders
-
-    // The tab whose id is already `projections` is now labelled Projections and carries
-    // trendingUp, which is what it actually shows.
     const adminTabs = [
       { id: 'overview', label: 'Overview', icon: Icons.dollar },
       { id: 'costs', label: 'Costs', icon: Icons.creditCard },
       { id: 'projections', label: 'Projections', icon: Icons.trendingUp },
       { id: 'research', label: 'Research', icon: Icons.barChart }
     ];
-    // A tab id this screen does not know, including 'revenue' from before the
-    // rename, opens the hub rather than a blank body.
+    // An unknown id, 'revenue' from before the rename included, opens the hub rather than a blank
+    // body.
     const activeTab = adminTabs.some((t) => t.id === adminTab) ? adminTab : 'overview';
 
-    // Revenue simulator state lives at FlockAppInner level, next to adminTab
-    // and for the same reason. See the note there.
+    // Simulator state lives in FlockAppInner, next to adminTab.
 
-    // The simulator's operating cost starts at the hub's real monthly burn once the
-    // Overview has read it, instead of a round $2,000 nobody chose.
+    // The simulator's operating cost starts at the hub's real monthly burn.
     const [hubTick, setHubTick] = React.useState(0);
     React.useEffect(() => {
       const fn = () => setHubTick((t) => t + 1);
@@ -2981,13 +2877,11 @@ export default function RevenueScreen({
       if (operatingCostsSource !== 'placeholder' || activeTab !== 'projections') return;
       const burn = hubMemo.data && hubMemo.data.net ? hubMemo.data.net.burnCents : null;
       if (!Number.isFinite(burn)) return;
-      // Rounded up to the whole dollar the field holds, so the seeded cost
-      // is never below the real burn.
+      // Rounded up, so the seeded cost is never below the real burn.
       setOperatingCosts(Math.max(0, Math.ceil(burn / 100)));
       setOperatingCostsSource('seeded');
     }, [activeTab, hubTick, operatingCostsSource, setOperatingCosts, setOperatingCostsSource]);
 
-    // Calculate all metrics
     const subscriptionRevenue = calculateSubscriptionRevenue(numVenues, subscriptionPrice);
     const transactionRevenue = calculateTransactionRevenue(numVenues, eventsPerVenue, avgSpend, takeRate);
     const totalMonthlyRevenue = calculateTotalMonthlyRevenue(subscriptionRevenue, transactionRevenue);
@@ -2997,8 +2891,7 @@ export default function RevenueScreen({
     const breakEvenVenues = calculateBreakEven(operatingCosts, subscriptionPrice, eventsPerVenue, avgSpend, takeRate);
     const profitMargin = calculateProfitMargin(monthlyProfit, totalMonthlyRevenue);
     const isProfitable = monthlyProfit >= 0;
-    // calculateBreakEven returns Infinity when a venue generates no revenue, which you
-    // reach just by zeroing the subscription price.
+    // Infinity when a venue generates no revenue.
     const breakEvenReachable = Number.isFinite(breakEvenVenues);
     const isAboveBreakEven = breakEvenReachable && numVenues >= breakEvenVenues;
     // Margin is undefined with no revenue, and revenue per venue is undefined with no
@@ -3006,7 +2899,6 @@ export default function RevenueScreen({
     const marginDefined = totalMonthlyRevenue > 0;
     const revenuePerVenueDefined = numVenues > 0;
 
-    // Input field style
     const inputStyle = {
       width: '100%',
       padding: '10px 12px',
@@ -3031,18 +2923,14 @@ export default function RevenueScreen({
     return (
       <div key="revenue-screen-container" className="hub-root" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
         <style>{HUB_CSS}</style>
-        {/* Header */}
         <div style={{ padding: '16px', background: colors.navyBg, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button aria-label="Switch mode" title="Switch mode" className="hit44" onClick={switchMode} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {Icons.arrowLeft('white', 16)}
             </button>
-            {/* This slot held a generic briefcase glyph, which said "office software" on
-                the one screen that is purely ours. */}
             <BirdieStill size={44} eager style={{ flexShrink: 0 }} />
             <h1 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0 }}>Admin Dashboard</h1>
           </div>
-          {/* Where the reports queue actually lives. */}
           {(() => {
             const isNative = typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() === true;
             const boxStyle = { marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', gap: '8px' };
@@ -3063,7 +2951,6 @@ export default function RevenueScreen({
           })()}
         </div>
 
-        {/* Tab Navigation */}
         <div style={{ display: 'flex', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', flexShrink: 0, padding: '6px', gap: '4px' }}>
           {adminTabs.map(tab => (
             <button className="hit44" key={tab.id} aria-pressed={activeTab === tab.id} onClick={() => setAdminTab(tab.id)} style={{ flex: 1, minWidth: 0, padding: '8px 4px', border: 'none', backgroundColor: activeTab === tab.id ? colors.navyBg : 'transparent', borderRadius: 'var(--r-sm)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', transition: 'background-color 0.15s ease' }}>
@@ -3073,15 +2960,12 @@ export default function RevenueScreen({
           ))}
         </div>
 
-        {/* Content */}
         <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
 
-          {/* OVERVIEW TAB: the money hub, defined above this component. */}
           {activeTab === 'overview' && (
             <MoneyHub colors={colors} onExpensesChanged={() => fetchCosts(true)} />
           )}
 
-          {/* The what-if simulator, at the top of the Projections tab. */}
           {activeTab === 'projections' && (<>
           <div className="hub-month-head">
             <div style={{ minWidth: 0 }}>
@@ -3090,10 +2974,8 @@ export default function RevenueScreen({
           </div>
           <div className="hub-sim">
 
-            {/* INPUTS */}
             <HubCard title="Inputs">
               <div className="hub-fields">
-                {/* Number of Venues */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-venues">Number of Venues</label>
                   <input id="rev-venues"
@@ -3105,7 +2987,6 @@ export default function RevenueScreen({
                   />
                 </div>
 
-                {/* Subscription Price */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-subscription">Monthly Subscription</label>
                   <div style={{ position: 'relative' }}>
@@ -3120,7 +3001,6 @@ export default function RevenueScreen({
                   </div>
                 </div>
 
-                {/* Events Per Venue */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-events">Events Per Venue/Month</label>
                   <input id="rev-events"
@@ -3132,7 +3012,6 @@ export default function RevenueScreen({
                   />
                 </div>
 
-                {/* Average Spend */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-spend">Avg Group Spend</label>
                   <div style={{ position: 'relative' }}>
@@ -3147,7 +3026,6 @@ export default function RevenueScreen({
                   </div>
                 </div>
 
-                {/* Take Rate */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-takerate">Transaction Take Rate</label>
                   <div style={{ position: 'relative' }}>
@@ -3163,7 +3041,6 @@ export default function RevenueScreen({
                   </div>
                 </div>
 
-                {/* Operating Costs */}
                 <div>
                   <label style={labelStyle} htmlFor="rev-costs">Monthly Operating Costs</label>
                   <div style={{ position: 'relative' }}>
@@ -3180,14 +3057,10 @@ export default function RevenueScreen({
               </div>
             </HubCard>
 
-            {/* What the typed numbers come to, as tiles, then the same money as bars on
-                one scale. */}
             <div style={{ minWidth: 0 }}>
               <p style={{ ...hubStyle.kicker, margin: '0 2px 8px' }}>From the numbers you typed</p>
               <div className="hub-tiles" style={{ marginBottom: '12px' }}>
                 <HubTile navy={colors.navy} label="Revenue a month" value={formatCurrency(totalMonthlyRevenue)} />
-                {/* Profitability: the accent tokens' text on the accent wash it is
-                    designed against, and both flip with the theme. */}
                 <HubTile navy={colors.navy} label="Profit a month" value={`${monthlyProfit >= 0 ? '+' : ''}${formatCurrency(monthlyProfit)}`} tone={isProfitable ? 'good' : 'bad'} wash={isProfitable ? 'var(--accent-green-bg)' : 'var(--accent-red-bg)'} sub={isProfitable ? 'Profitable' : 'Not Profitable'} />
                 <HubTile
                   navy={colors.navy}
@@ -3212,9 +3085,8 @@ export default function RevenueScreen({
                   ]}
                 />
                 <HubRow navy={colors.navy} label="Monthly Total" value={formatCurrency(totalMonthlyRevenue)} />
-                {/* ARR may only count the recurring stream; this is the monthly total
-                    times twelve, so it folds in transaction revenue and assumes no venue
-                    ever cancels. */}
+                {/* Not ARR, which may only count the recurring stream: this includes
+                    transaction revenue and assumes no venue cancels. */}
                 <HubRow
                   navy={colors.navy}
                   label="Annualised run rate"
@@ -3227,8 +3099,6 @@ export default function RevenueScreen({
           </div>
           </>)}
 
-          {/* PROJECTIONS TAB */}
-          {/* Nothing here is computed in the browser. */}
           {activeTab === 'costs' && (() => {
             const d = costsData;
 
@@ -3249,11 +3119,9 @@ export default function RevenueScreen({
               <HubRow key={key} navy={colors.navy} label={left} value={right} note={note} />
             );
 
-            // The mark on a figure nobody has seen on an invoice.
             const unverifiedTag = hubTag('warn');
             const endedTag = hubTag('muted');
 
-            // All three are on the row now.
             const fixedRow = (e, period) => (
               <details key={e.id} className="hub-row hub-disclose" data-hub-fig="">
                 <summary className="hit44">
@@ -3314,13 +3182,11 @@ export default function RevenueScreen({
             const obsById = Object.fromEntries((obs.lines || []).map((l) => [l.id, l]));
             const watchById = Object.fromEntries((d.watchlist || []).map((w) => [w.id, w]));
 
-            // The watchlist's own three words, which reached no screen at all.
             const SEVERITY_WORDS = {
               watch: 'a cap or a licence somebody else enforces',
               usage: 'billed per use, and nothing here counts the uses',
               growth: 'grows on its own as the app gets used',
             };
-            // Printing $0 for it would say the opposite of what is known.
             const watchCost = (w) => (
               Number.isFinite(w.usd)
                 ? (w.usd === 0 ? 'nothing on a bill today' : `${money(w.usd)} today`)
@@ -3334,9 +3200,7 @@ export default function RevenueScreen({
 
             const depLine = { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 4px', lineHeight: 1.5 };
 
-            // The last one is the reason this is a function and not a template: printing
-            // $0.00 for something nobody counted would claim coverage this panel does not
-            // have.
+            // $0.00 for something nobody counted would claim coverage this panel does not have.
             const depCost = (e) => {
               if (e.fixedId && fixedById[e.fixedId]) {
                 const f = fixedById[e.fixedId];
@@ -3394,9 +3258,8 @@ export default function RevenueScreen({
                     {e.freeTier ? ` Free tier: ${e.freeTier}.` : ''}
                   </p>
                   <p style={depLine}>Usage: {depUsage(e)} {depConfigured(e)}</p>
-                  {/* MapTiler's reading lives on the money hub's payload
-                      (costs.maptilerUsage), which this tab already reads for the
-                      break-evens; hubTick re-renders it when that lands. */}
+                  {/* costs.maptilerUsage is on the hub's payload; hubTick re-renders this when
+                      it lands. */}
                   {e.id === 'maptiler' && (
                     <p style={depLine}>
                       {hubMemo.data && hubMemo.data.costs && hubMemo.data.costs.maptilerUsage
@@ -3404,8 +3267,7 @@ export default function RevenueScreen({
                         : 'This billing period\'s sessions and requests are read with the money hub, on the Overview tab.'}
                     </p>
                   )}
-                  {/* Resend's whole count, transactional mail included, from
-                      the same payload (costs.resendUsage). */}
+                  {/* From the same payload (costs.resendUsage). */}
                   {e.id === 'resend' && (
                     <p style={depLine}>
                       {hubMemo.data && hubMemo.data.costs && hubMemo.data.costs.resendUsage
@@ -3427,11 +3289,9 @@ export default function RevenueScreen({
               );
             };
 
-            // Two totals a person actually wants: what leaves the account every month
-            // regardless of use, and what the usage on top of it is running at.
+            // What leaves the account every month, and what usage on top of it is running at.
             const ledger = d.expenses && d.expenses.status === 'ok' ? d.expenses : null;
-            // A list cut short at the limit is missing bills: no all-in figure,
-            // rather than the code's bills alone under the all-in label.
+            // A list cut short is missing bills, so there is no all-in figure.
             const listCutShort = !!(d.expenses && d.expenses.truncated);
             const allInMonthly = ledger
               ? ledger.burnMonthlyUsd
@@ -3440,7 +3300,6 @@ export default function RevenueScreen({
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-                {/* 1. The one number that is a bill */}
                 <div style={card}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                     <h3 style={h3}>What this actually costs</h3>
@@ -3451,9 +3310,7 @@ export default function RevenueScreen({
                   </div>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
-                      {/* Without the expense list the figure is the code's bills and the
-                          reconciled ones only, and its label says so rather than calling
-                          that all in. */}
+                      {/* Without the expense list this is not all in, and the label says so. */}
                       <p style={kicker}>{ledger ? 'All in, monthly' : 'Code and reconciled bills, monthly'}</p>
                       <p style={big}>{moneyOr(allInMonthly, 'Not measured', 0)}</p>
                       {!ledger && d.expenses && d.expenses.readError && (
@@ -3468,9 +3325,8 @@ export default function RevenueScreen({
                       </p></HubWhy>
                     </div>
                   </div>
-                  {/* Each line below saves to cost_reconciled through the admin route;
-                      the panel, the cost heartbeat and the DECA financial model all read
-                      the saved entry. */}
+                  {/* Saves to cost_reconciled, which the panel, the cost heartbeat and the
+                      financial model all read. */}
                   {d.reconciled && Array.isArray(d.reconciled.lines) && (
                     <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-default)' }}>
                       <p style={kicker}>Record a bill</p>
@@ -3482,19 +3338,16 @@ export default function RevenueScreen({
                       )}
                     </div>
                   )}
-                  {/* The all-in figure above carries the tools the app is built with,
-                      which no user causes. */}
+                  {/* The all-in figure carries tools no user causes. */}
                   {(() => {
-                    // Withheld with the all-in figure when the list is cut
-                    // short: its infrastructure bills are missing from it too.
+                    // Withheld with the all-in figure when the list is cut short.
                     const infra = ledger
                       ? ledger.infrastructureMonthlyUsd
                       : (!listCutShort && Number.isFinite(fixed.infrastructureMonthlyUsd) ? fixed.infrastructureMonthlyUsd + reconciledTotal : null);
                     const tooling = ledger ? ledger.toolingMonthlyUsd : null;
                     const listPrice = Number.isFinite(d.venues?.priceUsd) && d.venues.priceUsd > 0 ? d.venues.priceUsd : null;
-                    // What a venue leaves after Stripe's fees, from the hub the Overview
-                    // loaded, so this and the Overview agree; the list price until it
-                    // has.
+                    // After Stripe's fees, from the hub the Overview loaded; the list price until
+                    // it has.
                     const roostBe = hubMemo.data && hubMemo.data.net && hubMemo.data.net.breakEven && hubMemo.data.net.breakEven.roost;
                     const roostCents = roostBe ? (Number.isFinite(roostBe.netPerUnitExactCents) ? roostBe.netPerUnitExactCents : roostBe.netPerUnitCents) : null;
                     const roostNet = Number.isFinite(roostCents) && roostCents > 0 ? roostCents / 100 : null;
@@ -3546,7 +3399,6 @@ export default function RevenueScreen({
                   {(d.reconciled?.lines || []).map((l) => row(l.id, l.label, `${moneyOr(l.usdPerMonth)}/mo`, l.note))}
                 </div>
 
-                {/* A dependency that costs $0 is still a dependency. */}
                 {dep.groups && (
                   <div style={card}>
                     <h3 style={h3}>Every API and service</h3>
@@ -3576,7 +3428,6 @@ export default function RevenueScreen({
                   </div>
                 ))}
 
-                {/* The whole standing bill, in the three periods it actually arrives in. */}
                 <div style={card}>
                   <h3 style={h3}>Fixed, whether anyone uses it or not</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -3601,7 +3452,6 @@ export default function RevenueScreen({
                     <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)' }}>Monthly bills plus the annual ones spread over twelve months</span>
                     <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{moneyOr(fixed.effectiveMonthlyUsd)}<span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)' }}>/mo</span></span>
                   </div>
-                  {/* One-time spend sits below that line and never inside it. */}
                   {(fixed.oneTime || []).map((e) => fixedRow(e, ', once'))}
                   {Number.isFinite(fixed.oneTimeUsd) && fixed.oneTimeUsd > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0 0', marginTop: '4px', borderTop: '1px solid var(--border-default)' }}>
@@ -3619,8 +3469,6 @@ export default function RevenueScreen({
                   </HubWhy>
                 </div>
 
-                {/* Nobody could answer, from any screen, what the tiers are or who is on
-                    them. */}
                 {d.plans && (() => {
                   const pl = d.plans;
                   const vt = pl.venueTiers || null;
@@ -3660,8 +3508,7 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* Real usage priced at the rate card: an estimate of a bill and not a
-                    bill, which the heading says. */}
+                {/* Usage priced at the rate card: an estimate, which the heading says. */}
                 <div style={card}>
                   <h3 style={h3}>What the meters counted, an estimate</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -3693,7 +3540,6 @@ export default function RevenueScreen({
                   ))}
                 </div>
 
-                {/* Every other number here is a thing to watch. */}
                 {d.photoBudget && (() => {
                   const pb = d.photoBudget;
                   const lim = pb.limits || {};
@@ -3704,8 +3550,8 @@ export default function RevenueScreen({
                   return (
                     <div key="photo-budget" style={{ ...card, border: tight ? `1px solid ${colors.amber}` : undefined }}>
                       <h3 style={h3}>Venue photos</h3>
-                      {/* Flock keeps each photo it buys for thirty days, so this counts
-                          photos bought, not cards viewed, and the label says bought. */}
+                      {/* Each photo is kept thirty days, so this counts photos bought, not
+                          cards viewed. */}
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>Photos bought this month</p>
@@ -3740,8 +3586,6 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* Every other ceiling on this screen is one this repo wrote for itself
-                    and can raise with a deploy. */}
                 {d.googleQuotas && (() => {
                   const q = d.googleQuotas;
                   const pb = d.photoBudget;
@@ -3790,8 +3634,6 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* This is the one row on the screen where $0 is ambiguous in a way that
-                    matters. */}
                 {d.visionProvider && (() => {
                   const vp = d.visionProvider;
                   const visionDep = allDeps.find((e) => e.statusKey === 'vision');
@@ -3844,14 +3686,11 @@ export default function RevenueScreen({
                         vp.lastOutcome
                           ? `${new Date(vp.lastOutcome.at).toLocaleString('en-US')}.${vp.lastOutcome.detail ? ` ${vp.lastOutcome.detail}` : ''} Counted in this container's memory, so it resets on every deploy.`
                           : 'No image has been screened since this container started. That is normal on a quiet day and says nothing either way.')}
-                      {/* The dated note says where to look when the probe fails. */}
                       {broken && visionDep && visionDep.finding && <p style={foot}>{visionDep.finding}</p>}
                     </div>
                   );
                 })()}
 
-                {/* Migration 050 built push_sends to answer it and nothing read the
-                    table, which is the same amount of evidence as not having built it. */}
                 {d.pushDelivery && (() => {
                   const p = d.pushDelivery;
                   const t = p.totals || {};
@@ -3859,9 +3698,7 @@ export default function RevenueScreen({
                   for (const r of (p.byTypeAndOutcome || [])) {
                     byOutcome[r.outcome] = (byOutcome[r.outcome] || 0) + r.pushes;
                   }
-                  // A key that arrives without an entry here still renders, under its own
-                  // raw name, because an unexplained count is better than a count
-                  // silently dropped.
+                  // A key with no entry still renders under its raw name.
                   const WORDS = {
                     delivered: 'Reached at least one device',
                     failed: 'The provider refused or timed out',
@@ -3920,8 +3757,8 @@ export default function RevenueScreen({
                   const total = Number.isFinite(p.total) ? p.total : null;
                   const ml = Number.isFinite(p.ml) ? p.ml : 0;
                   const share = Number.isFinite(p.modelShare) ? Math.round(p.modelShare * 100) : null;
-                  // The curve made curveOffsetAnswers of the ml answers and
-                  // the trained model the rest; unsplit from an older server.
+                  // The curve made curveOffsetAnswers of the ml answers; an older server sends no
+                  // split.
                   const madeBy = hubMadeBy(p.curveOffsetAnswers, ml);
                   const modeWords = hubServeModeWords(p.serveMode, p.nowcastEnabled);
                   return (
@@ -3962,15 +3799,12 @@ export default function RevenueScreen({
                       {p.noCurveFallback !== true && p.noCurveFallbackSwitch === true && (
                         <p style={{ ...sub, margin: '10px 0 0' }}>{hubFallbackNotServedWords(p)}</p>
                       )}
-                      {/* The counter lives in the server's memory and restarts with each
-                          deploy, so a small number here is not evidence that a venue's
-                          own data goes unused. */}
+                      {/* The counter is in the server's memory and restarts with each deploy. */}
                       <p style={{ ...sub, margin: '10px 0 0' }}>Counting since the last deploy{p.since ? `, ${new Date(p.since).toLocaleString('en-US')}` : ''}.</p>
                     </div>
                   );
                 })()}
 
-                {/* 4. ONE VENUE */}
                 <div style={card}>
                   <h3 style={h3}>One venue at {moneyOr(v.priceUsd, 'the list price', 0)} a month</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -3982,8 +3816,7 @@ export default function RevenueScreen({
                       </p>
                     </div>
                     <div className="hub-stat">
-                      {/* Worked against the dear end of the cost band, and
-                          before payment processing, which the label carries. */}
+                      {/* At the dear end of the cost band and before payment processing. */}
                       <p style={kicker}>Gross margin at most cost, before fees</p>
                       <p style={big}>{Number.isFinite(v.ceilingMarginPct) ? `${v.ceilingMarginPct}%` : 'Not priced'}</p>
                     </div>
@@ -4010,7 +3843,7 @@ export default function RevenueScreen({
                   )}
                 </div>
 
-                {/* 5. CEILINGS. Dashed, and it never touches an observed figure. */}
+                {/* Dashed, and it never touches an observed figure. */}
                 <div style={{ ...card, boxShadow: 'none', border: `1px dashed ${colors.creamDark}` }}>
                   <h3 style={h3}>If every ceiling were hit, every day</h3>
                   <div className="hub-stat">
@@ -4032,9 +3865,6 @@ export default function RevenueScreen({
                   ))}
                 </div>
 
-                {/* The long-form note on each watchlist entry is now rendered inside that
-                    vendor's inventory row, so the prose still has exactly one home and
-                    the screen has one list. */}
               </div>
             );
           })()}
@@ -4042,15 +3872,12 @@ export default function RevenueScreen({
           {activeTab === 'projections' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-              {/* The arrays now live in backend/services/costModel.js, which is where the
-                  rate card and the meters are, and this panel reads the same payload the
-                  Costs tab does. */}
+              {/* The lists live in backend/services/costModel.js; this reads the Costs tab's
+                  payload. */}
               {(() => {
                 const fixed = costsData && costsData.fixed;
-                // Flock Pro, monthly plan, as the code states it. The money hub
-                // sets this beside the price Stripe charges
-                // (backend/services/statedPrices.js), so a change on either
-                // side shows as a disagreement on the Overview tab.
+                // As the code states it; the hub sets it beside Stripe's price
+                // (backend/services/statedPrices.js).
                 const PRO_MONTHLY_USD = 3.99;
 
                 if (!fixed) {
@@ -4075,18 +3902,14 @@ export default function RevenueScreen({
 
                 const monthlyTotal = fixed.monthlyUsd;
                 const annualTotal = fixed.annualUsd;
-                // The burn is the same figure the Costs tab calls all in: the code's
-                // bills, the reconciled bills and the expense list, each counted once.
+                // The burn the Costs tab calls all in, each bill counted once.
                 const ledger = costsData.expenses && costsData.expenses.status === 'ok' ? costsData.expenses : null;
                 const reconciledMonthly = (costsData.reconciled?.lines || []).reduce((s2, l) => s2 + (Number.isFinite(l.usdPerMonth) ? l.usdPerMonth : 0), 0);
                 const listCutShort = !!(costsData.expenses && costsData.expenses.truncated);
                 const effectiveMonthly = ledger ? ledger.burnMonthlyUsd : (listCutShort ? null : fixed.effectiveMonthlyUsd + reconciledMonthly);
-                // Before the Overview has loaded, the plain price is used and the line
-                // under the figure says so.
+                // The plain price until the Overview has loaded; the line under the figure says so.
                 const hubBe = hubMemo.data && hubMemo.data.net && hubMemo.data.net.breakEven;
-                // Unrounded where the hub sends it: dividing the burn by a per-subscriber
-                // figure already rounded to the cent gave 100 where the Overview, from
-                // the same burn, said 101.
+                // Unrounded where the hub sends it, or this and the Overview disagree by one.
                 const perUnit = (b) => {
                   const c = b && Number.isFinite(b.netPerUnitExactCents) ? b.netPerUnitExactCents : (b ? b.netPerUnitCents : null);
                   return Number.isFinite(c) && c > 0 ? c / 100 : null;
@@ -4131,11 +3954,8 @@ export default function RevenueScreen({
                     title="Fixed expenses in the code"
                     chips={<HubChip tone="muted">{`${usd0(fixed.effectiveMonthlyUsd)}/mo effective`}</HubChip>}
                   >
-                    {/* The Costs tab carries the reason for each one; this tab carries
-                        the mark, because a figure that is marked on one screen and bare
-                        on the next is not marked. */}
-                    {/* A cancelled subscription (endedOn) says so here as on the
-                        Costs tab, so its $0 never reads as a free plan. */}
+                    {/* The Costs tab carries each reason; this tab carries the mark. */}
+                    {/* A cancelled subscription says so, so its $0 never reads as a free plan. */}
                     {(fixed.monthly || []).map((e) => row(e.endedOn ? `${e.label} (cancelled ${e.endedOn})` : e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd}`, '/mo'))}
                     {(fixed.annual || []).map((e) => row(e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd}`, '/yr'))}
                     {(fixed.oneTime || []).map((e) => row(e.verified ? e.label : `${e.label} (unverified)`, `$${e.usd.toLocaleString('en-US')}`, ' once'))}
@@ -4152,8 +3972,7 @@ export default function RevenueScreen({
                 );
               })()}
 
-              {/* Growth Levers: judgements, not measurements, so they come
-                  after every figure on the tab. */}
+              {/* Judgements, not measurements, so they come last. */}
               <HubCard title="Growth Levers">
                 {[
                   { lever: 'Venue Acquisition', impact: 'High', effort: 'Medium', icon: Icons.building },
@@ -4193,7 +4012,6 @@ export default function RevenueScreen({
               reliabilityDistribution: { reliable: 3240, moderate: 1870, flaky: 390, unscored: 3000 },
             } : researchLiveData;
 
-            // The toggle, in one place so the two directions stay symmetrical.
             const modeToggle = (
               <button className="hit44" disabled={researchLoading} onClick={() => { if (demoMode) fetchResearchLive(); else setResearchDemoMode(true); }}
                 style={{ ...hubStyle.textButton, alignSelf: 'center', flexShrink: 0, cursor: researchLoading ? 'default' : 'pointer' }}>
@@ -4201,8 +4019,7 @@ export default function RevenueScreen({
               </button>
             );
 
-            // Nothing has been measured: the read is in flight, it failed, or it has not
-            // happened.
+            // In flight, failed, or never read.
             if (!data) {
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
@@ -4232,16 +4049,12 @@ export default function RevenueScreen({
             const stallColors = { completed: colors.steel, venue: '#F59E0B', rsvp: '#EF4444', confirmation: '#4a7ba7', budget: '#3B82F6' };
             const stallCount = (data.stallPointDistribution || []).reduce((s, p) => s + parseInt(p.count), 0);
             const stallTotal = stallCount || 1;
-            // A field the response did not carry is not a zero either, so it
-            // says so rather than rendering one.
+            // A field the response did not carry says so rather than rendering a zero.
             const has = (v) => typeof v === 'number' && Number.isFinite(v);
             const stat = (v, render) => (has(v) ? render(v) : 'No data');
             const plans = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'plan' : 'plans'}`;
-            // What each of these counts is in its label: the rate is every plan that ended, the
-            // stall split only plans a host closed by hand (research_analytics). The time to
-            // confirm comes from flocks.confirmed_at (migration 102), which only plans confirmed
-            // since then carry, so the server withholds the median until there are enough, and so
-            // does this.
+            // The stall split counts only plans a host closed by hand. confirmed_at came with
+            // migration 102, so the median is withheld until there are enough.
             const ttc = data.timeToConfirm;
             const ttcShown = !!ttc && has(ttc.medianHours) && has(ttc.plans) && has(ttc.minPlans) && ttc.plans >= ttc.minPlans;
             const hoursWords = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))}m` : h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
@@ -4259,7 +4072,6 @@ export default function RevenueScreen({
               { label: ttcLabel, value: ttcShown ? hoursWords(ttc.medianHours) : ttc ? 'Not yet' : 'No data', color: colors.navy },
               { label: 'People accounts', value: stat(data.totalUsers, (v) => v.toLocaleString('en-US')), color: colors.navy },
             ];
-            // Who keeps their plans, by how often they turn up.
             const reliability = [
               { key: 'reliable', label: '80%+', value: data.reliabilityDistribution?.reliable || 0, color: colors.steel },
               { key: 'moderate', label: '50-79%', value: data.reliabilityDistribution?.moderate || 0, color: '#F59E0B' },
@@ -4275,8 +4087,6 @@ export default function RevenueScreen({
                   </div>
                   {modeToggle}
                 </div>
-                {/* Two across on a phone and three on the wide console, so a
-                    label that says what it counts has room. */}
                 <div className="hub-tiles hub-tiles-3">
                   {statCards.map(s => (
                     <div key={s.label} className="hub-tile">
@@ -4326,8 +4136,7 @@ export default function RevenueScreen({
               </div>
             );
           })()}
-          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
-              never given a style here. */}
+          {/* Sized by useScrollBoxKeyboard. Last, and never given a style here. */}
           <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
       </div>
