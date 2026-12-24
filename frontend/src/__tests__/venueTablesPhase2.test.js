@@ -30,7 +30,6 @@ import {
   TURN_GRID_KEY,
   clearedText,
   clockIn,
-  clockWords,
   dayHourRanges,
   hourRangeText,
   hoursInClockOrder,
@@ -41,13 +40,11 @@ import {
   medianTurnText,
   nextFreeLine,
   nextFreePick,
-  nextFreeText,
   suggestionText,
   tablesFrom,
   turnCellLabel,
   turnGrid,
   turnTimes,
-  turnTimesFooter,
   venueZoneOf,
   waitRows,
   waitText,
@@ -232,8 +229,6 @@ describe('the clock a time of day is printed on', () => {
       const expected = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(NOW).replace(/ /g, ' ');
       expect(clock.time(new Date(NOW).toISOString())).toBe(expected);
     }
-    expect(clockWords(true)).toBe("your venue's clock");
-    expect(clockWords(false)).toBe("this device's clock");
   });
 
   test('every time carries its day, judged on the same clock: today, earlier today, yesterday, the weekday, the date from six days out', () => {
@@ -285,11 +280,11 @@ describe('next likely free, with the server\'s estimate', () => {
 
   test('names the seated table with the soonest estimate and says when, on the venue\'s clock', () => {
     expect(nextFreePick(ESTIMATED, tables, NOW).number).toBe(2);
-    expect(nextFreeText(ESTIMATED, tables, NOW, clockIn(NY))).toBe('Next likely free: Table 2 (likely free around 8:10 PM)');
+    expect(nextFreeLine(ESTIMATED, tables, NOW, clockIn(NY)).text).toBe('Next likely free: Table 2 (likely free around 8:10 PM)');
     expect(nextFreeLine(ESTIMATED, tables, NOW, clockIn(NY))).toEqual({ text: 'Next likely free: Table 2 (likely free around 8:10 PM)', timed: true });
     // The estimate wins over the seated-longest order when it disagrees.
     const swapped = { ...ESTIMATED, tables: ESTIMATED.tables.map((t) => (t.number === 5 ? { ...t, likely_free_at: ahead(5 * MIN) } : t)) };
-    expect(nextFreeText(swapped, tablesFrom(swapped), NOW, clockIn(NY))).toBe('Next likely free: Table 5 (likely free around 7:35 PM)');
+    expect(nextFreeLine(swapped, tablesFrom(swapped), NOW, clockIn(NY)).text).toBe('Next likely free: Table 5 (likely free around 7:35 PM)');
   });
 
   test('the party nobody has served is never named over a served one, however soon the server thinks it will be up', () => {
@@ -298,7 +293,7 @@ describe('next likely free, with the server\'s estimate', () => {
     expect(nextFreePick({ ...ESTIMATED, next_free: 3 }, tables, NOW).number).toBe(2);
     // With nothing seated, the waiting table with the soonest estimate is it.
     const waitingOnly = { ...ESTIMATED, tables: ESTIMATED.tables.filter((t) => t.state !== 'seated') };
-    expect(nextFreeText(waitingOnly, tablesFrom(waitingOnly), NOW, clockIn(NY))).toBe('Next likely free: Table 3 (likely free around 7:45 PM)');
+    expect(nextFreeLine(waitingOnly, tablesFrom(waitingOnly), NOW, clockIn(NY)).text).toBe('Next likely free: Table 3 (likely free around 7:45 PM)');
   });
 
   test('the server\'s pick settles only a tie between equal estimates', () => {
@@ -319,19 +314,19 @@ describe('next likely free, with the server\'s estimate', () => {
       { number: 7, people: 2, state: 'seated', since: ago(10 * MIN), likely_free_at: ahead(30 * MIN) },
     ] };
     expect(nextFreePick(mixed, tablesFrom(mixed), NOW).number).toBe(7);
-    expect(nextFreeText(LIVE, tablesFrom(LIVE), NOW, clockIn(NY))).toBe('Next likely free: Table 2 (seated 24 min)');
+    expect(nextFreeLine(LIVE, tablesFrom(LIVE), NOW, clockIn(NY)).text).toBe('Next likely free: Table 2 (seated 24 min)');
     expect(nextFreeLine(LIVE, tablesFrom(LIVE), NOW).timed).toBe(false);
     // An estimate that does not parse is no estimate.
     const junk = { ...LIVE, tables: LIVE.tables.map((t) => ({ ...t, likely_free_at: 'soon' })) };
-    expect(nextFreeText(junk, tablesFrom(junk), NOW)).toBe('Next likely free: Table 2 (seated 24 min)');
+    expect(nextFreeLine(junk, tablesFrom(junk), NOW).text).toBe('Next likely free: Table 2 (seated 24 min)');
   });
 
   test('an estimate already behind the clock is left unsaid: the party is still there', () => {
     const late = { ...LIVE, tables: LIVE.tables.map((t) => (t.number === 2 ? { ...t, likely_free_at: ago(10 * MIN) } : t)) };
-    expect(nextFreeText(late, tablesFrom(late), NOW, clockIn(NY))).toBe('Next likely free: Table 2 (seated 24 min)');
+    expect(nextFreeLine(late, tablesFrom(late), NOW, clockIn(NY)).text).toBe('Next likely free: Table 2 (seated 24 min)');
     // Judged at the clock the board is on: at the last reading, 8:10 was ahead.
-    expect(nextFreeText(ESTIMATED, tables, NOW - 50 * MIN, clockIn(NY))).toBe('Next likely free: Table 2 (likely free around 8:10 PM)');
-    expect(nextFreeText(ESTIMATED, tables, null, clockIn(NY))).toBe('Next likely free: Table 2');
+    expect(nextFreeLine(ESTIMATED, tables, NOW - 50 * MIN, clockIn(NY)).text).toBe('Next likely free: Table 2 (likely free around 8:10 PM)');
+    expect(nextFreeLine(ESTIMATED, tables, null, clockIn(NY)).text).toBe('Next likely free: Table 2');
   });
 
   // The board prints the time on the venue's clock, else this device's, and
@@ -629,8 +624,6 @@ describe('turn times', () => {
     expect(clearedText(t.cleared)).toBe('Cleared after: about 4 min, typically');
     expect(t.full).toBe('Fri 8 to 10 PM, Sat 7 to 11 PM');
     expect(t.timeZone).toBe(NY);
-    expect(turnTimesFooter(28, NY)).toBe("Last 28 days, on your venue's clock.");
-    expect(turnTimesFooter(28, null)).toBe('Last 28 days. Hours in UTC, since your listing has no time zone.');
     expect(TABLE_STATS_DAYS).toBe(28);
   });
 

@@ -86,12 +86,6 @@ const monthDay = (d) => localeDate(d, 'en-US', { month: 'short', day: 'numeric' 
 const shortWeekday = (d) => WEEKDAYS[d.getDay()].slice(0, 3);
 const isEveningHour = (h) => h >= 17 || h < NIGHT_ROLL_HOUR;
 
-/** A clock time that does not break: "11:33 PM" with a narrow no-break space. '' for no date. */
-export function clockTime(value) {
-  const d = asDate(value);
-  return d ? timeOf(d) : '';
-}
-
 /** When a plan is, in the words a person uses for it, from the night it falls on. */
 export function whenLine(eventTime, now = new Date()) {
   const t = asDate(eventTime);

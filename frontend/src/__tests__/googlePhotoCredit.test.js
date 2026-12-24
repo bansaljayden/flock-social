@@ -21,7 +21,7 @@ const {
   GoogleMapsMark, PhotoCredit, ThumbToSheet, googleLink, usableCredit, creditAt, isPlacesPhotoUrl,
 } = require('../components/ui/GoogleCredit');
 const VenueEventsSection = require('../components/overlays/VenueEventsSection').default;
-const { eventPhotoIndex, eventPhoto } = require('../components/overlays/VenueEventsSection');
+const { eventPhotoIndex } = require('../components/overlays/VenueEventsSection');
 const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').default;
 const VenueCardRow = require('../components/chat/cards/VenueCardRow').default;
 const PinStrip = require('../components/chat/sheets/PinStrip').default;
@@ -122,12 +122,11 @@ describe('each Happening-here card credits its own photo', () => {
     events: EVENTS, photos: [PHOTO_A, PHOTO_B], credits: [CREDIT_A, CREDIT_B], colors, onReport: jest.fn(), ...over,
   }));
 
-  test('the index helper and the URL helper agree', () => {
+  test('event i takes the photo after the one on top', () => {
     expect(eventPhotoIndex([PHOTO_A, PHOTO_B], 0)).toBe(1);
     expect(eventPhotoIndex([PHOTO_A, PHOTO_B], 1)).toBe(0);
     expect(eventPhotoIndex(['', PHOTO_B], 0)).toBe(1);
     expect(eventPhotoIndex([], 0)).toBe(-1);
-    expect(eventPhoto([PHOTO_A, PHOTO_B], 0)).toBe(PHOTO_B);
   });
 
   test('card i is over photo (i + 1) mod n and names whoever took that photo', () => {

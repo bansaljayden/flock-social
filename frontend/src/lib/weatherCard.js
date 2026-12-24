@@ -23,5 +23,3 @@ export function weatherForCard(reading) {
     details,
   };
 }
-
-export default weatherForCard;

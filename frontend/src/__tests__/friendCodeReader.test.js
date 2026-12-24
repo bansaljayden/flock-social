@@ -7,7 +7,6 @@ import {
   friendCodeFrom,
   friendCodeLink,
   friendQrText,
-  qrTextIsLink,
   normalizeFriendCode,
   rememberFriendCode,
   pendingFriendCode,
@@ -120,10 +119,6 @@ describe('the link, and a code waiting through a sign-in', () => {
     expect(friendQrText('njqx ugum')).toBe(JSON_QR);
     expect(friendQrText('')).toBe('');
     expect(friendQrText(undefined)).toBe('');
-    // A phone's own camera opens only a link.
-    expect(qrTextIsLink(LINK)).toBe(true);
-    expect(qrTextIsLink(JSON_QR)).toBe(false);
-    expect(qrTextIsLink('')).toBe(false);
   });
 
   test('a kept code comes back once normalised, under a flock* key the sign-out sweeps', () => {

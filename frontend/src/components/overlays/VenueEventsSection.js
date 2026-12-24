@@ -50,12 +50,6 @@ export const eventPhotoIndex = (photos, i) => {
   return valid.length ? valid[(i + 1) % valid.length] : -1;
 };
 
-// Event i's photo URL, or null when the venue has none.
-export const eventPhoto = (photos, i) => {
-  const k = eventPhotoIndex(photos, i);
-  return k >= 0 ? photos[k] : null;
-};
-
 // `credits` is Google's credit for each photo, index for index with `photos`
 // (components/ui/GoogleCredit.js). `onPlan` gets the event and the day and hour its plan starts
 // with; without it the cards offer no plan.

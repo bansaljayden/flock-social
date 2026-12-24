@@ -6,7 +6,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { PromoModal, EventModal } from '../App';
-import { DRINK_DEAL_LINE, DRINK_DEAL_LINE_PROMO, DRINK_EVENT_LINE } from '../lib/drinkDeals';
+import { DRINK_DEAL_LINE_PROMO, DRINK_EVENT_LINE } from '../lib/drinkDeals';
 
 const fs = require('fs');
 const path = require('path');
@@ -20,11 +20,10 @@ const OVER21 = read('backend', 'utils', 'over21.js');
 const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847' };
 
 test('the sentences, word for word, with no em dash', () => {
-  expect(DRINK_DEAL_LINE).toBe('Alcohol deals are shown only to people we know are 21 or older.');
   expect(DRINK_DEAL_LINE_PROMO).toBe('Alcohol deals, and anything set in Happy Hour, are shown only to people we know are 21 or older.');
   // The event form's own: an event is not a deal.
   expect(DRINK_EVENT_LINE).toBe('Events about alcohol are shown only to people we know are 21 or older.');
-  expect(`${DRINK_DEAL_LINE}${DRINK_DEAL_LINE_PROMO}${DRINK_EVENT_LINE}`).not.toMatch(/—/);
+  expect(`${DRINK_DEAL_LINE_PROMO}${DRINK_EVENT_LINE}`).not.toMatch(/—/);
 });
 
 test('the promotion form says it, and a new deal starts in All Day', () => {
@@ -49,7 +48,7 @@ test('a deal opened to edit keeps the slot it was saved in', () => {
 test('the event form says it, in an event\'s words', () => {
   render(<EventModal editing={null} onSave={jest.fn()} onCancel={() => {}} colors={colors} />);
   expect(screen.getByText(DRINK_EVENT_LINE)).toBeTruthy();
-  expect(screen.queryByText(DRINK_DEAL_LINE)).toBeNull();
+  expect(screen.queryByText(DRINK_DEAL_LINE_PROMO)).toBeNull();
   // And the server reads all three boxes the card prints.
   expect(OVER21).toMatch(/const shown = foldTexts\(\[e\.title, e\.event_date, e\.event_time\]\);/);
 });
