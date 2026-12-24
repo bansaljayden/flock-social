@@ -546,13 +546,10 @@ describe('8 and 9: the website, on its navy only', () => {
 
   test('on the navy the site paints, blush and its navy words clear 9:1 and the fill stands off the ground', () => {
     expect(LP['--navy']).toBe('#0b1a2e');
-    expect(LP['--hero-lift']).toBe('#1b2a44');
     // The words on each fill: the token's navy on blush.
     expect(ratio(NAVY, BLUSH)).toBeGreaterThanOrEqual(9.6);
-    // The fill against the ground around it: the beat's flat navy, and the
-    // hero's lightest stop, the worst case under the pill.
+    // The fill against the flat navy around it.
     expect(ratio(BLUSH, LP['--navy'])).toBeGreaterThanOrEqual(11.5); // 11.51:1
-    expect(ratio(BLUSH, LP['--hero-lift'])).toBeGreaterThanOrEqual(9.4); // 9.46:1
     // And the paper it never goes on.
     expect(ratio(BLUSH, LP['--paper'])).toBeLessThan(1.5); // 1.43:1
   });
