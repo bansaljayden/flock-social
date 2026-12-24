@@ -9,6 +9,7 @@ const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
 const answerSql = require('./helpers/answerSql');
+const txClient = require('./helpers/txClient');
 
 process.env.JWT_SECRET = 'alert-preferences-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -26,16 +27,7 @@ function dispatch(sql, params) {
 }
 
 pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+pool.connect = async () => txClient(dispatch, log);
 
 function on(re, fn) { handlers.push([re, fn]); }
 
