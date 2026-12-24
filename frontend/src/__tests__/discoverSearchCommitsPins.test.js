@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
 import { nearestFirst, nameKey } from '../lib/distance';
+import { exploreProps } from './helpers/screenProps.cjs';
 
 const fs = require('fs');
 const path = require('path');
@@ -73,28 +74,14 @@ describe('the place the person named leads', () => {
   });
 });
 
-const EXPLORE_PARAMS = (() => {
-  const start = EXPLORE_SRC.indexOf('export default function ExploreScreen({');
-  return EXPLORE_SRC.slice(start, EXPLORE_SRC.indexOf('}) {', start)).split('\n').map((l) => l.trim())
-    .filter((l) => /^[A-Za-z_]\w*(\s*=.*)?,$/.test(l)).map((l) => l.replace(/\s*=.*$/, '').replace(/,$/, ''));
-})();
-const none = () => null;
-const exploreProps = (over = {}) => {
-  const props = {};
-  for (const name of EXPLORE_PARAMS) props[name] = jest.fn();
-  return Object.assign(props, {
-    DialogBehavior: none, EmptyMark: none, MapLibreMapView: none, BottomNav: none, SafetyButton: none, SearchInputLocal: none,
-    ListSkeleton: none, renderConsumerVenueCard: none, REVIEW_HIDE_LOCATION_BANNER: false, fmtMoney: String, activeVenue: null,
-    allVenues: [], budgetFilteredVenues: [], budgetStatus: null, category: 'All', categoryExpanded: false, colors: {}, connectResults: [],
-    connectSearch: '', connectSearchError: '', connectSearching: false, discoverNavOpen: false, eventsSearchQuery: '',
-    eventsSearchTimerRef: { current: null }, featuredEvents: null, featuredEventsError: '', featuredEventsLoading: false,
-    flockMemberLocations: {}, friendStatuses: {}, isDark: false, isExploreVisible: true, locationEnabled: true, locationError: '',
-    locationLoading: false, mapVenuesLoaded: true, pickingVenueForCreate: false, pickingVenueForDm: false, pickingVenueForFlockId: null,
-    sharingLocationForFlock: null, showConnectPanel: false, showEventsView: false, showSearchDropdown: true, tableParty: 2,
-    userLocation: null, venueLoadError: '', venueQuery: 'tor', venueResults: [], venueResultsFor: 'tor', venueSearching: false,
-    mapFitRequest: null, pinsFor: 'tor',
-  }, over);
-};
+const screenProps = (over) => exploreProps({
+  showSearchDropdown: true,
+  venueQuery: 'tor',
+  venueResultsFor: 'tor',
+  mapFitRequest: null,
+  pinsFor: 'tor',
+  ...over,
+});
 const NAMES = [COPPER, TORRE, CHIMNEY, HIGH_TOR, NOWHERE].map((v) => v.name);
 // The rows in the order drawn: every button whose text leads with a name.
 const rowNames = () => screen.getAllByRole('button').map((b) => b.textContent)
@@ -103,20 +90,20 @@ const rowNames = () => screen.getAllByRole('button').map((b) => b.textContent)
 
 describe('the four rows under the box', () => {
   test('are the four nearest of the answer, nearest first', () => {
-    render(<ExploreScreen {...exploreProps({ userLocation: ME, venueResults: [HIGH_TOR, NOWHERE, CHIMNEY, TORRE, COPPER] })} />);
+    render(<ExploreScreen {...screenProps({ userLocation: ME, venueResults: [HIGH_TOR, NOWHERE, CHIMNEY, TORRE, COPPER] })} />);
     expect(rowNames()).toEqual(['Copper Finch Cantina', 'Torre', 'Tor Chimney & Fireplace', 'High Tor State Park']);
     // See all still counts the whole answer.
     expect(screen.getByRole('button', { name: /See all 5/ })).toBeTruthy();
   });
 
   test('keep the search\'s order when the person\'s position is not known', () => {
-    render(<ExploreScreen {...exploreProps({ venueResults: [HIGH_TOR, CHIMNEY, TORRE, COPPER] })} />);
+    render(<ExploreScreen {...screenProps({ venueResults: [HIGH_TOR, CHIMNEY, TORRE, COPPER] })} />);
     expect(rowNames()).toEqual(['High Tor State Park', 'Tor Chimney & Fireplace', 'Torre', 'Copper Finch Cantina']);
   });
 
   test('lead with the place named in full, read against the words the rows answer', () => {
     const torreBar = { place_id: 'p_tb', name: 'Tor Chimney & Fireplace', location: at(ME.lat + 0.01, ME.lng) };
-    render(<ExploreScreen {...exploreProps({ userLocation: ME, venueQuery: 'torre', venueResultsFor: 'torre', pinsFor: 'torre', venueResults: [HIGH_TOR, torreBar, COPPER, TORRE] })} />);
+    render(<ExploreScreen {...screenProps({ userLocation: ME, venueQuery: 'torre', venueResultsFor: 'torre', pinsFor: 'torre', venueResults: [HIGH_TOR, torreBar, COPPER, TORRE] })} />);
     expect(rowNames()[0]).toBe('Torre');
   });
 });
@@ -127,7 +114,7 @@ describe('what moves the map', () => {
     const openVenueDetail = jest.fn();
     const pan = jest.fn();
     window.__flockPanToVenue = pan;
-    render(<ExploreScreen {...exploreProps({ userLocation: ME, venueResults: [CHIMNEY, TORRE], commitVenueResults, openVenueDetail })} />);
+    render(<ExploreScreen {...screenProps({ userLocation: ME, venueResults: [CHIMNEY, TORRE], commitVenueResults, openVenueDetail })} />);
     fireEvent.click(screen.getByRole('button', { name: /^Torre/ }));
     expect(commitVenueResults).toHaveBeenCalledTimes(1);
     expect(commitVenueResults.mock.calls[0][0]).toBe(TORRE);
@@ -141,7 +128,7 @@ describe('what moves the map', () => {
   test('See all commits the answer on screen and frames it', () => {
     const commitVenueResults = jest.fn();
     const requestMapFit = jest.fn();
-    render(<ExploreScreen {...exploreProps({ venueResults: [TORRE], commitVenueResults, requestMapFit })} />);
+    render(<ExploreScreen {...screenProps({ venueResults: [TORRE], commitVenueResults, requestMapFit })} />);
     fireEvent.click(screen.getByRole('button', { name: /See 1 result/ }));
     expect(commitVenueResults).toHaveBeenCalledTimes(1);
     expect(commitVenueResults.mock.calls[0]).toEqual([]);
@@ -150,7 +137,7 @@ describe('what moves the map', () => {
   test('the count chip frames the pins already on the map, which are already an answer', () => {
     const commitVenueResults = jest.fn();
     const requestMapFit = jest.fn();
-    render(<ExploreScreen {...exploreProps({ showSearchDropdown: false, budgetFilteredVenues: [TORRE], allVenues: [TORRE], commitVenueResults, requestMapFit })} />);
+    render(<ExploreScreen {...screenProps({ showSearchDropdown: false, budgetFilteredVenues: [TORRE], allVenues: [TORRE], commitVenueResults, requestMapFit })} />);
     fireEvent.click(screen.getByRole('button', { name: '1 result' }));
     expect(requestMapFit).toHaveBeenCalledTimes(1);
     expect(commitVenueResults).not.toHaveBeenCalled();
@@ -190,18 +177,18 @@ describe('what moves the map', () => {
     const nearby = [HIGH_TOR, CHIMNEY];
     const base = { showSearchDropdown: false, venueQuery: 'torre', pinsFor: '', budgetFilteredVenues: nearby, allVenues: nearby };
     // Still to go, or out: the rows answer an older query.
-    let r = render(<ExploreScreen {...exploreProps({ ...base, venueResultsFor: 'tor', venueResults: [CHIMNEY] })} />);
+    let r = render(<ExploreScreen {...screenProps({ ...base, venueResultsFor: 'tor', venueResults: [CHIMNEY] })} />);
     expect(chip()).toBeNull();
     r.unmount();
-    r = render(<ExploreScreen {...exploreProps({ ...base, venueResultsFor: 'torre', venueResults: [TORRE], venueSearching: true })} />);
+    r = render(<ExploreScreen {...screenProps({ ...base, venueResultsFor: 'torre', venueResults: [TORRE], venueSearching: true })} />);
     expect(chip()).toBeNull();
     r.unmount();
     // Failed.
-    r = render(<ExploreScreen {...exploreProps({ ...base, venueResultsFor: 'torre', venueResults: [], venueLoadError: 'Search is not responding. Try again in a moment.' })} />);
+    r = render(<ExploreScreen {...screenProps({ ...base, venueResultsFor: 'torre', venueResults: [], venueLoadError: 'Search is not responding. Try again in a moment.' })} />);
     expect(chip()).toBeNull();
     r.unmount();
     // The box cleared to one letter: the pins are all there is to count.
-    render(<ExploreScreen {...exploreProps({ ...base, venueQuery: 't', venueResultsFor: '', venueResults: [] })} />);
+    render(<ExploreScreen {...screenProps({ ...base, venueQuery: 't', venueResultsFor: '', venueResults: [] })} />);
     expect(chip().textContent).toBe('All 2 results');
   });
 
@@ -209,7 +196,7 @@ describe('what moves the map', () => {
     let seen = null;
     const Map = (p) => { seen = p.fitRequest; return null; };
     const req = { seq: 3, focus: null, center: null, radiusKm: 25 };
-    render(<ExploreScreen {...exploreProps({ MapLibreMapView: Map, mapFitRequest: req })} />);
+    render(<ExploreScreen {...screenProps({ MapLibreMapView: Map, mapFitRequest: req })} />);
     expect(seen).toBe(req);
   });
 });
