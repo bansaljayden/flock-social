@@ -264,6 +264,7 @@
    {"n": "Verve", "t": "Somerville", "u": "https://vervestyle.com/new-years-eve/", "k": "dinner", "w": "Three-course prix fixe dinner", "at": "17:00", "p": "$90"},
    {"n": "Hudson Table", "t": "Hoboken", "u": "https://hudsontable.com/hoboken/schedule/?month=December", "k": "dinner", "w": "Multi-course rooftop dinner", "at": "17:30"},
    {"n": "Landmark Tavern at Stone House", "t": "Warren", "u": "https://bylandmark.com/new-years-eve-with-by-landmark-2026/", "k": "dinner", "w": "Prix fixe dinner, two seatings", "at": "17:30", "p": "From $105"},
+   {"n": "Sam's Table", "t": "Montclair", "u": "https://www.samstablenj.com/events/new-years-eve-at-sams-table-ode-to-the-french-masters", "k": "dinner", "w": "Five-course French tasting menu", "at": "17:30", "p": "$198"},
    {"n": "Hudson & Co.", "t": "Jersey City", "u": "https://www.hudsonandconj.com/nye-2026/", "k": "dinner", "w": "Three-course prix fixe dinner", "at": "18:30", "p": "$125"},
    {"n": "Faubourg", "t": "Montclair", "u": "https://www.faubourgnj.com/montclair/events", "k": "dinner", "w": "Five-course prix fixe and DJ Prince Hakim", "at": "20:00", "p": "$185"},
    {"n": "State Theatre New Jersey", "t": "New Brunswick", "u": "https://www.stnj.org/events/detail/salute-to-vienna-2026", "k": "show", "w": "Strauss Symphony of America with dancers", "at": "17:00", "p": "From $51"},
@@ -344,7 +345,7 @@
   {"id": "brooklyn", "name": "Brooklyn", "state": "NY", "towns": "Williamsburg, Bushwick and Fort Greene", "near": ["queens", "manhattan", "north-jersey", "hudson-valley", "south-jersey"], "places": [
    {"n": "Grand Army Plaza", "t": "Prospect Park", "u": "https://www.prospectpark.org/nye", "k": "drop", "w": "Live music, then fireworks at midnight", "at": "22:00", "p": "Free"},
    {"n": "Strong Rope Brewery", "t": "Red Hook", "u": "https://www.strongropebrewery.com/", "k": "party", "w": "Party at the brewery", "at": "19:00", "p": "Free"},
-   {"n": "One Hanson Place", "t": "Fort Greene", "u": "https://allevents.in/brooklyn/new-year", "k": "party", "w": "Chromeo DJ set in the old Savings Bank", "at": "20:00", "p": "$155.50"},
+   {"n": "One Hanson Place", "t": "Fort Greene", "u": "https://allevents.in/brooklyn/new-years-eve-savings-bank-ft-chromeo-dj-set/100002004790879488", "k": "party", "w": "Chromeo DJ set in the old Savings Bank", "at": "20:00", "p": "$155.50"},
    {"n": "Time Out Market", "t": "DUMBO", "u": "https://www.timeout.com/time-out-market-new-york", "k": "party", "w": "Three floors, a party on each", "at": "20:00"},
    {"n": "Elsewhere", "t": "Bushwick", "u": "https://www.elsewhere.club/events", "k": "party", "w": "San Pacho, Ben Miller, MARTA and Soraya", "at": "21:00"},
    {"n": "Liz's Book Bar", "t": "Carroll Gardens", "u": "https://www.lizsbookbar.com/events", "k": "party", "w": "Party at a book bar", "at": "21:00", "p": "$95.49"},
@@ -352,7 +353,7 @@
    {"n": "Black Forest Brooklyn", "t": "Fort Greene", "u": "https://www.blackforestbrooklyn.com", "k": "party", "w": "Live DJ, German food and a midnight toast", "at": "21:30"},
    {"n": "Black Forest Brooklyn", "t": "Cobble Hill", "u": "https://www.blackforestbrooklyn.com", "k": "party", "w": "German food, drinks and a midnight toast", "at": "21:30"},
    {"n": "Time's Up bike ride", "t": "Williamsburg", "u": "https://times-up.org/", "k": "party", "w": "Over the bridge to a Central Park dance party", "at": "21:45", "p": "Free"},
-   {"n": "Starr Bar", "t": "Bushwick", "u": "https://allevents.in/brooklyn/new-year", "k": "party", "w": "Testrogen x Butch Boy Fantasy", "at": "22:00", "p": "From $12.51"},
+   {"n": "Starr Bar", "t": "Bushwick", "u": "https://allevents.in/brooklyn/testrogen-x-butch-boy-fantasy-new-years-eve/100002005829271346", "k": "party", "w": "Testrogen x Butch Boy Fantasy", "at": "22:00", "p": "From $12.51"},
    {"n": "The Bell House", "t": "Gowanus", "u": "https://www.thebellhouseny.com/", "k": "party", "w": "Abba Lang Syne, all ABBA", "at": "22:30"},
    {"n": "Brooklyn Brewery", "t": "Williamsburg", "u": "https://www.brooklynbrewery.com/", "k": "music", "w": "Live set by Dr. Gabba", "at": "21:00"},
    {"n": "Brooklyn Paramount", "t": "Downtown Brooklyn", "u": "https://www.brooklynparamount.com/", "k": "music", "w": "Reggae Fest, dress in all black", "at": "22:00"},
@@ -424,25 +425,25 @@
    {"n": "Falling Branch Brewery", "t": "Street", "u": "https://www.fallingbranch.beer/new-years-eve", "k": "music", "w": "Live music by Jaded and a bonfire", "at": "16:00", "p": "Free"},
    {"n": "Of Love & Regret", "t": "Baltimore", "u": "https://baltimore.org/event/early-bird-eve-at-olr/", "k": "music", "w": "A violinist and an early ball drop at 10", "at": "16:00", "p": "Free"},
    {"n": "Keystone Korner", "t": "Baltimore", "u": "https://baltimore.org/event/maysas-new-years-eve-party/", "k": "music", "w": "Maysa live", "at": "18:00"},
-   {"n": "American Legion Post 47", "t": "Havre de Grace", "u": "https://www.eventbrite.com/d/md--bel-air/new-years-eve-parties/", "k": "music", "w": "Party with the band Eclipse", "at": "19:30"},
+   {"n": "American Legion Post 47", "t": "Havre de Grace", "u": "https://www.eventbrite.com/e/new-years-eve-party-with-eclipse-tickets-2002810933416", "k": "music", "w": "Party with the band Eclipse", "at": "19:30"},
    {"n": "Watermark Cruises", "t": "Baltimore", "u": "https://baltimore.org/event/new-years-eve-baltimore-dine-cruise-2/", "k": "dinner", "w": "Dinner at Facci, then a harbor cruise", "at": "20:30"},
    {"n": "Maryland Science Center", "t": "Baltimore", "u": "https://baltimore.org/event/new-years-eve-in-baltimore/", "k": "family", "w": "Midnight Noon, a daytime countdown", "at": "10:00"},
    {"n": "Port Discovery", "t": "Baltimore", "u": "https://baltimore.org/event/new-years-eve-in-baltimore/", "k": "family", "w": "Noon countdown for kids", "at": "12:00"}
   ]},
   {"id": "annapolis-columbia", "name": "Annapolis, Columbia and Howard County", "short": "Annapolis and Columbia", "state": "MD", "towns": "Annapolis, Columbia and Kent Narrows", "near": ["baltimore", "delaware", "harrisburg", "lancaster"], "places": [
-   {"n": "Symphony of Lights", "t": "Columbia", "u": "https://allevents.in/columbia-md/new-year", "k": "drop", "w": "Midnight at 7, fireworks and a walk", "at": "17:30"},
+   {"n": "Symphony of Lights", "t": "Columbia", "u": "https://allevents.in/columbia/midnight-at-7-fireworks-walk-through-symphony-of-lights/200031017983314", "k": "drop", "w": "Midnight at 7, fireworks and a walk", "at": "17:30"},
    {"n": "Union Jack's", "t": "Columbia", "u": "https://unionjackscolumbia.com/events", "k": "party", "w": "Blackjack, craps, a DJ and dancing", "at": "20:00", "p": "From $30"},
-   {"n": "Oversea Distillery", "t": "Columbia", "u": "https://allevents.in/columbia-md/new-year", "k": "party", "w": "Four-hour open bar, a buffet and three DJs", "at": "21:00", "p": "From $108.55"},
+   {"n": "Oversea Distillery", "t": "Columbia", "u": "https://allevents.in/columbia/nye-2027-at-oversea-4-hour-open-bar-buffet-3-djs-and-live-performances/100002006242085083", "k": "party", "w": "Four-hour open bar, a buffet and three DJs", "at": "21:00", "p": "From $108.55"},
    {"n": "The Collective Encore", "t": "Columbia", "u": "https://www.thecollectiveencore.com/", "k": "party", "w": "The fourth annual bash", "at": "21:00"},
-   {"n": "Captain's Daughter", "t": "Annapolis", "u": "https://www.eventbrite.com/d/md--annapolis/new-years-eve-parties/", "k": "party", "w": "Midnight on the Chesapeake", "at": "21:30"},
+   {"n": "Captain's Daughter", "t": "Annapolis", "u": "https://www.eventbrite.com/e/midnight-on-the-chesapeake-a-new-years-eve-party-at-captains-daughter-tickets-2004963719457", "k": "party", "w": "Midnight on the Chesapeake", "at": "21:30"},
    {"n": "The Jetty", "t": "Kent Narrows", "u": "https://jettydockbar.com/events/", "k": "music", "w": "Shake the Room at 5, Vertigo Red at 9", "at": "17:00"},
    {"n": "Twain's Tavern", "t": "Pasadena", "u": "https://www.twainstavern.com/event/new-years-eve-w-heres-to-the-night/", "k": "music", "w": "Live music by Here's to the Night", "at": "20:30"},
-   {"n": "Acqua al 2", "t": "Annapolis", "u": "https://www.eventbrite.com/d/md--annapolis/new-years-eve-parties/", "k": "dinner", "w": "Dinner party on Main Street", "at": "20:45"},
-   {"n": "Busboys and Poets", "t": "Columbia", "u": "https://allevents.in/columbia-md/new-year", "k": "show", "w": "Poetry and champagne", "at": "22:00", "p": "$39.11"},
-   {"n": "Main Event", "t": "Columbia", "u": "https://allevents.in/columbia-md/new-year", "k": "games", "w": "Bowling and arcade party", "at": "15:00", "p": "From $20.66"},
+   {"n": "Acqua al 2", "t": "Annapolis", "u": "https://www.eventbrite.com/e/new-years-eve-at-acqua-al-2-tickets-2003243196326", "k": "dinner", "w": "Dinner party on Main Street", "at": "20:45"},
+   {"n": "Busboys and Poets", "t": "Columbia", "u": "https://allevents.in/columbia/poetry-and-champagne-a-new-years-eve-celebration-columbia-hosted-by-black-chakra/100002007633515890", "k": "show", "w": "Poetry and champagne", "at": "22:00", "p": "$39.11"},
+   {"n": "Main Event", "t": "Columbia", "u": "https://allevents.in/columbia/new-years-eve-at-main-event-columbia/2700031295470957", "k": "games", "w": "Bowling and arcade party", "at": "15:00", "p": "From $20.66"},
    {"n": "Stratosphere Social", "t": "Eldersburg", "u": "https://www.stratospheresocial.com/eldersburg/new-years-eve/", "k": "games", "w": "Unlimited bowling, arcade and a balloon drop", "at": "20:00", "p": "From $40"},
-   {"n": "Bark Social", "t": "Columbia", "u": "https://allevents.in/columbia-md/new-year", "k": "family", "w": "Noon ball drop at the dog park bar", "at": "12:00", "p": "Free"},
-   {"n": "Naptown Sings and Plays", "t": "Annapolis", "u": "https://www.eventbrite.com/d/md--annapolis/new-years-eve-parties/", "k": "family", "w": "Kid rave with DJ Ms. Amanda", "at": "17:00"}
+   {"n": "Bark Social", "t": "Columbia", "u": "https://allevents.in/columbia/noon-year-ball-drop-at-bark-social-columbia/100002007691511356", "k": "family", "w": "Noon ball drop at the dog park bar", "at": "12:00", "p": "Free"},
+   {"n": "Naptown Sings and Plays", "t": "Annapolis", "u": "https://www.eventbrite.com/e/nye-kid-rave-featuring-dj-ms-amanda-tickets-2007330655025", "k": "family", "w": "Kid rave with DJ Ms. Amanda", "at": "17:00"}
   ]}
  ]
 }

@@ -31,7 +31,7 @@ const whereOf = (area, place) => `${place.n}, ${place.t}${place.t.includes(',') 
 export const planHref = (area, places) => {
   const q = new URLSearchParams({ plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort()[0] });
   for (const place of places) q.append('where', whereOf(area, place));
-  return `/start?${q}`;
+  return `/start#${q}`;
 };
 
 const LINK = 'Pick up to four and friends vote on one link.';

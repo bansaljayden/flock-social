@@ -21,7 +21,7 @@ const FRONTEND = path.join(__dirname, '..', '..');
 const read = (...p) => fs.readFileSync(path.join(FRONTEND, ...p), 'utf8').replace(/\r\n/g, '\n');
 const areaOf = (id) => DATA.areas.find((a) => a.id === id);
 const everyPlace = DATA.areas.flatMap((area) => area.places.map((place) => ({ area, place })));
-const asked = (href) => new URL(href, 'https://flockcorp.com').searchParams;
+const asked = (href) => new URLSearchParams(new URL(href, 'https://flockcorp.com').hash.slice(1));
 
 const BEFORE = '2026-12-26T17:00:00Z';
 const clock = (now) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(now)); };
