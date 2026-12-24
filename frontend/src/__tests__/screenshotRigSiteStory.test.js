@@ -110,8 +110,8 @@ test('no pool or theme hands another venue one of The Copper Finch\'s pictures',
   const finchArt = [...pinned.matchAll(/: '([a-z-]+)'/g)].map((m) => m[1]);
   expect(finchArt).toEqual(['dining-room', 'counter', 'stage', 'wings', 'burger']);
   expect(ART).toContain('const COPPER_FINCH_ONLY = new Set(Object.values(PINNED));');
-  expect(ART).toContain('const ALL = VENUE_ART.map((a) => a.id).filter((id) => !COPPER_FINCH_ONLY.has(id));');
-  expect(ART).toMatch(/ids\.filter\(\(id\) => BY_ID\.has\(id\) && !COPPER_FINCH_ONLY\.has\(id\)\)/);
+  expect(ART).toContain('const ALL = VENUE_ART.filter((id) => !COPPER_FINCH_ONLY.has(id));');
+  expect(ART).toMatch(/ids\.filter\(\(id\) => VENUE_ART\.includes\(id\) && !COPPER_FINCH_ONLY\.has\(id\)\)/);
   const themes = [...RIG.matchAll(/setVenueArtTheme\(page\.context\(\), \[([^\]]*)\]\)/g)]
     .flatMap((m) => [...m[1].matchAll(/'([a-z-]+)'/g)].map((x) => x[1]));
   expect(themes.length).toBeGreaterThan(0);
