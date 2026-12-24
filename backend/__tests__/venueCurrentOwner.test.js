@@ -2,33 +2,20 @@
 // Against a real, migrated Postgres.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'venue-current-owner-test-secret';
 // Billing off: every venue acts Roost, so the Roost surfaces answer and what
 // is under test is ownership, not the plan.
 delete process.env.VENUE_BILLING_ENABLED;
 
-const PG_PORT = pickEmbeddedPgPort('venueCurrentOwner');
-const DB_NAME = 'flock_venue_owner_test';
-// Before config/database is required: its Pool reads these at require time, and
-// backend/.env points at the live database.
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-let pg;
+const db = realDb('venueCurrentOwner');
 let testPool;
-let dataDir;
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 const realConnect = appPool.connect;
@@ -43,15 +30,9 @@ const advisorFacts = require('../services/advisorFacts');
 const lastNightVerdict = require('../services/lastNightVerdict');
 const { migrate } = require('../db/migrate');
 
-let server;
-let base;
-
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venueowner-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venueCurrentOwner', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  testPool = new Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}` });
+  await db.open();
+  testPool = new Pool({ connectionString: db.url });
   await migrate(testPool);
   appPool.query = (text, params) => testPool.query(text, params);
   appPool.connect = () => testPool.connect();
@@ -65,18 +46,13 @@ test.before(async () => {
   app.use('/api/users', userRoutes);
   app.use('/api/venue-profile', venueProfileRoutes);
   app.use('/api/admin', adminRoutes);
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
 test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
   appPool.query = realQuery;
   appPool.connect = realConnect;
-  await testPool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venueCurrentOwner');
+  await db.stop(testPool);
 });
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -137,11 +113,7 @@ async function moveVerification(from, to) {
 async function call(method, p, { as, body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (as) headers.Authorization = `Bearer ${jwt.sign({ userId: as, tv: 0 }, process.env.JWT_SECRET)}`;
-  const res = await fetch(base + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
+  return db.call(method, p, body, headers);
 }
 
 async function reading(userId, placeId, percent, whenSql = "NOW() - INTERVAL '1 day'") {
@@ -398,7 +370,6 @@ test("an unverified claim on the venue does not read its sensor hardware; the ve
   assert.deepStrictEqual(served.body.devices.map((d) => d.device_id), ['sensor_current_owner_1']);
   assert.strictEqual(served.body.devices[0].online, true);
 });
-
 
 test('087: a re-verified owner gets its earlier reply back, an undated reply goes to nobody, and replies the route wrote are left alone', async () => {
   const PLACE = 'ChIJcurrentOwner087a01';
@@ -665,7 +636,6 @@ test('a verify decided on one listing never makes the claimant owner of another'
     emailService.sendEmail = realSend;
   }
 });
-
 
 test('the incoming feed shows a confirmed plan only to the venue it is going to', async () => {
   const PLACE_A = 'ChIJincomingFeedBarA01';
