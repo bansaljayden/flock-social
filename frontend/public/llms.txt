@@ -36,9 +36,9 @@ Updated: December 24, 2026.
   friends vote on the place and say if they are in.
 - [Trivia nights and live music near you](https://www.flockcorp.com/tonight):
   Weekly trivia, karaoke, open mics, bingo and live music at bars and
-  restaurants in Pennsylvania, New Jersey and Delaware, by area and by day. Each
-  night links the place's own page and opens the planner with the place, the day
-  and the hour filled in.
+  restaurants in Pennsylvania, New York, New Jersey, Maryland, Delaware and
+  Connecticut, by area and by day. Each night links the page that lists it and
+  opens the planner with the place, the day and the hour filled in.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

@@ -608,6 +608,11 @@ describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
     expect(res === head).toBe(true);
     ({ res } = await run(SITE + '/tonight/atlantis', { env: { ASSETS: { fetch: async () => new Response(SHELL, { status: 404 }) } } }));
     expect([res.status, res.headers.get('Location')]).toEqual([302, '/tonight']);
+    // Typed with a capital, an area moves to its page and anything else goes straight to the list.
+    const area = async (asked) => new Response(SHELL, { status: new URL(asked.url).pathname === '/tonight/poconos' ? 200 : 404, headers: { 'Content-Type': 'text/html' } });
+    const typed = async (path) => { const { res: moved } = await run(SITE + path, { env: { ASSETS: { fetch: area } } }); return [moved.status, moved.headers.get('Location')]; };
+    expect(await typed('/tonight/Poconos?show=trivia')).toEqual([301, '/tonight/poconos?show=trivia']);
+    expect(await typed('/tonight/Atlantis')).toEqual([302, '/tonight']);
     // Only these paths: a longer word is not one of them.
     const { context, res: other } = await run(SITE + '/tonightly');
     expect(other === context.staticAnswer).toBe(true);
