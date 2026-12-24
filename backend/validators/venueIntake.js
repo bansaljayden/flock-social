@@ -31,12 +31,10 @@ const RESERVATION_POLICIES = [
   'reservations_required',
 ];
 
-// The restriction, not the schedule. `age_restricted_after` says when it
-// starts; null there means it applies all day.
+// `age_restricted_after` says when it starts; null means all day.
 const AGE_POLICIES = ['all_ages', 'eighteen_plus', 'twenty_one_plus'];
 
-// What is NEXT DOOR, in the only vocabulary that is useful: a kind of demand event whose
-// calendar somebody can go and look up.
+// Kinds of event whose calendar somebody can look up.
 const ANCHOR_TYPES = [
   'stadium_arena',
   'college_campus',
@@ -51,14 +49,12 @@ const ANCHOR_TYPES = [
   'shopping_center',
 ];
 
-// 24-hour HH:MM. Not a TIME column (see migration 030), so the shape is this
-// regex's job and nothing else's.
+// 24-hour HH:MM. Not a TIME column (migration 030).
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // ─── Rule builders ───────────────────────────────────────────────────────────
 
-// '' means "leave it alone" on this router — every field below is spelled into a COALESCE
-// and a client that round-trips a blank must not 400.
+// '' means "leave it alone".
 const optionalEnum = (field, label, allowed) =>
   scalarOnly(body(field).optional({ nullable: true }), label).trim()
     .custom((v) => v === '' || allowed.includes(v))
@@ -68,8 +64,7 @@ const optionalInt = (field, label, { min, max }) =>
   scalarOnly(body(field).optional({ nullable: true }), label)
     .custom((v) => {
       if (v === '' || v === null || v === undefined) return true;
-      // Bounded on BOTH ends for the venueDashboard.js reason — an unbounded max is a
-      // 22003 from Postgres, i.e. a 500 for a plainly bad request.
+      // Bounded at both ends, or a large number is a 500.
       if (typeof v === 'boolean') return false;
       const n = Number(v);
       return Number.isInteger(n) && n >= min && n <= max;
@@ -162,8 +157,7 @@ function buildIntakeSet(bodyIn, params) {
   const sets = [];
   const src = { ...(bodyIn && typeof bodyIn === 'object' && !Array.isArray(bodyIn) ? bodyIn : {}) };
 
-  // The contradiction guard, applied to the INPUT rather than patched into the statement
-  // afterwards.
+  // On the input, not in the statement afterwards.
   if (src.agePolicy === 'all_ages') src.ageRestrictedAfter = null;
 
   for (const [key, [column, coerce]] of Object.entries(COLUMNS)) {
