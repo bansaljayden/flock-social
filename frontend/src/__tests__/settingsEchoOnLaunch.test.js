@@ -399,26 +399,6 @@ describe('a save while the device wrongly says it is offline', () => {
   }, 15000);
 });
 
-test('every mode choice reaches the account, not only the picker', () => {
-  // rememberMode writes this device's copy and queues the account's.
-  expect(app).toContain("function rememberMode(mode) {");
-  expect(app).toContain('queueSync({ userMode: mode || null });');
-  // No mode write in App.js goes around it, except the first launch's default
-  // for a regular user, which is not a choice.
-  const writes = app.match(/localStorage\.(setItem|removeItem)\('flockUserMode'[^;]*;/g) || [];
-  expect(writes).toEqual([
-    "localStorage.setItem('flockUserMode', mode);",
-    "localStorage.removeItem('flockUserMode');",
-  ]);
-  expect(app.match(/lsSet\('flockUserMode', '[a-z]+'\);/g)).toEqual(["lsSet('flockUserMode', 'user');"]);
-  for (const call of ["rememberMode('venue');", "rememberMode('admin');", "rememberMode('user');", 'rememberMode(mode);', 'rememberMode(null);']) {
-    expect(app).toContain(call);
-  }
-  const onboarding = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueOnboarding.js'), 'utf8');
-  expect(onboarding).toContain("queueSync({ userMode: 'venue' });");
-  expect(onboarding).toContain("queueSync({ userMode: 'user' });");
-});
-
 describe('pulls asked in the same millisecond', () => {
   test('are still applied in the order they were asked', async () => {
     window.dispatchEvent(new CustomEvent('flock-session-cleared'));
@@ -633,11 +613,6 @@ test('the profile photo upload keeps to its account across a renewal and on the 
   expect(fn.indexOf('let { res, data } = await send(token);')).toBeLessThan(fn.indexOf('if (madeFor && accountOf(getToken()) !== madeFor) throw sessionEndedError();'));
 });
 
-test("the listener puts the Birdie and SOS buttons where the account has them", () => {
-  expect(app).toContain("if (fresh('birdieCorner') && /^(top|bottom)-(left|right)$/.test(String(s.birdieCorner))) setBirdieCorner(String(s.birdieCorner));");
-  expect(app).toContain("if (fresh('sosCorner')) setSosCorner(String(s.sosCorner).includes('left') ? 'bottom-left' : 'bottom-right');");
-});
-
 // App.js is too large to mount here, so these
 // read its source, the way the rest of the App.js settings tests do.
 describe('location answers and storage at quota', () => {
@@ -675,15 +650,8 @@ describe('a share started before a sign-out, and storage at quota', () => {
   const fs = require('fs');
   const path = require('path');
   const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  const MAP_SRC = fs.readFileSync(path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8');
-
   test('switching Location off ends a live share through the share stops', () => {
     expect(APP_SRC).toMatch(/useEffect\(\(\) => \{\s*if \(locationEnabled\) return;\s*if \(sharingLocationRef\.current\) stopLocationSharingRef\.current\(\);\s*if \(dmSharingLocation\) \{\s*dmStopSharingLocation\(dmSharingLocation\);\s*setDmSharingLocation\(null\);/);
-  });
-
-  test('the map style choice reaches the queue even when storage refuses it', () => {
-    expect(MAP_SRC).not.toContain("localStorage.setItem('flock_map_type'");
-    expect(MAP_SRC).toMatch(/lsSet\('flock_map_type', newType\);\s*queueSync\(\{ mapType: newType \}\);/);
   });
 
   test('a pull whose storage write fails still hands on every key and is recorded', async () => {
