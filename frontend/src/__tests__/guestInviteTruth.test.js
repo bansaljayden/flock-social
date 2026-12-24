@@ -89,7 +89,8 @@ test('the link and the chat ask the budget in the same words', () => {
 
 test('a guest\'s own state travels as a POST body, never a query string', () => {
   expect(guest).toMatch(/router\.post\('\/:token\/me',/);
-  expect(guestPage).toMatch(/\/me`, \{\s*method: 'POST',\s*headers: \{ 'Content-Type': 'application\/json' \},\s*body: JSON\.stringify\(\{ guestToken \}\)/);
+  expect(guestPage).toMatch(/\$\{what\}`, \{\s*method: 'POST',\s*headers: \{ 'Content-Type': 'application\/json' \},\s*body: JSON\.stringify\(payload\),/);
+  expect(guestPage).toMatch(/post\('me', \{ guestToken \}\)/);
   expect(guestPage).not.toMatch(/\/me\?/);
 });
 
