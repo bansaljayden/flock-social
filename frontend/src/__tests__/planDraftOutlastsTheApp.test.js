@@ -79,7 +79,8 @@ test('the create form starts from the draft and writes to it as it changes', () 
   // A form at its start keeps nothing, and its start is the one App.js and the create screen use.
   const draft = fs.readFileSync(path.join(__dirname, '..', 'lib', 'planDraft.js'), 'utf8');
   expect(draft).toMatch(/fields\.date === 'Tonight' && fields\.time === '9 PM'/);
-  expect(app).toMatch(/writePlanDraft\(authUser && authUser\.id, \{ name: flockName, date: flockDate, time: flockTime, venue: selectedVenueForCreate, friends: flockFriends \}\);\n\s+\}, \[authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends\]\);/);
+  // A day and hour the form moved to by itself are not typed, so they are kept as its start.
+  expect(app).toMatch(/const picked = !\(auto && auto\.date === flockDate && auto\.time === flockTime\);\n\s+writePlanDraft\(authUser && authUser\.id, \{ name: flockName, date: picked \? flockDate : 'Tonight', time: picked \? flockTime : '9 PM', venue: selectedVenueForCreate, friends: flockFriends \}\);\n\s+\}, \[authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends\]\);/);
 });
 
 test('a long name comes back whole, up to what the form and the server take', () => {

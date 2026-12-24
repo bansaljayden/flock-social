@@ -1,7 +1,8 @@
 // Start a flock: the name, the place, the time and who to invite.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
+import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { hourChoicesWith } from '../lib/planTime';
+import { EVENING_HOURS, hoursForVenue } from '../lib/planHours';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
@@ -80,6 +81,7 @@ export default function CreateScreen({
   newlyCreatedFlockRef,
   // The venue sheet, for the picked venue's photo and name.
   openVenueDetail,
+  planAutoWhenRef,
   selectedVenueForCreate,
   // The plan, said in the direct message a one-person plan becomes.
   sendPlanToDm,
@@ -150,18 +152,22 @@ export default function CreateScreen({
     }, []);
     const nowAt = new Date();
     const hourGone = (t) => atHourOf(t, nowAt) <= nowAt;
-    const tonightLeft = FLOCK_HOUR_CHOICES.filter((t) => !hourGone(t));
+    const kindHours = hoursForVenue(selectedVenueForCreate);
+    const tonightLeft = kindHours.choices.filter((t) => !hourGone(t));
     // A time picked from the clock rather than from a chip.
     // A time from the clock is the person's own even on a chip's hour, so an hour typed on the way
     // to its minutes is not moved on like a chip.
     const clockTimeRef = useRef(null);
-    const ownTime = !FLOCK_HOUR_CHOICES.includes(flockTime) || clockTimeRef.current === flockTime;
+    const ownTime = !kindHours.choices.includes(flockTime) || clockTimeRef.current === flockTime;
     const pickChipTime = (t) => { clockTimeRef.current = null; setFlockTime(t); };
     const pickClockTime = (t) => { clockTimeRef.current = t; setFlockTime(t); };
-    // The day and hour the screen moved on to by itself, which the person did not pick.
-    const autoWhenRef = useRef(null);
+    // The day and hour the screen moved on to by itself, which the person did not pick. The app
+    // holds it, so it is still known after a trip to another screen to change the place.
+    const ownAutoWhenRef = useRef(null);
+    const autoWhenRef = planAutoWhenRef || ownAutoWhenRef;
     // Tomorrow, when the rule below put it there and the person has not picked a day since.
-    const movedDayRef = useRef(false);
+    const movedDayRef = useRef(!!autoWhenRef.current && autoWhenRef.current.date === 'Tomorrow'
+      && flockDate === 'Tomorrow' && autoWhenRef.current.time === flockTime);
     const pickDay = (d) => {
       movedDayRef.current = false;
       // Tonight is the person's word now, so a picked time that has gone gives way to the
@@ -370,6 +376,12 @@ export default function CreateScreen({
     // A day moved that way comes back to tonight when the time picked next is still ahead.
     useEffect(() => {
       if (fixedEventAt) return;
+      // A time nobody picked follows the kind of place picked.
+      if (!whenChosen && clockTimeRef.current !== flockTime && !kindHours.choices.includes(flockTime)) {
+        autoWhenRef.current = { date: flockDate, time: kindHours.first };
+        setFlockTime(kindHours.first);
+        return;
+      }
       if (flockDate !== 'Tomorrow') movedDayRef.current = false;
       else if (movedDayRef.current && !hourGone(flockTime)) {
         movedDayRef.current = false;
@@ -650,7 +662,7 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Which day?</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {FLOCK_DAY_CHOICES.map(d => (
-                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => pickDay(d)}>{d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => pickDay(d)}>{d === 'Tonight' && kindHours !== EVENING_HOURS ? 'Today' : d}</ChoiceChip>
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>
@@ -681,7 +693,7 @@ export default function CreateScreen({
             <FormRow divided>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>What time?</p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {hourChoicesWith(FLOCK_HOUR_CHOICES, flockTime).map(t => (
+                {hourChoicesWith(kindHours.choices, flockTime).map(t => (
                   <ChoiceChip key={t} selected={flockTime === t} disabled={flockDate === 'Tonight' && hourGone(t)} onClick={() => pickChipTime(t)} style={{ flex: '1 1 auto', padding: '9px 10px', fontSize: 'var(--t-meta)' }}>{t}</ChoiceChip>
                 ))}
                 {/* Any other time, a morning included, from the phone's own clock picker. */}
