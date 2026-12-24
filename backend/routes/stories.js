@@ -1,11 +1,11 @@
 // Stories from friends and flock mates. image_url may only be a data: URL: a remote one could
 // change after we screened it.
 const express = require('express');
-const { body, param, query, validationResult } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const pool = require('../config/database');
 // Shape before content — see validators/shape.js.
-const { freeText, scalarOnly } = require('../validators/shape');
+const { freeText, scalarOnly, rejectInvalid } = require('../validators/shape');
 // The story visibility predicate. See the GET handler for why it is not written
 // out here, and utils/relationships.js for what each argument decides.
 const { storyVisibilitySql } = require('../utils/relationships');
@@ -158,10 +158,7 @@ router.get('/',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const limit = parseInt(req.query.limit, 10) || DEFAULT_FEED_LIMIT;
       const offset = parseInt(req.query.offset, 10) || 0;
@@ -236,10 +233,7 @@ router.post('/',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const { image_url } = req.body;
       const caption = req.body.caption || null;
@@ -324,10 +318,7 @@ router.delete('/:id',
   [param('id').isInt({ min: 1, max: INT4_MAX })],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: 'Invalid story id' });
-      }
+      if (rejectInvalid(req, res, 'Invalid story id')) return;
       const storyId = parseInt(req.params.id, 10);
 
       // The report check is a predicate INSIDE the delete rather than a separate SELECT
