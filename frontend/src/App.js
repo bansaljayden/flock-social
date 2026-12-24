@@ -1596,14 +1596,7 @@ const crowdInkFor = (score, c) => {
   if (band === 'amber') return (c && c.amberText) || 'var(--accent-amber-text)';
   return 'var(--accent-green-text)';
 };
-
-const crowdColorDeepFor = (score) => {
-  const band = crowdBandFor(score);
-  if (!band) return null;
-  if (band === 'red') return 'var(--accent-red-text)';
-  if (band === 'amber') return 'var(--accent-amber-text)';
-  return 'var(--accent-green-text)';
-};
+const crowdColorDeepFor = (score) => crowdInkFor(score);
 
 // A score of 100 draws 55px, so 60 cannot overflow.
 const WEEK_BAR_WELL_PX = 60;
