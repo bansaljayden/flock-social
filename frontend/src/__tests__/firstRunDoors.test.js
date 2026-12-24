@@ -5,16 +5,16 @@ const { firstAuthScreen } = require('../components/auth/AuthOpening');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const signup = read('components/auth/SignupScreen.js');
-const confirmWait = read('components/auth/useConfirmWait.js');
+const confirmWait = read('components/auth/useConfirmEmail.js');
 const login = read('components/auth/LoginScreen.js');
 const calendarScreen = read('screens/CalendarScreen.js');
 const exploreScreen = read('screens/ExploreScreen.js');
 
 test('confirming the email in Safari has a way back into the app', () => {
-  expect(signup).toMatch(/const confirm = useConfirmWait\(\{\s*waiting: awaitingVerification,\s*accountId: pendingUser\?\.id,\s*onConfirmed: onSignupSuccess,/);
+  expect(signup).toMatch(/if \(confirmEmail\.screen\) return confirmEmail\.screen;/);
   expect(confirmWait).toMatch(/const me = await getCurrentUser\(\);/);
   expect(confirmWait).toMatch(/if \(user\?\.email_verified && theirs\) \{\s*if \(current\(\)\) finish\(user\);/);
-  expect(signup).toMatch(/I opened the link, continue/);
+  expect(confirmWait).toMatch(/I opened the link, continue/);
   expect(confirmWait).toMatch(/Not confirmed yet\. Open the link in the email, then come back and tap this again\./);
 });
 

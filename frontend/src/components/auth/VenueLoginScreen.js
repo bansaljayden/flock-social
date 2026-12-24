@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { login, signup, resendVerificationEmail, userMessage } from '../../services/api';
+import { login, signup } from '../../services/api';
 import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import { inAppBrowser } from '../../lib/inAppBrowser';
@@ -10,12 +10,10 @@ import AuthShell, {
   GoogleG, MIN_AGE, PasswordEye, passwordPasses, PasswordRules, returnGoesOn, useFormError,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
-import useConfirmWait from './useConfirmWait';
+import useConfirmEmail from './useConfirmEmail';
 import useAfterReset from './useAfterReset';
 import { ForgotPasswordScreen } from './PasswordReset';
 import { asksForAge } from '../../lib/nativeShell';
-// The support address in a sentence, as a link and text that copies.
-import { withSupportAddress } from '../ui/SupportAddress';
 
 /* Venue portal — the operator's front door. */
 
@@ -56,63 +54,12 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   const [needsDob, setNeedsDob] = useState(false);
   // This form is the venue portal, so the account it would end is a customer's.
   const [dobConfirmed, setDobConfirmed] = useState('');
-  // Signup sends a confirmation link and the account cannot do much until it is clicked.
-  const [awaitingVerification, setAwaitingVerification] = useState(false);
-  // The account that sign-up made, when the server named it.
-  const [pendingUser, setPendingUser] = useState(null);
-  // Did the mail actually go out.
-  const [linkSent, setLinkSent] = useState(true);
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [resendNote, setResendNote] = useState('');
-  const [mailRefused, setMailRefused] = useState(false);
-
-  React.useEffect(() => {
-    if (resendCooldown <= 0) return undefined;
-    const t = setTimeout(() => setResendCooldown((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendCooldown]);
-
-  const confirm = useConfirmWait({
-    waiting: awaitingVerification,
-    accountId: pendingUser?.id ?? null,
+  const confirmEmail = useConfirmEmail({
+    email,
+    refusedLabel: 'We cannot mail that address',
     onConfirmed: onLoginSuccess,
-    setNote: setResendNote,
+    onSignIn: () => setIsSignup(false),
   });
-  const confirmChecking = confirm.checking;
-  const handleConfirmed = confirm.check;
-
-  const handleResend = async () => {
-    if (resendCooldown > 0) return;
-    setResendNote('');
-    setResendCooldown(60);
-    try {
-      // The resend route answers with the same `verificationSent` flag, so a
-      // send that was accepted but not made is not reported as one that was.
-      const data = await resendVerificationEmail();
-      // Already confirmed (the link was opened somewhere else): the server
-      // sends nothing and says so, and the account goes on in.
-      if (data?.email_verified === true) {
-        setResendCooldown(0);
-        await handleConfirmed();
-        return;
-      }
-      const sent = data?.verificationSent !== false;
-      setLinkSent((was) => was || sent);
-      if (data?.mailRefused) setMailRefused(true);
-      setResendNote(data?.mailRefused
-        ? 'We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.'
-        : sent
-          ? 'Sent. Check your inbox, and your spam folder.'
-          : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
-    } catch (err) {
-      // Most likely never sent; if it was, the server's own one-a-minute limit answers the next tap.
-      if (err?.isNetworkError && !err.isTimeout && !err.isBadReply) setResendCooldown(0);
-      // Render it rather than a hardcoded guess; fall back to generic copy only when the
-      // body carried no sentence.
-      if (err?.status === 429) setResendNote(userMessage(err, 'That is a lot of emails. Try again later.'));
-      else setResendNote(userMessage(err, 'Could not send it just now. Try again shortly.'));
-    }
-  };
 
   // The same Apple step as the consumer screens (see AppleYearStep.js): a brand new Apple ID
   // is asked for a year, and Continue finishes the account with the same sign-in.
@@ -208,15 +155,10 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       if (isSignup) {
         const data = await signup(name, email, password, askAge ? dob : undefined, { venue: true });
         if (data?.emailVerificationRequired) {
-          // Absent means an older backend that does not report the field, and
-          // that is treated as sent. Only an explicit false is a failed send.
-          setLinkSent(data.verificationSent !== false);
-          if (data.mailRefused) setMailRefused(true);
-          setPendingUser(data.user || null);
           // The link in that email loads the app afresh, already signed in.
           // This is what tells that load the account came to run a venue.
           rememberVenueIntent();
-          setAwaitingVerification(true);
+          confirmEmail.start(data);
           return;
         }
         onLoginSuccess(data.user);
@@ -276,67 +218,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     );
   }
 
-  if (awaitingVerification) {
-    return (
-      <AuthShell
-        hero={(
-          <>
-            <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
-            <h1 className="auth-h1">Confirm your email</h1>
-            {linkSent
-              ? <p className="auth-sub" style={{ maxWidth: 'none' }}>We sent a link to {email}. Open it and you are in.</p>
-              : <p className="auth-sub" style={{ maxWidth: 'none' }}>The link to {email} did not go out. Ask for it below.</p>}
-          </>
-        )}
-        /* The way forward is the filled button, in the actions bar with every other auth
-           screen's. Until a link has gone out, that is asking for one. */
-        actions={linkSent ? (
-          <button type="button" onClick={() => handleConfirmed()} disabled={confirmChecking} className="auth-primary">
-            {confirmChecking ? 'Checking' : 'I opened the link, continue'}
-          </button>
-        ) : (
-          <button type="button" onClick={handleResend} disabled={resendCooldown > 0 || mailRefused} className="auth-primary">
-            {mailRefused
-              ? 'We cannot mail that address'
-              : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link'}
-          </button>
-        )}
-      >
-        {mailRefused && !resendNote && (
-          <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress('We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.')}</p>
-        )}
-        {resendNote && <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress(resendNote)}</p>}
-        {/* "again" is a claim too, so this one is drawn only once a link has gone out. */}
-        {linkSent && (
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={resendCooldown > 0 || mailRefused}
-            className="auth-secondary"
-          >
-            {mailRefused
-              ? 'We cannot mail that address'
-              : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Send the link again'}
-          </button>
-        )}
-        {/* The set-up asks for the confirmed address only at its last step. */}
-        {pendingUser && (
-          <button
-            type="button"
-            onClick={() => confirm.finish(pendingUser)}
-            className="auth-textbtn"
-            style={{ display: 'block', margin: '14px auto 0' }}
-          >
-            Continue for now, confirm later
-          </button>
-        )}
-        <p className="auth-foot">
-          Signed up before?
-          <button type="button" className="auth-textbtn" onClick={() => { setAwaitingVerification(false); setIsSignup(false); }}>Sign in</button>
-        </p>
-      </AuthShell>
-    );
-  }
+  if (confirmEmail.screen) return confirmEmail.screen;
 
   const form = (
     <>

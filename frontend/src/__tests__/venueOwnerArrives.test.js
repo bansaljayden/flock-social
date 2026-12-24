@@ -56,7 +56,7 @@ describe('the mark a venue sign-up leaves', () => {
 
 describe('where the mark is written, read and removed', () => {
   test('the portal writes it when the sign-up is left waiting on its email', () => {
-    expect(PORTAL).toMatch(/if \(data\?\.emailVerificationRequired\) \{[\s\S]{0,500}?rememberVenueIntent\(\);\s*setAwaitingVerification\(true\);\s*return;/);
+    expect(PORTAL).toMatch(/if \(data\?\.emailVerificationRequired\) \{[\s\S]{0,500}?rememberVenueIntent\(\);\s*confirmEmail\.start\(data\);\s*return;/);
   });
 
   test('the app starts in the venue route for that load, and for the venue link', () => {
