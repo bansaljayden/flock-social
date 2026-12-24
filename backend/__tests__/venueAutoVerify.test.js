@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-auto-verify-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -19,19 +20,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      let out;
-      try { out = fn(params || [], String(sql)); } catch (err) { return Promise.reject(err); }
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).slice(0, 140)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner' };

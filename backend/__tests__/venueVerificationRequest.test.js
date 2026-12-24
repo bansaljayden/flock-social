@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'verification-request-test-secret';
 
@@ -13,18 +14,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).slice(0, 140)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner' };
@@ -32,7 +22,6 @@ authMod.authenticate = (req, _res, next) => { req.user = CURRENT_USER; next(); }
 
 // The request route mails an operator.
 const emailService = require('../services/emailService');
-const realSendEmail = emailService.sendEmail;
 
 const venueProfileRouter = require('../routes/venueProfile');
 const adminRouter = require('../routes/admin');
@@ -43,18 +32,7 @@ app.use(express.json());
 app.use('/api/venue-profile', venueProfileRouter);
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -62,20 +40,6 @@ test.beforeEach(() => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner' };
   emailService.sendEmail = async () => ({ sent: true, id: 'stubbed' });
 });
-
-test.after(() => { emailService.sendEmail = realSendEmail; });
-
-async function call(method, path2, body) {
-  const res = await fetch(base + path2, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 
@@ -86,7 +50,6 @@ const REQUEST_UPDATE = /UPDATE venue_profiles\s+SET verification_requested_at = 
 const REQUEST_REREAD = /SELECT verified, verification_requested_at FROM venue_profiles WHERE user_id = \$1/;
 const NO_RIVAL = [/SELECT 1 FROM venue_profiles WHERE google_place_id/, () => ({ rows: [] })];
 const PLACE = 'ChIJexample1234567890abc';
-
 
 test('an unverified email cannot request verification (accumulating rule)', async () => {
   CURRENT_USER = { id: 1, name: 'Ava', role: 'venue_owner', email_verified: false };
@@ -400,7 +363,6 @@ test('a failed send does not change the answer the owner gets', async () => {
   await tried;
 });
 
-
 test('the unverified queue serves requested claims first, oldest request first', async () => {
   CURRENT_USER = { id: 99, name: 'Root', role: 'admin' };
   handlers = [[/FROM venue_profiles vp JOIN users u/, () => ({ rows: [] })]];
@@ -428,7 +390,6 @@ test('the admin decision clears the pending request in the same statement as the
   // One statement: the clear cannot land without the flip or vice versa.
   assert.strictEqual(ran(/UPDATE venue_profiles/).length, 1);
 });
-
 
 test('the unverified reason names the request path, and switches once the request is pending', () => {
   const before = copy.unverifiedReason({ verified: false, verification_requested_at: null });
@@ -490,7 +451,6 @@ test('the route copy stays consistent with the module (grep, not trust)', () => 
     assert.ok(src.includes("require('../utils/verificationCopy')"), 'the route reads the shared copy module');
   }
 });
-
 
 test('re-claiming a different place clears the pending request on the PUT path, same trigger as verified', async () => {
   handlers = [

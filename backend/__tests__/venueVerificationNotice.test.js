@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-verification-notice-test-secret';
 
@@ -12,18 +13,7 @@ const emailService = require('../services/emailService');
 let handlers = [];
 let sent = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      if (out instanceof Error) return Promise.reject(out);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers }), { loose: true });
 
 // Patched on the module object rather than re-required, because routes/admin.js
 // holds the module and looks the function up at call time.
@@ -39,12 +29,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/admin', adminRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((r) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; r(); });
-}));
-test.after(() => new Promise((r) => server.close(() => r())));
+const api = serve(app);
 
 test.beforeEach(() => { handlers = []; sent = []; });
 
@@ -60,7 +45,7 @@ const verified = (extra = {}) => ({
 const declined = (extra = {}) => verified({ verified: false, ...extra });
 
 async function decide(body) {
-  const res = await fetch(`${base}/api/admin/venues/7/verify`, {
+  const res = await fetch(`${api.base}/api/admin/venues/7/verify`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
