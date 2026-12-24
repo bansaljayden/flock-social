@@ -5,7 +5,7 @@ import { registerDeviceToken, unregisterDeviceToken, unregisterAllTokens, getTok
 // readSessionKey below.
 import { signInKey } from '../lib/sessionIdentity';
 import { withinWindow } from '../lib/withinWindow';
-import { startPushNavigation, handleNotificationData, clearPendingNavigation } from './pushNavigation';
+import { startPushNavigation, clearPendingNavigation } from './pushNavigation';
 // The socket needs to know which device it is speaking for, so the backend can
 // suppress a push on THIS device without silencing the account. The token is
 // pushed to it from here rather than read from localStorage over there, for the
@@ -622,7 +622,7 @@ export function pushSetupStatus(permission) {
 
 // Re-exported so App.js has a single import for "take me to the thing the
 // notification was about".
-export { onPushNavigate, peekPendingNavigation, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers } from './pushNavigation';
+export { onPushNavigate, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers } from './pushNavigation';
 
 /**
  * A sign-out takes this account's notifications with it: every one this device is still
@@ -651,7 +651,3 @@ startPushNavigation();
 startPushSessionWatcher();
 // Seed the socket from storage on a cold start.
 try { setDevicePushToken(knownPushToken()); } catch (err) { /* private mode */ }
-
-export function routeNotification(data) {
-  handleNotificationData(data);
-}
