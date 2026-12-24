@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'stories-end-to-end-test-secret';
 
@@ -99,15 +99,7 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/stories', stories);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const site = serve(app);
 test.after(() => { pool.query = realQuery; return pool.end().catch(() => {}); });
 
 test.beforeEach(() => {
@@ -118,7 +110,7 @@ test.beforeEach(() => {
 const TOKENS = { ava: () => signUserToken(USERS[1]), bo: () => signUserToken(USERS[2]) };
 
 function call(method, urlPath, who, body) {
-  return fetch(base + urlPath, {
+  return fetch(site.base + urlPath, {
     method,
     headers: {
       Authorization: `Bearer ${TOKENS[who]()}`,
@@ -147,7 +139,6 @@ function stubImageModeration(impl) {
 // response is written, so the fetch resolving does not mean it has run.
 const settle = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
-
 const GPS_NEEDLE = 'GPSLatitudeRef=N;40.0193,-75.2952';
 
 function jpegSegment(marker, payload) {
@@ -173,7 +164,6 @@ const PHOTO_WITH_GPS = Buffer.concat([
 const PHOTO_WITH_GPS_URL = `data:image/jpeg;base64,${PHOTO_WITH_GPS.toString('base64')}`;
 
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
-
 
 test('the GPS block in a phone photo is screened but never stored', async () => {
   const seen = stubImageModeration(async () => ({ allowed: true, reason: null }));
@@ -246,7 +236,6 @@ test('a refusal is never dressed as an empty state: every 400 on this door says 
   }
 });
 
-
 test('the feed enforces the visibility rule by CALLING it, not by keeping a copy of it', async () => {
   await call('GET', '/api/stories', 'bo');
   const feed = find('SELECT s.id, s.user_id, s.image_url');
@@ -307,7 +296,6 @@ test('there is no by-id read path, so no story is reachable by guessing a number
     { path: '/:id', methods: ['delete'] },
   ], 'the story router grew a route; check it against the visibility rule before allowing it');
 });
-
 
 test('one clock decides expiry, and it is the database', () => {
   const code = ROUTE_SRC.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
@@ -458,7 +446,6 @@ test('the capacity refusal offers the thing that clears it, and the rate refusal
   assert.match(rate.error, /most per hour/);
 });
 
-
 test('the feed is not the only thing that can trigger the purge, because nothing reads the feed', async () => {
   const api = fs.readFileSync(
     path.join(__dirname, '..', '..', 'frontend', 'src', 'services', 'api.js'), 'utf8');
@@ -542,7 +529,6 @@ test('the purge preserves evidence a moderator is still being asked to judge', a
     'the purge is unbounded or unordered');
 });
 
-
 test('a hidden story still counts against the live cap: a takedown does not hand back a slot', async () => {
   stubImageModeration(async () => ({ allowed: true, reason: null }));
   await call('POST', '/api/stories', 'ava', { image_url: TINY_PNG });
@@ -576,7 +562,6 @@ test('there is no edit route and no un-expire route, so screened bytes stay the 
   assert.match(update.sql, /CASE WHEN expires_at > NOW\(\) THEN NOW\(\) ELSE expires_at END/,
     'the retire branch can push an expiry later, which un-expires a story');
 });
-
 
 test("the feed is never cached: it is other people's photographs under a 24 hour promise", async () => {
   state.feedRows = [];

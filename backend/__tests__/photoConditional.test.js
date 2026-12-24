@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
 const helmet = require('helmet');
+const { serve } = require('./helpers/toServe');
 
 // Read at module load by the route; without it every photo is a 500.
 process.env.GOOGLE_PLACES_API_KEY = 'test-key-never-sent-anywhere';
@@ -57,12 +58,7 @@ const { photoCacheKey, photoEtag, heldPhotoEtag, clearPhotoCache, resetPhotoBudg
 const app = express();
 app.use(helmet());
 app.use('/api/venues', venueSearch);
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(() => resolve())));
+const api = serve(app);
 
 test.beforeEach(() => {
   clearPhotoCache();
@@ -74,7 +70,7 @@ test.beforeEach(() => {
 
 let n = 0;
 const freshRef = () => `places/PLACE_COND/photos/Photo${++n}${'q'.repeat(40)}`;
-const url = (ref, width = 400) => `${base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`;
+const url = (ref, width = 400) => `${api.base}/api/venues/photo?ref=${encodeURIComponent(ref)}&maxwidth=${width}`;
 const get = (ref, headers = {}, width = 400) => fetchNode(url(ref, width), headers);
 
 // node:http rather than the global fetch, which this file replaced with the
