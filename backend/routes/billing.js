@@ -8,25 +8,18 @@ const { pushIfOffline, pushAlways, isPushConfigured } = require('../services/pus
 const router = express.Router();
 router.use(authenticate);
 
-// "Billing" here means who owes whom for dinner. Nothing below is premium-gated, and who has paid
-// is users.is_premium, written only by routes/revenuecat.js. A gate added here must ask
-// services/entitlements.js; __tests__/billingWebhookTrust.test.js fails on a premium claim read off
-// the request.
+// Who owes whom for dinner. Nothing here is premium-gated. A gate added here must ask
+// services/entitlements.js (billingWebhookTrust.test.js).
 
-// SERIAL ids are INT4; an id/payer past this 500s on the query rather than 400ing (same
-// class as routesReliability.test.js; friends.js bounds user ids the same way).
+// Ids are INT4: a larger one would be a 500.
 const INT4_MAX = 2147483647;
 
-// Bill events name every member and what they owe, so they go to each accepted member's own
-// room, with the membership read again at send time. The flock room is checked only once,
-// when a client joins it.
+// A bill names every member and what they owe, so it goes to each member's own room with membership
+// read again. The flock room is checked only on joining.
 const { emitToFlockMembers } = require('../sockets/handlers');
 
-// The tally over every row, after a settlement moved. The client cannot rebuild it: its `shares`
-// leave out anyone the viewer has blocked, and share_settled and share_unsettled are filtered the
-// same way. The tally names nobody, so it goes to every member and rides on the settle and unsettle
-// responses.
-// `IS TRUE`, because settled has no NOT NULL constraint.
+// The client cannot rebuild this: its `shares` leave out anyone the viewer blocked. It names
+// nobody, so everybody gets it. `IS TRUE`, because settled may be NULL.
 async function billTallyFor(billId) {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS share_count,
@@ -41,17 +34,13 @@ async function billTallyFor(billId) {
   return { shareCount, settledCount, fullySettled: shareCount > 0 && settledCount === shareCount };
 }
 const { getInvisibleUserIds, isBlockedBetween } = require('../utils/blocks');
-// Imported from routes/budget.js — the route that owns the banding rule — so
-// there is one implementation of the thresholds rather than two that can drift.
+// routes/budget.js owns the thresholds.
 const { settledCeiling, settledCrowdHolds, shownCeiling } = require('./budget');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, rejectInvalid } = require('../validators/shape');
 
-// Refuses a settle-up flow whose whole payload is one blocked person's identity
-// (name + Venmo / Cash App / Zelle handle — a stronger identifier than anything
-// the bill sheet renders). GET /:flockId withholds a blocked payer's NAME, so
-// handing over their payment handles one tap later would have made that
-// redaction decorative.
+// Withholding a blocked payer's name means nothing if their Venmo, Cash App or Zelle handle is one
+// tap away.
 async function refuseIfBlockedPayer(res, userId, payerId) {
   if (payerId == null) return false;
   if (await isBlockedBetween(userId, payerId)) {
@@ -71,8 +60,7 @@ function noPayerRefusal(res, payerId) {
   return true;
 }
 
-// Integer cents, because that is the only representation in which "100 minus 30" is
-// exactly 70 and not a float that renders as 69.99999.
+// In cents, so "100 minus 30" is exactly 70.
 function outstandingOn(amount, paidAmount, settled) {
   if (settled) return 0;
   const shareCents = Math.round(Number(amount) * 100);
@@ -81,20 +69,16 @@ function outstandingOn(amount, paidAmount, settled) {
   return Math.max(0, shareCents - (Number.isFinite(paidCents) ? paidCents : 0)) / 100;
 }
 
-// `bill_created` names EVERY member and the exact amount each one owes, so it is not an
-// event with one actor to filter on — every recipient needs their own view of it.
+// It names everybody and what they owe, so each person needs their own copy.
 const NOBODY = new Set();
 
-// A bill made since carries only figures somebody typed and the published, banded budget
-// number, which is why nothing finer than this is needed for it.
+// Bills made since hold only typed figures and the published budget number.
 const QUARANTINED = {
   error: 'Bills from before August 27 can no longer be changed or settled in Flock, and their amounts are no longer shown.',
   code: 'BILL_QUARANTINED',
 };
 const isQuarantined = (billRow) => !!billRow && billRow.quarantined === true;
 
-// One query for the whole member set, not one per recipient: {id -> Set(ids
-// invisible to them)}, both directions of every block.
 async function invisibilityMap(userIds) {
   const map = new Map();
   if (!userIds.length) return map;
@@ -128,10 +112,7 @@ function billFor(bill, invisible) {
   };
 }
 
-// Not sockets/handlers.js's emitToFlockExcludingBlocked, which also drops the
-// ACTOR from the recipient list: right for the flock events it was written for,
-// wrong here, because the person who just settled needs their own bill sheet to
-// update on their other devices.
+// Unlike emitToFlockExcludingBlocked this keeps the actor, whose other devices need the update.
 async function visibleRecipients(flockId, actorId) {
   const members = await pool.query(
     "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
@@ -141,8 +122,7 @@ async function visibleRecipients(flockId, actorId) {
   return members.rows.map((r) => r.user_id).filter((id) => !invisible.has(id));
 }
 
-// Same membership rule as emitToFlockMembers (re-read at emit time, personal
-// rooms), with a per-recipient payload on top.
+// Membership is read again, and each person gets their own payload.
 async function emitBillCreated(io, flockId, bill) {
   if (!io) return [];
   const members = await pool.query(
@@ -167,7 +147,6 @@ router.post('/:flockId/create',
     body('totalAmount').isFloat({ min: 0.01, max: 100000 }).withMessage('Total must be between $0.01 and $100,000'),
     body('tipPercent').optional({ values: 'null' }).isFloat({ min: 0, max: 100 }).withMessage('Tip must be 0-100%'),
     scalarOnly(body('splitType').optional({ values: 'null' }), 'split type').isIn(['equal', 'custom']).withMessage('Split type must be equal or custom'),
-    // See "Verify payer is a member" below.
     body('paidBy').optional({ values: 'null' }).isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid payer ID'),
     body('customShares').optional({ values: 'null' }).isArray({ max: 100 }).withMessage('Too many custom shares'),
   ],
@@ -177,53 +156,39 @@ router.post('/:flockId/create',
 
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
-      // `??`, not a destructuring default: a default only fires for `undefined`,
-      // and the validators above now let an explicit `null` through as "absent"
-      // (`.optional()` skipping only undefined is what made the
-      // feedback route refuse every honest submission). A null splitType would
-      // otherwise have been written to bill_splits.split_type as SQL NULL and
-      // handed back by GET /:flockId as the split type the client renders.
+      // `??`, because a default does not fire for the null the validators let through.
       const { totalAmount, paidBy, customShares } = req.body;
       const tipPercent = req.body.tipPercent ?? 0;
       const splitType = req.body.splitType ?? 'equal';
       const payerId = paidBy ? parseInt(paidBy) : userId;
 
-      // Quantize the two inputs to the precision their columns actually hold, BEFORE
-      // anything is computed from them or written.
+      // Rounded to what the columns hold before anything is computed.
       const billTotal = Math.round(Number(totalAmount) * 100) / 100;
       const tipPct = Math.round(Number(tipPercent) * 10) / 10;
 
-      // Calculate total with tip
       const totalWithTip = Math.round(billTotal * (1 + tipPct / 100) * 100) / 100;
-      // The one figure every split below is checked against and divided from,
-      // in the integer cents all of the arithmetic is done in.
+      // Every split is checked against and divided from this.
       const totalCents = Math.round(totalWithTip * 100);
 
-      // The INSERT underneath then wrote the REQUESTED split type into
-      // bill_splits.split_type regardless.
+      // Stored as what was actually used, whatever was asked for.
       const useCustomShares = !!(splitType === 'custom' && customShares && customShares.length > 0);
       const effectiveSplit = useCustomShares ? 'custom' : 'equal';
 
-      // Filled inside the transaction, after the membership check and before
-      // anything is written; see the note where it is read.
+      // Filled inside the transaction, after the membership check.
       let invisibleToCreator;
 
       const existingCommitments = new Map();
       const existingSettled = new Map();
-      // What each of them has PAID so far, in cents, which is not the same thing as
-      // whether they are settled.
+      // Paid so far, in cents, which is not the same as settled.
       const existingPaidCents = new Map();
-      // Filled under the flock lock below; spent by the credit block that sits just above
-      // the UPSERT, which is where the reasoning lives.
+      // Filled under the lock, spent just above the UPSERT.
       let retainedPaidCents = 0;
       // How many of those people's rows the second DELETE below leaves on the bill.
       let retainedRowCount = 0;
-      // Rows of departed people whose allocation has to be restated as what
-      // they paid so the sheet still adds up. See the credit block.
+      // Rows of people who left, restated as what they paid so the sheet adds up.
       const retainedRewrites = [];
 
-      // POST /api/flocks/:id/leave takes the same row lock, so nobody can leave between the
-      // read and the COMMIT below.
+      // Leaving takes this lock too, so nobody can leave before the COMMIT.
       const client = await pool.connect();
       let billId;
       let members;
@@ -237,7 +202,6 @@ router.post('/:flockId/create',
           res.status(status).json(payload);
         };
 
-        // Verify membership
         const memberCheck = await client.query(
           "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
           [flockId, userId]
@@ -246,13 +210,8 @@ router.post('/:flockId/create',
           return refuse(403, { error: 'You are not a member of this flock' });
         }
 
-        // Verify payer is a member, and 'member' means ACCEPTED. `paid_by` is
-        // what GET /payment-links resolves into a Venmo, Cash App and Zelle
-        // handle and what every "you owe {payerName}" push names, so a bill
-        // attributed to somebody who declined, or who never answered the
-        // invite, points the whole flock's money at a person with no claim on
-        // it — and they cannot reach the sheet to hand it back, because every
-        // route in this file gates on the same accepted status.
+        // An accepted member: every "you owe" and every payment handle points at the payer, and
+        // nobody else could open the sheet to hand it back.
         const payerCheck = await client.query(
           "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
           [flockId, payerId]
@@ -261,7 +220,6 @@ router.post('/:flockId/create',
           return refuse(400, { error: 'Payer must be a member of the flock' });
         }
 
-        // Lowest user id carries it.
         const membersResult = await client.query(
           `SELECT u.id, u.name FROM flock_members fm
            JOIN users u ON u.id = fm.user_id AND u.is_banned IS NOT TRUE
@@ -277,12 +235,10 @@ router.post('/:flockId/create',
           return refuse(400, { error: 'Payer must be a member of the flock' });
         }
 
-        // On the transaction's own client: asking the pool for a second connection while
-        // holding one can deadlock when many bills are split at once.
+        // On this client: asking the pool for a second connection while holding one can deadlock.
         invisibleToCreator = new Set(await getInvisibleUserIds(userId, client));
 
-        // Get flock name + creator. creator_id is an authorization input for
-        // the existing-bill rules below, which is why it is read in here.
+        // creator_id decides who may change an existing bill.
         const flockResult = await client.query('SELECT name, creator_id FROM flocks WHERE id = $1', [flockId]);
         flockName = flockResult.rows[0]?.name || 'Flock';
         const flockCreatorId = flockResult.rows[0]?.creator_id;
@@ -294,8 +250,7 @@ router.post('/:flockId/create',
           if (customShares.some(s => s === null || typeof s !== 'object' || Array.isArray(s))) {
             return refuse(400, { error: 'Each custom share must be an object with userId and amount' });
           }
-          // Three shares of 33.333333 on a $100.00 bill therefore passed the check (raw
-          // sum 99.999999, within two cents) and then stored as 33.33 three times —
+          // Rounded per share before the sum, or three shares of 33.333333 pass the check and store
           // $99.99.
           parsed = customShares.map(s => ({
             userId: parseInt(s.userId),
@@ -309,8 +264,7 @@ router.post('/:flockId/create',
           if (new Set(parsed.map(s => s.userId)).size !== parsed.length) {
             return refuse(400, { error: 'Each member can appear only once in custom shares' });
           }
-          // Access control: every share must belong to an accepted flock member —
-          // otherwise arbitrary user ids could be assigned debt + pushed notifications.
+          // Or anybody could be given a debt and a push.
           const memberIds = new Set(members.map(m => m.id));
           const invalidShare = parsed.find(s => !Number.isFinite(s.userId) || !memberIds.has(s.userId));
           if (invalidShare) {
@@ -320,8 +274,7 @@ router.post('/:flockId/create',
 
         const plannedShareIds = new Set(useCustomShares ? parsed.map((s) => s.userId) : members.map((m) => m.id));
 
-        // Authorize replacement against the row that actually exists at commit time,
-        // under the lock taken above.
+        // Against the row as it is under the lock.
         const existingBill = await client.query(
           'SELECT id, paid_by, had_payer, quarantined FROM bill_splits WHERE flock_id = $1',
           [flockId]
@@ -344,16 +297,12 @@ router.post('/:flockId/create',
               return refuse(403, { error: 'Only the person who paid can start the bill' });
             }
           } else if (userId !== prevPayer && userId !== flockCreatorId) {
-            // The refusal carries the bill id so the client re-reads the bill instead of
-            // staying on its stale state.
+            // With the bill id, so the client re-reads it.
             return refuse(403, { error: 'Only the person who paid or the flock creator can change this bill', billId: existingBill.rows[0].id, code: 'NOT_PAYER' });
 
           } else if (payerId !== prevPayer && userId !== prevPayer) {
-            // The clause above lets the flock creator correct a bill they did
-            // not pay, which is the point of it: somebody has to be able to fix
-            // a typed total when the payer has gone home. But nothing then
-            // constrained `paidBy`, and `paid_by` is what GET /payment-links
-            // resolves to a Venmo, Cash App and Zelle handle.
+            // The creator can correct a bill they did not pay, but not hand its payments to
+            // somebody else.
             return refuse(403, { error: 'Only the person who paid can hand this bill to someone else' });
           }
           hadRealPayer = prevPayer !== null;
@@ -363,8 +312,7 @@ router.post('/:flockId/create',
             'SELECT user_id, amount, paid_amount, committed, settled, settled_at FROM bill_split_shares WHERE bill_id = $1',
             [existingBill.rows[0].id]
           );
-          // Rewrite the bill around a new payer and those records point at the wrong
-          // person.
+          // Those records would point at the wrong person.
           if (formerPayerId !== null && shareResult.rows.some((row) => row.user_id !== formerPayerId
               && ((row.settled === true && Number(row.amount) > 0) || Number(row.paid_amount) > 0))) {
             return refuse(409, {
@@ -372,8 +320,8 @@ router.post('/:flockId/create',
               code: 'PAYMENTS_RECORDED',
             });
           }
-          // paid_by is ON DELETE SET NULL, so that bill reads payerless, and a payerless
-          // bill takes first-bill rules: any member may post it naming themselves.
+          // paid_by is ON DELETE SET NULL, and a payerless bill would otherwise take anybody's
+          // name.
           if (prevPayer === null && existingBill.rows[0].had_payer === true
               && shareResult.rows.some((row) => (row.settled === true && Number(row.amount) > 0) || Number(row.paid_amount) > 0)) {
             return refuse(409, {
@@ -383,20 +331,14 @@ router.post('/:flockId/create',
           }
           for (const row of shareResult.rows) {
             if (row.committed) existingCommitments.set(row.user_id, true);
-            // The payer's share is auto-settled below as an artifact of having paid the
-            // venue — it is NOT a record that they settled a debt.
+            // The payer's own share is auto-settled below; it is not a payment.
             const payerArtifact = row.user_id === prevPayer && prevPayer !== payerId;
             const rowSettled = row.settled && !payerArtifact;
-            // Nothing on it can be real money either: a payer change is refused once
-            // anyone has paid (PAYMENTS_RECORDED above), so the payer's own row never
-            // carries a payment.
+            // Never real money: a payer change is refused once anybody has paid.
             if (row.user_id === payerId && !plannedShareIds.has(row.user_id)) continue;
-            // A settled flag on a bill with no payer is not a payment: `settled` means "this person
-            // paid the payer back". Carried over from a ghost-commit shell, or from a bill whose
-            // payer deleted their account, it would insert a real share as already paid.
+            // `settled` means "paid the payer back", so with no payer it is not a payment.
             if (prevPayer === null) continue;
-            // What this person has paid, read the way migration 061 defines the two
-            // columns.
+            // As migration 061 defines the two columns.
             const amountCents = Math.round(Number(row.amount) * 100);
             const creditCents = Math.round(Number(row.paid_amount == null ? 0 : row.paid_amount) * 100);
             if (!Number.isFinite(amountCents) || !Number.isFinite(creditCents)) continue;
@@ -404,8 +346,7 @@ router.post('/:flockId/create',
             if (!plannedShareIds.has(row.user_id)) {
               // Counted here for the tallies on the response.
               if ((rowSettled && amountCents > 0) || creditCents > 0) retainedRowCount += 1;
-              // Somebody who has paid and is not on the new split keeps their row,
-              // because that row is the only record that they paid.
+              // That row is the only record that they paid.
               if (paidCents > 0) {
                 retainedPaidCents += paidCents;
                 if (!rowSettled || paidCents !== amountCents) {
@@ -419,8 +360,7 @@ router.post('/:flockId/create',
           }
         }
 
-        // Keeping a settled row for somebody the rewrite dropped is right, because they
-        // paid.
+        // They paid, so the rest is split without it.
         const remainingCents = totalCents - retainedPaidCents;
         if (remainingCents < 0) {
           // More has been paid than the corrected bill is worth.
@@ -429,7 +369,6 @@ router.post('/:flockId/create',
           });
         }
 
-        // Calculate shares
         if (useCustomShares) {
           const sumRefusal = () => (retainedPaidCents > 0
             ? `People who are no longer in this split have already paid $${(retainedPaidCents / 100).toFixed(2)} toward this bill, so custom shares must add up to $${(remainingCents / 100).toFixed(2)}, not $${totalWithTip.toFixed(2)}`
@@ -439,8 +378,7 @@ router.post('/:flockId/create',
           if (Math.abs(remainder) > 2) {
             return refuse(400, { error: sumRefusal() });
           }
-          // Within tolerance: absorb the last one or two cents rather than leaving them
-          // unassigned.
+          // Absorb the last cent or two.
           if (remainder !== 0) {
             let biggest = 0;
             for (let i = 1; i < parsed.length; i++) {
@@ -454,8 +392,7 @@ router.post('/:flockId/create',
 
           shares = parsed.map(s => ({ userId: s.userId, amount: s.cents / 100 }));
         } else {
-          // Cents stay integers end to end and the divide by 100 happens once, at the
-          // edge, which is the only place a rounding decision is made.
+          // Integers until the edge, where the one rounding decision is made.
           const memberCount = members.length;
           const baseCents = Math.floor(remainingCents / memberCount);
           const remainderCents = remainingCents - baseCents * memberCount;
@@ -466,13 +403,9 @@ router.post('/:flockId/create',
           }));
         }
 
-        // had_payer (migration 086) is set here, beside the payer, because
-        // this is the only statement in the app that stores one, and nothing
-        // clears it. paid_by is ON DELETE SET NULL, so once this payer deletes
-        // their account the row reads paid_by NULL exactly like a ghost-commit
-        // shell, and had_payer is what still says that somebody rang this bill
-        // up: GET /:flockId keeps its real figures, the ghost commit refuses
-        // it, and a budget reset (routes/budget.js RESET_SHELL_SQL) leaves it.
+        // had_payer (migration 086) is set only here and never cleared. If the payer deletes their
+        // account it still says somebody paid, so the bill keeps its figures and nothing treats it
+        // as a shell.
         const billResult = await client.query(
           `INSERT INTO bill_splits (flock_id, total_amount, split_type, paid_by, tip_percent, had_payer)
            VALUES ($1, $2, $3, $4, $5, true)
@@ -483,7 +416,6 @@ router.post('/:flockId/create',
         );
         billId = billResult.rows[0].id;
 
-        // Delete existing shares (for re-creation).
         const keepIds = shares.map((s) => s.userId);
         if (formerPayerId !== null) {
           await client.query(
@@ -522,8 +454,7 @@ router.post('/:flockId/create',
           // A payment survives a rewrite for exactly its amount.
           const carriedCents = isPayer ? 0 : (existingPaidCents.get(share.userId) || 0);
           const coveredByCredit = carriedCents > 0 && carriedCents >= newCents;
-          // A $0 share (the designated driver on a custom split) owes nothing, so it is
-          // square from the start.
+          // A $0 share is square from the start.
           const owesNothing = !isPayer && !coveredByCredit && newCents === 0;
           const settledAt = (isPayer || owesNothing) ? new Date() : (coveredByCredit ? (existingSettled.get(share.userId) || null) : null);
           share.settled = isPayer || coveredByCredit || owesNothing; // response mirrors DB truth
@@ -539,8 +470,7 @@ router.post('/:flockId/create',
 
         await client.query('COMMIT');
       } catch (err) {
-        // A throw from ROLLBACK (dead connection, already-aborted
-        // transaction) replaced the real error with a useless one.
+        // A failed ROLLBACK must not hide the error that caused it.
         await client.query('ROLLBACK').catch(() => {});
         throw err;
       } finally {
@@ -563,28 +493,20 @@ router.post('/:flockId/create',
       });
 
       const payer = members.find(m => m.id === payerId);
-      // billTally in the client reads these three beside a `shares` array that has anyone
-      // the viewer blocked removed, so the denominator has to come from here.
+      // The client's `shares` leave out anyone the viewer blocked, so the counts come from here.
       const shareCount = shares.length + retainedRowCount;
       const settledCount = shares.filter((s) => s.settled).length + retainedRowCount;
       const bill = {
         id: billId,
         flockId,
-        // The stored values and not the request's: isFloat accepts the string "90", and these are
-        // what the columns hold and the shares were divided against.
+        // The stored values: isFloat accepts the string "90".
         totalAmount: billTotal,
         tipPercent: tipPct,
         totalWithTip,
-        // See the note where it is derived.
         splitType: effectiveSplit,
-        // Always true on this path, because payerId is req.user.id or a validated member
-        // id, never NULL.
         hasPayer: true,
-        // And never an estimate, for the same reason: this route just stored
-        // a payer. Same shape as GET /:flockId.
         estimate: false,
-        // Nor quarantined: a quarantined bill is refused before anything is
-        // written (migration 089).
+        // Refused before anything is written (migration 089).
         quarantined: false,
         paidBy: { id: payerId, name: payer?.name || 'Unknown' },
         fullySettled: shareCount > 0 && settledCount === shareCount,
@@ -594,8 +516,7 @@ router.post('/:flockId/create',
         createdAt: new Date().toISOString(),
       };
 
-      // The response is the part the caller is waiting on and the part that must not
-      // depend on Firebase being up.
+      // Before the pushes, so it never depends on Firebase.
       res.status(201).json({ bill: billFor(bill, invisibleToCreator) });
 
       const io = req.app.get('io');
@@ -605,16 +526,10 @@ router.post('/:flockId/create',
         console.error('bill_created fan-out failed:', emitErr.message);
       }
 
-      // Push notifications for bill split. try/catch rather than `.catch()` on
-      // the return value: pushIfOffline is not guaranteed to hand back a
-      // promise, and a TypeError here would land in the outer catch — which is
-      // exactly the "committed bill reported as a 500" failure this block was
-      // moved out of the transaction to prevent.
+      // try/catch, because pushIfOffline may not return a promise and a throw here would report a
+      // committed bill as a 500.
       const payerName = payer?.name || 'Someone';
-      // Concurrent fan-out: a 20-member bill was 20 sequential Firebase round
-      // trips holding the request open after the response. allSettled runs them
-      // at once, never rejects (so no post-commit throw reaches the outer catch),
-      // and lets one failed delivery not abort the rest.
+      // All at once; one failed push does not stop the rest.
       await Promise.allSettled(
         shares
           .filter((share) => share.userId !== payerId && !share.settled)
@@ -632,7 +547,6 @@ router.post('/:flockId/create',
   }
 );
 
-// GET /api/billing/:flockId — Get bill split for a flock
 router.get('/:flockId',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
@@ -642,7 +556,6 @@ router.get('/:flockId',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // Verify membership
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]
@@ -676,15 +589,13 @@ router.get('/:flockId',
       // Same block rule as the bill_created fan-out.
       const invisible = new Set(await getInvisibleUserIds(userId));
 
-      // Whose bill is this. With no payer it is either an estimate nobody has paid or a bill whose
-      // payer's account is gone (had_payer), and the card says which.
+      // With no payer it is an estimate, or a bill whose payer's account is gone (had_payer).
       const hasPayer = bill.paid_by !== null && bill.paid_by !== undefined;
       const estimate = !hasPayer && bill.had_payer !== true;
       const visibleRows = sharesResult.rows.filter((s) => !invisible.has(s.user_id));
       const payerShown = { id: bill.paid_by, name: invisible.has(bill.paid_by) ? null : bill.payer_name };
 
-      // A quarantined bill (migration 089; see "Bills from before the budget settled
-      // once" above) goes out as who is on it and nothing more.
+      // Who is on it and nothing more (migration 089).
       if (isQuarantined(bill)) {
         return res.json({
           bill: {
@@ -716,16 +627,13 @@ router.get('/:flockId',
         });
       }
 
-      // A shell's numbers ARE the budget ceiling: ghost-commit writes the
-      // banded ceiling into every share and ceiling * memberCount into the
-      // total. So they are shown exactly when routes/budget.js shows the
-      // ceiling: settled, over the crowd it settled over (shownCeiling).
+      // A shell's figures are the budget ceiling, so they show exactly when routes/budget.js shows
+      // it.
       let published = null;
       if (estimate) {
         published = await shownCeiling((q, p) => pool.query(q, p), flockId);
       }
-      // A ban keeps that account away from people; it does not make its debt a secret
-      // from the person it is owed to.
+      // A ban does not hide its debt from the person it is owed to.
       const bannedHolders = sharesResult.rows.filter((s) => s.holder_banned === true).map((s) => s.user_id);
       let blockedWithViewer = NOBODY;
       if (bannedHolders.length > 0) {
@@ -745,14 +653,12 @@ router.get('/:flockId',
       const figuresOf = (s) => {
         if (estimate) {
           if (published == null) return { amount: null, paidAmount: null, outstanding: null };
-          // No credit on an estimate: only /create writes paid_amount, and a
-          // bill it wrote is not an estimate.
+          // An estimate has no credit: only /create writes paid_amount.
           return { amount: published, paidAmount: 0, outstanding: outstandingOn(published, 0, s.settled) };
         }
         return {
           amount: parseFloat(s.amount),
-          // The credit carried from earlier versions of this bill and what is
-          // still owed after it, see outstandingOn.
+          // Carried from earlier versions of this bill.
           paidAmount: parseFloat(s.paid_amount == null ? 0 : s.paid_amount),
           outstanding: outstandingOn(s.amount, s.paid_amount, s.settled),
         };
@@ -766,17 +672,14 @@ router.get('/:flockId',
           tipPercent: parseFloat(bill.tip_percent),
           totalWithTip: showTotals ? totalWithTip : null,
           splitType: bill.split_type,
-          // Nobody is recorded as having paid. The client must not offer a way
-          // to pay them or a way to mark them paid.
+          // The client must not offer a way to pay nobody.
           hasPayer,
           // False on a bill whose payer deleted their account, which keeps its total and its rows.
           estimate,
-          // See the quarantine branch above; this bill is not one.
           quarantined: false,
           paidBy: payerShown,
-          // Every share, that is, but a banned account's: it can never sign in to settle, so
-          // counting it would keep the bill open for good (memberBoundToBill in routes/flocks.js
-          // leaves it out too). The row stays, as the record of what they owe.
+          // Not a banned account's: it can never sign in to settle, so the bill would stay open for
+          // good. Its row stays.
           fullySettled: settleable.length > 0 && settleable.every((s) => !!s.settled),
           settledCount: settleable.filter((s) => !!s.settled).length,
           shareCount: settleable.length,
@@ -798,7 +701,6 @@ router.get('/:flockId',
   }
 );
 
-// POST /api/billing/:flockId/settle — Mark current user's share as settled
 router.post('/:flockId/settle',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
@@ -808,7 +710,6 @@ router.post('/:flockId/settle',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // Membership, like every other route in this file.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]
@@ -817,7 +718,6 @@ router.post('/:flockId/settle',
         return res.status(403).json({ error: 'You are not a member of this flock' });
       }
 
-      // Find the bill
       const billResult = await pool.query(
         'SELECT id FROM bill_splits WHERE flock_id = $1',
         [flockId]
@@ -827,9 +727,8 @@ router.post('/:flockId/settle',
       }
       const billId = billResult.rows[0].id;
 
-      // IS NOT TRUE, because the column has no NOT NULL: a second tap must not move settled_at
-      // forward or tell the payer again. The flock row is locked first, because /create reads the
-      // shares under that lock and rewrites them from what it read.
+      // IS NOT TRUE, because settled may be NULL. The flock row first, because /create rewrites
+      // shares under it.
       const client = await pool.connect();
       let updateResult;
       try {
@@ -861,14 +760,12 @@ router.post('/:flockId/settle',
         if (existing.rows.length === 0) {
           return res.status(404).json({ error: 'No share found for you on this bill' });
         }
-        // First, so the answer says nothing about the flag it is withholding:
-        // not "already settled", not "nobody to pay".
+        // First, so the answer says nothing about the flag.
         if (isQuarantined(existing.rows[0])) {
           return res.status(409).json(QUARANTINED);
         }
         if (existing.rows[0].paid_by == null) {
-          // The way out of both no-payer states is the same, so the message names it:
-          // somebody posts the bill with a payer on it.
+          // Both no-payer states end the same way: somebody posts the bill with a payer.
           return res.status(409).json({
             error: 'Nobody is recorded as having paid this bill, so there is nothing to settle up. Add the bill again with who paid.',
             reason: 'no_payer',
@@ -877,7 +774,6 @@ router.post('/:flockId/settle',
         return res.json({ settled: true, alreadySettled: true, bill_tally: await billTallyFor(billId) });
       }
 
-      // Emit settled event (per-member fan-out — see emitToFlockMembers).
       let tally = null;
       try { tally = await billTallyFor(billId); } catch (tallyErr) {
         console.error('Settle tally failed:', tallyErr.message);
@@ -885,8 +781,7 @@ router.post('/:flockId/settle',
       const io = req.app.get('io');
       if (io) {
         try {
-          // bill_fully_settled and bill_tally below name nobody and stay unfiltered:
-          // "this bill is closed" and "2 of 3 rows are settled" are facts about the bill.
+          // The two below name nobody, so they are not filtered.
           await emitToFlockMembers(io, flockId, 'share_settled', {
             flockId,
             userId,
@@ -918,16 +813,13 @@ router.post('/:flockId/settle',
             [billId]
           );
           const payerId = payerRow.rows[0]?.paid_by;
-          // (A quarantined bill never gets here: the UPDATE above refuses it.)
           const settledRow = updateResult.rows[0] || {};
           const amount = outstandingOn(settledRow.amount, settledRow.paid_amount, false);
-          // Nobody is told they paid themselves back, and a bill with no
-          // recorded payer has nobody to tell.
+          // Nobody is told they paid themselves back.
           if (payerId && Number(payerId) !== Number(userId)) {
             const flockName = payerRow.rows[0]?.flock_name || 'your plan';
             const money = Number.isFinite(amount) ? ` $${amount.toFixed(2)}` : '';
-            // Flock did not see this money: somebody said they paid. So the message must not say
-            // "You got paid back", or the payer stops checking their own payment app.
+            // Flock did not see this money, so it must not say "You got paid back".
             await pushIfOffline(io, payerId,
               'Marked as paid back',
               `${req.user.name} says they paid you${money} for ${flockName}. Check your payment app.`,
@@ -945,8 +837,7 @@ router.post('/:flockId/settle',
   }
 );
 
-// POST /api/billing/:flockId/unsettle: take back a settlement you reported. Settling is one tap
-// with no confirmation, and a slip would otherwise erase a real debt for good.
+// Settling is one tap with no confirmation, so a slip has to be undoable.
 router.post('/:flockId/unsettle',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
@@ -956,8 +847,7 @@ router.post('/:flockId/unsettle',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // A departure in the same window let a former member take a report back after
-      // leaving.
+      // Under the lock, so somebody leaving cannot take a report back afterwards.
       const client = await pool.connect();
       let updateResult;
       let billId;
@@ -981,8 +871,8 @@ router.post('/:flockId/unsettle',
           await client.query('ROLLBACK');
           return res.status(404).json({ error: 'No bill found for this flock' });
         }
-        // A quarantined bill's flags do not move either way (migration 089),
-        // and the refusal comes before anything that would say what they are.
+        // A quarantined bill's flags never move, and the refusal comes before anything that says
+        // what they are.
         if (isQuarantined(billResult.rows[0])) {
           await client.query('ROLLBACK');
           return res.status(409).json(QUARANTINED);
@@ -1034,36 +924,29 @@ router.post('/:flockId/unsettle',
         return res.json({ settled: false, alreadyUnsettled: true, bill_tally: await billTallyFor(billId) });
       }
 
-      // The tally after the write; see billTallyFor. Post-commit, logged on
-      // failure, and the response still says what is true.
+      // After the commit; a failure is logged.
       let tally = null;
       try { tally = await billTallyFor(billId); } catch (tallyErr) {
         console.error('Unsettle tally failed:', tallyErr.message);
       }
       res.json({ settled: false, ...(tally || {}) });
 
-      // Post-response, like every other notification in this file: the write
-      // has landed and a delivery failure must not answer 500 for it.
       const io = req.app.get('io');
       if (io) {
         try {
-          // Names the person who took the report back, so it is block-filtered
-          // like share_settled.
+          // Names somebody, so it is block-filtered.
           await emitToFlockMembers(io, flockId, 'share_unsettled', {
             flockId,
             userId,
             userName: req.user.name,
           }, await visibleRecipients(flockId, userId));
-          // And the tally, to everyone, naming nobody: the one event a viewer who has
-          // blocked this person still receives, so their header can come back down from
-          // All settled up.
+          // Names nobody, so everybody gets it, and a header can come back down from All settled
+          // up.
           if (tally) await emitToFlockMembers(io, flockId, 'bill_tally', { flockId, ...tally });
         } catch (emitErr) {
           console.error('Unsettle fan-out failed:', emitErr.message);
         }
       }
-
-      // No push, and this is a deliberate gap rather than an oversight.
     } catch (err) {
       console.error('Unsettle error:', err);
       if (!res.headersSent) res.status(500).json({ error: 'Failed to mark the share unpaid' });
@@ -1071,9 +954,8 @@ router.post('/:flockId/unsettle',
   }
 );
 
-// POST /api/billing/:flockId/remind: the payer asks the people who still owe.
 // Once an hour per plan, claimed in push_debounce (migration 050) so a deploy does not reset it,
-// and only after every refusal above has passed, so a refused tap does not use it up.
+// and only once every refusal has passed.
 const BILL_REMINDER_WINDOW_MINUTES = 60;
 const BILL_REMINDER_CLAIM_SQL = `
   INSERT INTO push_debounce (debounce_key, sent_at)
@@ -1111,8 +993,7 @@ router.post('/:flockId/remind',
         return res.status(404).json({ error: 'No bill found for this flock' });
       }
       const bill = billResult.rows[0];
-      // First, as /settle does, so the answer says nothing about the flags it
-      // is withholding.
+      // First, so the answer says nothing about the flags.
       if (isQuarantined(bill)) {
         return res.status(409).json(QUARANTINED);
       }
@@ -1166,15 +1047,13 @@ router.post('/:flockId/remind',
       const payerName = req.user.name || 'The person who paid';
       const ids = owing.rows.map((r) => r.user_id);
 
-      // The toast for anybody with the app open, to their personal room, and
-      // not to a pair with a block between them (the toast names the payer).
+      // Not to a pair with a block between them: it names the payer.
       for (const id of ids) {
         if (!io || invisible.has(id)) continue;
         io.to(`user:${id}`).emit('bill_reminder', { flockId, flockName, fromName: payerName });
       }
 
-      // One person the payer's bill shows: their id too, so the payer's screen names whoever
-      // this picked. A share that bill hides stays a count, as it is there.
+      // A share the payer's bill hides stays a count.
       const named = ids.length === 1 && !invisible.has(ids[0]);
       res.json(named ? { reminded: 1, remindedId: ids[0] } : { reminded: ids.length });
 
@@ -1205,16 +1084,14 @@ router.post('/:flockId/ghost-commit',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // The same row /create holds. Without it the paid_by IS NULL check below is a
-      // check-then-write: /create could finish in between, and this would insert a share on a bill
-      // that now has a payer, which also opens that payer's payment handles to the committer.
+      // The lock /create holds, or it could finish in between and this would add a share to a bill
+      // with a payer, whose handles that opens.
       const client = await pool.connect();
       let estimatedShare;
       try {
         await client.query('BEGIN');
         await client.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [flockId]);
 
-        // Verify membership
         const memberCheck = await client.query(
           "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
           [flockId, userId]
@@ -1224,7 +1101,6 @@ router.post('/:flockId/ghost-commit',
           return res.status(403).json({ error: 'You are not a member of this flock' });
         }
 
-        // Get budget ceiling and member count
         const flockResult = await client.query(
           'SELECT budget_ceiling, budget_locked, status, ghost_mode_enabled FROM flocks WHERE id = $1',
           [flockId]
@@ -1245,11 +1121,8 @@ router.post('/:flockId/ghost-commit',
           await client.query('ROLLBACK');
           return res.status(400).json({ error: 'Ghost mode is not enabled for this flock' });
         }
-        // Settled and banded, not raw and not live. estimatedShare below IS this
-        // number on the wire and it is also WRITTEN into a bill_split_shares row
-        // that GET /api/billing/:flockId serves back later, so a ghost commit
-        // taken while the budget was still open would have persisted a snapshot
-        // of the running minimum and let anyone difference two of them at leisure.
+        // Settled and banded: this is stored in a share and served later, so a live number could be
+        // read back from the difference of two.
         const ceiling = settledCeiling(flockResult.rows[0].budget_locked, flockResult.rows[0].budget_ceiling);
         if (!ceiling) {
           await client.query('ROLLBACK');
@@ -1258,52 +1131,42 @@ router.post('/:flockId/ghost-commit',
           });
         }
 
-        // The crowd every reader of the settled number asks (routes/budget.js settledCrowdHolds),
-        // and only once the budget has settled, so an open budget's departed rows are never counted
-        // into an answer a member can read.
+        // Only once settled, so an open budget never says who left.
         if (!(await settledCrowdHolds((q, p) => client.query(q, p), flockId))) {
           await client.query('ROLLBACK');
           return res.status(400).json({ error: 'Ghost commit opens after at least 3 people have submitted budgets' });
         }
 
-        // Get member count for estimated share
         const memberCountResult = await client.query(
           "SELECT COUNT(*) AS count FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
           [flockId]
         );
         const memberCount = parseInt(memberCountResult.rows[0].count);
-        // bill_splits.total_amount is DECIMAL(8,2): ceiling (up to 10,000) times a large
-        // roster overflowed the column and surfaced as a 500 instead of a placeholder
-        // bill.
+        // The column is DECIMAL(8,2).
         const estimatedTotal = Math.min(Math.round(ceiling * memberCount * 100) / 100, 999999.99);
         estimatedShare = ceiling;
 
-        // Create or find placeholder bill
         let billId;
         const existingBill = await client.query(
           'SELECT id, paid_by, had_payer, quarantined FROM bill_splits WHERE flock_id = $1',
           [flockId]
         );
 
-        // A quarantined bill takes no new commitment (migration 089): even a shell from
-        // then holds figures that are never shown again, and a commitment is one more row
-        // on it.
+        // A quarantined bill takes no new commitment (migration 089).
         if (isQuarantined(existingBill.rows[0])) {
           await client.query('ROLLBACK');
           return res.status(409).json(QUARANTINED);
         }
 
         if (existingBill.rows.length > 0) {
-          // Inserting that share also handed them /payment-links, which
-          // discloses the payer's Venmo, Cash App and Zelle handles.
+          // That share would also open /payment-links, with the payer's handles.
           if (existingBill.rows[0].paid_by !== null || existingBill.rows[0].had_payer === true) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'The bill for this flock is already in, so there is nothing to pre-commit' });
           }
           billId = existingBill.rows[0].id;
         } else {
-          // On conflict, because bill_splits carries UNIQUE(flock_id) and this path takes
-          // no flock row lock the way POST /:flockId/create does.
+          // UNIQUE(flock_id), and another writer may get there first.
           const newBill = await client.query(
             `INSERT INTO bill_splits (flock_id, total_amount, split_type, paid_by, tip_percent)
              VALUES ($1, $2, 'equal', NULL, 0)
@@ -1311,14 +1174,10 @@ router.post('/:flockId/ghost-commit',
              RETURNING id, paid_by, had_payer`,
             [flockId, estimatedTotal]
           );
-          // The row we lost the race to could be a real posted bill, which is the same
-          // state the branch above refuses.
           if (newBill.rows[0].paid_by !== null && newBill.rows[0].paid_by !== undefined) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'The bill for this flock is already in, so there is nothing to pre-commit' });
           }
-          // Or a posted bill whose payer has since deleted their account, the
-          // second state the branch above refuses.
           if (newBill.rows[0].had_payer === true) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'The bill for this flock is already in, so there is nothing to pre-commit' });
@@ -1326,7 +1185,6 @@ router.post('/:flockId/ghost-commit',
           billId = newBill.rows[0].id;
         }
 
-        // Upsert the user's share with committed=true
         await client.query(
           `INSERT INTO bill_split_shares (bill_id, user_id, amount, committed, settled)
            VALUES ($1, $2, $3, true, false)
@@ -1343,8 +1201,7 @@ router.post('/:flockId/ghost-commit',
         client.release();
       }
 
-      // Emit socket event (per-member fan-out — see emitToFlockMembers).
-      // Post-commit, so a fan-out failure must not 500 a committed commitment.
+      // After the commit, so a failure must not be a 500.
       const io = req.app.get('io');
       if (io) {
         try {
@@ -1368,7 +1225,6 @@ router.post('/:flockId/ghost-commit',
   }
 );
 
-// GET /api/billing/:flockId/payment-links — Generate all payment options for settle-up
 router.get('/:flockId/payment-links',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
   async (req, res) => {
@@ -1378,8 +1234,7 @@ router.get('/:flockId/payment-links',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // This shows the payer's Venmo, Cash App and Zelle handles, so it needs the membership test
-      // too: a share row outlives leaving the flock.
+      // A share row outlives leaving, and this shows payment handles.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]
@@ -1388,7 +1243,6 @@ router.get('/:flockId/payment-links',
         return res.status(403).json({ error: 'You are not a member of this flock' });
       }
 
-      // Get the bill
       const billResult = await pool.query(
         `SELECT bs.id, bs.paid_by, bs.flock_id, f.name AS flock_name, bs.quarantined
          FROM bill_splits bs
@@ -1400,14 +1254,12 @@ router.get('/:flockId/payment-links',
         return res.status(404).json({ error: 'No bill found for this flock' });
       }
       const bill = billResult.rows[0];
-      // The link carries the caller's own share, and on a quarantined bill
-      // (migration 089) that row can hold somebody else's budget answer.
+      // On a quarantined bill that share can hold somebody else's budget answer.
       if (isQuarantined(bill)) return res.status(409).json(QUARANTINED);
       if (await refuseIfBlockedPayer(res, userId, bill.paid_by)) return;
       if (noPayerRefusal(res, bill.paid_by)) return;
 
-      // The share and the credit ride alongside so the sheet can say "$70.00 of $100.00,
-      // $30.00 already paid" instead of a bare figure nobody can reconcile.
+      // So the sheet can say "$70.00 of $100.00, $30.00 already paid".
       const shareResult = await pool.query(
         'SELECT amount, settled, paid_amount FROM bill_split_shares WHERE bill_id = $1 AND user_id = $2',
         [bill.id, userId]
@@ -1420,7 +1272,6 @@ router.get('/:flockId/payment-links',
       const paidAmount = shareRow.paid_amount == null ? 0 : parseFloat(shareRow.paid_amount);
       const amount = outstandingOn(shareRow.amount, shareRow.paid_amount, shareRow.settled);
 
-      // Get payer's payment details
       const payerResult = await pool.query(
         'SELECT name, venmo_username, cashapp_cashtag, zelle_identifier FROM users WHERE id = $1',
         [bill.paid_by]
@@ -1434,8 +1285,7 @@ router.get('/:flockId/payment-links',
       const encodedNote = encodeURIComponent(note);
       const methods = [];
 
-      // Handles are free text, so the URLs encode them: `me&amount=500` would otherwise carry a
-      // second amount.
+      // Handles are free text: `me&amount=500` would add a second amount.
       if (payer.venmo_username) {
         const u = payer.venmo_username;
         const uEnc = encodeURIComponent(u);
