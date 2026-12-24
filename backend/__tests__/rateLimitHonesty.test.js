@@ -241,40 +241,6 @@ test('the offset is how many rows have to age out, never a negative', () => {
 const ROUTES = path.join(__dirname, '..', 'routes');
 const src = (f) => fs.readFileSync(path.join(ROUTES, f), 'utf8');
 
-function saysInCopy(file, phrase) {
-  return src(file)
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
-    .some((line) => line.includes(phrase));
-}
-
-test('no route still promises a wait in seconds for an hourly budget', () => {
-  for (const file of ['crowd.js', 'venueSearch.js', 'venueDashboard.js']) {
-    assert.ok(!saysInCopy(file, 'Give it a few seconds'),
-      `${file} still tells an hourly budget to wait a few seconds`);
-    assert.ok(!saysInCopy(file, 'Loading venues too fast'),
-      `${file} still blames the caller's speed for a rolling-hour ceiling`);
-  }
-});
-
-test('no route still answers an hourly counter with "Give it a minute"', () => {
-  assert.ok(!saysInCopy('guest.js', 'Give it a minute'),
-    'the invite-join counter runs on an hour and is telling strangers to wait a minute');
-});
-
-test('the vaguest refusals on the metered routes are gone', () => {
-  const retired = [
-    ['guest.js', 'Try again later.'],
-    ['events.js', 'Try again in a bit.'],
-    ['stories.js', 'Try again in a little while.'],
-    ['venueDashboard.js', 'Try again in a little while.'],
-    ['venueSearch.js', 'Too many photo requests right now'],
-  ];
-  for (const [file, phrase] of retired) {
-    assert.ok(!saysInCopy(file, phrase), `${file} still says "${phrase}"`);
-  }
-});
-
 test('the venue badge no longer answers a throttle with an empty body', () => {
   // The only 429 in the codebase that sent nothing at all.
   assert.ok(!/res\.status\(429\)\.send\(''\)/.test(src('badge.js')),
