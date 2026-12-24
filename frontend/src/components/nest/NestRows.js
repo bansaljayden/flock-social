@@ -1,16 +1,11 @@
-/**
- * Every other open loop on the Nest, one row each. A vote's glyph is the place pin, never a ticked
- * box, which on an open row reads as done; the check is kept for what is settled (Locked in).
- */
+/** A vote's glyph is the place pin, never a ticked box, which reads as done. */
 import React, { useEffect, useRef, useState } from 'react';
 import Icons from '../ui/Icons';
 import { NEST_ROWS_CAP } from '../../lib/nestAsks';
 import { BAND_HEAD, BAND_GAP } from './nestBand';
 
-// A vote row wore the place pin and money rows the plain dollar.
 const ICON = { owe: 'nestEgg', budget: 'nestEgg', vote: 'vote', bring: 'userPlus', invite: 'mail', how: 'star', friends: 'userPlus' };
-// An invite is someone asking you into a plan, so its envelope sits on a blush disc
-// (index.css --accent-blush, the second accent) with the envelope in navy, 9.63:1.
+// The second accent (index.css --accent-blush), with the envelope in navy.
 const INVITE_DISC = { backgroundColor: 'var(--accent-blush)', borderRadius: 'var(--r-pill)', padding: '7px', margin: '-7px' };
 export const NEST_ROW_LEAVE_MS = 220;
 
@@ -36,12 +31,10 @@ function RowLine({ when, venue }) {
 
 export default function NestRows({ rows = [] }) {
   const [expanded, setExpanded] = useState(false);
-  // Rows that just left, still drawn while they fold. Each remembers where
-  // it stood so the list does not jump while it goes.
+  // Still drawn while they fold, each where it stood, so the list does not jump.
   const [leaving, setLeaving] = useState([]);
   const prevRef = useRef(rows);
   const timers = useRef([]);
-  // The row buttons by key, and the key that should take focus once drawn.
   const buttons = useRef(new Map());
   const focusKey = useRef(null);
 
@@ -60,8 +53,7 @@ export default function NestRows({ rows = [] }) {
     timers.current.push(setTimeout(() => {
       setLeaving((l) => l.filter((x) => !goneKeys.has(x.key)));
     }, NEST_ROW_LEAVE_MS + 20));
-    // Keyed on the row keys, not the array: App.js hands a new array on every
-    // render, and only a change in WHICH rows are open is news here.
+    // Not the array: App.js hands a new one on every render.
   }, [keyList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
