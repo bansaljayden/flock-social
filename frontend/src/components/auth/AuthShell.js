@@ -8,8 +8,6 @@ import { KEYBOARD_EASE, KEYBOARD_SHOW_MS } from '../../lib/keyboardMotion';
 import { cameAfterOpening, openingIsOver } from './AuthOpening';
 import './authFrame.css';
 
-/* Auth shell — the shared surface behind Login and Signup. */
-
 export const AUTH = {
   cream: '#f4efe3',      // 16.3:1 on the sheet
   cream2: '#c8c3b2',     // 10.6:1 on the sheet — every secondary line
@@ -20,11 +18,9 @@ export const AUTH = {
   green: '#34d399',      // 9.7:1 on the sheet
 };
 
-/* The backdrop: the launch navy, painted by CSS. It stays an element so the
-   screens' structure (and the hero's stacking above it) is unchanged. */
+/* An element so the hero's stacking above it holds. */
 const AuthBackdrop = () => <div className="auth-bg" aria-hidden="true" />;
 
-/* Eye toggle for password fields. */
 export const PasswordEye = ({ shown, onToggle }) => (
   <button
     type="button"
@@ -33,13 +29,11 @@ export const PasswordEye = ({ shown, onToggle }) => (
     aria-label="Show password"
     aria-pressed={shown}
   >
-    {/* eyeOff || eye: Icons.js is shared surface; if eyeOff is ever dropped
-        the toggle degrades to a static eye rather than a crash. */}
     {((shown && Icons.eyeOff) || Icons.eye)('currentColor', 20)}
   </button>
 );
 
-// Google's official light button mark. Custom button, official artwork.
+// Google's official artwork.
 export const GoogleG = () => (
   <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -49,13 +43,12 @@ export const GoogleG = () => (
   </svg>
 );
 
-/* A labelled rule, not a floating "or". */
 export const AuthRule = ({ label }) => (
   <div className="auth-rule"><span>{label}</span></div>
 );
 
-/* The way in for somebody who has no account and wants none yet. The page is the website's, so the
-   iPhone app opens it in the browser. Somebody on their way into a plan is not sent to start another. */
+/* The page is the website's, so the iPhone app opens it in the browser. Somebody on their way
+   into a plan is not sent to start another. */
 export const StartWithoutAccount = () => {
   const [invited] = useState(() => !!pendingInvite());
   if (invited) return null;
@@ -82,8 +75,8 @@ export const AuthError = ({ children }) => {
     : null;
 };
 
-/* A form's one message: beside the field it is about when it is about one (AuthFieldError), until
-   that field changes, else in the box on top. `onChange` goes on the form. */
+/* Beside the field it is about until that field changes, else in the box on top. `onChange`
+   goes on the form. */
 export const useFormError = () => {
   const [said, setSaid] = useState({ text: '', field: '' });
   const setError = useCallback((text) => setSaid({ text: text || '', field: '' }), []);
@@ -102,13 +95,11 @@ export const AuthFieldError = ({ id, children }) => (
   children ? <p className="auth-field-error" id={id} role="alert">{children}</p> : null
 );
 
-/* The good-news counterpart to AuthError. */
 export const AuthNotice = ({ children }) => (
   children ? <div className="auth-notice" role="status">{children}</div> : null
 );
 
-/* `backend/utils/age.js` is the only authority: it recomputes the age from the stored
-   date on every path, and no client can talk it out of an answer. */
+/* `backend/utils/age.js` is the only authority. */
 export const MIN_AGE = 13;
 
 export const ageFromDob = (value) => {
@@ -122,14 +113,12 @@ export const ageFromDob = (value) => {
   return age;
 };
 
-/* Present, and a date a living person could have been born on. */
 export const dobLooksReal = (value) => {
   const years = ageFromDob(value);
   return years !== null && years >= 0;
 };
 
-/* On a panel whose whole job is "check this date", showing a different date than the
-   field holds is the one failure it cannot have. */
+/* It must show exactly the date the field holds. */
 export const formatDob = (value) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
   if (!m) return String(value || '');
@@ -140,8 +129,8 @@ export const formatDob = (value) => {
   return `${month} ${Number(m[3])}, ${m[1]}`;
 };
 
-/* The last look at a full date that says under 13: the server ends the account it is saved to.
-   `idPrefix` names the date field, `<idPrefix>-dob`. */
+/* The server ends the account an under-13 date is saved to. `idPrefix` names the date field,
+   `<idPrefix>-dob`. */
 export const DobCheck = ({ idPrefix, dob, onChange, onConfirm }) => (
   <div
     className="auth-check"
@@ -167,7 +156,6 @@ export const DobCheck = ({ idPrefix, dob, onChange, onConfirm }) => (
   </div>
 );
 
-/* Guideline 1.2 / EULA consent. */
 export const AuthConsent = () => (
   <p className="auth-legal">
     Creating an account means you agree to the{' '}
@@ -184,8 +172,8 @@ export const passwordChecks = (password) => [
 ];
 export const passwordPasses = (password) => passwordChecks(password).every((c) => c.ok);
 
-/* Every rule from the start, each in its not-yet state, so it is read before it is broken. The
-   state is said by the sr-only text and shown by glyph and colour together. */
+/* Every rule from the start. The state is said by the sr-only text and shown by glyph and
+   colour together. */
 export const PasswordRules = ({ id, password }) => (
   <>
     <p className="sr-only" id={id}>
@@ -212,14 +200,12 @@ export const PasswordRules = ({ id, password }) => (
   </>
 );
 
-/* The link is the smaller, quieter half: it is a way out of the screen, not the thing the
-   screen is for. */
 export const AuthLabelRow = ({ children }) => (
   <div className="auth-label-row">{children}</div>
 );
 
-/* Return on a field with an empty one after it goes to that field, so only a filled form is sent
-   from the keyboard. `ids` are the fields in screen order; one not on screen is passed over. */
+/* So only a filled form is sent from the keyboard. `ids` are the fields in screen order; one
+   not on screen is passed over. */
 export const returnGoesOn = (e, ids) => {
   if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return;
   const at = ids.indexOf(e.target?.id);
@@ -232,9 +218,8 @@ export const returnGoesOn = (e, ids) => {
   next.focus();
 };
 
-/* What stands on the frame (authFrame.css), one stylesheet for every screen. */
-/* .auth-field[type="date"]: an empty required date is :invalid, so its mm/dd/yyyy can be dimmed to
-   the placeholder colour instead of reading as already answered. */
+/* What stands on the frame (authFrame.css). */
+/* An empty required date is :invalid, so its mm/dd/yyyy can be dimmed like a placeholder. */
 const AUTH_CSS = `
 .auth-actions {
   position: sticky;
@@ -448,15 +433,13 @@ const AUTH_CSS = `
 }
 .auth-venue:hover span { text-decoration-color: ${AUTH.cream2}; }
 
-/* The form and the button rise when one screen opens from another. The frame stays put, and a form
-   that takes the opening's place is just there. */
+/* A form that takes the opening's place is just there. */
 @keyframes authRise { from { opacity: 0.01; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .auth-form, .auth-actions > * { animation: authRise 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 .auth-still .auth-form, .auth-still .auth-actions > * { animation: none; }
 `;
 
-/* In a browser the measurement comes from the visual viewport, which is the one number that
-   reflects what is actually covering the page. */
+/* In a browser the visual viewport is what reflects the covered page. */
 const KB_STEP = 80;
 
 const useKeyboardPad = () => {
@@ -487,9 +470,8 @@ const useKeyboardPad = () => {
   return pad;
 };
 
-/* The app's web view never shrinks for the keys (capacitor.config.ts), so there the keyboard's own
-   events are the measure. The tallest height is kept until they go: the suggestions row on top of
-   the keys comes and goes with every letter, and moving the form with it made the row flicker. */
+/* The app's web view never shrinks for the keys, so the keyboard's own events are the measure.
+   The tallest height is kept until they go, or the suggestions row makes the form flicker. */
 const useAppKeys = () => {
   const [keys, setKeys] = useState(0);
   useEffect(() => {
@@ -500,8 +482,7 @@ const useAppKeys = () => {
   return keys;
 };
 
-/* `actions` is the screen's one filled button, drawn in the bar at the bottom
-   (.auth-actions in the notes above AUTH_CSS). */
+/* `actions` is the screen's one filled button, drawn in the bar at the bottom. */
 const AuthShell = ({ hero, children, actions }) => {
   const rootRef = useRef(null);
   const keyboardPad = useKeyboardPad();
@@ -509,7 +490,7 @@ const AuthShell = ({ hero, children, actions }) => {
   const [still] = useState(cameAfterOpening);
   useEffect(() => { openingIsOver(); }, []);
 
-  // A browser scrolls the field being typed in above the keys. The app's web view does not know they are up.
+  // The app's web view does not know the keys are up.
   useEffect(() => {
     const root = rootRef.current;
     if (!appKeys || !root) return undefined;
@@ -532,7 +513,7 @@ const AuthShell = ({ hero, children, actions }) => {
       : { '--kb-pad': `${keyboardPad}px`, '--kb-slack': keyboardPad ? `${KB_STEP}px` : '0px' }}
   >
     <div className="auth-col">
-      {/* The picture is sized to the hero, not to the window. */}
+      {/* Sized to the hero, not to the window. */}
       <header className="auth-hero">
         <AuthBackdrop />
         {hero}
