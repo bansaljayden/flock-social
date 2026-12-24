@@ -1,53 +1,6 @@
-// Run: node --test  (from backend/)
-//
-// ---------------------------------------------------------------------------
-// WHY THIS FILE EXISTS
-// ---------------------------------------------------------------------------
-// services/firebaseService.js was once committed with a regex literal that had
-// literal control bytes inside it, one of which was a raw newline (0x0A). A
-// newline terminates a regex literal, so the file did not parse. Every module
-// that required it — directly or four levels down — failed to load, 28 test
-// files went red at once, and not one of those 28 failures named the file that
-// was actually broken. The signal read as "the suite is falling apart", which
-// is the least actionable shape a failure can take. The same file would have
-// killed the server on boot, and Railway deploys on push with no test gate.
-//
-// So the point of this file is ATTRIBUTION, not cleverness. It answers one
-// question in one line: which file is broken, and where. It runs in about half
-// a second so it is never the thing anyone skips, and
-// every check in it is chosen so that a failure is always a real defect. A
-// check that cries wolf here is worse than no check at all, because the whole
-// value is that you can act on it without reading any other output.
-//
-// ---------------------------------------------------------------------------
-// PARSE vs REQUIRE — how each file is classified
-// ---------------------------------------------------------------------------
-// Parsing (vm.Script over the CommonJS wrapper) compiles a file without
-// running a single statement of it, so it is safe for EVERY file and is the
-// check that would have caught the original bug. It is applied to all of them.
-//
-// Requiring additionally proves a module survives its own top-level code, but
-// it runs that code, so it is opt-OUT rather than opt-in: everything ships
-// under require unless it is on DO_NOT_REQUIRE below with a stated reason.
-// Opt-out is the safer default here — a new file dropped into routes/ or
-// services/ is covered the day it lands instead of waiting for someone to
-// remember to add it to a list.
-//
-// Requiring is measurably safe for the modules that are not excluded: none of
-// them opens a listening socket, none calls process.exit, and the one live
-// handle any of them leaves (config/database.js's `SELECT NOW()` startup probe,
-// config/database.js:72) is already required by the existing suite and settles
-// as connection-refused against an unset DATABASE_URL in milliseconds.
-//
-// ---------------------------------------------------------------------------
-// No new dependency
-// ---------------------------------------------------------------------------
-// eslint (and therefore `no-control-regex`) is not installed in backend/. acorn
-// is present under node_modules, but only as a hoisted transitive of
-// @sentry/node -> import-in-the-middle, so any `npm install` is free to move or
-// drop it — a test that silently stops running is exactly the failure mode this
-// file exists to prevent. Everything below is built on node:vm and node:module.
-// ---------------------------------------------------------------------------
+// Names the file that does not parse or load, so one broken module does not read as many
+// failures elsewhere. Every file is parsed, which runs none of it. Every module is also
+// required unless DO_NOT_REQUIRE says why not.
 
 const test = require('node:test');
 const assert = require('node:assert');
