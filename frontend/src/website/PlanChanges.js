@@ -12,6 +12,12 @@ export default function PlanChanges({ id, eventDate, day: dayIs, places, pick, w
   const [day, setDay] = useState(() => dayOf(nightOf(eventDate)));
   const [clock, setClock] = useState(() => clockOf(eventDate));
   const [place, setPlace] = useState(pick);
+  // Locked in or opened again from the vote while this is open: a save must not undo it.
+  const [pickWas, setPickWas] = useState(pick);
+  if (pickWas !== pick) {
+    setPickWas(pick);
+    setPlace(pick);
+  }
   // 'skip' or 'off' while that one is being asked about.
   const [asking, setAsking] = useState(null);
   const asked = useRef(null);

@@ -33,7 +33,7 @@ const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
 
 const JOIN_NAME_MAX = 18;
 
-// A roster is a list of people, not a directory.
+// The names shown before "Show all".
 const ROSTER_SHOWN = 14;
 
 // The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
@@ -179,6 +179,8 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const placeOf = (flock) => (
   flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
 );
+// The place the host of a plan on the website put it at has their vote, until one is locked in.
+const hostsOwnVote = (flock) => (flock && flock.status === 'planning' && flock.chosenVenue ? { vote: flock.chosenVenue } : {});
 // "Kome, Center Valley, PA": a place as the site's own lists put it into a plan.
 const IN_FULL = /, [A-Z]{2}$/;
 const mapsOf = (place) => {
@@ -418,6 +420,11 @@ export default function GuestInvite() {
   const [brought, setBrought] = useState(() => hostIdentityIn(window.location.hash));
   const hostBandRef = useRef(null);
   const cameAsHost = useRef(false);
+  const [allNames, setAllNames] = useState(false);
+  const firstMoreRef = useRef(null);
+  useEffect(() => {
+    if (allNames && firstMoreRef.current) firstMoreRef.current.focus();
+  }, [allNames]);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, and the date the plan was on then, so the
   // question is put once for each and not once per render or once per refresh.
@@ -654,12 +661,16 @@ export default function GuestInvite() {
     return tied.length === 1 ? `${venues[0].venue_name} has more votes.` : 'Other places have more votes.';
   })();
 
+  // The one place its host started it with on the website, and no other up yet: nothing to vote
+  // between. A plan of the app's says of its pick what the app says.
+  const onePlace = !!data && data.unclaimed === true && !settled && venues.length === 1 && isThePick(venues[0]);
+
   // An answer's line is read off the plan as it is now, so a place locked in later ends its ask to say where.
   const rsvpFeedback = !feedback.answer ? feedback : {
     ...feedback,
     text: feedback.answer !== 'in'
       ? `Answered. ${host || 'They'} can see you can't make it.`
-      : !settled
+      : !settled && !onePlace
         ? "You're in. Now say where."
         : `You're in. ${host || 'They'} can see it.`,
   };
@@ -840,7 +851,10 @@ export default function GuestInvite() {
     if (status) next.status = status;
     if (body.status === 'none') delete next.status;
     // Last week's vote went with last week's answer.
-    if (body.status === 'none' || askedAgain) delete next.vote;
+    if (body.status === 'none' || askedAgain) {
+      delete next.vote;
+      if (body.isHost === true) Object.assign(next, hostsOwnVote(flock));
+    }
     // The server's word is about the date the plan is on now. A guest whose plan was moved a little
     // keeps the time they answered to, and is told the new one.
     if (body.isHost === true || otherWeek || body.status === 'none') {
@@ -1460,6 +1474,7 @@ export default function GuestInvite() {
     if (to !== from) delete next.reconfirmed;
     if (weekly && Math.abs(to - from) >= OTHER_WEEK_MS) {
       delete next.vote;
+      Object.assign(next, hostsOwnVote(plan));
       if (next.status === 'out') delete next.status;
     }
     setGuest(next);
@@ -1664,7 +1679,7 @@ export default function GuestInvite() {
   const showNameField = !guest || editingName;
   // A new name for an answer already given goes with that answer.
   const renaming = editingName && said;
-  const shown = people.slice(0, ROSTER_SHOWN);
+  const shown = allNames ? people : people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
 
   // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
@@ -1736,7 +1751,7 @@ export default function GuestInvite() {
               : flock.chosenVenue
                 // A host can set a venue at creation, before a single vote exists, so an
                 // unconfirmed one is a proposal and is named as one.
-                ? `${flock.chosenVenue}${closed ? '' : aheadOfThePick ? ` for now. ${aheadOfThePick}` : ', if the vote holds'}`
+                ? `${flock.chosenVenue}${closed || onePlace ? '' : aheadOfThePick ? ` for now. ${aheadOfThePick}` : ', if the vote holds'}`
                 : closed
                   ? 'Never settled'
                   : venues.length > 0
@@ -1759,7 +1774,7 @@ export default function GuestInvite() {
             id="gi-change"
             eventDate={eventDate}
             day={dayLabel(eventDate)}
-            places={venues.map((v) => v.venue_name)}
+            places={onePlace ? [] : venues.map((v) => v.venue_name)}
             pick={(settled && (venues.find(isThePick) || {}).venue_name) || ''}
             weekly={!!weekly}
             busy={busy !== null}
@@ -1901,14 +1916,16 @@ export default function GuestInvite() {
             <ul className="gi-who">
               {shown.map((p, i) => {
                 const a = ANSWERS[p.rsvp];
+                const firstMore = allNames && i === ROSTER_SHOWN;
                 return (
-                  <li className={`gi-who-row gi-tone-${a.tone}`} key={`${p.name}-${i}`}>
+                  <li className={`gi-who-row gi-tone-${a.tone}`} key={`${p.name}-${i}`} ref={firstMore ? firstMoreRef : null} tabIndex={firstMore ? -1 : undefined}>
                     <span className="gi-who-mark">
                       {Icons[a.glyph](a.tone === 'yes' ? 'var(--gi-accent)' : 'var(--gi-ink-3)', 14)}
                     </span>
                     <span className="gi-who-name">{p.name}</span>
-                    {/* Somebody who answered the link but has no account. */}
-                    {(p.isHost || p.isGuest) && <span className="gi-who-kind">{p.isHost ? 'Host' : 'Guest'}</span>}
+                    {/* Somebody who answered the link but has no account. With no members beside
+                        them, that is everybody. */}
+                    {(p.isHost || (p.isGuest && !unclaimed)) && <span className="gi-who-kind">{p.isHost ? 'Host' : 'Guest'}</span>}
                     {/* Drawn only while the window is open: outside it the flag is a fact
                         about a night nobody is being asked about, and a plan can carry it
                         for a week afterwards. */}
@@ -1926,8 +1943,8 @@ export default function GuestInvite() {
               })}
             </ul>
             {hidden > 0 && (
-              <p className="gi-sub gi-who-more">
-                and {hidden} more {hidden === 1 ? 'person' : 'people'} on the plan.
+              <p className="gi-who-more">
+                <button type="button" className="gi-btn" onClick={() => setAllNames(true)}>{`Show all ${people.length}`}</button>
               </p>
             )}
           </>
@@ -2036,8 +2053,9 @@ export default function GuestInvite() {
           <h2 id="gi-rsvp-h">{unclaimed ? 'Your answer' : 'Or just answer'}</h2>
           {guestsFull && !answered ? (
             <p className="gi-sub">
-              This plan already has as many guest answers as it can take. Ask{' '}
-              {host || 'whoever sent the link'} to add you in the app instead.
+              {unclaimed
+                ? `This plan already has as many answers as it can take. Message ${host || 'whoever sent the link'} instead.`
+                : `This plan already has as many guest answers as it can take. Ask ${host || 'whoever sent the link'} to add you in the app instead.`}
             </p>
           ) : (
           <>
@@ -2235,10 +2253,12 @@ export default function GuestInvite() {
       )}
 
       {/* ------------------------------------------------------------ venues */}
+      {/* One place is in the Where line already. Whoever is in can put another up beside it. */}
+      {(!onePlace || (!closed && (canVote || canChange))) && (
       <section className="gi-sec" aria-labelledby="gi-vote-h">
-        <h2 id="gi-vote-h">Where should it be?</h2>
+        <h2 id="gi-vote-h">{onePlace ? 'Somewhere else?' : 'Where should it be?'}</h2>
 
-        {venues.length === 0 ? (
+        {!onePlace && (venues.length === 0 ? (
           <p className="gi-sub">
             {closed
               ? 'No places were put up for a vote on this one.'
@@ -2323,18 +2343,8 @@ export default function GuestInvite() {
             <div className="gi-google-mark">
               <GoogleMapsMark />
             </div>
-            {canChange && (settled || toLock) && (
-              <p className="gi-row gi-lock">
-                <button
-                  type="button" className="gi-btn" aria-disabled={busy !== null}
-                  onClick={() => lockIn(settled ? null : toLock.venue_name)}
-                >
-                  {settled ? 'Open the vote again' : `Lock in ${toLock.venue_name}`}
-                </button>
-              </p>
-            )}
           </>
-        )}
+        ))}
 
         {canVote && !inApp && venues.length < VENUES_SENT_MAX && (
           <form className="gi-suggest" onSubmit={suggestPlace} noValidate>
@@ -2356,8 +2366,20 @@ export default function GuestInvite() {
           </form>
         )}
 
+        {canChange && venues.length > 0 && (settled || toLock) && (
+          <p className="gi-row gi-lock">
+            <button
+              type="button" className="gi-btn" aria-disabled={busy !== null}
+              onClick={() => lockIn(settled ? null : toLock.venue_name)}
+            >
+              {settled ? 'Open the vote again' : `Lock in ${toLock.venue_name}`}
+            </button>
+          </p>
+        )}
+
         <Feedback where="vote" feedback={feedback} />
       </section>
+      )}
 
       {again && (
         <section className="gi-sec" aria-labelledby="gi-again-h">

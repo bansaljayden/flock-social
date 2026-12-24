@@ -25,6 +25,16 @@ const KEEP_OLD_PLACE_SQL = `INSERT INTO flock_venue_options (flock_id, venue_nam
    WHERE f.id = $1 AND f.venue_name IS NOT NULL
   ON CONFLICT (flock_id, venue_name) DO NOTHING`;
 
+/** The one place its host put an open plan at has the host's vote. */
+const voteForOwnPlace = (run, flockId) => run(
+  `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
+   SELECT f.id, g.id, f.venue_name
+     FROM flocks f JOIN guest_rsvps g ON g.flock_id = f.id AND g.is_host AND COALESCE(g.is_hidden, false) = false
+    WHERE f.id = $1 AND f.venue_name IS NOT NULL AND f.status = 'planning'
+   ON CONFLICT (flock_id, guest_rsvp_id, venue_name) DO NOTHING`,
+  [flockId]
+);
+
 /** Lock in one of the plan's own places. Resolves to false when it has no place by that name. */
 async function lockPlace(run, flockId, name) {
   const place = (await run(KNOWN_PLACE_SQL, [flockId, name])).rows[0];
@@ -78,6 +88,7 @@ async function moveTime(run, flockId, at) {
 async function toOtherWeek(run, flockId, at) {
   await moveTime(run, flockId, at.toISOString());
   await run('DELETE FROM guest_votes WHERE flock_id = $1', [flockId]);
+  await voteForOwnPlace(run, flockId);
   // The host's own places are what the group votes between every week.
   await run(
     `DELETE FROM flock_venue_options o USING guest_rsvps g
@@ -103,4 +114,4 @@ async function toOtherWeek(run, flockId, at) {
   );
 }
 
-module.exports = { lockPlace, unlockPlace, moveTime, toOtherWeek };
+module.exports = { voteForOwnPlace, lockPlace, unlockPlace, moveTime, toOtherWeek };

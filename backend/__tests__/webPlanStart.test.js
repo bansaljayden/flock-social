@@ -1061,6 +1061,25 @@ test('guests vote on the places, and every place stays when the plan is kept', a
   assert.deepStrictEqual(await stored(plan.flockId), [], 'they go with the account');
 });
 
+test('the one place a host starts with has their vote, this week and the next', async (t) => {
+  process.env.GUEST_VOTES_FULL = 'on';
+  t.after(() => { delete process.env.GUEST_VOTES_FULL; });
+  const plan = await started();
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: VENUE.name, votes: 1 }]);
+  const riley = await guestIn(plan, 'Riley');
+  const other = await call('POST', `/api/guest/${plan.token}/vote`, { body: { guestToken: riley, place: 'Kome' } });
+  assert.strictEqual(other.status, 201, JSON.stringify(other.body));
+  const count = (venues) => Object.fromEntries(venues.map((v) => [v.venue_name, v.votes]));
+  assert.deepStrictEqual(count(other.body.venues), { [VENUE.name]: 1, Kome: 1 }, 'one suggestion is level with it');
+  assert.deepStrictEqual(count((await guestVote(plan, plan.guestToken, 'Kome')).body.venues), { Kome: 2 }, 'and it is theirs to move');
+
+  const weekly = await weeklyPlanLastNight();
+  await guestVote(weekly, await guestIn(weekly, 'Riley'), VENUE.name);
+  assert.deepStrictEqual(await pageVenues(weekly), [{ venue_name: VENUE.name, votes: 2 }]);
+  await sweep.runFlockCompletionSweep();
+  assert.deepStrictEqual(await pageVenues(weekly), [{ venue_name: VENUE.name, votes: 1 }]);
+});
+
 test('a claim that does not go through leaves the places with the guest', async () => {
   const plan = await started({ otherPlaces: [KOME] });
   const before = await stored(plan.flockId);
@@ -1282,10 +1301,12 @@ test('somebody back with no memory in their browser answers on the row they had'
 test('a full weekly plan still takes the people already on it', async () => {
   const plan = await weeklyPlanLastNight();
   await pool.query(
-    "INSERT INTO guest_rsvps (flock_id, name, status) SELECT $1, 'Regular ' || n, 'in' FROM generate_series(1, 49) n",
+    "INSERT INTO guest_rsvps (flock_id, name, status) SELECT $1, 'Regular ' || n, 'in' FROM generate_series(1, 199) n",
     [plan.flockId]
   );
-  assert.strictEqual((await call('GET', `/api/guest/${plan.token}`)).body.guestsFull, true);
+  const full = (await call('GET', `/api/guest/${plan.token}`)).body;
+  assert.strictEqual(full.guestsFull, true);
+  assert.strictEqual(full.people.length, 200, 'and its host sees everybody on it');
   await sweep.runFlockCompletionSweep();
   assert.strictEqual((await call('GET', `/api/guest/${plan.token}`)).body.guestsFull, false);
   assert.strictEqual((await answerAs(plan, 'Regular 7')).status, 201);

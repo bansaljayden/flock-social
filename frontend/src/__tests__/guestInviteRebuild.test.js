@@ -247,13 +247,16 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(container.textContent).toMatch(/5 people are in so far/i);
   });
 
-  test('a long roster is bounded and says so, rather than becoming a directory', async () => {
+  test('a long list of names is cut short, and one tap shows everybody', async () => {
     const many = Array.from({ length: 22 }, (_, i) => ({ name: `Person${i}`, rsvp: 'in', kind: 'member' }));
     const { container } = mount(okWith({ ...PLAN, people: many }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
     expect(container.querySelectorAll('.gi-who-row')).toHaveLength(14);
-    expect(container.textContent).toMatch(/and 8 more people on the plan/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 22' }));
+    expect(container.querySelectorAll('.gi-who-row')).toHaveLength(22);
+    expect(screen.queryByRole('button', { name: /show all/i })).toBeNull();
+    await waitFor(() => expect(document.activeElement.textContent).toContain('Person14'));
   });
 
   // ── 3. no dead ends ─────────────────────────────────────────────────────
