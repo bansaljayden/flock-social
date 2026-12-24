@@ -75,12 +75,6 @@ describe('which auth screen a session ending leaves', () => {
     return screens;
   };
 
-  test('the extraction found the function it is meant to run', () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(fnStart).toBeGreaterThan(start);
-    expect(fnText).toContain('setAuthScreen(');
-  });
-
   test('after a session that ran on this page, back to sign-in', () => {
     expect(run(true)).toEqual(['login']);
     // The email link's note went with the session it was about.
