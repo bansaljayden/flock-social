@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -76,7 +75,6 @@ const openRows = (n) => Array.from({ length: n }, (_, i) => ({
   reason: 'spam',
   created_at: new Date(1700000000000 + i * 60000).toISOString(),
 }));
-
 
 test('unhandled work is one bucket, oldest-first, with a deterministic tiebreak', async () => {
   handlers = pagedHandlers([]);
@@ -161,7 +159,6 @@ test('the response stays backward compatible: reports + counts, additions only',
   assert.strictEqual(typeof res.body.offset, 'number');
 });
 
-
 test('the queue serves content_reports.reason (r.* passthrough, not a projection)', async () => {
   handlers = pagedHandlers(openRows(1));
   const res = await call('GET', '/api/admin/reports');
@@ -183,7 +180,6 @@ test('the audit log serves moderation_actions.reason (ma.* passthrough)', async 
     'GET /api/admin/moderation-actions dropped the reason; the audit log cannot say why an action was taken');
   assert.match(ran(/FROM moderation_actions ma/)[0].sql, /SELECT ma\.\*/);
 });
-
 
 const venueUpdateHandlers = () => [
   [/UPDATE venue_profiles SET/, (params) => ({

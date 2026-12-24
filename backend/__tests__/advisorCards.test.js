@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -517,7 +515,6 @@ test('rule-engine days are refused, never dressed as the venue forecast', async 
   }
 });
 
-
 const advisorPhrasing = require('../services/advisorPhrasing');
 
 test('a peak a serving switch made from the venue\'s pattern says so, on the fact and in the template', async () => {
@@ -666,7 +663,6 @@ test('with both switches off every answer builder\'s sources keep exactly their 
   assert.ok(advice);
   for (const s of advice.sources) assert.deepStrictEqual(Object.keys(s).sort(), ['asOf', 'id', 'source']);
 });
-
 
 test('a flat curve says no day stands out, and the agreement line is not computed at all', async () => {
   // Every day and hour the same baseline: there is no strongest day here.

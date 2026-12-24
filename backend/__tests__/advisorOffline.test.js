@@ -1,5 +1,3 @@
-// Run: node --test __tests__/advisorOffline.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');

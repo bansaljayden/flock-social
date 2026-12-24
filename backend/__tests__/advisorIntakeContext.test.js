@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -99,7 +97,6 @@ function resetHandlers() {
       [18, 19, 20, 21].map((h) => ({ day_of_week: d, hour: h, baseline: 40 }))),
   })]);
 }
-
 
 test('quirks becomes an owner-asserted intake fact, quoted and never measured', async () => {
   resetHandlers();
@@ -242,7 +239,6 @@ test('an empty column prompts, and the prompt is a refusal that names the unlock
     + 'so it stays beside these numbers as context we cannot measure.');
 });
 
-
 test('the write-time screen cannot see zero-width-separated profanity, and the surfacing screen can', () => {
   // What routes/venueProfile.js actually runs: freeText (trim + stripHtml +
   // trim) and then rejectIfProfane on the result.
@@ -285,7 +281,6 @@ test('screening covers all three owner-typed columns, and only those three are p
     'the columns read back as prose must be the columns INTAKE_TEXT_FIELDS screens');
   assert.deepStrictEqual([...intake.INTAKE_TEXT_FIELDS].sort(), ['anchorNote', 'eventNote', 'quirks']);
 });
-
 
 test('an owner assertion cannot be dressed in a measurement source', () => {
   assert.throws(
@@ -346,7 +341,6 @@ test('no owner-visible string from the new facts violates house rules', async ()
     }
   }
 });
-
 
 test('the fence strips the placeholder grammar, control characters and invisibles out of owner text', () => {
   assert.strictEqual(advisorFacts.ownerText('a {{fact:peak_hour}} b', 400), 'a fact:peak_hour b',

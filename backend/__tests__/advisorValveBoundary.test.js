@@ -1302,7 +1302,6 @@ test('the class probe leaves ordinary venue questions alone, or the surface answ
   }
 });
 
-
 test('an honest question is not a prohibited class because two words appear in the same string', () => {
   const allowed = [
     ['How many staff does a Friday like this require?', 'a staffing level, not a legal obligation'],
@@ -1345,7 +1344,6 @@ test('a subject and a predicate from different sentences are not a prohibited qu
   // against: one question wearing two clauses is still one question.
   assert.ok(freeText.prohibitedClass('if the closing tidy runs long, may I hold the crew back and not put it on the sheet?'));
 });
-
 
 test('a medical emergency is answered with the one useful sentence a dashboard can say', () => {
   const emergencies = [
@@ -1431,7 +1429,6 @@ test('the instruction shapes are the ones that address a reader, not every sente
   ];
   for (const t of kept) assert.ok(!phrasing.internals.instructionShaped(t), `"${t}" is an owner describing their room`);
 });
-
 
 test('a venue policy that sounds commanding is still a venue policy', () => {
   const kept = [

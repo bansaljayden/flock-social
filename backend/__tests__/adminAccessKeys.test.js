@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -174,7 +173,6 @@ test.before(async () => {
 
 test.after(() => db.stop(server));
 
-
 test('135 is the one file with its number, and ASCII only for the replay suite', () => {
   const dir = path.join(BACKEND, 'migrations');
   assert.deepStrictEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.sql') && f.startsWith('135_')), ['135_admin_access_keys.sql']);
@@ -302,7 +300,6 @@ test('135 replays over a populated database and moves nothing', async () => {
   assert.deepStrictEqual((await pool.query('SELECT * FROM admin_access_keys ORDER BY id')).rows, before);
   assert.deepStrictEqual((await pool.query('SELECT * FROM admin_key_uses ORDER BY id')).rows, usesBefore);
 });
-
 
 test('a fresh session mints a key: shown once, stored as its hash, 90 days by default', async () => {
   const owner = await insertUser({ role: 'admin' });
@@ -490,7 +487,6 @@ test('the key list puts every live key before every ended one, keys their accoun
   }
 });
 
-
 test('a key acts as the admin who minted it, and every use is logged with its status', async () => {
   const owner = await insertUser({ role: 'admin', name: 'Owner Admin' });
   const k = await mint(owner);
@@ -562,7 +558,6 @@ test('a key nobody minted is refused and writes no row; a well-formed key with o
   }
   assert.strictEqual(Number((await pool.query('SELECT COUNT(*) AS n FROM admin_key_uses')).rows[0].n), before);
 });
-
 
 async function endedBy(change, expectError) {
   const owner = await insertUser({ role: 'admin' });
@@ -666,7 +661,6 @@ test('a key minted after sign out everywhere works: only keys from before it end
   assert.strictEqual((await call('GET', '/api/admin/whoami', { bearer: old.key })).status, 401);
   assert.strictEqual((await call('GET', '/api/admin/whoami', { bearer: now.key })).status, 200);
 });
-
 
 const AUTH_FNS = () => new Set([auth.authenticate, auth.authenticateAllowBanned, auth.authenticateAllowExpired]);
 
@@ -834,7 +828,6 @@ test('an odd spelling of an admin path is judged as Express routes it, or refuse
   }
   assert.ok(isKeyRefusal(await call('GET', '/api/admin/nothing-here', { bearer: k.key })), 'an unknown admin path let a key through');
 });
-
 
 const isPendingRefusal = (res) => res.status === 403 && res.body && res.body.adminKeyPending === true
   && /awaiting approval/.test(res.body.error);
@@ -1023,7 +1016,6 @@ test('the page\'s button gets past server.js\'s own cors: the self-posting exemp
   }
 });
 
-
 test('the approval email names the key, its expiry, where and when it was asked for, and carries both links', async () => {
   const owner = await insertUser({ role: 'admin', name: 'Owner Admin' });
   const k = await mintPending(owner, { name: 'Laptop tools', days: 60 });
@@ -1101,7 +1093,6 @@ test('every key event is emailed: a fresh mint, an approval, and each way of rev
   assert.deepStrictEqual(mails, []);
 });
 
-
 test('the list is metadata and recent uses, for a session only, and never the key or its hash', async () => {
   const owner = await insertUser({ role: 'admin' });
   const k = await mint(owner, { name: 'Listed' });
@@ -1164,7 +1155,6 @@ test('a session revokes any key, a second revoke says so, and an unknown id is 4
   assert.strictEqual((await call('DELETE', '/api/admin/keys/2147483647', { bearer: s })).status, 404);
   assert.strictEqual((await call('DELETE', '/api/admin/keys/99999999999', { bearer: s })).status, 404);
 });
-
 
 test('tools/flock-admin/admin.mjs does its work through the real routes with a real key', async () => {
   const { pathToFileURL } = require('node:url');

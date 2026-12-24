@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -110,7 +109,6 @@ const resolveAndAudit = [
   [/INSERT INTO moderation_actions/, () => ({ rows: [{ id: 1 }], rowCount: 1 })],
 ];
 
-
 test('every reportable content type has an excerpt expression', () => {
   for (const type of VALID_CONTENT_TYPES) {
     assert.ok(
@@ -198,7 +196,6 @@ test('the excerpt and the full text come from ONE definition', () => {
     'the detail endpoint no longer builds its text from CONTENT_TEXT_SQL'
   );
 });
-
 
 // The fake dispatches on the RAW sql (newlines and all), so the matcher spans
 // lines rather than assuming the collapsed form the log keeps.
@@ -299,7 +296,6 @@ test('a profile report with no reported user, and an unknown report, are 404 wit
   assert.match(res.body.error, /Report not found/);
 });
 
-
 // Every route the router actually exposes, discovered rather than listed, so a
 // route added tomorrow is swept without anyone remembering to add it here.
 function routeTable() {
@@ -359,7 +355,6 @@ test('a request that reached the router with no user at all is refused, not cras
   assert.deepStrictEqual(log, []);
 });
 
-
 test('every id parameter is settled before the query, for every route that takes one', async () => {
   // users.id, content_reports.id and venue_profiles.id are all int4.
   const OUT_OF_RANGE = '99999999999';
@@ -400,7 +395,6 @@ test('serialId is what settles them — not a second, drifting copy of the rule'
   );
   assert.ok(!/parseInt\(req\.params\./.test(ADMIN_SRC), 'a raw parseInt on a route parameter bypasses the int4 ceiling');
 });
-
 
 const PROTO_KEYS = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable'];
 
@@ -455,7 +449,6 @@ test('all three maps are read with hasOwnProperty, and none of them is a bare lo
   }
 });
 
-
 test('every admin list query carries a LIMIT', async () => {
   // One row, not none: the analytics route reads .rows[0] off its aggregates.
   handlers = [[/.*/, () => ({ rows: [{}], rowCount: 1 })]];
@@ -488,7 +481,6 @@ test('the blocked-accounts list is bounded too, and says when it was cut', async
   assert.match(MODERATION_SRC, /BLOCK_LIST_LIMIT/, 'the ceiling is no longer a named constant');
   assert.match(MODERATION_SRC, /truncated/, 'a list silently showing 500 of 900 is worse than one that says so');
 });
-
 
 test('the audit log can only be read by an admin, and it is the whole router that says so', async () => {
   // Covered mechanically by the sweep in PART 3; asserted here by name because
@@ -617,7 +609,6 @@ test('a request with no parseable body is a 400, not a 500', async () => {
   }
 });
 
-
 const banHandlers = (targetRole, targetExists = true) => [
   reportLookup(reportRow('profile', { content_id: null, reported_user_id: 3 })),
   [/UPDATE users SET is_banned = true/, (_p, sql) => ({
@@ -708,7 +699,6 @@ test('hiding a moderator\'s own content IS allowed, deliberately', async () => {
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(res.body.action, 'content_hidden');
 });
-
 
 test('un-banning an account that is not banned is refused, so one ban cannot be reversed twice', async () => {
   // The recovery direction stays open for an account that IS banned; only the no-op is

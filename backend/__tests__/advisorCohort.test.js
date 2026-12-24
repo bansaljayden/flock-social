@@ -1,5 +1,3 @@
-// Run: node --test __tests__/advisorCohort.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -599,7 +597,6 @@ test('a reading counts only for its author, while they are the verified, unbanne
   assert.match(own.sql, /ou\.is_banned IS NOT TRUE/);
   assert.strictEqual(own.params[4], ASKING_OWNER);
 });
-
 
 async function publishesFor(own, peers) {
   scriptCohort({ night: { ...NIGHT, reading: own }, peers });

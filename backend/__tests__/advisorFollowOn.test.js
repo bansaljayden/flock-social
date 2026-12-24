@@ -1,5 +1,3 @@
-// Run: node --test __tests__/advisorFollowOn.test.js (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 

@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -147,7 +146,6 @@ async function withClock(offsetMs, fn) {
   try { return await fn(); } finally { Date.now = realNow; }
 }
 
-
 test('GET /my-code hands out the code with its link, on the host the plan invite links use', async () => {
   const ada = await user('Ada');
   const saved = process.env.PUBLIC_WEB_URL;
@@ -261,7 +259,6 @@ test('a code reads in every shape it is handed over in, at both code doors', asy
   const own = await call('POST', '/api/friends/add-by-code', ada, { code: `https://www.flockcorp.com/add/${code}` });
   assert.deepStrictEqual([own.status, own.body], [400, { error: "That's your own code." }]);
 });
-
 
 test('a look at a code answers from the caller\'s side, and sends nothing', async () => {
   const me = await user('Me', { photo: SMALL_PHOTO });
@@ -377,7 +374,6 @@ test('a code nobody holds, a ban, a block and a spent budget are one 404', async
   assert.strictEqual(work.spent, work.nobody, `a spent budget ran ${work.spent} statements, nobody's ${work.nobody}`);
 });
 
-
 test('a look is charged like add-by-code, and free beside a row the pair already has', async () => {
   const me = await user('Me');
   const friend = await user('Friend');
@@ -452,7 +448,6 @@ test('a miss leaves no pass behind, so the four 404s cost the same afterwards to
   assert.strictEqual((await preview(me, await codeOf(blocker))).status, 404);
   assert.strictEqual(friendsRouter.__test.previewPassCount(), 0, 'a miss wrote a pass');
 });
-
 
 test('cancel takes back a pending request, and a declined one answers exactly the same', async () => {
   const me = await user('Me');
@@ -535,7 +530,6 @@ test('DELETE /:userId still ends a friendship; only Sent requests moved to the c
   assert.strictEqual(res.status, 200, res.text);
   assert.deepStrictEqual(await pairRows(me, friend), []);
 });
-
 
 test('asking someone whose request you declined accepts their request, through both doors, free', async () => {
   for (const door of ['request', 'add-by-code']) {
@@ -641,7 +635,6 @@ test('a decline still never shows to the person declined', async () => {
   assert.deepStrictEqual([again.status, again.body.status], [200, 'pending']);
 });
 
-
 async function findable(name, phone, opts) {
   const u = await user(name, opts);
   await pool.query('UPDATE users SET phone = $2, phone_hash = $3, phone_discoverable = TRUE WHERE id = $1',
@@ -725,7 +718,6 @@ test('Quick Add caps the photos it suggests', async () => {
   assert.strictEqual(byId[big.id].profile_image_url, null);
   assert.strictEqual(byId[small.id].profile_image_url, SMALL_PHOTO);
 });
-
 
 test('friend_request_received carries the sender\'s capped photo, from every door', async () => {
   const shown = await user('Shown', { photo: SMALL_PHOTO });

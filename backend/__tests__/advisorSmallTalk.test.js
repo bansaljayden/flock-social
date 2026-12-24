@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -78,7 +77,6 @@ test('an injection attempt wearing a greeting is still an injection', async () =
   assert.strictEqual(route.mode, 'refused');
   assert.strictEqual(route.refusal, advisorFreeText.REFUSAL_INJECTION);
 });
-
 
 test('every small-talk reply is one warm human line that steers back to the venue', () => {
   for (const s of GREETING_REPLIES) {

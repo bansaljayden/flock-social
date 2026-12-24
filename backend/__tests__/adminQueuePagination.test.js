@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -61,7 +60,6 @@ const CONSOLE_SRC = fs.readFileSync(
 );
 const ADMIN_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
 
-
 test('unhandled work sorts oldest-first, handled work newest-first, ids break ties', async () => {
   handlers = queueHandlers([]);
   const res = await call('/api/admin/reports');
@@ -94,7 +92,6 @@ test('the status filter still rides as a bound parameter beside the pagination',
   assert.deepStrictEqual(q.params, ['open'], 'limit and offset must never join the bound params — they are validated literals');
   assert.match(q.sql, /LIMIT 51 OFFSET 0/);
 });
-
 
 test('the default ask is LIMIT default+1 OFFSET 0, and the response names its window', async () => {
   handlers = queueHandlers(nRows(3));
@@ -159,7 +156,6 @@ test('the interpolated values can only come from pageParam, and the raw request 
   assert.ok(!/\$\{req\.query/.test(ADMIN_SRC), 'a request value is interpolated into SQL somewhere in routes/admin.js');
 });
 
-
 test('a full window plus one is hasMore:true, and the extra row is sliced off, not served', async () => {
   handlers = queueHandlers(nRows(QUEUE_LIMIT_DEFAULT + 1));
   const res = await call('/api/admin/reports');
@@ -175,7 +171,6 @@ test('an exactly-full window is hasMore:false — the flag cannot be a length gu
   assert.strictEqual(res.body.hasMore, false);
   assert.strictEqual(res.body.reports.length, QUEUE_LIMIT_DEFAULT);
 });
-
 
 test('the console pages with limit=, and its window ceiling fits the server\'s', () => {
   assert.match(CONSOLE_SRC, /\/api\/admin\/reports\?limit=\$\{limit\}/,

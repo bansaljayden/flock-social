@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
@@ -366,7 +364,6 @@ test('both payloads name every placeholder id the block carries, once, after the
   assert.ok(!/PLACEHOLDER IDS/.test(require('../services/advisorFreeText').buildAdvicePayload('how do I fill Tuesdays', [], [])), 'no line for an empty block');
 });
 
-
 const WEEK_BLOCK = () => ({
   intent: 'week_ahead',
   facts: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, i) => ({
@@ -507,7 +504,6 @@ test('a single fact is the answer, with its hedge left to the sources line', () 
   assert.strictEqual(out.text, 'Projected peak tonight is 9 PM.');
 });
 
-
 test('an answer that ran out of room is not an answer: MAX_TOKENS is discarded, not served half written', async () => {
   resetAll({ flag: true });
   allowGlobalSpend();
@@ -607,7 +603,6 @@ test('substitution never stutters: the noun the model wrote and the noun the val
   assert.strictEqual(dedupeAdjacentWords('drawn from 6 days days'), 'drawn from 6 days');
   assert.strictEqual(dedupeAdjacentWords('nothing to change here'), 'nothing to change here');
 });
-
 
 test('with ADVISOR_PHRASING_ENABLED=false the template twin serves and the model is never called', async () => {
   resetAll(); // flag explicitly off

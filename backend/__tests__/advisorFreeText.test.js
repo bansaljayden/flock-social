@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
@@ -330,7 +328,6 @@ test('a router reply wrapped in a code fence still parses, because that is a for
     { mode: 'advice', intentId: 'quiet_nights' }
   );
 });
-
 
 test('a greeting answers as mode small_talk with no sources, no intent and no model call', async () => {
   resetAll();
