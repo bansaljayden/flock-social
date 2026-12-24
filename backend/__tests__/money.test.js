@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'money-test-secret';
 
@@ -12,28 +13,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).slice(0, 120)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: sql.trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 // Auth + push are stubbed BEFORE the routers are required, because the routers
 // destructure both at module load.
@@ -59,38 +39,15 @@ app.use('/api/venue-profile', venueProfileRouter);
 app.use('/api/revenuecat', revenuecatRouter);
 app.get('/gated', (req, _res, next) => { req.user = CURRENT_USER; next(); }, requireVenueTier('premium'), (_req, res) => res.json({ ok: true }));
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
+const { call } = api;
 
 test.beforeEach(() => { handlers = []; log = []; CURRENT_USER = { id: 1, name: 'Ava', role: 'user' }; });
-
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
 
 const isMember = () => ({ rows: [{ id: 9 }] });
 const noMember = () => ({ rows: [] });
 const inserts = (table) => log.filter((q) => q.sql.startsWith(`INSERT INTO ${table}`));
 const deletes = (table) => log.filter((q) => q.sql.startsWith(`DELETE FROM ${table}`));
-
 
 // The hard invariant: the client sees { ceiling, submissionCount, isReady, skipCount }
 // and nothing else.
@@ -284,7 +241,6 @@ test('an already locked budget is a 409 on both submit and lock', async () => {
   assert.strictEqual(submit.body.error, 'Budget has been locked');
   assert.strictEqual(lock.body.error, 'Budget has been locked');
 });
-
 
 function scriptBillCreate({ existingBill, existingShares, members, creatorId = 1 }) {
   handlers = [
@@ -1128,11 +1084,10 @@ test('ghost commit stays below the anonymity threshold and inside DECIMAL(8,2)',
   assert.ok(inserts('bill_splits')[0].params[1] <= 999999.99);
 });
 
-
 const RC_SECRET = 'rc-shared-secret-value';
 
 async function rcPost(headers, body) {
-  const res = await fetch(base + '/api/revenuecat/webhook', {
+  const res = await fetch(api.base + '/api/revenuecat/webhook', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
@@ -1216,7 +1171,6 @@ test('the dormant paywall is env-only: no request can turn it on', async () => {
   assert.strictEqual(ent.paywallEnabled(), true);
   delete process.env.PAYWALL_ENABLED;
 });
-
 
 test('a venue cannot promote itself by sending a tier', async () => {
   handlers = [[/UPDATE venue_profiles SET/, () => ({ rows: [{ id: 3, tier: 'free' }] })]];
