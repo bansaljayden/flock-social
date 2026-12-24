@@ -10,8 +10,6 @@ export const OWN_PRESS = [
   '.glass-btn',
   '.fab-press',
   '.nest-stretch',
-  '.shimmer-btn',
-  '.shimmer-btn-light',
   '.auth-eye',
   '.auth-primary',
   '.auth-provider',

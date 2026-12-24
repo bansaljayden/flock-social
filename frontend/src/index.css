@@ -618,21 +618,6 @@ code {
   display: none;
 }
 
-/* Shimmer removed (2026-07 redesign) - plain tactile buttons. */
-.shimmer-btn {
-  position: relative;
-  overflow: hidden;
-}
-
-.shimmer-btn:hover {
-  filter: brightness(1.05);
-}
-
-.shimmer-btn:active {
-  transform: translateY(1px) scale(0.98);
-  box-shadow: 0 1px 2px rgba(30,41,59,0.05);
-}
-
 @keyframes nestLockFade {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -820,27 +805,6 @@ code {
 
 /* The press every other button gets, and the tap highlight, live in the PRESS
    block at the end of this file. */
-
-.shimmer-btn, .shimmer-btn-light {
-  transition: transform 0.2s var(--ease-out),
-              filter 0.15s ease;
-}
-
-.shimmer-btn-light:hover {
-  filter: brightness(1.04);
-}
-
-.shimmer-btn-light:active {
-  transform: translateY(1px) scale(0.98);
-  box-shadow: 0 1px 2px rgba(30,41,59,0.05);
-}
-
-/* (stacked flock-card rules removed 2026-07 — flat list now) */
-
-/* Shimmer text removed (2026-07 redesign) - plain solid text */
-.shimmer-text {
-  color: inherit;
-}
 
 /* A bare <input type="range"> paints the platform's default 4px track and mini thumb,
    which reads as unstyled next to the glass buttons under it. */
@@ -1030,7 +994,7 @@ html.flock-app [role="button"] {
 }
 
 /* fill, the default for a button nothing has classified yet. */
-:where(button, [role="button"]):where(:active:not(:disabled):not([aria-disabled="true"]):not(.glass-btn, .fab-press, .nest-stretch, .shimmer-btn, .shimmer-btn-light, .auth-eye, .auth-primary, .auth-provider, .auth-secondary, .chat-card-tappable, .chat-venue-action, .cs-row, .cs-menu-item, .cs-tile, .es-btn, .es-call, [data-press="none"])) {
+:where(button, [role="button"]):where(:active:not(:disabled):not([aria-disabled="true"]):not(.glass-btn, .fab-press, .nest-stretch, .auth-eye, .auth-primary, .auth-provider, .auth-secondary, .chat-card-tappable, .chat-venue-action, .cs-row, .cs-menu-item, .cs-tile, .es-btn, .es-call, [data-press="none"])) {
   transform: scale(var(--press-scale));
   opacity: var(--press-fill-opacity);
   transition-duration: var(--press-in) !important;
@@ -1059,5 +1023,4 @@ html.flock-app [role="button"] {
 @media (prefers-reduced-motion: reduce) {
   [data-nest-plan]:has(.nest-stretch:active) { transform: none; }
   .fab-press:active { transform: none !important; }
-  .shimmer-btn:active, .shimmer-btn-light:active { transform: none; }
 }
