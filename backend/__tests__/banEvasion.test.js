@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -242,7 +241,6 @@ const call = (method, path, token, body) => jsonRequest(method, base + path, bod
 const ranSql = (fragment) => sql.some((s) => s.includes(fragment));
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
 
-
 test('deleting a BANNED account leaves a tombstone; deleting a clean account leaves nothing', async () => {
   // The evasion: banned, delete (allowed, and it must stay allowed), sign up again five
   // minutes later on the same email and get a clean row.
@@ -401,7 +399,6 @@ test('rejectIfBannedIdentity is the one-liner routes/auth.js calls, and it says 
   const clean = { status() { return this; }, json() { return this; } };
   assert.strictEqual(await rejectIfBannedIdentity(clean, { email: 'nobody@example.com' }), false);
 });
-
 
 test('a stolen token alone can no longer destroy a password account', async () => {
   const res = await call('DELETE', '/api/users/me', tokenFor(1));
@@ -586,7 +583,6 @@ test('DELETE with no body at all is a clean 401, not a 500', async () => {
   assert.strictEqual(res.status, 401);
   assert.strictEqual(res.body.reauthRequired, 'password');
 });
-
 
 test('the phone field is validated the way signup validates it', async () => {
   // It had no validation at all: any string went straight into the column that
