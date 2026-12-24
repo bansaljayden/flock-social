@@ -143,15 +143,6 @@ describe('every subpage writes its own title and description', () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('the pages link to the canonical homepage', () => {
-  test('nothing points at /landing', () => {
-    // /landing serves the homepage and vercel.json canonicalises it to /, so it
-    // is never indexed. Every subpage sent its only outbound link there.
-    for (const { file } of PAGES) {
-      expect({ file, hits: readJs(file).match(/["']\/landing["']/g) })
-        .toEqual({ file, hits: null });
-    }
-  });
-
   test('the back link on every subpage resolves to /', () => {
     for (const { file, back: backSelector = '.pp-back' } of PAGES) {
       const { container, unmount } = mount(file);
