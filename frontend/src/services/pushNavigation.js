@@ -326,10 +326,6 @@ function openFromNotification(intent) {
   emit(intent);
 }
 
-export function handleNotificationData(data) {
-  emit(intentFromData(data));
-}
-
 export function handleDeepLinkUrl(url) {
   emit(intentFromUrl(url));
 }

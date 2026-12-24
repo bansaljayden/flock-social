@@ -112,7 +112,7 @@ describe('an alarm names its recipient, and only that account may open it', () =
     window.Capacitor = NATIVE();
     const firebase = require('../services/firebase');
     await flush();
-    firebase.routeNotification(ALARM);
+    nav.emitPushNavigation(nav.intentFromData(ALARM));
     expect(nav.peekPendingNavigation()).toMatchObject({ screen: 'safety' });
     firebase.forgetDeliveredNotifications();
     await flush();
