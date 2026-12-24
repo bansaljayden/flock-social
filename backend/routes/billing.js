@@ -32,7 +32,7 @@ async function billTallyFor(billId) {
 }
 const { getInvisibleUserIds, isBlockedBetween } = require('../utils/blocks');
 // routes/budget.js owns the thresholds.
-const { settledCeiling, settledCrowdHolds, shownCeiling } = require('./budget');
+const { settledCeiling, settledCrowdHolds, shownCeiling, refuseNonMember } = require('./budget');
 // Shape before content — see validators/shape.js.
 const { INT4_MAX, scalarOnly, rejectInvalid } = require('../validators/shape');
 
@@ -553,13 +553,7 @@ router.get('/:flockId',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const billResult = await pool.query(
         `SELECT bs.*, u.name AS payer_name
@@ -707,13 +701,7 @@ router.post('/:flockId/settle',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const billResult = await pool.query(
         'SELECT id FROM bill_splits WHERE flock_id = $1',
@@ -971,13 +959,7 @@ router.post('/:flockId/remind',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const billResult = await pool.query(
         `SELECT bs.id, bs.paid_by, bs.quarantined, f.name AS flock_name
@@ -1232,13 +1214,7 @@ router.get('/:flockId/payment-links',
       const userId = req.user.id;
 
       // A share row outlives leaving, and this shows payment handles.
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
+      if (await refuseNonMember(res, flockId, userId)) return;
 
       const billResult = await pool.query(
         `SELECT bs.id, bs.paid_by, bs.flock_id, f.name AS flock_name, bs.quarantined
