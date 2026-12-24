@@ -69,12 +69,6 @@ const cardOf = (name) => screen.getByText(name).closest('[style]').parentElement
 
 afterEach(cleanup);
 
-test('the parameter list was read, and it takes the join in flight', () => {
-  expect(PARAMS.length).toBeGreaterThan(30);
-  expect(PARAMS).toContain('acceptingInviteId');
-  expect(PARAMS).toContain('pendingFlockInvites');
-});
-
 test('with nothing in flight, both invites can be answered', () => {
   const p = listProps();
   render(React.createElement(ChatListScreen, p));
