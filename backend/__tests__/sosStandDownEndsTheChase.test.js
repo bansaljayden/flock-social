@@ -2,21 +2,11 @@
 // On a real, migrated Postgres, through the real routes.
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('sosStandDownEndsTheChase');
-const DB_NAME = 'flock_sos_stand_down_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('sosStandDownEndsTheChase');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-sos-stand-down';
 delete process.env.RESEND_API_KEY;
@@ -44,23 +34,13 @@ pushHelper.pushAlways = async (userId, title, body, data) => {
 const emits = [];
 const io = { to: (room) => ({ emit: (event, payload) => emits.push({ room, event, payload }) }) };
 
-let pg;
 let pool;
-let dataDir;
-let server;
-let base;
 let signUserToken;
 let S;
 let seq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-sos-stand-down-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'sosStandDownEndsTheChase', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   ({ signUserToken } = require('../middleware/auth'));
   const safetyRoutes = require('../routes/safety');
@@ -69,29 +49,13 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', io);
   app.use('/api/safety', safetyRoutes);
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'sosStandDownEndsTheChase');
-});
+test.after(() => db.stop(pool));
 
 async function call(method, url, { token, body } = {}) {
-  const res = await fetch(base + url, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      'content-type': 'application/json',
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { status: res.status, body: await res.json().catch(() => null) };
+  return db.call(method, url, body, token ? { authorization: `Bearer ${token}` } : {});
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -158,7 +122,6 @@ function since(mark) {
 const here = () => ({ mails: mails.length, pushes: pushes.length, emits: emits.length });
 
 const FIX = { latitude: 40.7128, longitude: -74.006, accuracy: 25, includeLocation: true };
-
 
 test('after "I am OK", the location follow-up is refused: no row, no mail, no push, no signal', async () => {
   const ava = await mkUser('Ava');
@@ -246,7 +209,6 @@ test('past the hold, a new press after the all-clear is a new alert, not an upda
   assert.doesNotMatch(mail.html, /This is an update/);
 });
 
-
 test('a flockmate who left and a contact removed between two alerts are still told it is over', async () => {
   const bea = await mkUser('Bea');
   const g1 = await mkUser('Gil');
@@ -316,7 +278,6 @@ test('a follow-up goes only to the addresses the first alert went to, and to its
   assert.strictEqual(got.pushes[0].data.latitude, FIX.latitude);
 });
 
-
 test('a flock leg that finds its alert already withdrawn tells nobody and records nobody', async () => {
   const di = await mkUser('Di');
   const j1 = await mkUser('Jo');
@@ -334,7 +295,6 @@ test('a flock leg that finds its alert already withdrawn tells nobody and record
   const [after] = await alertRows(di);
   assert.deepStrictEqual(after.flock_recipient_ids, [], 'nobody is recorded, so no all-clear goes to people who heard nothing');
 });
-
 
 // "Tell them I'm OK", then the clock moved on: every alert row of the user is
 // made `seconds` older, which is what the refusal measures from.
@@ -437,7 +397,6 @@ test('when the attempt ceiling is already reached, the refusal after "I am OK" n
   assert.doesNotMatch(res.body.error, /\d+ seconds?/, 'it promised a time, and the ceiling refused the press made then');
   assert.match(res.body.error, /911/);
 });
-
 
 // A registered phone for `user`.
 async function addPhone(user) {
@@ -902,7 +861,6 @@ test('an older alarm that lands after a newer one that still stands is followed 
   }
 });
 
-
 const typesOn = (provider, device) => provider.landed.filter((m) => m.token === device.token).map((m) => m.data.type);
 
 test('two devices: an alarm that reaches the phone after its all-clear is corrected on the phone, although the laptop answered last', async () => {
@@ -987,7 +945,6 @@ test('two devices: an old all-clear that reaches the phone after a new alarm is 
     stopPushThrough();
   }
 });
-
 
 test('the stand-down\'s own all-clear, held up until a newer alarm has landed, is not sent over it', async () => {
   const sen = await mkUser('Sen');
@@ -1166,7 +1123,6 @@ test('a lock-screen check that cannot read the database tries again, and then co
   }
 });
 
-
 test('after a 502 there is no chase to hold off: "I am OK" and then a fresh press with a fix goes out', async () => {
   const ada = await mkUser('Ada');
   const ben = await mkUser('Ben');
@@ -1331,7 +1287,6 @@ test('the stand-down\'s socket all-clear skips anyone a newer alarm reached, and
   }
 });
 
-
 test('two stand-downs in one slot: an alarm the second withdrew, landing after it, is corrected again', async () => {
   const sen = await mkUser('Sen');
   const rec = await mkUser('Rec');
@@ -1430,7 +1385,6 @@ test('a correction the provider refuses, answering last, still has the other dev
     stopPushThrough();
   }
 });
-
 
 test('an alarm that reached the phone but answered as a failure is followed by what is true', async () => {
   // firebase-admin retries a send by itself, so an attempt can land and its
@@ -1567,7 +1521,6 @@ test('a correction that finds the old token dead goes on to the token registered
   }
 });
 
-
 test('a rebuilt alarm is stamped when it is rebuilt, so an app that heard the stand-down before it still opens it', async () => {
   // A claim whose every email failed is set back past the floor, so its
   // created_at can be earlier than the stand-down that came before it.
@@ -1691,7 +1644,6 @@ test('an older all-clear landing last does not stand in for a newer one, nor tak
   }
 });
 
-
 // Sweeps whatever is queued for `user` until nothing is, or `sweeps` run out,
 // letting each release and any correction it sets off settle first.
 async function sweepUntilEmpty(user, sweeps = 8) {
@@ -1729,7 +1681,6 @@ test('a phone the provider keeps refusing is corrected to one alarm a few times 
   }
 });
 
-
 test('an older build\'s fix is not attached to a newer alert standing from another phone', async () => {
   // A: the first phone, an older build, presses with no fix, and its chase starts; "I'm
   // OK".
@@ -1764,7 +1715,6 @@ test('an older build\'s fix is not attached to a newer alert standing from anoth
   assert.strictEqual(tagged.status, 200, JSON.stringify(tagged.body));
   assert.strictEqual((await alertRows(ivo)).length, 3);
 });
-
 
 // A queued copy of `push` owed to `devices`, with `attempts` already spent,
 // not due until the test makes it so.
@@ -1956,7 +1906,6 @@ test('a phone whose token keeps being replaced while its retry is out is correct
     stopPushThrough();
   }
 });
-
 
 test('a phone whose token is replaced while its correction is out, and the correction then fails unsure, is corrected on the token registered now', async () => {
   const sen = await mkUser('Sen');
@@ -2198,7 +2147,6 @@ test('past its alert\'s deadline, a push the provider refuses is neither correct
     stopPushThrough();
   }
 });
-
 
 test('an all-clear for a stand-down accepted just inside the window goes out when its lookup ends past the deadline, and its failure then starts no retry and no correction', async () => {
   // Rule 5 bounds what is started: after the alert's deadline no correction is started,
