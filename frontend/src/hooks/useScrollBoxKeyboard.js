@@ -1,21 +1,18 @@
-/**
- * useScrollBoxKeyboard - keeps the field being typed in, and what it answers with, above
- * the keyboard, in a screen whose content is one scroll box.
- */
+// Keeps the field being typed in, and what it answers with, above the keyboard in a screen that is
+// one scroll box.
 import { useEffect } from 'react';
 import { listenForKeyboard } from './useKeyboardInset';
 import { KEYBOARD_EASE, KEYBOARD_HIDE_MS, KEYBOARD_SHOW_MS, keyboardEaseAt } from '../lib/keyboardMotion';
 
-/** Room left between a lifted region and the top of the keys. */
+// Between a lifted region and the top of the keys.
 export const KEYS_GAP = 12;
-/** Where a data-kb-keep="top" region lands under the top of the box. */
+// Where a data-kb-keep="top" region lands under the top of the box.
 export const TOP_GAP = 8;
-/** A drag longer than this, in the box, puts the keys away. */
+// A longer drag in the box puts the keys away.
 export const DRAG_BLUR_PX = 10;
 
 const NOT_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
 
-/** A control that raises the keyboard when it has focus. */
 export const isTextField = (el) => {
   if (!el || el.nodeType !== 1) return false;
   const tag = el.tagName;
@@ -24,7 +21,7 @@ export const isTextField = (el) => {
   return el.isContentEditable === true;
 };
 
-/* What a tap may land on without putting the keys away. */
+// What a tap may land on without putting the keys away.
 const KEEPS_KEYS = 'input, textarea, select, button, a, label, [role="button"], [role="link"], [role="switch"], [role="tab"], [contenteditable=""], [contenteditable="true"]';
 
 export const prefersReducedMotion = () => {
@@ -50,7 +47,7 @@ const bottomPadding = (box) => {
 
 const clampScroll = (box, value) => Math.max(0, Math.min(value, box.scrollHeight - box.clientHeight));
 
-/* The keyboard's height as useKeyboardInset last wrote it, or 0. */
+// As useKeyboardInset last wrote it, or 0.
 export const keyboardHeightNow = () => {
   try {
     const root = document.documentElement;
@@ -60,10 +57,7 @@ export const keyboardHeightNow = () => {
   }
 };
 
-/**
- * Scroll `box` so `el` ends `gap` px above the keys, or above the box's bottom padding
- * while they are down.
- */
+// So `el` ends `gap` px above the keys, or above the box's bottom padding while they are down.
 export function revealInBox(box, el, gap = KEYS_GAP) {
   if (!box || !el || typeof window === 'undefined') return;
   const kb = keyboardHeightNow();
@@ -101,8 +95,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
 
     const spacerHeight = (spacer) => px(spacer.style.height);
 
-    /* Room at the end of the box: enough to scroll `target` into reach, and enough for
-       the end of the content to clear the keys. */
+    // Enough to scroll `target` into reach, and for the end of the content to clear the keys.
     const makeRoom = (box, spacer, keysTop, target) => {
       const current = spacerHeight(spacer);
       const boxRect = box.getBoundingClientRect();
@@ -136,22 +129,21 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
       frame = window.requestAnimationFrame(step);
     };
 
-    /* How far the region has to move, in the layout as it stands now. */
+    // In the layout as it stands now.
     const deltaFor = (box, field, region, toTop, keysTop) => {
       const boxRect = box.getBoundingClientRect();
       const rect = region.getBoundingClientRect();
       if (toTop) {
         if (liftedFor === field) return 0;
         const d = rect.top - (boxRect.top + TOP_GAP);
-        // Already at the top (a sticky field sits there): leave it.
+        // Already at the top (a sticky field).
         return d < 0 && rect.top >= boxRect.top ? 0 : d;
       }
       let d = rect.bottom - (keysTop - KEYS_GAP);
       if (rect.top - d < boxRect.top + TOP_GAP) {
         d = field.getBoundingClientRect().bottom - (keysTop - KEYS_GAP);
       }
-      // Whole points, rounded up, so a region on a fractional position ends
-      // on or above its line rather than a fraction under it.
+      // Rounded up, so a fractional position never ends under its line.
       return d > 0 ? Math.ceil(d) : 0;
     };
 
@@ -165,7 +157,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
       const toTop = region.getAttribute('data-kb-keep') === 'top';
       const keysTop = window.innerHeight - keys;
       makeRoom(box, spacer, keysTop, box.scrollTop + deltaFor(box, field, region, toTop, keysTop));
-      // Measured again in the layout the room made, before anything moves.
+      // Measured again, in the layout the room made.
       const delta = deltaFor(box, field, region, toTop, keysTop);
       const target = box.scrollTop + delta;
       makeRoom(box, spacer, keysTop, target);
@@ -200,7 +192,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
     };
 
     const onTouchStart = (event) => {
-      // The person has taken over: a lift still running stops where it is.
+      // The person has taken over.
       stopLift();
       const touch = event.touches && event.touches[0];
       if (!touch || !inBox(event.target)) { drag = null; return; }
@@ -236,8 +228,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
     document.addEventListener('touchcancel', onTouchEnd, passive);
     document.addEventListener('click', onClick);
 
-    /* Keys that were up before this box was listening. Their event is over,
-       and useKeyboardInset wrote the height down when it fired. */
+    // Up before this box was listening; useKeyboardInset wrote the height down.
     keys = keyboardHeightNow();
     lift();
 
