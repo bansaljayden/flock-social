@@ -254,6 +254,11 @@ describe('presentation pins (jsdom computes no layout, so the CSS is the record)
 });
 
 describe('the App.js splice is minimal and correctly wired', () => {
+  it('imports the component once', () => {
+    const imports = APP.match(/import EmergencySheet from '\.\/components\/safety\/EmergencySheet';/g);
+    expect(imports).toHaveLength(1);
+  });
+
   it('SOSModal renders EmergencySheet with the original handlers and state', () => {
     const start = APP.indexOf('const SOSModal = ()');
     expect(start).toBeGreaterThan(-1);
@@ -273,6 +278,14 @@ describe('the App.js splice is minimal and correctly wired', () => {
   it('an armed alert is put down whenever the sheet closes, not only by Cancel', () => {
     const src = APP.replace(/\r\n/g, '\n');
     expect(src).toMatch(/useEffect\(\(\) => \{\n\s+if \(!showSOS\) setSosArmed\(false\);\n\s+\}, \[showSOS\]\);/);
+  });
+
+  it('the inline modal is fully gone from App.js', () => {
+    // The header blob's one-of-a-kind call, and the old inline arm timeout.
+    expect(APP).not.toContain('Icons.bell(colors.red, 32)');
+    expect(APP).not.toContain("setTimeout(() => setSosArmed(false), 4000)");
+    // Still rendered exactly once in the tree.
+    expect(APP.match(/\{SOSModal\(\)\}/g)).toHaveLength(1);
   });
 });
 

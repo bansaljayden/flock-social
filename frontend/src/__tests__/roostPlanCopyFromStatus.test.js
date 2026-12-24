@@ -77,6 +77,10 @@ describe('the Roost price comes from Stripe while it is on sale', () => {
 });
 
 describe('Settings says how a paid plan is billed, never a cadence nobody sent', () => {
+  test('"Billed monthly." is gone from what can render', () => {
+    expect(visible(DASH)).not.toContain('Billed monthly.');
+  });
+
   test('a Stripe plan names Stripe, or its free trial; a plan sold by hand says so', () => {
     // The Stripe line comes from the plan's real state (stripePlanLines in
     // VenueDashboard.js, walked in venuePlanPromises.test.js).
@@ -129,6 +133,10 @@ describe('"Plans are set up by hand" is said only while checkout is off', () => 
     const branch = DASH.slice(at, DASH.indexOf('</p>', at));
     expect(branch).toMatch(/Plans are set up by hand right now\. Write to \{VENUE_SALES_EMAIL\} and we will get you moved over\./);
     expect(DASH).not.toMatch(/Questions about a plan\?/);
+  });
+
+  test('billing off keeps its one sentence in Settings, untouched', () => {
+    expect(DASH).toMatch(/Every feature is on while venue plans are being set up\. Nothing is charged, and we will email you before anything is\./);
   });
 });
 

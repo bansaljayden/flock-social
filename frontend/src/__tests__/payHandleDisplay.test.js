@@ -92,14 +92,51 @@ describe('a payee with a handle gets a plain link to it', () => {
 });
 
 describe('the link behaviour is the audited one, unchanged', () => {
+  test('both call sites of the handoff live in this sheet', () => {
+    expect(count(APP, /startPaymentHandoff\(/g)).toBe(2);
+    expect(count(PAY_SHEET, /startPaymentHandoff\(m, paymentOptions\);/g)).toBe(2);
+  });
+
   test('the anchor suppresses its own navigation so the deep link goes first', () => {
     // Without this the browser follows the href AND the handler opens the
     // wallet, which is two payments' worth of surface for one tap.
     expect(PAY_SHEET).toMatch(/e\.preventDefault\(\);\n\s+startPaymentHandoff\(m, paymentOptions\);/);
   });
+
+  test('nothing here opens a link out of a raw method again', () => {
+    expect(PAY_SHEET).not.toMatch(/window\.open\(/);
+    expect(PAY_SHEET).not.toMatch(/\.deepLink/);
+    expect(PAY_SHEET).not.toMatch(/\.webLink/);
+  });
+
+  test('the fallback sheet that catches a failed handoff is still there', () => {
+    expect(APP).toMatch(/\{paymentFallback && \(\(\) => \{/);
+    expect(APP).toMatch(/onNoHandoff:\s*\(\)\s*=>\s*raise\('no-handoff'\)/);
+    expect(APP).toMatch(/onInstructions:\s*\(\)\s*=>\s*raise\('instructions'\)/);
+  });
 });
 
 describe('a payee with nothing saved gets a bird and a plain sentence', () => {
+  test('the sentence says the true thing, names the three services, and stops', () => {
+    expect(PAY_SHEET).toContain(
+      '`${payee} has not added a Venmo, Cash App, or Zelle handle.`'
+    );
+    // A response with no name to interpolate still reads as English.
+    expect(PAY_SHEET).toContain(
+      "'They have not added a Venmo, Cash App, or Zelle handle.'"
+    );
+    expect(PAY_SHEET).toMatch(/\{noHandleLine\}/);
+  });
+
+  test('the three services named are the three the backend can build', () => {
+    // Naming a fourth would be a feature claim; naming two would hide one.
+    const built = [...BILLING.matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
+    for (const label of ['Venmo', 'Cash App', 'Zelle']) {
+      expect(built).toContain(label);
+      expect(PAY_SHEET).toContain(label);
+    }
+  });
+
   test('that bird really is decorative and really does reserve its box', () => {
     const { container } = render(React.createElement(BirdieStill, { size: 64 }));
     const wrap = container.firstChild;
