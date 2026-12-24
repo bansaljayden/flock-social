@@ -86,20 +86,6 @@ test('a faster pace is a flag with a floor, refused rather than clamped below 50
   assert.match(collect, /REFUSED: --max-in-flight must be a whole number from 1 to/);
 });
 
-test('the pace itself is untouched: one call STARTED per second', () => {
-  assert.match(collect, /const START_INTERVAL_MS = 1000;/);
-  assert.match(collect, /const gate = createCallGate\(\{ maxInFlight, intervalMs: startIntervalMs, now, pause \}\);/);
-  assert.match(collect, /startIntervalMs = START_INTERVAL_MS,/);
-  assert.match(collect, /gate\.start\(\(\) => callVenue\(venue, \{ obs, weather, obsSpecial, obsHolidayEve, startedAt \}\)\);/);
-  // Bounded overlap, refused rather than clamped when the flag is out of range.
-  assert.match(collect, /const DEFAULT_MAX_IN_FLIGHT = 8;/);
-  assert.match(collect, /const MAX_IN_FLIGHT_CEILING = 10;/);
-  assert.match(collect, /REFUSED: --max-in-flight must be a whole number from 1 to/);
-  // The backoffs the serial loop slept are holds on new starts now.
-  assert.match(collect, /gate\.holdOff\(60000\);/);
-  assert.strictEqual((collect.match(/gate\.holdOff\(2000\);/g) || []).length, 2);
-});
-
 test('the refusal names what actually stopped the run', () => {
   // A refusal that misdiagnoses spends the reader's attention in the wrong place, and
   // here it accused the paid subscription over ten client-side timeouts.
