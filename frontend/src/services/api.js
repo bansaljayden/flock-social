@@ -1004,18 +1004,14 @@ async function makeRequest(endpoint, options, trip) {
 }
 
 export async function resendVerificationEmail({ venue = hasVenueIntent() } = {}) {
-  // A venue sign-up's new link says so, as its first one did. A caller that knows the load
-  // came to run a venue passes `venue`; without it the stored intent decides.
+  // A caller that knows the load came to run a venue passes `venue`.
   return request('/api/auth/resend-verification', venue
     ? { method: 'POST', body: JSON.stringify({ venue: true }) }
     : { method: 'POST' });
 }
 
-/*
-   The reason is a status bucket, never the server's message.
-
-   403 on these routes is the age gate (backend/routes/auth.js UNDERAGE_MSG).
-*/
+// A status bucket, never the server's message. 403 here is the age gate (backend/routes/auth.js
+// UNDERAGE_MSG).
 const AUTH_FAILURE_BY_STATUS = { 400: 'invalid', 401: 'rejected', 404: 'no_account', 409: 'conflict', 429: 'rate_limited' };
 
 function authFailureIsRecordable(err) {
@@ -1031,19 +1027,17 @@ function authFailureReason(err) {
   if (err.isCaptivePortal) return 'captive_portal';
   if (err.isNetworkError) return 'network';
   if (err.status >= 500) return 'server';
-  // The sign-in screen's "No Flock account yet" answer is a 409, but it means
-  // what a 404 means here: nobody has this account yet, not a clash with one.
+  // "No Flock account yet" is a 409 that means what a 404 means here.
   if (err.data && err.data.noAccount) return 'no_account';
   return AUTH_FAILURE_BY_STATUS[err.status] || 'other';
 }
 
 export async function signup(name, email, password, dateOfBirth, { venue = false, venueInvite } = {}) {
   const body = { name, email, password };
-  // A venue sign-up's confirm link says so, for a link opened on another device.
+  // For a confirm link opened on another device.
   if (venue) body.venue = true;
   if (venueInvite) body.venue_invite = venueInvite;
-  // Send DOB only when provided so the backend's server-side age gate (>= 13)
-  // can compute and enforce age. Field name + ISO format match POST /api/auth/signup.
+  // The server computes and enforces age (>= 13) from it.
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
   let data;
   try {
@@ -1056,27 +1050,24 @@ export async function signup(name, email, password, dateOfBirth, { venue = false
     throw err;
   }
   storeSession(data);
-  // Before the confirm email: the tab its link opens has none of this tab's own storage.
+  // Before the confirm email: the tab its link opens has none of this tab's storage.
   bindPlanPlace(data && data.user && data.user.id);
   identifyUser(data.user);
   track('signup', { method: 'email' });
   return data;
 }
 
-// The venue a link of its own opens, as { state, name, town, email } (backend/services/venueInvites.js).
 export async function openVenueInvite(token) {
   return request('/api/auth/venue-invite', { method: 'POST', body: JSON.stringify({ token }) });
 }
 
-// The same link, for the account that is signed in: its venue becomes theirs.
 export async function acceptVenueInvite(token) {
   return request('/api/auth/accept-venue-invite', {
     method: 'POST', changes: ['venueProfile', 'venueEvents'], body: JSON.stringify({ token }),
   });
 }
 
-// Add report/block helpers next to the auth client so they share the request() wrapper.
-// Contract mirrors backend/routes/moderation.js exactly.
+// The contract is backend/routes/moderation.js.
 export async function reportContent({ contentType, contentId, reportedUserId, reason, details }) {
   return request('/api/reports', {
     method: 'POST',
@@ -1102,19 +1093,18 @@ export async function getBlockedUsers() {
   return readList('blocks', '/api/blocks');
 }
 
-// Permanently delete the signed-in user's account (Apple Guideline 5.1.1(v)).
+// Apple Guideline 5.1.1(v).
 export async function deleteAccount(password) {
   const data = await request('/api/users/me', {
     method: 'DELETE',
     ...(password ? { body: JSON.stringify({ password }) } : {}),
   });
-  // The caller (App.js) still runs endSession() afterwards for the UI teardown.
+  // App.js still runs endSession() afterwards.
   clearLocalSession();
   return data;
 }
 
-// retry: false, because each call spends one of the owner's export slots (exportRequests.record)
-// and the automatic retry would burn three on one tap.
+// retry: false, because each call spends one of the export slots.
 export async function exportMyData(password) {
   return request('/api/users/export', {
     retry: false,
@@ -1124,9 +1114,7 @@ export async function exportMyData(password) {
 }
 
 export async function login(email, password, dateOfBirth, opts) {
-  // dateOfBirth: only for legacy accounts created before DOB was required —
-  // the backend answers 403 {needsDob: true} and the login screen retries
-  // with the collected date.
+  // Only for accounts from before DOB was required: the backend answers 403 {needsDob: true}.
   const body = { email, password };
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
@@ -1146,23 +1134,17 @@ export async function login(email, password, dateOfBirth, opts) {
   return data;
 }
 
-// It also goes to the server as `reconfirm: true`, which refuses to CREATE an
-// account for an Apple ID or Google account that has none (403 noAccount).
+// `reconfirm: true` refuses to create an account for an Apple ID or Google account that has none.
 const reconfirmField = (opts) => (opts?.reconfirm ? { reconfirm: true } : {});
 
-// opts.intent, on the same three calls: which screen the tap came from. With 'signin' the server
-// refuses to make an account for a credential that has none (409 {noAccount, canCreate}) and writes
-// nothing; the same credential may come back with 'create' once the person says so
-// (LoginScreen.js). The sign-up screen sends 'create', and the delete and export dialogs send none,
-// because reconfirm never creates. Any other value is not sent.
+// Which screen the tap came from. With 'signin' the server refuses to make an account for a
+// credential that has none (409 {noAccount, canCreate}); 'create' may.
 const intentField = (opts) => (opts?.intent === 'signin' || opts?.intent === 'create' ? { intent: opts.intent } : {});
 
-// Custom-button flow: useGoogleLogin yields an OAuth access token, verified
-// server-side (tokeninfo aud check + userinfo). Same backend route.
+// useGoogleLogin yields an OAuth access token, verified server-side.
 export async function googleLoginWithToken(accessToken, dateOfBirth, opts) {
   const body = { access_token: accessToken, ...reconfirmField(opts), ...intentField(opts) };
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
-  // See login() for dobGranularity.
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
   let data;
   try {
@@ -1183,10 +1165,8 @@ export async function googleLoginWithToken(accessToken, dateOfBirth, opts) {
 
 export async function googleLogin(credential, dateOfBirth, opts) {
   const body = { credential, ...reconfirmField(opts), ...intentField(opts) };
-  // Pass DOB on consumer sign-up so the backend age gate (>= 13) fires for new
-  // OAuth accounts too, matching email signup. Existing-user logins omit it.
+  // So the backend's age gate covers new OAuth accounts too.
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
-  // See login() for dobGranularity.
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
   let data;
   try {
@@ -1195,7 +1175,6 @@ export async function googleLogin(credential, dateOfBirth, opts) {
       body: JSON.stringify(body),
     });
   } catch (err) {
-    // See googleLoginWithToken for opts.reconfirm.
     if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method: 'google', reason: authFailureReason(err) });
     throw err;
   }
@@ -1206,27 +1185,20 @@ export async function googleLogin(credential, dateOfBirth, opts) {
   return data;
 }
 
-// A single-use nonce for Sign in with Apple on the website (backend POST
-// /api/auth/apple/nonce, ten minutes, spent by the sign-in that uses it). The
-// website's button hands it to Apple's popup and sends it back beside the
-// identity token as opts.nonce below; the server refuses a website token that
-// arrives without one. The iPhone app's native sheet does not use it.
+// A single-use nonce for Sign in with Apple on the website; the server refuses a website token
+// without one. The iPhone app's native sheet does not use it.
 export async function getAppleNonce() {
   return request('/api/auth/apple/nonce', { method: 'POST', body: '{}' });
 }
 
-// Sign in with Apple: the iPhone app's native sheet, or Apple's JS popup on
-// flockcorp.com (components/auth/AppleSignInButton.js). Either hands us Apple's
-// signed identityToken; the backend verifies it against Apple's JWKS and issues
-// our JWT (backend/routes/auth.js POST /apple). fullName only arrives on the
-// very FIRST authorization for an Apple ID, so pass it through when present.
+// From the iPhone app's native sheet or Apple's popup on the website. fullName only arrives on the
+// first authorization for an Apple ID.
 export async function appleLogin(identityToken, fullName, authorizationCode, dateOfBirth, opts) {
   const body = { identityToken, ...reconfirmField(opts), ...intentField(opts) };
   if (fullName) body.fullName = fullName;
   if (authorizationCode) body.authorizationCode = authorizationCode;
   if (opts?.nonce) body.nonce = opts.nonce;
   if (dateOfBirth) body.date_of_birth = dateOfBirth; // required server-side for NEW accounts (age gate)
-  // See login() for dobGranularity.
   if (dateOfBirth && opts?.dobGranularity === 'year') body.dob_granularity = 'year';
   let data;
   try {
@@ -1235,7 +1207,6 @@ export async function appleLogin(identityToken, fullName, authorizationCode, dat
       body: JSON.stringify(body),
     });
   } catch (err) {
-    // See googleLoginWithToken for opts.reconfirm.
     if (!opts?.reconfirm && authFailureIsRecordable(err)) track('login_failed', { method: 'apple', reason: authFailureReason(err) });
     throw err;
   }
