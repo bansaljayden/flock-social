@@ -21,6 +21,14 @@ export const forgetVenueIntent = () => {
   try { window.localStorage.removeItem(KEY); } catch { /* nothing was kept */ }
   forgetVenueFind();
   forgetVenueClaim();
+  // A reload would read /app?venue=true again.
+  try {
+    const at = new URL(window.location.href);
+    const said = ['venue', 'setup', 'find'].filter((key) => at.searchParams.has(key));
+    if (said.length === 0) return;
+    said.forEach((key) => at.searchParams.delete(key));
+    window.history.replaceState(window.history.state, '', `${at.pathname}${at.search}${at.hash}`);
+  } catch { /* the address keeps them */ }
 };
 
 export const keepVenueFind = (search) => {

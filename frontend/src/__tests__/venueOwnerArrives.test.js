@@ -20,6 +20,18 @@ describe('the mark a venue sign-up leaves', () => {
     expect(hasVenueIntent()).toBe(false);
   });
 
+  test('takes the venue off the address with it, and leaves the rest', () => {
+    window.history.replaceState({ kept: 1 }, '', '/app?venue=true&setup=1&find=Test%20Lanes&ref=mail#top');
+    forgetVenueIntent();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/app?ref=mail#top');
+    expect(window.history.state).toEqual({ kept: 1 });
+    const replace = jest.spyOn(window.history, 'replaceState');
+    forgetVenueIntent();
+    expect(replace).not.toHaveBeenCalled();
+    replace.mockRestore();
+    window.history.replaceState({}, '', '/');
+  });
+
   test('is a key the sign-out sweep takes', () => {
     rememberVenueIntent();
     const key = Object.keys(window.localStorage).find((k) => window.localStorage.getItem(k) === '1');
@@ -54,6 +66,11 @@ describe('where the mark is written, read and removed', () => {
 
   test('choosing the ordinary sign-in from the portal ends it', () => {
     expect(APP).toMatch(/onSwitchToUserLogin=\{\(\) => \{ setVenueLoginFlag\(false\); setVenueSetupAsked\(false\); setAuthScreen\('login'\); \}\}/);
+  });
+
+  test("choosing I'm Going Out ends it, so a reload does not open the dashboard again", () => {
+    const pick = APP.slice(APP.indexOf('const selectMode = (mode) => {'), APP.indexOf('const switchMode = () => {'));
+    expect(pick).toMatch(/if \(mode === 'venue'\) setCurrentScreen\('venueDashboard'\);\s*else forgetVenueIntent\(\);/);
   });
 
   test('onboarding removes it when it finishes and when the person says they are not a venue', () => {
