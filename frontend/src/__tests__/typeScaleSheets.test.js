@@ -8,7 +8,6 @@ test.each([
   ['components', 'PaywallSheet.js'],
   ['components', 'chat', 'cards', 'PollCard.js'],
   ['components', 'chat', 'cards', 'BillCard.js'],
-  ['components', 'chat', 'cards', 'LocationCard.js'],
   ['components', 'chat', 'cards', 'WhoIsHereCard.js'],
   ['components', 'chat', 'cards', 'VenueCardRow.js'],
   ['components', 'chat', 'cards', 'NudgeRow.js'],

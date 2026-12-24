@@ -21,7 +21,7 @@ const CHAT_MODULE_FILES = [
   'components/chat/StatusLine.js', 'components/chat/TypingRow.js', 'components/chat/DayDivider.js',
   'components/chat/ChatInputBar.js',
   'components/chat/cards/VenueCardRow.js', 'components/chat/cards/BillCard.js', 'components/chat/cards/PollCard.js',
-  'components/chat/cards/LocationCard.js', 'components/chat/cards/WhoIsHereCard.js',
+  'components/chat/cards/WhoIsHereCard.js',
   'components/chat/cards/SystemRow.js', 'components/chat/cards/NudgeRow.js',
   'components/chat/sheets/FlockProfileSheet.js', 'components/chat/sheets/ComposerPlusSheet.js',
   'components/chat/sheets/PinStrip.js', 'components/chat/sheets/PinnedMessageBar.js',
