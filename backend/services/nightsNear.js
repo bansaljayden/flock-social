@@ -1,5 +1,5 @@
-// What is on near a person in the coming week: verified venues' own events, and the weekly nights
-// listed for places nobody runs on Flock (services/listedNights.js).
+// What is on near a person in the coming week: verified venues' own events, and what is listed for
+// places nobody runs on Flock (services/listedNights.js).
 const { metresBetween } = require('../utils/searchRowDedupe');
 const { listedNightsAt, listedPlace, listedPlaces, venuesRunHere } = require('./listedNights');
 const { upcomingEventsAt } = require('./upcomingVenueEvents');
