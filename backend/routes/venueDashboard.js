@@ -12,7 +12,7 @@ const ownerReportContext = require('../services/ownerReportContext');
 const { rejectIfProfane } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // ONE definition of "is that a place id" — routes/checkin.js, routes/flocks.js,
 // routes/feedback.js and sockets/handlers.js all validate against this, and so
 // does routes/venueProfile.js as of the 2026-08-14 audit.
@@ -104,8 +104,7 @@ router.post('/promotions', [
   freeText(body('days').optional({ nullable: true }), 'days').isLength({ max: 60 }).withMessage('Days is too long (max 60 characters)'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     // All FOUR fields, not two. /public-promotions serves time_slot
     // and days to every user who opens the venue card, exactly as it serves
     // title and description, and neither was screened — so "Fri <slur>" in the
@@ -147,8 +146,7 @@ router.put('/promotions/:id', [
   freeText(body('days').optional({ nullable: true }), 'days').isLength({ max: 60 }).withMessage('Days is too long (max 60 characters)'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     // Edits are the same public UGC surface as creation, across the
     // same four fields the create route screens.
     for (const field of ['title', 'description', 'timeSlot', 'days']) {
@@ -290,8 +288,7 @@ router.post('/events', [
   body('repeatsWeekly').optional({ nullable: true }).isBoolean({ strict: true }).withMessage('Every week is either on or off'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     // All THREE owner-typed strings, not just the title — same list, same shape and same
     // placement as the promotions routes above.
     for (const field of ['title', 'eventDate', 'eventTime']) {
@@ -337,8 +334,7 @@ router.put('/events/:id', [
   body('repeatsWeekly').optional({ nullable: true }).isBoolean({ strict: true }).withMessage('Every week is either on or off'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
     for (const field of ['title', 'eventDate', 'eventTime']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
@@ -665,8 +661,7 @@ router.post('/reviews/:id/reply', [
   freeText(body('reply'), 'reply').isLength({ min: 1, max: 1000 }).withMessage('Reply is required (max 1000 characters)'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
 
     // An unverified claim on the same place id must never write a reply that later rides
     // the legitimate owner's verified badge.
@@ -712,8 +707,7 @@ router.post('/submit-review', requireVerified, [
   freeText(body('text').optional({ nullable: true }), 'review').isLength({ max: 1000 }).withMessage('Review is too long (max 1000 characters)'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
 
     const { googlePlaceId, rating, text } = req.body;
     // Reviews are UGC — same text screen as every other user-writable field.
@@ -819,8 +813,7 @@ const placeIdParam = param('placeId').isString().isLength({ min: 1, max: 255 })
 // GET /api/venue-dashboard/public-reviews/:placeId — get reviews for any venue (for user-facing venue cards)
 router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
 
     const limit = reviewPageSize(req.query.limit);
 
@@ -924,8 +917,7 @@ function claimPromotionViews(userId, ids) {
 // GET /api/venue-dashboard/public-promotions/:placeId — get active promotions for a venue (user-facing)
 router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
 
     // Which deals this person sees is decided in utils/venueDeals.js, which a flock's
     // vote and Birdie read too, so the three cannot drift.
@@ -957,8 +949,7 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
 // only. One about drinks shows only when we know the viewer is 21 (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+    if (rejectInvalid(req, res)) return;
 
     let served = await upcomingVenueEvents(req.params.placeId, { viewerId: req.user.id });
     if (served.length === 0) served = await listedNightsFor(req.params.placeId);
@@ -1707,10 +1698,7 @@ router.post('/busy-now', [
   scalarOnly(body('percent'), 'percent').isInt({ min: 0, max: 100 }).withMessage('percent must be a whole number from 0 to 100'),
 ], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
     const ctx = await getVenueCtx(req.user.id);
     if (!ctx?.google_place_id) {
       return res.status(400).json({ error: 'No Google listing is linked to this venue yet. Write to social@flockcorp.com to link one.' });
