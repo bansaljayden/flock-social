@@ -4,17 +4,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
@@ -31,10 +27,8 @@ emailService.sendEmail = async ({ to, category, subject, text }) => {
   return { sent: true };
 };
 
-const PG_PORT = pickEmbeddedPgPort('roostNotice');
-let pg;
+const db = realDb('roostNotice');
 let testPool;
-let dataDir;
 const appPool = require('../config/database');
 const realQuery = appPool.query;
 
@@ -56,11 +50,8 @@ const { ROOST_MONTHLY_USD, ROOST_YEARLY_USD, ROOST_TRIAL_DAYS } = require('../te
 
 test.before(async () => {
   setEnv(ENV);
-  dataDir = path.join(os.tmpdir(), `flock-roostnotice-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'roostNotice', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_roostnotice_test');
-  testPool = new Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_roostnotice_test` });
+  await db.open();
+  testPool = new Pool({ connectionString: db.url });
   const { migrate } = require('../db/migrate');
   await migrate(testPool);
   appPool.query = (text, params) => testPool.query(text, params);
@@ -69,9 +60,7 @@ test.before(async () => {
 test.after(async () => {
   appPool.query = realQuery;
   for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-  await testPool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'roostNotice');
+  await db.stop(testPool);
 });
 
 test.beforeEach(async () => {
