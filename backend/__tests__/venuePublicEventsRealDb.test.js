@@ -1,44 +1,24 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const os = require('node:os');
-const path = require('node:path');
 const express = require('express');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('venuePublicEventsRealDb');
-const DB_NAME = 'flock_venue_public_events_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
+const db = realDb('venuePublicEventsRealDb');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-for-venue-public-events';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 delete process.env.VENUE_BILLING_ENABLED;
 
-let pg;
 let pool;
-let dataDir;
-let server;
-let base;
 let signUserToken;
 let seq = 0;
 let placeSeq = 0;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-venue-public-events-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'venuePublicEventsRealDb', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   ({ signUserToken } = require('../middleware/auth'));
   const app = express();
   app.use(express.json());
@@ -46,18 +26,10 @@ test.before(async () => {
   app.use('/api/admin', require('../routes/admin'));
   app.use('/api/venue-dashboard', require('../routes/venueDashboard'));
   app.use('/api', require('../routes/moderation'));
-  server = await new Promise((resolve) => {
-    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}`;
+  await db.serve(app);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'venuePublicEventsRealDb');
-});
+test.after(() => db.stop(pool));
 
 // Dates on the real clock, because the route judges "upcoming" on it.
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -98,14 +70,7 @@ async function event(owner, place, title, eventDate, extra = {}) {
 }
 
 async function call(method, url, who, body) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) { /* empty body */ }
-  return { status: res.status, body: json };
+  return db.call(method, url, body, { Authorization: `Bearer ${who.token}` });
 }
 
 async function card(who, place) {
