@@ -142,7 +142,6 @@ module.exports = {
   suppress,
   lockoutAlarmSent,
   markLockoutAlarmSent,
-  normalizeAddress,
   resetCache,
   HARD_REASONS,
   VALID_REASONS,
@@ -150,5 +149,4 @@ module.exports = {
   LOCATION_SHARE_CATEGORY,
   ACTIVITY_CATEGORY,
   OPTIONAL_CATEGORIES,
-  CACHE_TTL_MS,
 };
