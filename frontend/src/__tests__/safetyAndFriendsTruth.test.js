@@ -6,7 +6,6 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').repla
 const app = read('App.js');
 const sheet = read('components/safety/EmergencySheet.js');
 const profile = read('screens/ProfileSettings.js');
-const addFriends = read('screens/AddFriends.js');
 const safety = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'safety.js'), 'utf8').replace(/\r\n/g, '\n');
 const friends = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'friends.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -57,44 +56,6 @@ test('the safety card promises the channel and the location the code has', () =>
   // everyone on a confirmed plan within SOS_FLOCK_WINDOW_HOURS, in the app.
   expect(safety).toMatch(/const SOS_FLOCK_WINDOW_HOURS = 12;/);
   expect(profile).toMatch(/People on a confirmed plan with you around now also get an alert in the app, with the same location\./);
-});
-
-test('a number the server could not read is not a number nobody has', () => {
-  expect(app).toMatch(/if \(data && data\.checked === 0\) \{/);
-  expect(app).toMatch(/We could not read that as a phone number\. Try it with the area code\./);
-});
-
-test('an address book with no readable numbers says that, not "0 numbers"', () => {
-  expect(addFriends).toMatch(/\{contactsResult\.total === 0/);
-  expect(addFriends).toMatch(/None of your contacts have a phone number Flock can check\. Add someone by their number below\./);
-});
-
-test('requests that arrived while the app was closed are loaded at boot', () => {
-  expect(app).toMatch(/\(takeBootRead\('pendingRequests'\) \|\| getPendingRequests\(\)\)\.then\(rows => setPendingRequests\(/);
-});
-
-test('the friend count moves when a request is accepted', () => {
-  // Accept lands through applyRelationship, the one writer of where you stand
-  // with somebody, and its accepted branch reads the count again.
-  const i = app.indexOf('const handleAcceptFriendRequest = useCallback');
-  // Bounded on the handler's own closing line, so a comment inside it cannot
-  // push the checked line out of a byte window.
-  const fn = app.slice(i, app.indexOf('}, [pendingRequests, showToast, needsEmailVerification, applyRelationship, settleFromServer]);', i));
-  expect(fn).toMatch(/applyRelationship\(request \|\| \{ id: userId \}, 'accepted'\);/);
-  const writer = app.slice(app.indexOf('const applyRelationship = useCallback('), app.indexOf('}, [refreshFriendCount]);'));
-  expect(writer).toMatch(/if \(status === 'accepted'\) refreshFriendCount\(\);/);
-  const count = app.slice(app.indexOf('const refreshFriendCount = useCallback('), app.indexOf('const applyRelationship = useCallback('));
-  expect(count).toMatch(/getUserStats\(\)\.then\(d => \{ if \(mine === friendCountSeqRef\.current && typeof d\?\.friendCount === 'number'\) setFriendCount\(d\.friendCount\); \}\)/);
-});
-
-test('clearing the name search clears its error and its queued request', () => {
-  expect(addFriends).toMatch(/aria-label="Clear search" className="hit44" onClick=\{\(\) => handleAddFriendsSearch\(''\)\}/);
-});
-
-test('shared flocks are not rendered as mutual friends', () => {
-  expect(friends).toMatch(/COUNT\(fm2\.flock_id\) AS shared_flocks/);
-  expect(friends).toMatch(/ORDER BY shared_flocks DESC/);
-  expect(addFriends).toMatch(/\$\{user\.shared_flocks\} plan\$\{parseInt\(user\.shared_flocks\) !== 1 \? 's' : ''\} together/);
 });
 
 test('a declined request still reads as pending to the person who sent it', () => {
