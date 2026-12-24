@@ -403,7 +403,7 @@ describe('the page-view question on the guest page', () => {
     withBar({ '': () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, status: 'cancelled' } }) });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     await waitFor(() => expect(consentBarHeld()).toBe(false));
-    expect(question()).not.toBeNull();
+    await waitFor(() => expect(question()).not.toBeNull());
   });
 
   test('comes back once the server says this browser is not the host', async () => {
@@ -435,7 +435,7 @@ describe('the page-view question on the guest page', () => {
     withBar({ '': answer });
     await screen.findByRole('heading', { level: 1, name: title });
     await waitFor(() => expect(consentBarHeld()).toBe(false));
-    expect(question()).not.toBeNull();
+    await waitFor(() => expect(question()).not.toBeNull());
     expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
   });
 
@@ -461,7 +461,7 @@ describe('the page-view question on the guest page', () => {
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     expect(screen.queryByRole('button', { name: "I'm in" })).toBeNull();
     await waitFor(() => expect(consentBarHeld()).toBe(false));
-    expect(question()).not.toBeNull();
+    await waitFor(() => expect(question()).not.toBeNull());
     first.unmount();
 
     mount({ '': () => reply(200, { ...WEB_PLAN, full: true }) });
