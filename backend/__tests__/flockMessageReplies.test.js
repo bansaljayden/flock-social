@@ -119,7 +119,6 @@ function scriptFlockSend({ replyRow = null, blocks = {} } = {}) {
 const flockEmits = (io) => io.emitted.filter((e) => e.event === 'new_message');
 const emitTo = (io, userId) => flockEmits(io).find((e) => e.room === `user:${userId}`);
 
-
 test('a reply stores reply_to_id on the flock message', async () => {
   const { socket } = connect();
   scriptFlockSend({ replyRow: { id: 400, message_text: 'pizza?', message_type: 'text', sender_id: QUOTED_SENDER, sender_name: 'Bo', sender_banned: false } });
@@ -144,7 +143,6 @@ test('an ordinary message stores a null reply_to_id and asks nothing extra', asy
   assert.strictEqual(calls.filter((c) => /m\.sender_id, u\.name AS sender_name/.test(c.sql)).length, 0);
   assert.strictEqual(blockQueries().length, 1, 'only the sender-side block read');
 });
-
 
 test('a reply to a message in ANOTHER flock is refused, and nothing is stored', async () => {
   const { socket } = connect();
@@ -181,7 +179,6 @@ test('a reply target that is not an id at all says so instead of vanishing', asy
   assert.deepStrictEqual(errors(socket), ['That message is no longer there to reply to.'],
     'a silent drop is defect 4 in the transport-parity suite');
 });
-
 
 test("the quote carries its display fields and its author's id, and never the ban flag", async () => {
   const { io, socket } = connect();
@@ -369,7 +366,6 @@ test('a quote question that cannot be answered costs the live delivery, never th
   assert.strictEqual(own.payload.reply_to_id, 400);
 });
 
-
 const routeSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
 const migrationSrc = fs.readFileSync(
   path.join(__dirname, '..', 'migrations', '066_flock_message_replies.sql'), 'utf8'
@@ -399,11 +395,4 @@ test('the migration adds the column with the DM twin\'s delete behaviour', () =>
   assert.match(migrationSrc, /^-- @noTransaction/, 'CONCURRENTLY needs autocommit');
   assert.match(migrationSrc, /CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_messages_reply_to/);
   assert.match(migrationSrc, /NOT i\.indisvalid/, 'a failed CONCURRENTLY build must be cleaned up on retry');
-});
-
-test('the migration is Latin-1 clean, which the boot-safety test requires', () => {
-  // 065 failed the whole boot over a box-drawing character: the embedded
-  // Postgres runs WIN1252 and U+2500 has no encoding there.
-  const offending = [...migrationSrc].filter((ch) => ch.charCodeAt(0) > 255);
-  assert.deepStrictEqual(offending, [], `non-Latin-1 characters: ${offending.join(' ')}`);
 });
