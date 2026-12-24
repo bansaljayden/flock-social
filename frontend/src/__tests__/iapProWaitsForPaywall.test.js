@@ -47,6 +47,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const api = require('../services/api');
 const ProfileSettings = require('../screens/ProfileSettings').default;
+const { profileProps } = require('./helpers/screenProps.cjs');
 
 const SRC = path.join(__dirname, '..');
 const REPO = path.join(SRC, '..', '..');
@@ -71,39 +72,14 @@ const Toggle = ({ on, onChange, label }) => (
   React.createElement('button', { className: 'hit44', role: 'switch', 'aria-checked': !!on, 'aria-label': label, onClick: onChange })
 );
 
-// Every parameter ProfileSettings takes, read off its own signature, each with
-// a neutral value, as usageAnalyticsSwitch.test.js does.
-const PARAMS = (() => {
-  const start = PROFILE_SRC.indexOf('export default function ProfileSettings({');
-  const block = PROFILE_SRC.slice(start, PROFILE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const COMPONENTS = new Set(['DialogBehavior', 'ListSkeleton', 'SearchInputLocal', 'BottomNav', 'SafetyButton']);
-const ARRAYS = new Set(['blockedUsers', 'flocks', 'pendingRequests', 'trustedContacts', 'userInterests', 'suggestedInterests']);
 function youTab({ entitlements, isPro = false }) {
-  const out = {};
-  for (const name of PARAMS) {
-    if (COMPONENTS.has(name)) out[name] = () => null;
-    else if (ARRAYS.has(name)) out[name] = [];
-    else if (name === 'showToast' || /^(set|handle|load|on[A-Z]|toggle|switch|confirm|open|needs|session|answer)/.test(name)) out[name] = jest.fn();
-    else out[name] = undefined;
-  }
-  const props = {
-    ...out,
+  const props = profileProps({
     Toggle,
     colors: { navy: '#16283d', redText: '#b91c1c' },
-    styles: { card: {}, input: {}, gradientButton: {} },
     entitlements,
     entitlementsUnknown: typeof entitlements?.isPremium !== 'boolean',
     isPro,
-    PROFILE_SUBSCREEN_TITLES: {},
-    deleteAlertRef: React.createRef(),
-    newContact: {},
-    profileScreen: 'main',
-    authUser: { id: 42, name: 'Ren' },
-    sessionEndCopy: (reason) => `ended: ${reason}`,
-    needsEmailVerification: () => false,
-  };
+  });
   return { props, ...render(React.createElement(ProfileSettings, props)) };
 }
 
