@@ -2194,6 +2194,20 @@ router.post('/apple/nonce', (req, res) => {
 const APPLE_APP_AUDIENCE = process.env.APPLE_BUNDLE_ID || 'com.flockcorp.flock';
 const APPLE_WEB_CLIENT_ID = process.env.APPLE_WEB_CLIENT_ID || 'com.flockcorp.flock.web';
 
+// Null when Apple is not set up. Undefined when it is and gave no token: the 503 has been sent.
+async function appleRefreshToken(res, code, clientId) {
+  const { exchangeAppleCode, isConfigured } = require('../services/appleAuth');
+  try {
+    const tokens = await exchangeAppleCode(code, clientId || undefined);
+    if (tokens?.refresh_token) return tokens.refresh_token;
+  } catch (e) {
+    console.error('Apple code exchange error:', e.message);
+  }
+  if (!isConfigured()) return null;
+  res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
+  return undefined;
+}
+
 router.post('/apple', [
   body('identityToken').notEmpty().withMessage('Apple identityToken is required')
     .isLength({ max: MAX_OAUTH_TOKEN }).withMessage("Apple sign-in didn't complete. Try again in a moment."),
@@ -2355,20 +2369,8 @@ router.post('/apple', [
           // Before the handover, as at the Google claim above.
           if (!(await enforceDobOnLogin(existingByEmail, req, res, { persist: false }))) return;
           if (authorizationCode) {
-            const { exchangeAppleCode, isConfigured: appleConfigured } = require('../services/appleAuth');
-            try {
-              const tokens = await exchangeAppleCode(authorizationCode, appleRefreshClientId || undefined);
-              if (tokens?.refresh_token) {
-                claimRefreshToken = tokens.refresh_token;
-              } else if (appleConfigured()) {
-                return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
-              }
-            } catch (e) {
-              console.error('Apple code exchange error:', e.message);
-              if (appleConfigured()) {
-                return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
-              }
-            }
+            claimRefreshToken = await appleRefreshToken(res, authorizationCode, appleRefreshClientId);
+            if (claimRefreshToken === undefined) return;
             claimExchanged = true;
           }
           // Clearing the password alone would leave the squatter's payout handles.
@@ -2451,20 +2453,8 @@ router.post('/apple', [
       // A refusal leaves nothing behind.
       let newAppleRefreshToken = null;
       if (authorizationCode) {
-        const { exchangeAppleCode, isConfigured: appleConfigured } = require('../services/appleAuth');
-        try {
-          const tokens = await exchangeAppleCode(authorizationCode, appleRefreshClientId || undefined);
-          if (tokens?.refresh_token) {
-            newAppleRefreshToken = tokens.refresh_token;
-          } else if (appleConfigured()) {
-            return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
-          }
-        } catch (e) {
-          console.error('Apple code exchange error:', e.message);
-          if (appleConfigured()) {
-            return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
-          }
-        }
+        newAppleRefreshToken = await appleRefreshToken(res, authorizationCode, appleRefreshClientId);
+        if (newAppleRefreshToken === undefined) return;
       }
       // Every gate has passed; nothing above this line writes.
       if (existingByEmail && !(await releaseSquattedAddress(existingByEmail, req))) {
