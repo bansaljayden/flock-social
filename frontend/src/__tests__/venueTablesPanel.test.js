@@ -1,39 +1,4 @@
-/**
- * A venue's Flux sensor can count people per table zone and keep a state for every table.
- *
- *   - the tab is in the bar, right after Analytics, once a read has returned a
- *     table, this visit or on a visit this device remembers (then from the
- *     first paint, with skeletons until the first read), and a venue with no
- *     tables never sees it; inside, the same Roost gate as Live Sensor;
- *   - Analytics keeps Live Sensor and no longer carries the board;
- *   - the read loop asks again after a failed read, a server error and the
- *     403 for a plan check the server could not run, and a failed read keeps
- *     the last reading on the board rather than wiping it;
- *   - the hours read is asked again while it has failed, and the card says so;
- *   - the hours chart keeps the venue's clock when the dashboard has its zone;
- *   - Settings carries the Table alerts switch, the one writer of
- *     notification_prefs.tables, only where the alerts can be sent;
- *   - every state reads in words on its tile, so none rests on colour alone,
- *     and a tile names its seats when the unit itself knows them, and the
- *     largest party it has seen only as that ("seats 4 so far", muted);
- *   - seated and waiting tiles count up in minutes and seconds off one interval
- *     for the whole board, which goes when the board goes;
- *   - only waiting and needs-clearing tables are listed as needing someone, and
- *     the one that has waited longest leads;
- *   - next likely free is the longest-seated served table, named with how long
- *     it has been seated, and a waiting party only when nothing is seated;
- *   - every duration past an hour reads in hours, past a day in days;
- *   - readings that have stopped are said as that, never as "offline": the
- *     live part dims and its clocks stop at the last reading, and an empty
- *     list afterwards clears the board;
- *   - the hours chart averages each hour of the day, starts the day at the
- *     quietest hour when a box reports every hour, trims the closed hours when
- *     it does not, and marks the busy stretch;
- *   - nothing the tab renders holds an em dash;
- *   - the read loop never has two reads out at once and stops cleanly, and
- *     App.js wires it, the tab's flag and the reopen rule as described;
- *   - the two api.js calls ask the paths the server serves.
- */
+// The dashboard's Tables tab: who sees it, how the board is read and drawn, and the hours chart.
 import fs from 'fs';
 import path from 'path';
 import React from 'react';

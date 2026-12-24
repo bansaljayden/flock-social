@@ -1,27 +1,5 @@
-/**
- * SiteFooter: the one footer shared by the seven public pages.
- *
- * WHY THIS FILE EXISTS. The seven pages (LandingPage, AboutPage, SupportPage,
- * PrivacyPolicy, TermsOfService, CommunityGuidelines, DeleteAccount) each
- * hand-rolled a footer, and the copies had drifted three ways: About and
- * Support had the mailbox but no legal links, Privacy had legal links but no
- * mailbox, and Terms, Guidelines and Delete account had nothing but a
- * copyright line. The public site has to carry the real legal links, and
- * /delete-account is the public URL Google Play requires, so the
- * footer is the surface that has to carry them everywhere. The extraction into
- * src/website/SiteFooter.js is only worth anything if the hand-rolled copies
- * cannot quietly come back, which is what this file pins.
- *
- * What is deliberately not here. GuestInvite keeps its own minimal gi-footer:
- * it is the page an invited stranger lands on, it is not one of the seven, and
- * its two-link footer (Privacy, Terms) is part of that page's own tested
- * design. ModerationDashboard is an internal console, not a public page.
- *
- * How to run
- *   cd frontend && CI=true npx react-scripts test --watchAll=false
- *
- * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.
- */
+// The seven public pages share one footer so the legal links and /delete-account, the URL
+// Google Play requires, are on all of them. GuestInvite keeps its own on purpose.
 
 const fs = require('fs');
 const path = require('path');

@@ -223,12 +223,6 @@ describe('joining from an invite card', () => {
       (id) => { calls.selected.push(id); calls.loadedBeforeOpen.push(calls.loadFlocks); },
       (s) => { calls.screens.push(s); },
     );
-    // The accept carries the guest identities this device holds for the
-    // signed-in person (services/inviteHandoff.js storedGuestTokens), read off
-    // meRef, so both are handed in alongside the rest. refusedInvitesRef is
-    // where a CANNOT_JOIN refusal is remembered for the session. The join
-    // also buzzes once the server has said yes (services/haptics.js),
-    // counted here.
     const factory = new Function(
       'useCallback', 'acceptFlockInvite', 'pendingFlockInvites', 'setPendingFlockInvites',
       'setFlocks', 'showToast', 'loadFlocks', 'needsEmailVerification', 'storedGuestTokens', 'meRef',

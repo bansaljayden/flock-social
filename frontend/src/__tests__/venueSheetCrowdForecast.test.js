@@ -1,17 +1,4 @@
-/**
- * Tapping a Discover search result opened the venue sheet (photo, rating,
- * hours, contact, reviews) with no forecast on it; the dial, its source line and
- * the hour-by-hour bars were on the map card underneath and showed only after
- * the sheet was closed with X. Birdie's Details opened the same sheet, where
- * the forecast never appeared at all. The sheet stays the first thing a tap
- * opens, and it now draws the map card's own forecast near its top: under the
- * header and the rating, price and open row, above the hours.
- *
- * It is the same component the card draws (CrowdForecastPanel in
- * components/venue/ConsumerVenueCard.js), fed the read openVenueDetail already
- * makes beside Place Details, so there is one forecast with one set of rules
- * and no second request. Rendered here with the real components.
- */
+// The venue sheet draws the map card's own CrowdForecastPanel, fed by the read openVenueDetail makes.
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';

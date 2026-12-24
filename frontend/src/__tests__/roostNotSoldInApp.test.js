@@ -1,16 +1,5 @@
-/**
- * Roost is sold on the website, never inside the app, whatever the build sells.
- *
- * The App Store build is made with REACT_APP_PURCHASES=iap: it sells Flock Pro
- * through Apple, and compiles every Roost price, upgrade button, the plans
- * sheet and the Subscription card out of the bundle, exactly as off does
- * (iosBuildSellsProThroughAppleOnly.test.js pins the gates). Turning purchases
- * back on with the Pro gate alone brought back "Requires Roost · $99/mo",
- * "Upgrade to Roost", the plans sheet with its price and "Email us about
- * Roost", and the Upgrade and See plans buttons, held back only by the
- * server's VENUE_BILLING_ENABLED. A paid plan offered inside the app outside
- * in-app purchase is an App Review 3.1.1 problem.
- */
+// Roost is sold on the website only: a paid plan offered in the app outside in-app purchase
+// breaks App Review 3.1.1, whatever REACT_APP_PURCHASES says.
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -453,12 +442,7 @@ describe('the App Store build (REACT_APP_PURCHASES=iap), even with no bridge', (
   });
 });
 
-// Roost's cards and its questions sit inside the Analytics body, which only a
-// Roost venue opens, so a refusal there is the server disagreeing with the
-// dashboard: a plan that changed mid-session, say. The server's sentence for it
-// is "This feature needs a venue plan upgrade.", an upgrade prompt, and the
-// web shows it as before. Inside the app it reads the way the build that sells
-// nothing reads.
+// The server's refusal here is an upgrade prompt, so the app rewords it.
 describe("Roost's cards and questions, when the server refuses the plan", () => {
   const UPGRADE = 'This feature needs a venue plan upgrade.';
   const refusal = () => Object.assign(new Error(UPGRADE), {
