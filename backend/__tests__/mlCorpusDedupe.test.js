@@ -3,17 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 const MIGRATION_FILE = '024_ml_training_data_unique_slot.sql';
 const MIGRATION_PATH = path.join(__dirname, '..', 'migrations', MIGRATION_FILE);
@@ -22,13 +16,8 @@ const REALTIME_INDEX = 'ml_training_data_realtime_slot_uniq';
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlCorpusDedupe');
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_dedupe_test`;
+const db = realDb('mlCorpusDedupe');
 
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
 // collectWeekly refuses to start without a BestTime key.
 process.env.BESTTIME_API_KEY = 'not-a-real-key';
 
@@ -87,9 +76,7 @@ const DUP_PLACE = 'ChIJdedupeDupVenue1';
 const CAL_PLACE = 'ChIJdedupeCalendar1';
 const COLLECT_PLACE = 'ChIJdedupeCollector1';
 
-let pg;
 let pool;
-let dataDir;
 const venueIds = {};
 const ids = {}; // tag -> ml_training_data.id
 
@@ -190,16 +177,9 @@ async function indexState(name) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-dedupe-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlCorpusDedupe', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_dedupe_test');
+  await db.open();
 
-  pool = new Pool({ connectionString: CONN });
+  pool = new Pool({ connectionString: db.url });
 
   // The REAL chain, via the REAL runner: 024 must apply cleanly in order, or
   // production's boot (server.js awaits migrate() before listen) dies with it.
@@ -245,11 +225,7 @@ test.before(async () => {
   for (const r of REALTIME_SEED) await insert(r, 'realtime');
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'mlCorpusDedupe');
-});
+test.after(() => db.stop(pool));
 
 test('024 exists at its number, is the only file there, and declares @noTransaction', () => {
   const src = fs.readFileSync(MIGRATION_PATH, 'utf8');
@@ -744,7 +720,7 @@ const REPAIR_SCRIPT = path.join(__dirname, '..', 'scripts', 'ml', 'repairBestTim
 function runRepair(...args) {
   return spawnSync(process.execPath, [REPAIR_SCRIPT, ...args], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, DATABASE_URL: CONN, PGSSLMODE: 'disable' },
+    env: { ...process.env, DATABASE_URL: db.url, PGSSLMODE: 'disable' },
     encoding: 'utf8',
     timeout: 120000,
   });
