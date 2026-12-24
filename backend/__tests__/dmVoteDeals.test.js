@@ -5,6 +5,7 @@ const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen, close } = require('./helpers/testServer');
+const { fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'dm-vote-deals-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -140,19 +141,6 @@ pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), rel
 
 const messagesRouter = require('../routes/messages');
 const { registerHandlers, __resetRateLimiters, dmVotesFor, DM_VOTE_TALLY_SQL } = require('../sockets/handlers');
-
-// Every room an event was addressed to.
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = { except() { return op; }, emit(event, payload) { emitted.push({ room, event, payload }); } };
-      return op;
-    },
-  };
-}
 
 let io = fakeIo();
 const app = express();

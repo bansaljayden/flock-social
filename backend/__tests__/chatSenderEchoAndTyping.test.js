@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const answerSql = require('./helpers/answerSql');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 process.env.JWT_SECRET = 'chat-sender-echo-and-typing-secret';
 
@@ -25,48 +26,6 @@ pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
 
 test.after(() => { pool.end?.().catch(() => {}); });
-
-function fakeSocket(id, user) {
-  const handlers = new Map();
-  const emitted = [];
-  const rooms = new Set();
-  const socket = {
-    id,
-    user,
-    rooms,
-    handshake: null,
-    on(event, handler) { handlers.set(event, handler); },
-    join(room) { rooms.add(room); },
-    leave(room) { rooms.delete(room); },
-    emit(event, payload) { emitted.push({ target: 'self', event, payload }); },
-    to(room) {
-      const op = {
-        except() { return op; },
-        emit(event, payload) { emitted.push({ target: room, event, payload }); },
-      };
-      return op;
-    },
-    disconnect() { socket.disconnected = true; },
-    handlers,
-    emitted,
-  };
-  return socket;
-}
-
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      const op = {
-        except() { return op; },
-        emit(event, payload) { emitted.push({ room, event, payload }); },
-      };
-      return op;
-    },
-  };
-}
 
 function connect(user = { id: 1, name: 'Ava' }) {
   __resetRateLimiters();
