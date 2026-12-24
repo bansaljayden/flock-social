@@ -1,26 +1,21 @@
 export const FRIEND_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const BODY = `[${FRIEND_CODE_ALPHABET}]{8}`;
 const BODY_ONLY = new RegExp(`^${BODY}$`);
-// The prefix, up to three separators (a dash, a space, a colon), then the
-// eight characters, which may not run straight on into a longer word.
+// The eight characters may not run straight on into a longer word.
 const IN_TEXT = new RegExp(`FLOCK[^A-Z0-9]{0,3}(${BODY})(?![A-Z0-9])`);
-// A link anywhere in the text, in any scheme.
 const LINK = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"']+/gi;
 
-// The two hosts the site answers on. The page's own origin is added by the
-// caller, so the local stack and a preview deploy read their own links.
+// The caller adds the page's own origin, for the local stack and preview deploys.
 const SITE_HOSTS = new Set(['flockcorp.com', 'www.flockcorp.com']);
 
-// Where a code's link points when the server has not said (an older server, or
-// a code read from the cache before the first answer).
+// When the server has not said.
 export const FRIEND_LINK_BASE = 'https://www.flockcorp.com';
 
-/** 'FLOCK-XXXXXXXX' from a code written any way a person might write it, or null. */
+/** 'FLOCK-XXXXXXXX', or null. */
 export function normalizeFriendCode(raw) {
   if (typeof raw !== 'string') return null;
   const squeezed = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  // 'L' and 'O' are not in the alphabet, so a body can never start with
-  // FLOCK and the prefix can be taken off without any ambiguity.
+  // 'L' and 'O' are not in the alphabet, so a body can never start with FLOCK.
   const body = squeezed.length === 13 && squeezed.startsWith('FLOCK') ? squeezed.slice(5) : squeezed;
   return BODY_ONLY.test(body) ? `FLOCK-${body}` : null;
 }
@@ -43,12 +38,10 @@ function codeFromLink(link, origin) {
   return normalizeFriendCode(segment);
 }
 
-/** `origin` is the page's own origin, read from window when it is not given. */
 export function friendCodeFrom(text, { origin } = {}) {
   if (typeof text !== 'string') return null;
   const trimmed = text.trim();
-  // A real code in any of its shapes is well under this. Anything longer is
-  // not something a person pasted on purpose.
+  // Longer than any real code or link.
   if (!trimmed || trimmed.length > 2000) return null;
 
   if (trimmed.startsWith('{')) {
@@ -68,25 +61,20 @@ export function friendCodeFrom(text, { origin } = {}) {
     const code = codeFromLink(link, home);
     if (code) return code;
   }
-  // Every link is out of the text before it is read as words, so a code
-  // inside somebody else's URL is never picked up as if it had been typed.
+  // Links come out first, so a code inside somebody else's URL is never picked up as if typed.
   const words = links.reduce((rest, link) => rest.split(link).join(' '), trimmed);
   const inText = words.toUpperCase().match(IN_TEXT);
   if (inText) return `FLOCK-${inText[1]}`;
   return normalizeFriendCode(words);
 }
 
-/** The link for a code, on the server's base when it gave one. */
 export function friendCodeLink(code, base = FRIEND_LINK_BASE) {
   const normal = normalizeFriendCode(code || '');
   if (!normal) return '';
   return `${String(base || FRIEND_LINK_BASE).replace(/\/+$/, '')}/add/${normal}`;
 }
 
-/**
- * The server switches to the link once the build that reads links is the one in the App
- * Store.
- */
+/** The server switches to the link once the App Store build reads links. */
 export function friendQrText(code, qr) {
   const given = typeof code === 'string' ? code.trim() : '';
   if (!given) return '';
@@ -97,8 +85,7 @@ export function friendQrText(code, qr) {
   return JSON.stringify({ type: 'flock_friend', code: normal });
 }
 
-// The app shows who the code belongs to and the person decides; a link never adds a
-// friend by itself.
+// The person decides: a link never adds a friend by itself.
 export const PENDING_FRIEND_CODE_KEY = 'flock_pending_friend_code';
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -109,8 +96,7 @@ export function rememberFriendCode(raw) {
     window.localStorage.setItem(PENDING_FRIEND_CODE_KEY, JSON.stringify({ code, at: Date.now() }));
     return true;
   } catch {
-    // Storage is off. The sheet still opens for this launch; it just cannot
-    // wait through a sign-up.
+    // Storage is off: the sheet still opens for this launch.
     return false;
   }
 }
@@ -119,7 +105,7 @@ export function forgetFriendCode() {
   try { window.localStorage.removeItem(PENDING_FRIEND_CODE_KEY); } catch { /* storage blocked */ }
 }
 
-/** The waiting code, or null. An expired or unreadable entry is cleared on the way out. */
+/** An expired or unreadable entry is cleared on the way out. */
 export function pendingFriendCode() {
   let saved = null;
   try {
@@ -131,7 +117,7 @@ export function pendingFriendCode() {
   if (!saved) return null;
   const code = normalizeFriendCode(typeof saved.code === 'string' ? saved.code : '');
   const at = Number(saved.at);
-  // A missing or future timestamp reads as expired, never as immortal.
+  // A missing or future timestamp reads as expired.
   if (!code || !Number.isFinite(at) || Date.now() - at > PENDING_TTL_MS || at > Date.now() + 60000) {
     forgetFriendCode();
     return null;
