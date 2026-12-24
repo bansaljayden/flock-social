@@ -295,9 +295,14 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/flux', file: 'FluxPage.js' },
     { route: '/ai', file: 'AiPage.js' },
     { route: '/tonight', file: 'Tonight.js' },
+    { route: '/new-years-eve', file: 'NewYearsEve.js' },
   ];
-  // Its area pages are the same component, with the same picture (tonightPage.test.js).
-  const AREA_PAGES = require('../website/tonight.json').areas.map((a) => `/tonight/${a.id}`);
+  // The area pages of the last two are the same components, with the same pictures
+  // (tonightPage.test.js, newYearsEvePage.test.js).
+  const AREA_PAGES = [
+    ...require('../website/tonight.json').areas.map((a) => `/tonight/${a.id}`),
+    ...require('../website/newYearsEveAreas.json').map((id) => `/new-years-eve/${id}`),
+  ];
 
   const card = () => {
     const read = (selector) => {

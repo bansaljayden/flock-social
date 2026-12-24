@@ -53,7 +53,7 @@
    {"n": "Via Roma", "t": "Eagleville", "u": "https://viaromapizzasb.com", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Well Crafted Beer Company", "t": "Lansdale", "u": "https://www.wellcraftedbeer.com/home/lansdale/events", "on": [["wed", "19:30", "Trivia"]]}
   ]},
-  {"id": "main-line", "name": "Main Line and Chester County", "in": "the Main Line and Chester County", "short": "the Main Line", "state": "PA", "towns": "Phoenixville, West Chester and Exton", "near": ["philadelphia", "bucks-montgomery", "delaware", "lancaster", "lehigh-valley"], "places": [
+  {"id": "main-line", "name": "Main Line and Chester County", "in": "Chester County and the Main Line", "short": "Chester County", "state": "PA", "towns": "Phoenixville, West Chester and Exton", "near": ["philadelphia", "bucks-montgomery", "delaware", "lancaster", "lehigh-valley"], "places": [
    {"n": "Animated Brewing", "t": "Coatesville", "u": "https://animatedbrewing.com/upcoming-events", "on": [["wed", "19:00", "Quizzo"], ["thu", "19:00", "Bingo"]]},
    {"n": "Appetites on Main", "t": "Exton", "u": "https://www.appetitesonmain.com/upcoming-events", "on": [["tue", "19:30", "Trivia"], ["wed", "20:30", "Karaoke"], ["thu", "18:30", "Music bingo"]]},
    {"n": "Artillery Brewing", "t": "Drexel Hill", "u": "https://artillerybrewing.com/events/", "on": [["tue", "18:30", "Quizzo"]]},

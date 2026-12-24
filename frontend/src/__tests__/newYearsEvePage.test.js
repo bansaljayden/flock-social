@@ -1,0 +1,319 @@
+/** New Year's Eve out near a town: /new-years-eve and /new-years-eve/<area>. */
+const fs = require('fs');
+const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
+const DATA = require('../website/newYearsEve.json');
+const AREA_IDS = require('../website/newYearsEveAreas.json');
+const TONIGHT = require('../website/tonight.json');
+const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
+const { hourText } = require('../website/tonightList');
+const { PICKS_MAX, groupsOf, headOf, planHref } = require('../website/newYearsEveList');
+const { forTonight } = require('../../functions/_lib/tonight.js');
+const NewYearsEve = require('../website/NewYearsEve').default;
+const Tonight = require('../website/Tonight').default;
+const SiteFooter = require('../website/SiteFooter').default;
+
+jest.mock('../lib/consentBarHold', () => ({ holdConsentBar: jest.fn() }));
+const { holdConsentBar } = require('../lib/consentBarHold');
+
+const FRONTEND = path.join(__dirname, '..', '..');
+const read = (...p) => fs.readFileSync(path.join(FRONTEND, ...p), 'utf8').replace(/\r\n/g, '\n');
+const areaOf = (id) => DATA.areas.find((a) => a.id === id);
+const everyPlace = DATA.areas.flatMap((area) => area.places.map((place) => ({ area, place })));
+const asked = (href) => new URL(href, 'https://flockcorp.com').searchParams;
+
+const BEFORE = '2026-12-26T17:00:00Z';
+const clock = (now) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(now)); };
+const open = (address, Page = NewYearsEve, now = BEFORE) => {
+  clock(now);
+  window.history.pushState(null, '', address);
+  return render(React.createElement(Page));
+};
+const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to plan/ })[n]);
+const bar = () => screen.queryByRole('region', { name: 'Your plan' });
+
+beforeEach(() => {
+  document.head.innerHTML = '<meta name="description" content="Before.">';
+  holdConsentBar.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
+  window.history.pushState(null, '', '/');
+});
+
+describe('the places', () => {
+  test('each has a town, an hour, a kind and a page that announces it', () => {
+    expect(everyPlace.length).toBeGreaterThan(300);
+    const seen = new Set();
+    for (const { area, place } of everyPlace) {
+      const key = [area.id, place.n, place.t, place.at, place.w].join('|');
+      expect([key, seen.has(key)]).toEqual([key, false]);
+      seen.add(key);
+      expect([key, /^([01]\d|2[0-3]):[0-5]\d$/.test(place.at), /^https?:\/\/[^\s"<>]+$/.test(place.u), /[<>"—]/.test(place.n + place.t + place.w), /!$/.test(place.w)])
+        .toEqual([key, true, true, false, false]);
+      expect([key, place.p === undefined || /^(Free|(From )?\$\d+(\.\d\d)?( .+)?)$/.test(place.p), [undefined, 18, 21].includes(place.o)]).toEqual([key, true, true]);
+    }
+  });
+
+  test('every one is under a heading, once, in clock order', () => {
+    for (const area of DATA.areas) {
+      const groups = groupsOf(area);
+      expect([area.id, groups.flatMap((g) => g.places).length]).toEqual([area.id, area.places.length]);
+      for (const { places } of groups) {
+        const hours = places.map((p) => p.at);
+        expect(hours).toEqual([...hours].sort());
+      }
+    }
+  });
+
+  test('the areas are ones the weekly nights have a page for, and the short list names the same', () => {
+    expect(DATA.areas.map((a) => a.id)).toEqual(AREA_IDS);
+    const weekly = TONIGHT.areas.map((a) => a.id);
+    expect(AREA_IDS.filter((id) => !weekly.includes(id))).toEqual([]);
+    for (const area of DATA.areas) {
+      expect([area.id, area.near.length > 0, area.near.every((id) => id !== area.id && areaOf(id))]).toEqual([area.id, true, true]);
+    }
+  });
+
+  test('a plan with it fits the start form', () => {
+    for (const { area, place } of everyPlace) {
+      const q = asked(planHref(area, [place]));
+      expect([place.n, q.get('plan'), q.get('on'), q.get('at'), q.get('where').length <= 80]).toEqual([place.n, "New Year's Eve", NEW_YEARS_EVE, place.at, true]);
+      expect(q.get('where')).toMatch(/, (PA|NJ|DE|NY|CT|MD|Baltimore)$/);
+    }
+  });
+});
+
+describe('/new-years-eve', () => {
+  test('lists the areas by state, each with a page of its own', () => {
+    const { container } = open('/new-years-eve');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("New Year's Eve 2026 near you");
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual(AREA_IDS.map((id) => `/new-years-eve/${id}`).sort());
+    expect(container.querySelector('.tn-row')).toBeNull();
+  });
+
+  test('so does an area that is not one', () => {
+    const { container } = open('/new-years-eve/atlantis');
+    expect(container.querySelectorAll('.tn-area')).toHaveLength(AREA_IDS.length);
+  });
+});
+
+describe('/new-years-eve/<area>', () => {
+  test('holds every place, under links to each kind', () => {
+    for (const area of DATA.areas) {
+      const { container, unmount } = open(`/new-years-eve/${area.id}`);
+      expect([area.id, container.querySelectorAll('.tn-row').length]).toEqual([area.id, area.places.length]);
+      const kinds = within(screen.getByRole('navigation', { name: 'What kind of night' })).getAllByRole('link');
+      expect(kinds.map((a) => a.getAttribute('href').slice(1))).toEqual([...container.querySelectorAll('.tn-day')].map((s) => s.id));
+      expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href')))
+        .toEqual([...area.near.map((id) => `/new-years-eve/${id}`), '/new-years-eve']);
+      unmount();
+    }
+  });
+
+  test('a row has the hour, the price, the town and who may come', () => {
+    const area = { ...areaOf('philadelphia') };
+    const { container } = open('/new-years-eve/philadelphia');
+    const rows = [...container.querySelectorAll('.tn-row')];
+    const inOrder = groupsOf(area).flatMap((g) => g.places);
+    rows.forEach((row, i) => {
+      const place = inOrder[i];
+      expect(row.querySelector('.tn-hour').textContent).toBe(hourText(place.at) + (place.p || ''));
+      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(place.u);
+      const what = row.querySelector('.tn-what').textContent;
+      expect(what.startsWith(place.w)).toBe(true);
+      // The page is Philadelphia's already.
+      expect([place.n, / in Philadelphia/.test(what.slice(place.w.length))]).toEqual([place.n, false]);
+      expect([place.n, / and over$/.test(what)]).toEqual([place.n, Boolean(place.o)]);
+    });
+  });
+
+  test('before the scripts are here each button is a link to the start form with that place in it', () => {
+    const area = areaOf('lehigh-valley');
+    open('/new-years-eve/lehigh-valley');
+    const [first] = groupsOf(area)[0].places;
+    const link = screen.getAllByRole('button', { name: /^Add to plan/ })[0];
+    expect(link.getAttribute('href')).toBe(planHref(area, [first]));
+    // Opened in a new tab it is still that link.
+    fireEvent.click(link, { ctrlKey: true });
+    expect(bar()).toBeNull();
+  });
+
+  test('places are added to one plan, four at most, and taken off again', () => {
+    const area = areaOf('lehigh-valley');
+    open('/new-years-eve/lehigh-valley');
+    expect(bar()).toBeNull();
+    add(3);
+    expect(within(bar()).getByRole('link').textContent).toBe('Start a plan here');
+    add(0);
+    add(0);
+    const go = within(bar()).getByRole('link');
+    expect(go.textContent).toBe('Put 3 places to a vote');
+    const inOrder = groupsOf(area).flatMap((g) => g.places);
+    const picked = [inOrder[3], inOrder[0], inOrder[1]];
+    expect(go.getAttribute('href')).toBe(planHref(area, picked));
+    expect(asked(go.getAttribute('href')).getAll('where')).toHaveLength(3);
+    expect(asked(go.getAttribute('href')).get('at')).toBe(picked.map((p) => p.at).sort()[0]);
+    expect(within(bar()).getByRole('status').textContent).toBe(`${picked.map((p) => p.n).join(', ')}3 of 4`);
+
+    add(0);
+    expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
+    const rest = screen.getAllByRole('button', { name: /^Add to plan/ });
+    expect(rest.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    fireEvent.click(rest[0]);
+    expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
+
+    for (const b of screen.getAllByRole('button', { name: /^Added/ })) fireEvent.click(b);
+    expect(bar()).toBeNull();
+  });
+
+  test('Space presses it too, and the picks are there after Back from the start form', () => {
+    const { unmount } = open('/new-years-eve/lehigh-valley');
+    const button = screen.getAllByRole('button', { name: /^Add to plan/ })[0];
+    fireEvent.keyDown(button, { key: 'a' });
+    expect(bar()).toBeNull();
+    fireEvent.keyDown(button, { key: ' ' });
+    expect(bar()).toBeTruthy();
+    const said = bar().textContent;
+    const kept = window.history.state;
+    unmount();
+    window.history.replaceState(kept, '');
+    render(React.createElement(NewYearsEve));
+    expect(bar().textContent).toBe(said);
+  });
+
+  test('a link to one kind of night keeps the picks on its own entry too', () => {
+    open('/new-years-eve/lehigh-valley');
+    add(0);
+    const kept = window.history.state.eve;
+    expect(kept).toHaveLength(1);
+    window.history.pushState(null, '', '#party');
+    fireEvent(window, new Event('hashchange'));
+    expect(window.history.state.eve).toEqual(kept);
+  });
+
+  test('the page-view question waits while the plan is at the foot of the page', () => {
+    const { unmount } = open('/new-years-eve/lehigh-valley');
+    expect(holdConsentBar).toHaveBeenLastCalledWith(false);
+    add(0);
+    expect(holdConsentBar).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: /^Added/ }));
+    expect(holdConsentBar).toHaveBeenLastCalledWith(false);
+    add(0);
+    unmount();
+    expect(holdConsentBar).toHaveBeenLastCalledWith(false);
+  });
+
+  test('the start form opens with them, at the hour of the first', () => {
+    clock(BEFORE);
+    const area = areaOf('lehigh-valley');
+    const places = groupsOf(area).flatMap((g) => g.places).slice(0, 4);
+    const StartPlan = require('../website/StartPlan').default;
+    window.history.pushState(null, '', planHref(area, places));
+    render(React.createElement(StartPlan));
+    expect(screen.getByLabelText('What is the plan?').value).toBe("New Year's Eve");
+    const boxes = ['Where', 'Place 2', 'Place 3', 'Place 4'].map((label) => screen.getByLabelText(label).value);
+    expect(boxes).toEqual(asked(planHref(area, places)).getAll('where'));
+    const first = places.map((p) => p.at).sort()[0];
+    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent)
+      .toBe(new Date(2026, 11, 31, ...first.split(':').map(Number)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+  });
+});
+
+describe('the title and description each page is found by', () => {
+  test('every area has its own, true to what is on there', () => {
+    const titles = new Set();
+    const descriptions = new Set();
+    for (const area of [null, ...DATA.areas]) {
+      const { title, description, heading } = headOf(area);
+      expect([title, title.length <= 60, title.startsWith("New Year's Eve 2026 "), title.endsWith(' | Flock')]).toEqual([title, true, true, true]);
+      expect([description, description.length >= 50 && description.length <= 155, /[.]$/.test(description), /[—|]/.test(description)]).toEqual([description, true, true, false]);
+      expect(heading.startsWith("New Year's Eve 2026 ")).toBe(true);
+      titles.add(title);
+      descriptions.add(description);
+    }
+    expect(titles.size).toBe(DATA.areas.length + 1);
+    expect(descriptions.size).toBe(DATA.areas.length + 1);
+  });
+
+  test('the page writes them, with its own address and the picture these pages share', () => {
+    const { PAGE_CARDS } = require('../website/shareCard');
+    const tag = (selector) => { const el = document.head.querySelector(selector); return el && el.getAttribute('content'); };
+    const { unmount } = open('/new-years-eve/poconos');
+    const head = headOf(areaOf('poconos'));
+    expect(document.title).toBe(head.title);
+    expect(tag('meta[name="description"]')).toBe(head.description);
+    expect(tag('meta[property="og:url"]')).toBe('https://www.flockcorp.com/new-years-eve/poconos');
+    expect(tag('meta[property="og:image"]')).toBe(PAGE_CARDS['/new-years-eve'].image);
+    unmount();
+    expect(tag('meta[name="description"]')).toBe('Before.');
+  });
+});
+
+describe('until the night is over', () => {
+  const LAST = '2027-01-01T04:59:00Z';
+  const OVER = '2027-01-01T05:00:00Z';
+
+  test('it is over at midnight where the places are', () => {
+    expect([BEFORE, LAST, OVER].map((iso) => eveAhead(new Date(iso)))).toEqual([true, true, false]);
+  });
+
+  test("the weekly nights of an area lead to its New Year's Eve, and the list of areas to the list", () => {
+    const led = (address, now) => {
+      const { container, unmount } = open(address, Tonight, now);
+      const link = container.querySelector('.tn-eve a');
+      unmount();
+      return link && [link.getAttribute('href'), link.textContent];
+    };
+    expect(led('/tonight/lehigh-valley', LAST)).toEqual(['/new-years-eve/lehigh-valley', "New Year's Eve in the Lehigh Valley"]);
+    expect(led('/tonight', LAST)[0]).toBe('/new-years-eve');
+    expect(led('/tonight/lehigh-valley', OVER)).toBeNull();
+    expect(led('/tonight', OVER)).toBeNull();
+    for (const { id } of TONIGHT.areas.filter((a) => !AREA_IDS.includes(a.id))) expect([id, led(`/tonight/${id}`, LAST)]).toEqual([id, null]);
+  });
+
+  test('a file made before it loses that link after it', () => {
+    const made = (now) => {
+      const { container, unmount } = open('/tonight/lehigh-valley', Tonight, now);
+      const html = container.innerHTML;
+      unmount();
+      return html;
+    };
+    const built = made(BEFORE);
+    expect(built).toContain('class="tn-eve"');
+    for (const now of [LAST, OVER, '2027-01-20T17:00:00Z']) expect([now, forTonight(built, null, new Date(now)) === made(now)]).toEqual([now, true]);
+  });
+
+  test('the footer of the site leads to it', () => {
+    const led = (now) => {
+      clock(now);
+      const { container, unmount } = render(React.createElement(SiteFooter, { variant: 'landing' }));
+      const found = Boolean(container.querySelector('a[href="/new-years-eve"]'));
+      unmount();
+      return found;
+    };
+    expect([LAST, OVER].map(led)).toEqual([true, false]);
+  });
+});
+
+describe('where the pages live', () => {
+  test('on the website, never in the iPhone app', () => {
+    expect(read('src', 'index.js').match(/id: 'new-years-eve',\n\s*test: \(p\) => (?:p === '\/new-years-eve'|p\.startsWith\('\/new-years-eve\/'\)) && !isNativeShell,/g)).toHaveLength(2);
+  });
+
+  test('search is sent to each of them, under its own address', () => {
+    const { PRERENDER } = require('../../scripts/build-cloudflare.js');
+    const sitemap = read('public', 'sitemap.xml');
+    for (const route of ['/new-years-eve', ...AREA_IDS.map((id) => `/new-years-eve/${id}`)]) {
+      expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, true, true]);
+    }
+    expect(sitemap.match(/\/new-years-eve/g)).toHaveLength(AREA_IDS.length + 1);
+    const headers = read('cloudflare', '_headers');
+    expect(headers).toContain('\n/new-years-eve\n  Link: <https://www.flockcorp.com/new-years-eve>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
+    expect(headers).toContain('\n/new-years-eve/:area\n  Link: <https://www.flockcorp.com/new-years-eve/:area>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
+    expect(read('public', 'llms.txt')).toContain('(https://www.flockcorp.com/new-years-eve)');
+    expect(require('../../api/marketing-page.js').NAV_LINKS.map(([href]) => href)).toContain('/new-years-eve');
+  });
+});

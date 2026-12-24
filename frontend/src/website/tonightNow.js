@@ -19,7 +19,10 @@ const holidayOn = (date) => {
   return HOLIDAYS[`${month}-${day}`] || '';
 };
 
-/** { day: 'thu', through: '2026-12-30', notes: { thu: 'Christmas Eve, so check with the place first.' } }, where through is the last of the week's seven days. */
+/**
+ * { day: 'thu', date: '2026-12-24', through: '2026-12-30', notes: { thu: 'Christmas Eve, so check
+ * with the place first.' } }, where through is the last of the week's seven days.
+ */
 export function nightNow(now = new Date()) {
   const at = {};
   for (const { type, value } of new Intl.DateTimeFormat('en-US', { timeZone: ZONE, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now)) {
@@ -28,13 +31,18 @@ export function nightNow(now = new Date()) {
   const notes = {};
   let today = '';
   let through = '';
+  let first = '';
   for (let ahead = 0; ahead < 7; ahead += 1) {
     const date = new Date(Date.UTC(at.year, at.month - 1, at.day + ahead));
     const [id] = DAYS[(date.getUTCDay() + 6) % 7];
-    if (!ahead) today = id;
     through = date.toISOString().slice(0, 10);
+    if (!ahead) [today, first] = [id, through];
     const holiday = holidayOn(date);
     if (holiday) notes[id] = `${holiday}, so check with the place first.`;
   }
-  return { day: today, through, notes };
+  return { day: today, date: first, through, notes };
 }
+
+/** The night /new-years-eve is about, and whether it is still to come or on now. */
+export const NEW_YEARS_EVE = '2026-12-31';
+export const eveAhead = (now = new Date()) => nightNow(now).date <= NEW_YEARS_EVE;

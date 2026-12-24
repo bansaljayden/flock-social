@@ -883,6 +883,42 @@ describe('a link that fills the form in', () => {
     expect(screen.queryByRole('button', { name: "New Year's Eve" })).toBeNull();
   });
 
+  test('on the day itself an hour that has gone gives way to the next one, never to tomorrow', () => {
+    at(2026, 11, 31, 20);
+    open(`${EVE}&at=19:30&where=The+Copper+Finch`);
+    expect(pressed('Tonight')).toBe('true');
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 21, 0)));
+  });
+
+  test('several places go in as the ones a vote is between', async () => {
+    at(2026, 11, 26);
+    open(`${EVE}&at=20:30&where=Kome&where=+&where=Bolete&where=${'y'.repeat(90)}&where=Tulum&where=The+Bookstore`);
+    expect(['Where', 'Place 2', 'Place 3', 'Place 4'].map((label) => screen.getByLabelText(label).value)).toEqual(['Kome', 'Bolete', 'y'.repeat(80), 'Tulum']);
+    expect(screen.queryByRole('button', { name: 'Add another place' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove place 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another place' }));
+    fireEvent.change(screen.getByLabelText('Place 4'), { target: { value: 'The Bookstore' } });
+    expect(screen.getByLabelText('Place 3').value).toBe('Tulum');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      title: "New Year's Eve", eventTime: new Date(2026, 11, 31, 20, 30).toISOString(),
+      venue: { name: 'Kome' }, otherPlaces: [{ name: 'Bolete' }, { name: 'Tulum' }, { name: 'The Bookstore' }],
+    });
+  });
+
+  test("with no place yet, New Year's Eve leads to what is on that night and any other day to the weekly nights", () => {
+    at(2026, 11, 26);
+    open(EVE);
+    const link = () => { const a = screen.queryByRole('link', { name: / near you$/ }); return a && [a.getAttribute('href'), a.textContent]; };
+    expect(link()).toEqual(['/new-years-eve', "New Year's Eve near you"]);
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+    expect(link()).toEqual(['/tonight', 'Trivia nights near you']);
+    fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } });
+    expect(link()).toBeNull();
+  });
+
   test.each([
     ['a day gone by', '?plan=Old&on=2026-12-25'],
     ['a day past the last one a plan can be on', '?plan=Far&on=2027-06-01'],

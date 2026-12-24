@@ -91,8 +91,8 @@ describe('the page keeps clear of the bar while it is open', () => {
   test('the rules ship inside the bar, so they last exactly as long as it does', () => {
     const { container } = render(<ConsentBanner />);
     const css = container.querySelector('style').textContent;
-    expect(css).toContain('#root:has(.lp, .pp, .gi, .tap, .rs) { padding-bottom: var(--cb-height, 0px); }');
-    expect(css).toMatch(/\.lp main \*, \.lp footer \*, \.pp \*, \.gi \*, \.tap \*, \.rs \* \{\s*scroll-margin-bottom: calc\(var\(--cb-height, 0px\) \+ 8px\);/);
+    expect(css).toContain('#root:has(.lp, .pp, .gi, .tap, .rs, .tn) { padding-bottom: var(--cb-height, 0px); }');
+    expect(css).toMatch(/\.lp main \*, \.lp footer \*, \.pp \*, \.gi \*, \.tap \*, \.rs \*, \.tn \* \{\s*scroll-margin-bottom: calc\(var\(--cb-height, 0px\) \+ 8px\);/);
     // The sticky contents list is shortened rather than left under the bar.
     expect(css).toMatch(/@media \(min-width: 960px\) \{\s*\.pp-toc-inner \{ max-height: calc\(100vh - 80px - var\(--cb-height, 0px\)\); \}/);
   });
