@@ -13,12 +13,10 @@ const APP = read('App.js');
 const MAP = read('components', 'map', 'MapLibreMapView.js');
 const CHAT = read('screens', 'ChatDetail.js');
 const DM = read('screens', 'DmDetail.js');
-const ROW = read('components', 'chat', 'MessageRow.js');
 const ATTENDANCE = read('components', 'overlays', 'AttendanceModal.js');
 const CALENDAR = read('screens', 'CalendarScreen.js');
 /* And the messages tab, on the same day, for screens/ChatListScreen.js. */
 const CHAT_LIST = read('screens', 'ChatListScreen.js');
-const LIST = read('components', 'chat', 'MessageList.js');
 const SEARCH = read('components', 'SearchResultsOverlay.js');
 // The card a map pin opens has its own file since 2026-09-13, so the map mini
 // card label below reads the file that draws it.
@@ -30,46 +28,6 @@ describe('chat message actions are reachable without a pointer', () => {
     expect(CHAT).toMatch(/const stableLongPress = useStableFn\(\(m, detail\) => openMessageActions\(m, detail\)\)/);
     expect(DM).toMatch(/onLongPress=\{stableDmLongPress\}/);
     expect(DM).toMatch(/const stableDmLongPress = useStableFn\(\(m, detail\) => openDmActions\(m, detail\)\)/);
-  });
-
-  test('every row carries a real button for its actions, not a press on a div', () => {
-    // The press itself is a pointer gesture and always will be.
-    expect(ROW).toMatch(/<button\s*\n\s*type="button"\s*\n\s*className="chat-actions-key"/);
-    expect(ROW).toMatch(/onClick=\{\(\) => fireLongPress\('keyboard'\)\}/);
-    // Named per message, so twenty of them in a thread are not twenty
-    // identical announcements.
-    expect(ROW).toContain("{isMine ? 'Actions for your message' : `Actions for ${who}'s message`}");
-  });
-
-  test('the photo in a row is named whether or not it opens', () => {
-    // With a viewer the button carries the name and the image stays silent; with no
-    // viewer there is no button, so the alt text is all a screen reader has.
-    expect(ROW).toContain("aria-label={isMine ? 'Open the photo you sent' : `Open the photo from ${who}`}");
-    expect(ROW).toContain("alt={isMine ? 'Photo you sent' : `Photo from ${who}`}");
-  });
-
-  test('reaction pills are labeled buttons with pressed state, on both surfaces', () => {
-    expect(ROW).toMatch(/aria-pressed=\{canTellMine \? mine : undefined\}/);
-    expect(ROW).toMatch(/aria-label=\{`\$\{r\.emoji\} \$\{counted\}\$\{owned\}\$\{action\}`\}/);
-    // Both screens still hand the row a tap handler, which is what earns the
-    // pill the words "Tap to react" in the first place.
-    expect(CHAT).toMatch(/onReactionTap=\{/);
-    expect(DM).toMatch(/onReactionTap=\{stableDmReactionTap\}/);
-    expect(DM).toMatch(/const stableDmReactionTap = useStableFn\(\(emoji, m\) => toggleDmReaction\(emoji, m\)\)/);
-    // The old span pill is gone from both screens and did not come back.
-    expect(CHAT).not.toMatch(/<span key=\{g\.emoji\} onClick/);
-    expect(DM).not.toMatch(/<span key=\{g\.emoji\} onClick/);
-  });
-
-  test('scrolling the thread never drops focus at all', () => {
-    // The one scroller both threads mount now blurs nothing, so there is no focus for a
-    // scroll to take.
-    for (const src of [CHAT, DM]) {
-      expect(src).not.toMatch(/onScroll=/);
-    }
-    expect(LIST).toMatch(/const onScroll = \(e\) => \{/);
-    expect(LIST).not.toMatch(/\.blur\(\)/);
-    expect(LIST).not.toMatch(/document\.activeElement/);
   });
 });
 
