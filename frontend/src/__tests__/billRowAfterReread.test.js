@@ -137,8 +137,6 @@ describe('the answer keeps the row it flipped, whatever was read meanwhile', () 
 
     await act(async () => { answer.resolve({ settled: true, shareCount: 3, settledCount: 2, fullySettled: false }); });
 
-    // Fails without the fix: the tally said two of three while Jay's own row
-    // read unpaid and Mark as Paid was offered again.
     expect(myRow(held)).toMatchObject({ settled: true, outstanding: 0 });
     expect(held.current.billSplit.settledCount).toBe(2);
     expect(screen.queryByRole('button', { name: MARK_PAID })).toBeNull();

@@ -95,8 +95,6 @@ const mount = (billSplit, over = {}) => render(React.createElement(ChatDetail, c
 
 describe('a share row says what is still owed, not the whole share', () => {
   test('a part-paid share reads "left of", and Settle Up asks for the same figure', () => {
-    // Fails without the fix: the row read "$100.00" beside "Owes" and the
-    // button read "Settle Up · $100.00", while the picker it opens asked $70.
     mount(bill([
       share(1, 'Ava', 100, { settled: true, outstanding: 0 }),
       share(9, 'Jay', 100, { paidAmount: 30, outstanding: 70 }),
@@ -383,8 +381,6 @@ describe('the three-amount rule, with guests on the plan', () => {
   });
 
   test('two members and a guest who have all answered are told the flock is too small, not that a number is coming', () => {
-    // Fails without the fix: totalMembers (3) counted the guest, so the sheet
-    // said a number appears once three people have shared, which three had.
     const { container } = mount(null, {
       getSelectedFlock: () => guestFlock,
       budgetStatus: status({ submissionCount: 3, totalMembers: 3, memberCount: 2 }),
@@ -422,7 +418,6 @@ describe('the three-amount rule, with guests on the plan', () => {
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('leaving a chat closes its cash pool sheet and bill form', () => {
-  // Fails without the fix: the exit branch resets the money state and nothing else.
   const app = read('App.js');
   const from = app.indexOf("} else if (currentScreen !== 'chatDetail' && prevFlockIdRef.current) {");
   const to = app.indexOf('}, [currentScreen, selectedFlockId, loadFlockVotes', from);
@@ -444,7 +439,6 @@ describe('taking a settlement back restores the figure Settle Up asks for', () =
     .reduce((b, [u]) => (typeof u === 'function' ? u(b) : u), start);
 
   test('the local reducer recomputes outstanding from the share and its credit', async () => {
-    // Fails without the fix: outstanding stays 0 and the tally is not applied.
     api.unsettleShare.mockResolvedValueOnce({ settled: false, shareCount: 2, settledCount: 1, fullySettled: false });
     const setBillSplit = jest.fn();
     const before = bill([
@@ -676,7 +670,6 @@ describe('the composer\'s Split the bill tile', () => {
   };
 
   test('with no budget and no bill, it opens the form on any plan', () => {
-    // Fails without the fix: nothing opens, so there is no "Who paid?".
     render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: () => planning }));
     tap('Split the bill');
     expect(screen.getByText('Who paid?')).toBeTruthy();
@@ -738,7 +731,6 @@ describe('the composer\'s Split the bill tile', () => {
   });
 
   test('a plan without a budget has no Group budget tile, only Split the bill', () => {
-    // Fails without the fix: the tile opened a sheet holding nothing but a Split the bill button.
     render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: () => planning }));
     fireEvent.click(screen.getByLabelText('More to send'));
     const sheet = within(screen.getByTestId('composer-plus-sheet'));
@@ -765,7 +757,6 @@ describe('the creator\'s budget controls on a plan that has ended', () => {
   });
 
   test.each(['completed', 'cancelled'])('a %s plan offers neither', (status) => {
-    // Fails without the fix: both buttons render on a finished plan.
     const { unmount } = mount(null, { getSelectedFlock: hostPlan(status), budgetStatus: answered });
     expect(screen.queryByRole('button', { name: 'Send reminder' })).toBeNull();
     unmount();
@@ -914,7 +905,6 @@ describe('a budget plan that has ended', () => {
   const QUESTION = 'What\'s your budget tonight?';
 
   test('the composer tile opens the bill form on a completed plan this member never answered', () => {
-    // Fails without the fix: the tile opened the budget question instead.
     render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: budgetPlan('completed'), budgetStatus: unanswered }));
     tap('Split the bill');
     expect(screen.getByText('Who paid?')).toBeTruthy();
@@ -923,7 +913,6 @@ describe('a budget plan that has ended', () => {
   });
 
   test('Group budget offers Split the bill there, and no budget question to be refused', () => {
-    // Fails without the fix: Submit and Skip rendered, and no Split the Bill.
     render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: budgetPlan('completed'), budgetStatus: unanswered }));
     tap('Group budget');
     expect(screen.queryByText(QUESTION)).toBeNull();
@@ -942,8 +931,6 @@ describe('a budget plan that has ended', () => {
   });
 
   test('a cancelled plan offers no budget answer and no bill', () => {
-    // Fails without the fix: the budget question rendered on a plan that was
-    // called off.
     mount(null, { getSelectedFlock: budgetPlan('cancelled'), budgetStatus: unanswered });
     expect(screen.queryByText(QUESTION)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Skip, any budget works' })).toBeNull();
@@ -996,7 +983,6 @@ describe('a budget plan that has ended', () => {
   });
 
   test('the budget bar does not say it is waiting on answers nobody can give', () => {
-    // Fails without the fix: "Waiting on amounts · 0 of 3 answered".
     mount(null, { getSelectedFlock: budgetPlan('completed'), budgetStatus: unanswered, showChatPool: false });
     const bar = screen.getByLabelText('Open group cash pool');
     expect(bar.textContent).toBe('Budget closed · no group number to show');
@@ -1017,8 +1003,6 @@ describe('the budget section\'s Split the bill', () => {
     ['the budget loaded and this member never answered', unanswered],
     ['the budget read failed too', null],
   ])('is not offered over a failed money read on a completed plan when %s', (_label, budgetStatus) => {
-    // Fails without the fix: the alert and a Split the Bill render together,
-    // and the button opens the form over a bill nobody has seen.
     mount(null, { getSelectedFlock: budgetPlan('completed'), budgetStatus, moneyError: FAILED });
     expect(screen.getByRole('alert').textContent).toContain(FAILED);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
@@ -1027,7 +1011,6 @@ describe('the budget section\'s Split the bill', () => {
   });
 
   test('is not offered over a failed money read on a confirmed plan this member answered', () => {
-    // Fails without the fix: this route to the form predates section 10.
     mount(null, {
       getSelectedFlock: budgetPlan('confirmed'),
       budgetStatus: { ...unanswered, userSubmitted: true, userAmount: 40, submissionCount: 1 },
@@ -1038,8 +1021,6 @@ describe('the budget section\'s Split the bill', () => {
   });
 
   test('is not offered over a bill somebody paid, which stays readable below', () => {
-    // Fails without the fix: the button rendered, and its tap only hid the
-    // budget section, because the form does not draw over a paid bill.
     mount(bill([share(1, 'Ava', 100, { settled: true, outstanding: 0 }), share(9, 'Jay', 100)]), {
       getSelectedFlock: budgetPlan('completed'),
       budgetStatus: { ...unanswered, userSubmitted: true, userAmount: 40, submissionCount: 1 },
