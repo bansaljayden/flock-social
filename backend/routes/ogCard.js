@@ -1,14 +1,12 @@
 'use strict';
-// GET /api/og/invite?n&w&g&s: The invite share card, drawn here The 1200x630 PNG an
-// invite link's preview shows: the plan's name, when it is, and how many are going.
+// GET /api/og/invite?n&w&g&s: the picture an invite link's preview shows.
 const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { UPSTREAM_TIMEOUT_MS, upstreamSignal } = require('../utils/upstream');
 
-// The card: a copy of frontend/api/_og-card.js Constants and functions verbatim, so the
-// two can be compared as text.
+// A copy of frontend/api/_og-card.js, word for word.
 
 const CARD_W = 1200;
 const CARD_H = 630;
@@ -120,8 +118,7 @@ function cardTree(params) {
   };
 }
 
-// The signature Same contract as the signer in frontend/api/invite-preview.js and the
-// website proxy's check.
+// As the signer in frontend/api/invite-preview.js does.
 const MIN_SECRET = 32;
 const SIGNATURE_RE = /^[A-Za-z0-9_-]{22}$/;
 
@@ -165,8 +162,7 @@ function oneValue(value) {
 let realRenderer = null;
 let rendererForTests = null;
 
-// The one font entry the library builds for itself on every render
-// (dist/index.node.js): same name, weight and style.
+// What the library builds for itself on every render.
 function fontList(data) {
   return [{ name: 'sans serif', data, weight: 700, style: 'normal' }];
 }
@@ -192,16 +188,14 @@ function loadRenderer() {
   return realRenderer;
 }
 
-// Text the bundled font draws by itself: printable ASCII, Latin-1, and the curly quotes,
-// dashes, bullet and ellipsis that phones type for you.
+// What the bundled font can draw.
 const SHARED_FONT_TEXT = /^[\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]*$/;
 
 function usesSharedFont(params) {
   return SHARED_FONT_TEXT.test(params.name + params.when);
 }
 
-// The shared list must never grow, so a shared card that asks for anything
-// fails instead (the gate above says it cannot happen).
+// The shared list must never grow.
 async function refuseFallback() {
   const err = new Error('A card on the shared font list asked for a fallback.');
   err.name = 'SharedFontFallback';
@@ -230,16 +224,14 @@ async function drawPng(params, sharedFont, signal) {
   }
 }
 
-// Text the bundled font cannot draw For an emoji satori asks for a picture, and for
-// another script a font.
+// For an emoji satori asks for a picture, and for another script a font.
 const EMOJI_SVG = 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/';
 const FONT_CSS = 'https://fonts.googleapis.com/css2?';
 const FONT_FILES = 'https://fonts.gstatic.com/';
 const RANGES_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Safari/537.36';
 const FONT_FILE_AGENT = 'Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_6_8; de-at) AppleWebKit/533.21.1 (KHTML, like Gecko) Version/5.0.5 Safari/533.21.1';
 
-// The Google Fonts families for each script code satori names, the table the library
-// uses.
+// The library's own table.
 const FALLBACK_FAMILIES = Object.freeze({
   'ja-JP': ['Noto+Sans+JP'],
   'ko-KR': ['Noto+Sans+KR'],
@@ -260,8 +252,7 @@ const FALLBACK_FAMILIES = Object.freeze({
   unknown: ['Noto+Sans'],
 });
 
-// family -> the code points it covers, from its stylesheet. Keys come only
-// from FALLBACK_FAMILIES, so this holds at most one entry per family there.
+// The code points each covers. Keys come only from FALLBACK_FAMILIES.
 const familyRanges = new Map();
 
 // Every download goes through this.
@@ -317,8 +308,7 @@ async function fontFile(family, part, signal) {
   const url = `${FONT_CSS}family=${family}&text=${encodeURIComponent(part)}`;
   const css = await (await fetchOk(url, { headers: { 'User-Agent': FONT_FILE_AGENT }, signal })).text();
   const src = /src:\s*url\(([^)]+)\)\s*format\('(?:opentype|truetype)'\)/.exec(css);
-  // Only Google's own font host: the API makes outside calls to the three
-  // hosts named above and to nothing a stylesheet could point it at.
+  // Only Google's font host, whatever a stylesheet names.
   if (!src || !src[1].startsWith(FONT_FILES)) throw refused('A font stylesheet named no font file.');
   return (await fetchOk(src[1], { signal })).arrayBuffer();
 }
@@ -328,8 +318,7 @@ function twemojiName(grapheme) {
   return [...bare].map((ch) => ch.codePointAt(0).toString(16)).join('-');
 }
 
-// satori's loadAdditionalAsset for one render: (code, text) -> an emoji picture as a data
-// URL, or the fallback fonts for that text.
+// satori's loadAdditionalAsset for one render.
 function fallbackAssets(signal) {
   return async (code, chars) => {
     if (code === 'emoji') {
@@ -356,12 +345,10 @@ function fallbackAssets(signal) {
   };
 }
 
-// Swapped only by __tests__/ogCard.test.js, to watch the lines below without
-// drawing anything.
+// Swapped only by the tests.
 let drawCard = drawPng;
 
-// A deadline for a card that downloads A shared card is CPU alone, 15 to 30 ms, and needs
-// none.
+// Only a card that downloads needs a deadline; the rest take 15 to 30 ms.
 const FALLBACK_DEADLINE_MS = UPSTREAM_TIMEOUT_MS.cardAssets;
 let fallbackDeadlineMs = FALLBACK_DEADLINE_MS;
 
@@ -390,8 +377,7 @@ async function drawWithDeadline(params, shared) {
   }
 }
 
-// Each kind of card gets its own line, because only a fallback render waits on the
-// network: a slow download holds up other emoji and non-Latin cards, never the rest.
+// A line each, so a slow download never holds up plain cards.
 const MAX_WAITING = 8;
 const PROXY_TIMEOUT_MS = 4000;
 const FALLBACK_WAIT_MS = PROXY_TIMEOUT_MS - FALLBACK_DEADLINE_MS;
@@ -401,8 +387,7 @@ function renderLine(maxWaitMs) {
   let running = false;
   const waiting = [];
   return {
-    // Resolves true once this request holds the line, or false when the line
-    // is already full or the wait runs out first.
+    // False when the line is full or the wait runs out.
     enter() {
       if (!running) {
         running = true;
@@ -423,8 +408,7 @@ function renderLine(maxWaitMs) {
         waiting.push(turn);
       });
     },
-    // The turn passes straight to the next in line, so a newcomer can never
-    // overtake somebody who was already waiting.
+    // Straight to the next in line, so nobody is overtaken.
     leave() {
       const next = waiting.shift();
       if (next) {
@@ -443,8 +427,7 @@ function renderLine(maxWaitMs) {
 const sharedLine = renderLine(() => Infinity);
 const fallbackLine = renderLine(() => fallbackWaitMs);
 
-// Recently drawn cards Every input is in the URL, so a card URL always draws the same
-// picture.
+// A card URL always draws the same picture.
 const CACHE_MAX = 64;
 const drawnCards = new Map();
 
@@ -454,8 +437,7 @@ function rememberCard(key, png) {
   while (drawnCards.size > CACHE_MAX) drawnCards.delete(drawnCards.keys().next().value);
 }
 
-// The entry lives exactly as long as its render and is deleted when it settles, success
-// or not.
+// Deleted when the render settles.
 const rendering = new Map();
 
 // Resolves with the PNG, or with null when the line had no room for it.
@@ -494,8 +476,7 @@ router.get('/invite', async (req, res) => {
     const w = oneValue(req.query.w);
     const g = oneValue(req.query.g);
     const s = oneValue(req.query.s);
-    // Checked here in the handler, the route's own authentication. The shape
-    // test first, so the comparison always sees two 22-byte buffers.
+    // The route's own authentication. The shape first, so both buffers are 22 bytes.
     if (!secret || !SIGNATURE_RE.test(s)
       || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(cardSignature(secret, n, w, g)))) {
       return refuse(403, 'This card is not signed.');
@@ -504,8 +485,7 @@ router.get('/invite', async (req, res) => {
     const key = n + '\n' + w + '\n' + g;
     const params = cardParams({ n, w, g });
     const shared = usesSharedFont(params);
-    // A card already drawn is served without queueing, so a full line never
-    // turns a replayed real card into a 503.
+    // No queue, so a full line never refuses a card we have.
     const png = drawnCards.get(key) || await cardFor(key, params, shared);
     if (!png) {
       res.set('Retry-After', '5');
@@ -518,8 +498,7 @@ router.get('/invite', async (req, res) => {
     });
     return res.send(png);
   } catch (err) {
-    // The error's name only: a message from the renderer or a download can
-    // carry card text.
+    // The name only: a message can carry card text.
     console.error('[og-card] could not draw a card:', (err && err.name) || 'Error');
     return refuse(503, 'The card could not be drawn.');
   }
@@ -565,13 +544,8 @@ module.exports.__testables = {
   forgetRangesForTests: () => familyRanges.clear(),
 };
 
-// Say it at boot. cardSecret() names a short secret the first time a card is
-// asked for, which can be hours after a deploy, and the deploy log is where
-// somebody looks when a variable has just changed. So production asks once at
-// require time, the way routes/checkin.js does for NFC_TAG_SECRET, and here an
-// unset secret is named too: until it is set on this service and on the
-// website, every invite preview shows the static banner instead of its card,
-// and nothing else would ever say why.
+// At boot, where somebody looks after changing a variable. Without the secret every invite preview
+// shows the plain banner and nothing else says why.
 if (process.env.NODE_ENV === 'production') {
   const raw = process.env.OG_CARD_SECRET;
   if (typeof raw !== 'string' || !raw.trim()) {
