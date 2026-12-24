@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -140,17 +141,7 @@ const pairRows = async (a, b) => (await pool.query(
   [a.id, b.id]
 )).rows;
 
-async function call(method, p, who, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text, headers: res.headers };
-}
+const call = (method, p, who, body) => jsonRequest(method, base + p, body, { token: who.token });
 
 const preview = (who, code) => call('GET', `/api/friends/by-code/${encodeURIComponent(code)}`, who);
 
