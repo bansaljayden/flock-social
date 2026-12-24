@@ -8,6 +8,7 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -98,17 +99,8 @@ function deviceToken() {
   return `fcm-${seq}-${Date.now()}-${'x'.repeat(140)}`;
 }
 
-async function call(method, url, { session, body } = {}) {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, url, { session, body } = {}) =>
+  jsonRequest(method, base + url, body, { token: session });
 
 const register = (user, token, timezone) => call('POST', '/api/notifications/register', {
   session: user.session,

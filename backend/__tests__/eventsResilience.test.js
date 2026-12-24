@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'test-secret-events-resilience';
 process.env.TICKETMASTER_API_KEY = 'tm-test-key'; // routes/events.js reads this at load
@@ -89,15 +90,8 @@ test.beforeEach(() => {
   eventsRouter.__test.reset();
 });
 
-async function get(pathname) {
-  const res = await realFetch(base + pathname, {
-    headers: { Authorization: `Bearer ${signUserToken(USER)}` },
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, text, body: json };
-}
+const get = (pathname) =>
+  jsonRequest('GET', base + pathname, undefined, { token: signUserToken(USER), via: realFetch });
 
 function waitFor(cond, ms = 2000) {
   return new Promise((resolve, reject) => {

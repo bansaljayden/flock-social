@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -60,17 +61,7 @@ test.after(async () => {
   removeTempDir(dataDir, 'graceIdentity');
 });
 
-async function call(method, p, { token, body } = {}) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, { token, body } = {}) => jsonRequest(method, base + p, body, { token });
 
 const PASSWORD = 'Gr4ceWeekPass';
 const signup = (email) => call('POST', '/api/auth/signup', {
