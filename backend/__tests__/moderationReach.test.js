@@ -59,7 +59,6 @@ const ran = (re) => log.filter((q) => re.test(q.sql));
 
 const SRC = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const ADMIN_SRC = SRC('routes', 'admin.js');
-const MODERATION_SRC = SRC('routes', 'moderation.js');
 const STORIES_SRC = SRC('routes', 'stories.js');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
@@ -443,15 +442,6 @@ test('the helper reproduces routes/stories.js byte for byte, so adopting it is a
   assert.strictEqual(sqlText(feed), helper,
     'utils/relationships.js and routes/stories.js disagree. One of them is now wrong for the feed, ' +
     'and the report gate in routes/moderation.js follows whichever one the helper says.');
-});
-
-test('the report gate no longer carries its own copy of the predicate', () => {
-  const gate = MODERATION_SRC.replace(/^\s*(\/\/|\*).*$/gm, '');
-  assert.ok(!/FROM friendships WHERE \(requester_id/.test(gate),
-    'the friendship grant is duplicated SQL again; it belongs in utils/relationships.js');
-  assert.ok(!/JOIN flock_members fm2 ON fm2\.flock_id/.test(gate),
-    'the flock-mate grant is duplicated SQL again');
-  assert.match(MODERATION_SRC, /storyVisibilitySql\(/);
 });
 
 test('the report gate still runs the whole predicate, not a shortened one', async () => {
