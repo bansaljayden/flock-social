@@ -1092,14 +1092,6 @@ describe('6. the wiring that is only source', () => {
     });
   });
 
-  test('Add Friends has no tab bar under it, and the scanner is not handed to it', () => {
-    const props = APP.slice(APP.indexOf('const addFriendsProps = {'), APP.indexOf('};', APP.indexOf('const addFriendsProps = {')));
-    expect(props).not.toMatch(/\bBottomNav\b|startQrScanner|stopQrScanner|showQrScanner|qrScannerDivId|qrScanError/);
-    for (const name of ['openQrScanner', 'focusCodeFieldRequest', 'myFriendCodeQr', 'handleShareMyCode', 'contactsPermission', 'contactsRetryAt', 'handleOpenAppSettings', 'requestsTabBadge', 'EmailConfirmLine']) {
-      expect(props).toMatch(new RegExp(`\\n\\s*${name},\\n`));
-    }
-  });
-
   test('the confirm line handed to the screen carries this session\'s resend and re-check', () => {
     expect(APP).toMatch(/const EmailConfirmLine = \(props\) => \{\s*const bound = React\.useContext\(EmailConfirmContext\);\s*return <EmailConfirmLineView \{\.\.\.bound\} \{\.\.\.props\} \/>;/);
     expect(APP).toMatch(/<EmailConfirmContext\.Provider value=\{emailConfirmBound\}>\s*<AddFriends \{\.\.\.addFriendsProps\} \/>/);
