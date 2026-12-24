@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'strip-comparison-set-test-secret';
 // Set BEFORE requiring the router: venueDashboard captures the key at load.
@@ -65,21 +65,12 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const app = express();
 app.use(express.json());
 app.use('/api/venue-dashboard', venueDashboardRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 // A fresh place id per case: the strip caches its answer by place id and hour,
 // and a cached answer would skip the search this file is watching.
@@ -103,8 +94,7 @@ function venueWith({ types, primaryType }) {
 }
 
 async function strip() {
-  const res = await realFetch(`${base}/api/venue-dashboard/strip`);
-  return { status: res.status, body: await res.json() };
+  return api.call('GET', '/api/venue-dashboard/strip');
 }
 
 test.beforeEach(() => {

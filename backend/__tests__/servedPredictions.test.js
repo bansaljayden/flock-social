@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'served-predictions-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -64,7 +64,6 @@ global.fetch = (url, opts) => {
     }),
   });
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- the predictor, faked ------------------------------------------------------
 const mlPredictor = require('../services/mlPredictor');
@@ -91,15 +90,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/crowd', crowdRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 // Distinct users per test: the route cache keys on place+hour, not user, so
 // each test also uses its own place id to dodge the module-level cache.
@@ -110,18 +101,6 @@ test.beforeEach(() => {
   unknownSql = [];
   CURRENT_USER = { id: ++nextUser, name: 'Ava', role: 'user' };
 });
-
-async function call(method, path_, body) {
-  const res = await realFetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: parsed, text };
-}
 
 // Shaped like a real Google place id (utils/places.isPlaceIdShaped).
 const pid = (tag) => `ChIJServed${tag}aaaaaaaaaaaaaaa`;

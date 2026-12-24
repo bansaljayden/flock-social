@@ -3,11 +3,11 @@
 const test = require('node:test');
 if (require('./helpers/trainedModel').noModel()) return;
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { withSteppingClock } = require('./helpers/steppingClock');
+const { serve } = require('./helpers/toServe');
 
 process.env.TZ = 'UTC';
 process.env.JWT_SECRET = 'no-curve-fallback-surfaces-secret';
@@ -172,16 +172,8 @@ app.use('/api/public', publicCrowdRouter);
 app.use('/api/badge', badgeRouter);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  global.fetch = realFetch;
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
+const { call } = api;
 
 let nextUser = 5400;
 test.beforeEach(() => {
@@ -205,18 +197,6 @@ test.beforeEach(() => {
   badgeRouter.__test.resetBadgeBudget();
 });
 
-async function call(method, path_, body) {
-  const res = await realFetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
-
 let seq = 0;
 const freshId = (tag) => `ChIJcat${tag}${String(++seq).padStart(5, '0')}`;
 const on = () => { process.env[SWITCH] = 'category_curve'; };
@@ -231,7 +211,6 @@ function threeBusyReporters() {
   const filed = new Date(Date.now() - 2 * 60 * 1000);
   return [1, 2, 3].map((n) => ({ crowd_level: 3, predicted_score: 40, user_id: 9100 + n, created_at: filed }));
 }
-
 
 test('the card says the number is typical for this kind of place, claims no measured figure for it, and records it under its own name', async () => {
   on();
@@ -307,7 +286,6 @@ test('the card with the switch off is today\'s rule-engine card: no source, no m
   assert.deepStrictEqual(served[0][3], ['rule_engine_no_baseline']);
 });
 
-
 test('the vote list gives each row the same evidence the card gives it', async () => {
   on();
   const ids = [freshId('ROWA'), freshId('ROWB')];
@@ -335,7 +313,6 @@ test('the vote list gives each row the same evidence the card gives it', async (
   assert.strictEqual(b.confidenceMeasurement.status, 'unmeasured');
 });
 
-
 test('the public demo names it typical for its category, hedges it, and names every bar', async () => {
   on();
   const res = await call('GET', `/api/public/demo/venue/${freshId('DEMO')}?localHour=20&localDay=5`);
@@ -359,7 +336,6 @@ test('the public demo names it typical for its category, hedges it, and names ev
   assert.ok(!('number_source' in off.body));
   assert.strictEqual(off.body.confidence_measurement.status, 'unmeasured');
 });
-
 
 test('Birdie is handed the number as typical for this kind of place, hour by hour', async () => {
   on();
@@ -442,10 +418,9 @@ test('Birdie\'s rules name the method and its source only while the switch can s
   assert.strictEqual(prompt.replace(`\n${line[0]}`, ''), off);
 });
 
-
 test('the venue\'s badge hedges the table\'s number and does not call it live', async () => {
   on();
-  const res = await realFetch(`${base}/api/badge/${freshId('BADGE')}.svg`);
+  const res = await realFetch(`${api.base}/api/badge/${freshId('BADGE')}.svg`);
   assert.strictEqual(res.status, 200);
   const svg = await res.text();
   const text = />([^<]+)<\/text>\s*<text[^>]*>Flock<\/text>/.exec(svg);
@@ -456,11 +431,10 @@ test('the venue\'s badge hedges the table\'s number and does not call it live', 
   assert.doesNotMatch(svg, /live from Flock/);
   // Off, the same venue's pill reads as it always has.
   delete process.env[SWITCH];
-  const off = await (await realFetch(`${base}/api/badge/${freshId('BADGEOFF')}.svg`)).text();
+  const off = await (await realFetch(`${api.base}/api/badge/${freshId('BADGEOFF')}.svg`)).text();
   assert.match(off, /live from Flock/);
   assert.doesNotMatch(off, /at this hour/);
 });
-
 
 test('the venue dashboard\'s strip names a peak the table made, with the serving switches off too', async () => {
   // No serving switch is on in this file.
