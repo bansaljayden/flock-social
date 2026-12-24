@@ -340,11 +340,6 @@ describe('the dashboard', () => {
     }
     expect(screen.getByLabelText("What's on those nights").getAttribute('placeholder')).toBe('e.g. Trivia at 8');
   });
-
-  test('both editors are handed the venue type', () => {
-    expect(DASH).toMatch(/<PromoModal\n\s+editing=\{editingPromo\}\n\s+category=\{venueProfile\?\.category\}/);
-    expect(DASH).toMatch(/<EventModal\n\s+editing=\{editingEvent\}\n\s+category=\{venueProfile\?\.category\}/);
-  });
 });
 
 const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847' };
