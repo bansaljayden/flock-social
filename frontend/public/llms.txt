@@ -18,12 +18,12 @@ www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
-/research and /papers/owl are served to everyone as an HTML snapshot of the
-rendered page.
+/research, /papers/owl and the /tonight pages are served to everyone as an HTML
+snapshot of the rendered page.
 /start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
-Updated: December 23, 2026.
+Updated: December 24, 2026.
 
 ## What Flock does
 
@@ -34,6 +34,11 @@ Updated: December 23, 2026.
   browser with no account and no app. Name the plan, pick a time and up to four
   places, and it gives one link for the group chat, iPhone or Android, where
   friends vote on the place and say if they are in.
+- [Trivia nights and live music near you](https://www.flockcorp.com/tonight):
+  Weekly trivia, karaoke, open mics, bingo and live music at bars and
+  restaurants in Pennsylvania, New Jersey and Delaware, by area and by day. Each
+  night links the place's own page and opens the planner with the place, the day
+  and the hour filled in.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

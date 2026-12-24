@@ -93,6 +93,19 @@ const CARDS = [
       <div class="shot b"><img src="${img.nest}" alt=""></div>
     </div>`,
   },
+  {
+    // The area pages (/tonight/<area>) share it.
+    route: '/tonight',
+    name: 'tonight',
+    title: 'Trivia nights near you',
+    line: 'Weekly trivia, karaoke, bingo and live music, by area and by day.',
+    alt: 'Trivia nights near you. A list of tonight: trivia at 7, music bingo at 7:30, karaoke at 8 and live music at 9.',
+    panel: `<div class="panel navy nights">
+      <b>Tonight</b>
+      ${[['7 PM', 'Trivia'], ['7:30 PM', 'Music bingo'], ['8 PM', 'Karaoke'], ['9 PM', 'Live music']]
+    .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
+    </div>`,
+  },
 ];
 
 const page = (card) => `<!doctype html>
@@ -133,6 +146,11 @@ const page = (card) => `<!doctype html>
   .shot img { display: block; width: 100%; }
   .shot.a { left: 40px; top: 56px; }
   .shot.b { left: 292px; top: 98px; }
+  .nights { display: flex; flex-direction: column; justify-content: center; padding: 0 56px; color: ${CREAM}; }
+  .nights b { align-self: flex-start; background: ${BLUSH}; color: ${INK}; font-size: 24px; font-weight: 700; padding: 6px 16px; border-radius: 12px; margin-bottom: 18px; }
+  .night { display: flex; align-items: baseline; font-size: 36px; font-weight: 600; padding: 22px 0; border-bottom: 1px solid rgba(244, 239, 227, 0.22); }
+  .night:last-child { border-bottom: 0; }
+  .night span { width: 148px; flex: none; font-size: 24px; font-weight: 500; }
 </style></head>
 <body>
   <div class="copy">
@@ -144,12 +162,14 @@ const page = (card) => `<!doctype html>
   ${card.panel}
 </body></html>`;
 
+// `node scripts/make-page-cards.mjs /flux` makes that one and leaves the rest as they are.
+const asked = process.argv.slice(2);
 const { chromium } = await import('playwright');
 const browser = await chromium.launch();
-const manifest = {};
+const manifest = asked.length ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
 try {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  for (const card of CARDS) {
+  for (const card of CARDS.filter(({ route }) => !asked.length || asked.includes(route))) {
     const tab = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
     await tab.setContent(page(card), { waitUntil: 'load' });
     await tab.evaluate(() => document.fonts.ready);

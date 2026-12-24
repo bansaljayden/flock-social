@@ -42,10 +42,11 @@ function writeCard({ title, description, url, image, imageAlt }) {
 }
 
 // Copies the title and description the page has just written into the card, with the
-// page's canonical URL and its own picture, and returns the effect's cleanup.
-export function shareThisPage(path) {
+// page's canonical URL and its own picture (or `card`'s, for pages that share one), and
+// returns the effect's cleanup.
+export function shareThisPage(path, card = path) {
   const meta = document.querySelector('meta[name="description"]');
-  const own = CARDS[path];
+  const own = CARDS[card];
   writeCard({
     title: document.title,
     description: meta ? meta.getAttribute('content') : DEFAULT_CARD.description,

@@ -1,0 +1,74 @@
+// The words and links of /tonight (Tonight.js), from the nights in tonight.json.
+import { DAYS } from './tonightNow';
+
+// id, its chip, its word in a sentence, the names it goes by. A night can be two of them:
+// "Trivia or music bingo".
+const KIND_OF = [
+  ['trivia', 'Trivia', 'trivia', /trivia|quiz|game show/i],
+  ['music', 'Live music', 'live music', /live music|jazz|piano|vinyl|^dj night/i],
+  ['karaoke', 'Karaoke', 'karaoke', /karaoke/i],
+  ['open-mic', 'Open mic', 'open mics', /open mic|\bjam\b/i],
+  ['bingo', 'Bingo', 'bingo', /bingo/i],
+];
+const OTHER = ['other', 'Other'];
+
+export const kindsOf = (what) => {
+  const found = KIND_OF.filter((kind) => kind[3].test(what)).map(([id]) => id);
+  return found.length ? found : [OTHER[0]];
+};
+
+const countOf = (area, id) => area.places.reduce((n, place) => n + place.on.filter(([, , what]) => kindsOf(what).includes(id)).length, 0);
+
+/** The kinds an area has: [id, chip]. */
+export const kindsIn = (area) => [...KIND_OF, OTHER].filter(([id]) => countOf(area, id) > 0).map(([id, chip]) => [id, chip]);
+
+/** "19:30" as "7:30 PM", "12:00" as "Noon". */
+export const hourText = (at) => {
+  const [hour, minute] = at.split(':').map(Number);
+  if (hour === 12 && !minute) return 'Noon';
+  return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'AM' : 'PM'}`;
+};
+
+// "Trivia" as the name of a plan.
+const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
+
+/** The start form (StartPlan.js) filled in with one night. */
+export const startHref = (area, place, [day, at, what]) => `/start?${new URLSearchParams({
+  plan: PLAN_NAMES[what] || what,
+  on: day,
+  at,
+  where: `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`,
+})}`;
+
+/** An area's nights, one list a day, in clock order. */
+export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
+  id,
+  name,
+  nights: area.places
+    .flatMap((place) => place.on.filter(([day]) => day === id).map((night) => ({ place, night })))
+    .sort((a, b) => a.night[1].localeCompare(b.night[1]) || a.place.n.localeCompare(b.place.n)),
+})).filter((day) => day.nights.length > 0);
+
+const SEND = 'Pick a night and send your friends one link to plan it.';
+const LEADS = { music: 'Trivia nights and live music', bingo: 'Trivia and bingo nights', karaoke: 'Trivia and karaoke nights' };
+
+/** The title, description and heading of an area's page, or of the list of areas. */
+export const headOf = (area) => {
+  if (!area) {
+    return {
+      title: `${LEADS.music} near you | Flock`,
+      description: `Weekly trivia, karaoke, open mics and live music in Pennsylvania, New Jersey and Delaware. ${SEND}`,
+      heading: `${LEADS.music} near you`,
+    };
+  }
+  const most = KIND_OF.map(([id, , word]) => ({ id, word, count: countOf(area, id) }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count);
+  const words = most.slice(0, 4).map(({ word }) => word);
+  const lead = LEADS[most.find(({ id }) => LEADS[id]).id];
+  return {
+    title: `${lead} in ${area.short || area.in || area.name} | Flock`,
+    description: `Weekly ${words.slice(0, -1).join(', ')} and ${words[words.length - 1]} around ${area.towns}. ${SEND}`,
+    heading: `${lead} in ${area.in || area.name}`,
+  };
+};

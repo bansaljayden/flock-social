@@ -490,7 +490,10 @@ export default function StartPlan() {
             </div>
 
             <span className="gi-field">
-              <label className="gi-label" htmlFor="sp-where">Where</label>
+              <span className="gi-label gi-when-head">
+                <label htmlFor="sp-where">Where</label>
+                {where ? null : <a className="hit44" href="/tonight">Trivia nights near you</a>}
+              </span>
               <input
                 id="sp-where"
                 ref={whereRef}

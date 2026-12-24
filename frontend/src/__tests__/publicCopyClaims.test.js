@@ -51,7 +51,7 @@ test('llms.txt counts the static pages correctly', () => {
   expect(s).toMatch(/Five of the pages/);
   expect(s).toMatch(/the home page, \/about, \/support, \/privacy and \/terms\./);
   // The Pages build prerenders these (scripts/build-cloudflare.js PRERENDER).
-  expect(s).toMatch(/\/how-it-works, \/ai, \/flux,\s+\/research and \/papers\/owl are served to everyone as an HTML\s+snapshot/);
+  expect(s).toMatch(/\/how-it-works, \/ai, \/flux,\s+\/research, \/papers\/owl and the \/tonight pages are served to everyone as an HTML\s+snapshot/);
   expect(s).toMatch(/\/guidelines and \/delete-account need JavaScript to read\./);
 });
 

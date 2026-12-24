@@ -39,6 +39,7 @@ export default function SiteFooter({
           </div>
           <ul className="lp-footer-links">
             <li><a href="/how-it-works">How it works</a></li>
+            <li><a href="/tonight">Trivia nights near you</a></li>
             <li><a href="/ai">How the AI works</a></li>
             <li><a href="/flux">Flux</a></li>
             <li><a href="/research">Research</a></li>

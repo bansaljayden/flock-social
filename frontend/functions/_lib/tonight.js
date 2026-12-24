@@ -1,0 +1,28 @@
+// The weekly nights pages (website/Tonight.js) for the day they are asked for. The file was made on
+// the day of the build, so today, the holidays ahead and the kind of night the link names go in here.
+import { nightNow } from '../../src/website/tonightNow.js';
+
+const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
+const NOTE = /(<p class="tn-note" data-for="([a-z]+)">)[^<]*/g;
+
+export function forTonight(html, show, now = new Date()) {
+  const { day, notes } = nightNow(now);
+  const kind = /^[a-z-]+$/.test(show || '') && html.includes('class="tn-kind" data-kind="' + show + '"') ? show : '';
+  return html
+    .replace(LIST, (all, before, between) => before + day + between + kind + '"')
+    .replace(NOTE, (all, open, id) => open + (notes[id] || ''));
+}
+
+export async function tonightPage(context, request, url) {
+  // Asked for whole: the file is the same all week and the answer is not.
+  const headers = new Headers(request.headers);
+  headers.delete('If-None-Match');
+  headers.delete('If-Modified-Since');
+  const page = await context.env.ASSETS.fetch(new Request(url, { method: request.method, headers, redirect: 'manual' }));
+  // An area that is not one leads to the list of them.
+  if (page.status === 404) return new Response(null, { status: 302, headers: { Location: '/tonight', 'Cache-Control': 'no-store' } });
+  if (request.method !== 'GET' || page.status !== 200 || !/^text\/html/i.test(page.headers.get('Content-Type') || '')) return page;
+  const res = new Response(forTonight(await page.text(), url.searchParams.get('show')), page);
+  for (const name of ['ETag', 'Content-Length', 'Content-Encoding']) res.headers.delete(name);
+  return res;
+}
