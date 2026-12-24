@@ -1,6 +1,5 @@
-// The links in the "Approve a Flock admin access key" email (services/adminKeyMail.js). GET only
-// draws a page with a button and POST writes, as in routes/unsubscribe.js, so a mail scanner that
-// opens the link approves nothing.
+// The links in the key approval email. GET draws a button and POST writes, so a mail scanner
+// approves nothing.
 const express = require('express');
 const router = express.Router();
 const adminKeys = require('../middleware/adminKeys');
@@ -9,8 +8,7 @@ const { escapeHtml } = require('../services/emailService');
 
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-// `paragraphs` is one paragraph or a list, as HTML: constants, or text the
-// caller already escaped.
+// HTML: constants, or text the caller already escaped.
 function send(res, status, title, paragraphs, action = '') {
   res.set('Cache-Control', 'no-store');
   res.set('Content-Security-Policy', PAGE_CSP);
