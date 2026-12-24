@@ -135,7 +135,7 @@ test('the site story can reach no paid service, and writes nowhere the site ship
   // Every request for another host is refused in the browser and recorded.
   expect(RIG).toContain("return route.abort('blockedbyclient');");
   // Its default folder is the scratch space's, and public/ is refused.
-  expect(RIG).toContain("const OUT_OVERRIDE = opt('out') || (SITE ? path.join(SCRATCH, `site${SUFFIX}`) : null);");
+  expect(RIG).toContain("const OUT_DIR = path.resolve(opt('out') || path.join(SCRATCH, SITE ? `site${SUFFIX}` : 'web'));");
   expect(RIG).toMatch(/--story=site writes outside frontend\/public/);
   // No photo-real picture: the generated venue covers fail a frame.
   expect(RIG).toContain("return { u, ok: false, kind: 'photo-real-cover' };");

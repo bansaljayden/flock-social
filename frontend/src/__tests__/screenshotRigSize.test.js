@@ -45,7 +45,7 @@ test('the rig honours the size everywhere a set used to decide: screens, owner s
   expect(RIG).toContain("if (ownerScreens.length > 0 && (size.id === 'web' || size.custom)) {");
   expect(RIG).toContain('const sizes = CUSTOM_SIZE ? [CUSTOM_SIZE] : SIZES.filter(');
   // Only ever to --out.
-  expect(RIG).toContain("if (CUSTOM_SIZE && !OUT_OVERRIDE) die('a --viewport run writes only to --out=<folder>');");
+  expect(RIG).toContain("if (CUSTOM_SIZE && opt('out') === null) die('a --viewport run writes only to --out=<folder>');");
   // Opaque PNG named by screen, mode and pixel size, into OUT_DIR.
   const start = RIG.indexOf("if (size.out === 'custom') {");
   const branch = RIG.slice(start, RIG.indexOf("} else if (size.out === 'web') {", start));

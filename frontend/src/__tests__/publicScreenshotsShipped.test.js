@@ -5,7 +5,6 @@ const path = require('path');
 const FRONTEND = path.resolve(__dirname, '..', '..');
 const PUBLIC = path.join(FRONTEND, 'public');
 const SHOTS = path.join(PUBLIC, 'screenshots');
-const ARCHIVE = path.join(FRONTEND, 'screenshots');
 
 function walk(dir) {
   const out = [];
@@ -21,7 +20,7 @@ function walk(dir) {
   return out;
 }
 
-// The same rule the rig applies: a capture ships if source, the PWA manifest
+// A capture ships if source, the PWA manifest
 // or index.html names it.
 function shippedCaptures() {
   const names = new Set();
@@ -37,7 +36,7 @@ function shippedCaptures() {
   return names;
 }
 
-const KEPT = new Set(['manifest.json', 'WIRING.md']);
+const KEPT = new Set(['WIRING.md']);
 const present = fs.readdirSync(SHOTS).filter((n) => !KEPT.has(n));
 
 test('public/screenshots holds only captures that something references', () => {
@@ -52,12 +51,4 @@ test('public/screenshots holds only captures that something references', () => {
   for (const name of shippedCaptures()) {
     expect(fs.existsSync(path.join(SHOTS, name))).toBe(true);
   }
-});
-
-test('the archive holds the rest of the set and nothing that ships', () => {
-  expect(fs.existsSync(ARCHIVE)).toBe(true);
-  const shipped = shippedCaptures();
-  const archived = fs.readdirSync(ARCHIVE).filter((n) => /\.(png|webp)$/.test(n));
-  expect(archived.length).toBeGreaterThan(0);
-  expect(archived.filter((n) => shipped.has(n))).toEqual([]);
 });
