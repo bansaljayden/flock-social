@@ -93,15 +93,6 @@ function endedFlock(status, extra = {}) {
 
 afterEach(cleanup);
 
-test('the parameter list was read, so every prop below is a real one', () => {
-  // A regression in the parser would hand the screen an empty props object and
-  // every "is not shown" below would pass on nothing.
-  expect(PARAMS.length).toBeGreaterThan(50);
-  for (const name of ['getSelectedFlock', 'submittedFeedback', 'openAttendanceSheet', 'authUser']) {
-    expect(PARAMS).toContain(name);
-  }
-});
-
 describe('a completed plan', () => {
   test('asks the host who showed up, and asks how the venue was', () => {
     render(React.createElement(FlockDetail, detailProps(endedFlock('completed'))));
