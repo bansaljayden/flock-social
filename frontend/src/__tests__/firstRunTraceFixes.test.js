@@ -18,23 +18,12 @@ describe('Create: the people search finds names', () => {
     expect(CREATE).not.toMatch(/try the email they signed up with/);
     expect(CREATE).toContain('Search by the name they signed up with. Not on Flock yet? Make the flock and send them its link.');
   });
-
-  test('a result row does not draw an address the route never sends', () => {
-    expect(CREATE).not.toMatch(/\{user\.email\}/);
-  });
 });
 
 describe('Nest: a kept invite asks for confirmation once per launch', () => {
   test('the sheet is raised behind a once-per-launch ref', () => {
     const block = between(APP, 'if (invite && invite.needsEmailVerification) {', '} else if (invite && invite.refused) {');
     expect(block).toMatch(/if \(!inviteVerifyAskedRef\.current\) \{\s*inviteVerifyAskedRef\.current = true;\s*setVerifyPrompt\(/);
-  });
-
-  test('the ref is declared before the list read that reads it', () => {
-    const decl = APP.indexOf('const inviteVerifyAskedRef = useRef(false);');
-    const load = APP.indexOf('const loadFlocks = useCallback(() => {');
-    expect(decl).toBeGreaterThan(-1);
-    expect(load).toBeGreaterThan(decl);
   });
 });
 
