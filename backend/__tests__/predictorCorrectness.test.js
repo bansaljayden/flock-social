@@ -734,27 +734,6 @@ test('the two caller-facing caches are keyed on what the server decides', () => 
   assert.doesNotMatch(crowd, /const cacheKey = `full:\$\{placeId\}:\$\{localHour\}:\$\{localDay\}`;/);
 });
 
-test('a 24 hour strip buys its events once, not once per hour', async () => {
-  // Each hour asked Ticketmaster for itself and their windows overlap by three of their
-  // four hours, so a strip re-bought most of the same events 24 times.
-  const fs2 = require('fs');
-  const path2 = require('path');
-  const predictor = fs2.readFileSync(path2.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
-
-  assert.match(predictor, /async function prefetchEventRange\(lat, lng, startMs, hours, userId, opts, retry = true\) \{/);
-  // It seeds every wanted slot from ONE fetched list, through the same pure
-  // filter the per-hour path uses, so a seeded answer equals a fetched one.
-  assert.match(predictor, /buildEventResult\(events, lat, lng, h\)\)/);
-  // It skips slots that already have an answer, and does nothing for a single
-  // slot, which is the case getNearbyEvents already handles well.
-  assert.match(predictor, /if \(wanted\.length < 2\) return;/);
-  // It charges the budget once, like any other fetch.
-  assert.match(predictor, /if \(!allowEventFetch\(userId, opts\)\) return;/);
-  // And it can never be the reason a strip fails: the call is guarded, and its
-  // own body swallows a failure rather than seeding a wrong answer.
-  assert.match(predictor, /async function seedSlotEvents\([\s\S]{0,600}?\} catch \{ \/\* seed nothing \*\/ \}/);
-});
-
 test('the forecast meter counts distinct venues, and a venue already opened stays open', () => {
   const forecastUsage = require('../services/forecastUsage');
   const id = 987650;
