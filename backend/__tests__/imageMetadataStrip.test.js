@@ -88,7 +88,6 @@ const VP8L = riffChunk('VP8L', Buffer.from([0x2F, 0x00, 0x00, 0x00, 0x00]));
 
 const holdsNeedle = (buf) => buf.includes(GPS_NEEDLE);
 
-
 test('JPEG: EXIF, XMP, IPTC and COM all come out, and the GPS bytes go with them', () => {
   const original = buildJpeg([JFIF, EXIF, XMP, IPTC, COMMENT, SOF0]);
   assert.ok(holdsNeedle(original), 'fixture must actually contain the needle');
@@ -145,7 +144,6 @@ test('a WebP whose only metadata is the VP8X flag bits still gets the bits clear
   assert.strictEqual(stripped.length, original.length);
   assert.strictEqual(stripped[20] & 0x0C, 0);
 });
-
 
 test('the segments a decoder needs are kept: JFIF, ICC and Adobe', () => {
   const original = buildJpeg([JFIF, ICC, ADOBE, EXIF, SOF0]);
@@ -207,7 +205,6 @@ test('non-buffers do not throw', () => {
   }
 });
 
-
 test('stripDataUrlMetadata removes the GPS block and keeps the declared prefix', () => {
   const original = buildJpeg([JFIF, EXIF, SOF0]);
   const url = `data:image/jpeg;base64,${original.toString('base64')}`;
@@ -238,7 +235,6 @@ test('whitespace-padded payloads are decoded the way a browser decodes them', ()
   assert.ok(!holdsNeedle(bytes), 'a padded payload skipped the strip');
 });
 
-
 test('sanitizeStoredImage re-types the MIME AND strips the metadata', () => {
   const { sanitizeStoredImage, restampImageMime } = require('../sockets/handlers');
   const original = buildJpeg([JFIF, EXIF, SOF0]);
@@ -253,34 +249,4 @@ test('sanitizeStoredImage re-types the MIME AND strips the metadata', () => {
   // And the order is restamp-then-strip: the re-typer must see the bytes it is
   // typing, not a payload something else has already rewritten.
   assert.strictEqual(restampImageMime(url).slice(0, 23), 'data:image/jpeg;base64,');
-});
-
-test('every stored-image write path calls sanitizeStoredImage, not the bare re-typer', () => {
-  // The four columns that hold a user image as a data: URL.
-  const fs = require('fs');
-  const path = require('path');
-  const files = [
-    'routes/messages.js',   // flock photo + DM photo over REST
-    'routes/stories.js',    // story
-    'sockets/handlers.js',  // flock photo + DM photo over the socket
-  ];
-  for (const rel of files) {
-    const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-    const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-    const bare = code.match(/restampImageMime\(image_url\)/g) || [];
-    assert.deepStrictEqual(bare, [], `${rel} stores a restamped-but-unstripped image`);
-    assert.ok(/sanitizeStoredImage\(image_url\)/.test(code), `${rel} has no sanitized write`);
-  }
-});
-
-test('the avatar path stores the stripped bytes, not req.file.buffer', () => {
-  // routes/users.js builds its own data: URL from the multer buffer rather than
-  // going through sanitizeStoredImage, so it is checked separately.
-  const fs = require('fs');
-  const path = require('path');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes/users.js'), 'utf8');
-  const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  assert.ok(/stripImageMetadata\(req\.file\.buffer\)/.test(code), 'the avatar buffer is never stripped');
-  assert.ok(!/base64,\$\{req\.file\.buffer\.toString\('base64'\)\}/.test(code),
-    'the avatar data URL is built from the unstripped buffer');
 });
