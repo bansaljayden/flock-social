@@ -1,7 +1,7 @@
 // A plan's group chat.
 import React from 'react';
 import { budgetQuestionFor } from '../lib/nestTime';
-import { useStableFn as useStableFnShared } from '../components/chat/useStableFn';
+import { useStableFn } from '../components/chat/useStableFn';
 import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, trackNotificationPermission, unsettleShare, getBillSplit, isOffline as isDeviceOffline, userMessage } from '../services/api';
 import { getSocket, leaveFlock } from '../services/socket';
 import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
@@ -68,15 +68,6 @@ import { localeTime } from '../lib/localeFormat';
 import { samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 import { photoFailure } from '../lib/fullPhoto';
-
-/* Components/chat/useStableFn.js, with the whole explanation of what it is for and what
-   it does NOT cover. */
-export { useStableFn } from '../components/chat/useStableFn';
-// Named again as a local binding: the re-export above publishes it, it does
-// not bring it into this module's scope, and this screen is its heaviest user.
-const useStableFn = useStableFnShared;
-
-
 
 
 /** A search term marked inside a message body. */
@@ -174,20 +165,6 @@ function reconfirmDeadlineLabel(iso) {
   const at = iso ? new Date(iso) : null;
   if (!at || !Number.isFinite(at.getTime())) return null;
   return localeTime(at, 'en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
-/* One pill per emoji, not one per person. */
-export function groupReactions(reactions) {
-  const byEmoji = new Map();
-  for (const r of reactions || []) {
-    const emoji = typeof r === 'string' ? r : r?.emoji;
-    if (!emoji) continue;
-    if (!byEmoji.has(emoji)) byEmoji.set(emoji, { emoji, count: 0, userIds: [] });
-    const g = byEmoji.get(emoji);
-    g.count += 1;
-    if (typeof r === 'object' && r?.user_id != null) g.userIds.push(r.user_id);
-  }
-  return [...byEmoji.values()];
 }
 
 /**
