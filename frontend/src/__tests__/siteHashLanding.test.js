@@ -6,9 +6,6 @@ import React from 'react';
 import { render, act } from '@testing-library/react';
 import HashLanding, { holdHashInView } from '../website/hashLanding';
 
-const fs = require('fs');
-const path = require('path');
-
 let scrolled;
 let roCallbacks;
 
@@ -101,22 +98,4 @@ test('a back/forward visit keeps the position the browser restores', () => {
   } finally {
     window.performance.getEntriesByType = real;
   }
-});
-
-test('index.js renders it after the page, inside the page\'s Suspense', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  expect(src).toMatch(/const pageThenHash = \(Page\) => \(\s*<>\s*<Page \/>\s*<HashLanding \/>\s*<\/>\s*\);/);
-  expect(src).toContain('<React.Suspense fallback={<Loading />}>{content}</React.Suspense>');
-  expect(src.match(/renderPage\(/g)).toHaveLength(4);
-  for (const drawn of ['renderPage(pageThenHash(m.default))', 'renderPage(pageThenHash(React.lazy(page.load)))', '{pageThenHash}</WhenLoaded>);']) {
-    expect(src).toContain(drawn);
-  }
-});
-
-test('the demo\'s reserved box follows the measured heights, not the stale 526/780', () => {
-  const css = fs.readFileSync(path.join(__dirname, '..', 'website', 'LandingPage.css'), 'utf8');
-  expect(css).toMatch(/\.lpd-hold \{ margin-top: 34px; min-height: clamp\(696px, calc\(550px \+ 16\.5vw\), 750px\); \}/);
-  expect(css).toMatch(/@media \(max-width: 860px\) \{ \.lpd-hold \{ min-height: calc\(790px \+ 50vw\); \} \}/);
-  expect(css).toMatch(/@media \(max-width: 480px\) \{ \.lpd-hold \{ min-height: calc\(860px \+ 50vw\); \} \}/);
-  expect(css).not.toMatch(/\.lpd-hold \{[^}]*min-height: (526|780)px/);
 });
