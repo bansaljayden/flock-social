@@ -192,7 +192,6 @@ test('the collector refuses a bad --order before it selects a single venue', asy
   assert.strictEqual(selects.length, 0, 'a refused run must not read the venue list');
 });
 
-// run_besttime_go_chain.cmd checks each refresh stage with `if errorlevel 1`.
 test('a run over the credit ceiling exits non-zero before the first call', async () => {
   const over = await selectsFor(['--city=philly', '--only-found'], byId(2501));
   assert.strictEqual(over.exitCode, 1, '2,501 by-id credits against the default 2,500');
