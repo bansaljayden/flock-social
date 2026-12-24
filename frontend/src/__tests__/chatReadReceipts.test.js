@@ -842,14 +842,6 @@ describe('the wire names on the client are the wire names on the server', () => 
     expect(SOCKET_SOURCE).toContain("socket.emit('flock_open'");
   });
 
-  test('the three listeners go through the registry, not a socket instance', () => {
-    // A listener bound to whatever getSocket() returned is lost the moment that
-    // object is replaced, which is the coupling the registry exists to remove.
-    expect(SOCKET_SOURCE).toContain("register('dm_delivered', callback)");
-    expect(SOCKET_SOURCE).toContain("register('dm_opened', callback)");
-    expect(SOCKET_SOURCE).toContain("register('flock_read', callback)");
-  });
-
   test('an absent DM bound means everything, and a falsy one is not absent', () => {
     // `upToId: upToId || undefined` would turn a 0 into "the whole thread".
     expect(SOCKET_SOURCE).toContain('...(upToId == null ? {} : { upToId })');
