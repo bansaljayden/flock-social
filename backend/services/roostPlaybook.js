@@ -15,7 +15,6 @@ const TOPICS = Object.freeze([
 const VENUE_KINDS = Object.freeze(['all', 'full_service', 'quick_service', 'cafe', 'bakery', 'bar', 'club']);
 const MONEY_KINDS = Object.freeze(['covers', 'check', 'cost', 'none']);
 
-// Which topics a routed question leans toward.
 const INTENT_TOPICS = Object.freeze({
   // The money move chip: a week with a quiet end is filled, and a level
   // week's money is in each check (routes/advisor.js picks which).
@@ -65,8 +64,6 @@ const TOPIC_WORDS = Object.freeze({
   hospitality: ['hospitality', 'service', 'welcome', 'greet', 'experience', 'friendly', 'warm', 'apology', 'mistake', 'families', 'family', 'kids', 'children'],
   costs: ['costs', 'expenses', 'rent', 'utilities', 'energy', 'fees', 'overhead', 'bills', 'savings', 'profit', 'profitable', 'cash', 'losing', 'under', 'lost', 'flow', 'tight', 'struggling'],
 });
-
-// ── Words ────────────────────────────────────────────────────────────────────
 
 const DOUBLED = /([bdgmnprt])\1$/;
 function stem(word) {
@@ -170,7 +167,6 @@ function earlyEveningPhrase(venue, compiled) {
   }) || null;
 }
 
-/** The question with its speed complaints taken out of the traffic words. */
 function trafficView(text) {
   const speed = [];
   let traffic = String(text || '').replace(SPEED, (m, a, b, offset, whole) => {
@@ -350,7 +346,6 @@ function failedBefore(before) {
   return prev.slice(-4).filter((w) => !SPAN_STOP.has(w));
 }
 
-/** The moves the owner ruled out, as word lists, and the question without them. */
 function ruledOut(text) {
   const source = String(text || '');
   if (KEEP_SUBJECT.test(source)) return { spans: [], text: source };
@@ -417,7 +412,6 @@ function locateSpan(words, span, used) {
   return null;
 }
 
-/** Everything retrieval needs from the owner's question, read once. */
 function readQuestion(question) {
   const out = ruledOut(normalizeOwnerText(String(question || '')));
   const view = trafficView(out.text);
@@ -442,8 +436,6 @@ function readQuestion(question) {
   };
 }
 
-// ── The venue ────────────────────────────────────────────────────────────────
-
 // ml_venues.venue_category (mlPredictor.guessCategory) onto the playbook's venue kinds.
 const CATEGORY_KIND = Object.freeze({
   restaurant: 'full_service',
@@ -457,7 +449,6 @@ const CATEGORY_KIND = Object.freeze({
 
 const DRINK_WORDS = /\b(drinks?|bar|beers?|wines?|cocktails?|liquor|spirits|happy\s+hour|pints?|taps?|booze|alcohol|bottles?|pours?)\b/i;
 
-/** What the playbook needs to know about the venue: its kind and whether it pours. */
 function venueOf(ctx) {
   const p = (ctx && ctx.profile) || {};
   const category = String((ctx && ctx.mlVenue && ctx.mlVenue.venue_category) || '').toLowerCase();
@@ -476,8 +467,6 @@ function spendOf(ctx) {
   const v = Number(ctx && ctx.profile ? ctx.profile.typical_spend_per_person : NaN);
   return Number.isFinite(v) && v > 0 ? v : null;
 }
-
-// ── Loading ──────────────────────────────────────────────────────────────────
 
 function fail(id, why) {
   throw new Error(`roostPlaybook: tactic ${id || '(no id)'} ${why}`);
@@ -524,8 +513,6 @@ function compile(tactics) {
   }
   return out;
 }
-
-// ── Retrieval ────────────────────────────────────────────────────────────────
 
 // Alcohol is the one hard gate: a venue that does not pour never gets a
 // drinks move unless it asked about drinks.
@@ -616,7 +603,6 @@ function createPlaybook(tactics) {
   const compiled = compile(Array.isArray(tactics) ? tactics : []);
   const byId = new Map(compiled.map((t) => [t.id, t]));
 
-  /** The best tactics for a question with their scores, best first. */
   function ranked(question, { intentId = null, venue = null, limit = 3, exclude = [] } = {}) {
     const q = readQuestion(question);
     const ruled = new Set(q.ruled.length
@@ -645,15 +631,12 @@ function createPlaybook(tactics) {
     return rank([crossedOff.topic]);
   }
 
-  /** The best tactics for a question, best first. Same options as ranked(). */
   function find(question, opts) {
     return ranked(question, opts).map(({ t }) => t);
   }
 
   return { tactics: compiled, byId, find, ranked };
 }
-
-// ── The answer ───────────────────────────────────────────────────────────────
 
 function dollars(n) {
   const r = Math.round(n * 100) / 100;
@@ -662,7 +645,6 @@ function dollars(n) {
     : `$${r.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// The move put in the venue's own money.
 function moneyLine(tactic, spend) {
   if (!(spend > 0)) return null;
   if (tactic.money === 'covers') {
@@ -863,7 +845,6 @@ function spendSource(ctx) {
   };
 }
 
-/** Answer one money question from the playbook, with no model call. */
 function answerFrom(book, {
   question, intentId = null, ctx = null, groundedFacts = [], exclude = [], askedFor = undefined, dayReading = null,
 } = {}) {
@@ -960,7 +941,6 @@ function followUpFor(tactics, venue, question = '') {
   return pick ? pick.follow_up : null;
 }
 
-// The chips whose facts always raise the same kind of move.
 const { HOUR_ORDERING_MIN_GAP } = require('./crowdEngine');
 
 // The chip move for a topic where the file's lead does not fit a kind of room.
@@ -973,7 +953,6 @@ const MOVE_INTENTS = Object.freeze(new Set([
   'money_move', 'peak_hours', 'quiet_nights', 'slow_night', 'tables_service', 'tables_free', 'last_night_verdict',
 ]));
 
-/** True when the block's projected days sit inside the ordering floor. */
 function isLevelWeek(block) {
   const scores = (block && Array.isArray(block.facts) ? block.facts : [])
     .filter((f) => f && f.value && Number.isFinite(Number(f.value.peakScore)))
@@ -987,7 +966,6 @@ function busyDaysOnly(facts) {
   return days.length > 0 && days.every((f) => f.quietEnd === false);
 }
 
-/** The move a chip's answer ends on, or null. */
 function moveFor(intentId, block, venue = null) {
   if (!MOVE_INTENTS.has(intentId)) return null;
   const facts = block && Array.isArray(block.facts) ? block.facts : [];
@@ -1044,7 +1022,6 @@ function answer(opts) {
   return answerFrom(BOOK, opts);
 }
 
-// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   const out = [SPEND_NUDGE, ANOTHER.trim(), CALC_NO_SPEND_POINT];
   for (const t of BOOK.tactics) {
