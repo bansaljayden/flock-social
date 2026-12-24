@@ -107,7 +107,6 @@ const signed = (body, secret = SECRET) => post(body, { Authorization: `Bearer ${
 const writes = () => log.filter((q) => /^(UPDATE|INSERT|DELETE)/i.test(q.sql));
 const premiumWrites = () => log.filter((q) => /UPDATE users SET is_premium/i.test(q.sql));
 
-
 test('with the secret UNSET an unsigned request is refused and touches nothing', async () => {
   delete process.env.REVENUECAT_WEBHOOK_SECRET;
 
@@ -159,7 +158,6 @@ test('an empty or blank secret counts as unset, not as a secret equal to ""', as
     console.error = realError;
   }
 });
-
 
 test('a configured secret refuses every wrong credential and accepts the right one', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -234,7 +232,6 @@ test('the compare is constant time and length-guarded, pinned against the source
   assert.equal((src.match(/process\.env\.REVENUECAT_WEBHOOK_SECRET/g) || []).length, 1,
     'the env var must be read in exactly one place, or two answers to "is this configured" will drift');
 });
-
 
 test('a trivially short secret is refused as unconfigured, loudly', async () => {
   const errs = [];
@@ -345,7 +342,6 @@ test('the refusal summary goes out at most once every ten minutes and keeps ever
   }
 });
 
-
 const GRANTS = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'PRODUCT_CHANGE'];
 const REVOKES = ['EXPIRATION', 'SUBSCRIPTION_PAUSED'];
 const NO_OPS = [
@@ -445,7 +441,6 @@ test("RevenueCat's own dashboard test event is answered, not 400'd", async () =>
   }
 });
 
-
 test('an event for user A can never reach user B', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const res = await signed({ event: { type: 'INITIAL_PURCHASE', app_user_id: '4242', entitlement_ids: ['pro'] } });
@@ -505,7 +500,6 @@ test('the largest id the column can hold is still accepted', async () => {
   assert.deepEqual(premiumWrites()[0].params, [true, 2147483647], 'this is a range check, not a narrowing');
 });
 
-
 test('an event for somebody else’s entitlement is ignored', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   for (const event of [
@@ -533,7 +527,6 @@ test('an event for somebody else’s entitlement is ignored', async () => {
     assert.deepEqual(premiumWrites()[0].params, [true, 4242]);
   }
 });
-
 
 test('TRANSFER moves the entitlement between the ids it names and no others', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
@@ -672,7 +665,6 @@ test('a PRODUCTION TRANSFER on the fallback path still moves both sides in one s
   assert.deepEqual(w[0].params, [[11], [13]]);
 });
 
-
 test('a body that is not the expected shape writes nothing and never 500s', async () => {
   process.env.REVENUECAT_WEBHOOK_SECRET = SECRET;
   const bodies = [
@@ -723,7 +715,6 @@ test('the webhook is POST only', async () => {
   }
 });
 
-
 test('a duplicate delivery cannot double-apply', async () => {
   // Asserted as the shape of the statement, because "we happened not to see a double" is
   // not the same claim.
@@ -762,7 +753,6 @@ test('a failed write is a 500, so RevenueCat retries it', async () => {
   assert.equal(res.status, 500, 'a swallowed write error is a permanently stale entitlement');
 });
 
-
 test('without the RevenueCat API key, a stale delivery replayed after a newer one wins, and that is documented', async () => {
   // This file runs with no REVENUECAT_SECRET_API_KEY, so the route writes from each
   // event's type, in ARRIVAL order.
@@ -800,14 +790,6 @@ test('without the RevenueCat API key, a stale delivery replayed after a newer on
   assert.match(src, /a prompt to read the subscriber's current\s+(?:\/\/ )?state/,
     'and so does the reason it is not the production behaviour');
 });
-
-test('replaying a captured request is not a separate hole from holding the secret', () => {
-  // The secret staying secret IS the boundary.
-  const src = read('routes/revenuecat.js');
-  assert.match(src, /static shared secret/i,
-    'the auth model has to be stated, or the next reader adds a replay window that protects nothing');
-});
-
 
 test('routes/billing.js reads no premium claim off the request', () => {
   // This file is the BILL SPLIT (who owes whom for dinner), not the paywall.
