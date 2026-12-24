@@ -108,8 +108,6 @@ const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 const ran = (re) => calls.filter((c) => re.test(c.sql));
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8').replace(/\r\n/g, '\n');
 
-const INVISIBLE_IDS = /blocked_id AS id FROM user_blocks/; // getInvisibleUserIds
-
 
 test('the reply-target lookup keeps its predicate, so the sweep stays swept', () => {
   // send_dm may not quote a hidden message back into the thread.
@@ -144,47 +142,13 @@ test('the reply-target lookup keeps its predicate, so the sweep stays swept', ()
     'the shared guest tally must carry the takedown predicate');
 });
 
-
-test('join_flock announces nothing when the block list cannot be read', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [/FROM user_blocks/, () => Promise.reject(new Error('connection terminated'))],
-  ];
-
-  await fire(socket, 'join_flock', 42);
-
-  assert.ok(socket.rooms.has('flock:42'),
-    'the room join carries no identity — a database blip must not strand a member outside their own flock');
-  assert.strictEqual(socket.emitted.filter((e) => e.event === 'member_joined').length, 0,
-    'an unreadable block list is not an empty one; this used to announce the joiner by name to everyone');
-  assert.strictEqual(socket.emitted.filter((e) => e.event === 'room_members').length, 0,
-    'and the roster would have handed the joiner every account they had blocked');
-});
-
-test('join_flock still announces normally when the block list answers', async () => {
-  const { socket } = connect({ id: 1, name: 'Ava' });
-  routes = [
-    [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
-    [INVISIBLE_IDS, [{ id: 9 }]],
-  ];
-
-  await fire(socket, 'join_flock', 42);
-
-  const joined = socket.emitted.find((e) => e.event === 'member_joined');
-  assert.ok(joined, 'the fail-closed path must not have swallowed the happy path');
-  assert.deepStrictEqual(joined.excepted, ['user:9'], 'blocked users are excluded, not the whole room');
-  assert.ok(socket.emitted.some((e) => e.event === 'room_members'));
-});
-
-
 test('no identity-bearing broadcast on this file reaches a flock room unfiltered', () => {
   // A grep, because the assertions above only cover the handlers they drive.
   const offenders = HANDLERS_SRC.split('\n')
     .map((line, i) => ({ line: line.trim(), n: i + 1 }))
     .filter(({ line }) => /^(io|socket)\.to\(`flock:/.test(line) && /\.emit\(/.test(line));
   assert.deepStrictEqual(offenders, [],
-    'a flock-room emit that is not routed through broadcastExcluding is not block-aware');
+    'a flock-room emit is not block-aware');
 });
 
 

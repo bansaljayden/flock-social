@@ -216,77 +216,51 @@ test('a socket still sitting in the room cannot send, type or share location onc
 
 // --- 3. presence cannot outlive a membership the REST path revoked ----------
 
-test('the joiner roster drops presence entries whose socket the room no longer holds', async () => {
-  __resetRateLimiters();
-  const restore = mockPool([
-    [MEMBERSHIP, [{ id: 1 }]],
-    [INVISIBLE, []],
-  ]);
-  try {
-    const io = fakeIo();
-    const ex = fakeSocket('ex', { id: 501, name: 'Departed' }, io);
-    const me = fakeSocket('me', { id: 502, name: 'Me' }, io);
-    registerHandlers(io, ex);
-    registerHandlers(io, me);
-
-    await fire(ex, 'join_flock', 4209);
-
-    // routes/flocks.js POST /:id/leave: io.in('user:501').socketsLeave(...)
-    // removes the socket from the ROOM; the presence cache cannot see it.
-    io.sockets.adapter.rooms.get('flock:4209').delete('ex');
-    ex.rooms.delete('flock:4209');
-
-    await fire(me, 'join_flock', 4209);
-    const roster = me.emitted.find((e) => e.event === 'room_members').payload;
-    const ids = roster.members.map((m) => m.userId);
-    assert.ok(!ids.includes(501),
-      'a member whose room access was revoked over REST must not be shown as online in that flock');
-    assert.ok(ids.includes(502), 'the joiner themselves is still listed');
-  } finally { restore(); }
-});
-
-test('revalidateSession reconciles the presence cache with the rooms the socket actually holds', async () => {
+test('a plan the socket was taken out of hears no location stop when it disconnects', async () => {
   __resetRateLimiters();
   const jwt = require('jsonwebtoken');
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'authz-sweep-test-secret';
   const token = jwt.sign({ userId: 601, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '24h' });
-
   const restore = mockPool([
+    [/user_id != \$2/, [{ user_id: 602 }]],
     [MEMBERSHIP, [{ id: 1 }]],
     [INVISIBLE, []],
     [/FROM users WHERE id = \$1/, [{ id: 601, is_banned: false, token_version: 0, name: 'Ghost' }]],
   ]);
   try {
-    const ghost = fakeSocket('ghost', { id: 601, name: 'Ghost' }); // no adapter wiring on purpose
-    registerHandlers(fakeIo(), ghost);
-    await fire(ghost, 'join_flock', 4210);
-
-    // Room access revoked server-side; the socket keeps only its user room.
-    ghost.rooms.delete('flock:4210');
-    ghost.handshake = { auth: { token } };
-
-    // Without the reconciliation, a joiner whose broadcaster exposes no room
-    // set (so the live cross-check cannot run) still saw the ghost as online.
-    const witness1 = fakeSocket('w1', { id: 602, name: 'W1' });
-    registerHandlers(fakeIo(), witness1);
-    await fire(witness1, 'join_flock', 4210);
-    const before = witness1.emitted.find((e) => e.event === 'room_members').payload.members.map((m) => m.userId);
-    assert.ok(before.includes(601), 'precondition: the stale entry exists until the sweep runs');
-
-    assert.strictEqual(await revalidateSession(ghost), null, 'a healthy session is not revoked by losing a room');
-
-    const witness2 = fakeSocket('w2', { id: 603, name: 'W2' });
-    registerHandlers(fakeIo(), witness2);
-    await fire(witness2, 'join_flock', 4210);
-    const after = witness2.emitted.find((e) => e.event === 'room_members').payload.members.map((m) => m.userId);
-    assert.ok(!after.includes(601),
-      'the 60s sweep must purge presence entries for rooms the socket no longer holds');
+    for (const [removed, stops] of [[false, 1], [true, 0]]) {
+      const io = fakeIo();
+      const ghost = fakeSocket(`ghost-${removed}`, { id: 601, name: 'Ghost' });
+      registerHandlers(io, ghost);
+      await fire(ghost, 'join_flock', 4210);
+      if (removed) ghost.rooms.delete('flock:4210');
+      ghost.handshake = { auth: { token } };
+      assert.strictEqual(await revalidateSession(ghost), null, 'a healthy session is not revoked by losing a room');
+      await fire(ghost, 'disconnect');
+      assert.strictEqual(io.emitted.filter((e) => e.event === 'member_stopped_sharing').length, stops);
+    }
   } finally {
     restore();
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }
+});
+
+test('leave_flock takes the socket out of the room and says nothing', async () => {
+  __resetRateLimiters();
+  const restore = mockPool([[MEMBERSHIP, [{ id: 1 }]]]);
+  try {
+    const io = fakeIo();
+    const s = fakeSocket('leaver', { id: 703, name: 'Leaver' }, io);
+    registerHandlers(io, s);
+    await fire(s, 'join_flock', 4302);
+    await fire(s, 'leave_flock', 'not-a-flock');
+    assert.ok(s.rooms.has('flock:4302'));
+    await fire(s, 'leave_flock', '4302');
+    assert.ok(!s.rooms.has('flock:4302'));
+    assert.deepStrictEqual([...s.emitted, ...io.emitted], []);
+  } finally { restore(); }
 });
 
 // --- 4. flock-scoped id hygiene: canonical integers, junk refused pre-query --
@@ -311,8 +285,6 @@ test('join_flock refuses unparseable ids before any query and joins the canonica
 
     await fire(s, 'join_flock', ' 4300 ');
     assert.deepStrictEqual([...s.rooms].filter((r) => r.startsWith('flock:')), ['flock:4300']);
-    const roster = s.emitted.find((e) => e.event === 'room_members').payload;
-    assert.strictEqual(roster.flockId, 4300, 'the echoed id is the canonical integer App.js compares with ===');
   } finally { restore(); }
 });
 
@@ -340,31 +312,6 @@ test('typing echoes the canonical integer id and never a raw client spelling', a
     await fire(s, 'typing', '4301abc');
     assert.strictEqual(calls.length, 0, 'junk ids are refused before the membership query');
     assert.strictEqual(io.emitted.length, 0);
-  } finally { restore(); }
-});
-
-test('leave_flock detaches on any id but announces only for a real membership', async () => {
-  __resetRateLimiters();
-  let memberRows = [{ id: 1 }];
-  const calls = [];
-  const restore = mockPool([
-    [MEMBERSHIP, () => memberRows],
-    [INVISIBLE, []],
-  ], calls);
-  try {
-    const io = fakeIo();
-    const s = fakeSocket('leaver', { id: 703, name: 'Leaver' }, io);
-    registerHandlers(io, s);
-
-    await fire(s, 'leave_flock', 'not-a-flock');
-    assert.strictEqual(calls.length, 0, 'an impossible id has nothing to verify or announce');
-    assert.ok(!s.emitted.some((e) => e.event === 'member_offline'));
-
-    // A non-member naming a real id detaches silently.
-    memberRows = [];
-    await fire(s, 'leave_flock', 4302);
-    assert.ok(!s.emitted.some((e) => e.event === 'member_offline'),
-      'a stranger must not push presence events into a guessed flock');
   } finally { restore(); }
 });
 

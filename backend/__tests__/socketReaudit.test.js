@@ -216,7 +216,7 @@ test('an explicit stop with an unreadable block list still reaches the pin\'s ho
   }
 });
 
-test('the disconnect announces the stop even when the block lookup fails, and drops only member_offline', async () => {
+test('the disconnect announces the stop even when the block lookup fails', async () => {
   __resetRateLimiters();
   const emitted = [];
   const { state, restore } = pinWorld();
@@ -230,8 +230,6 @@ test('the disconnect announces the stop even when the block lookup fails, and dr
     emitted.length = 0;
     await fire(socket, 'disconnect');
 
-    assert.ok(!emitted.some((e) => e.event === 'member_offline'),
-      'member_offline carries the name, so it still waits on the block list');
     assert.deepStrictEqual(eventsTo(emitted, 'member_stopped_sharing'), ['user:7', 'user:8', 'user:9'],
       'the stop went nowhere because the block list could not be read');
   } finally {
@@ -253,9 +251,6 @@ test('the disconnect reaches a member blocked mid-share, like the explicit stop 
     emitted.length = 0;
     await fire(socket, 'disconnect');
 
-    const offline = emitted.find((e) => e.event === 'member_offline');
-    assert.ok(offline, 'presence still goes out when the lookup works');
-    assert.deepStrictEqual(offline.exceptRooms, ['user:9'], 'and it still skips the blocked member');
     assert.deepStrictEqual(eventsTo(emitted, 'member_stopped_sharing'), ['user:7', 'user:8', 'user:9']);
   } finally {
     restore();

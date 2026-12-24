@@ -310,7 +310,7 @@ test('staleFlockRooms compares ids by value, not by type', () => {
   assert.deepStrictEqual(staleFlockRooms(new Set(['flock:42']), [42]), []);
 });
 
-// --- 4. join_flock membership + presence scoping ---------------------------
+// --- 4. join_flock membership -----------------------------------------------
 
 test('join_flock refuses a flock the socket is not a member of', async () => {
   __resetRateLimiters();
@@ -326,47 +326,30 @@ test('join_flock refuses a flock the socket is not a member of', async () => {
     assert.ok(!outsider.rooms.has('flock:4101'), 'must not be in the room');
     const err = outsider.emitted.find((e) => e.event === 'error');
     assert.match(err.payload.message, /Not a member/);
-    assert.ok(!outsider.emitted.some((e) => e.event === 'room_members'));
   } finally {
     restore();
   }
 });
 
-test('join_flock admits a member and scopes presence around blocks', async () => {
+test('join_flock admits a member', async () => {
   __resetRateLimiters();
   const restore = mockPool([
-    // getInvisibleUserIds — user 91 is blocked in one direction or the other.
-    [/FROM user_blocks WHERE blocker_id = \$1/, [{ id: 91 }]],
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 1 }]],
   ]);
   try {
     const io = fakeIo();
-
-    const blocked = fakeSocket('blocked', { id: 91, name: 'Blocked' });
-    const other = fakeSocket('other', { id: 92, name: 'Ada' });
     const me = fakeSocket('me', { id: 90, name: 'Me' });
-    registerHandlers(io, blocked);
-    registerHandlers(io, other);
     registerHandlers(io, me);
 
-    await fire(blocked, 'join_flock', 4102);
-    await fire(other, 'join_flock', 4102);
     await fire(me, 'join_flock', 4102);
 
     assert.ok(me.rooms.has('flock:4102'));
-    const roster = me.emitted.find((e) => e.event === 'room_members').payload;
-    const ids = roster.members.map((m) => m.userId);
-    assert.ok(ids.includes(92), 'ordinary members are listed');
-    assert.ok(!ids.includes(91), 'a blocked user must not appear in presence');
-    // The id goes back out exactly as the client sent it — App.js compares
-    // it with === against a number from the REST API.
-    assert.strictEqual(roster.flockId, 4102);
   } finally {
     restore();
   }
 });
 
-test('join_flock presence does not double-count a client that sends 5 and "5"', async () => {
+test('join_flock puts a client that sends 5 and "5" in one room', async () => {
   __resetRateLimiters();
   const restore = mockPool([
     [/FROM user_blocks WHERE blocker_id = \$1/, []],
@@ -375,27 +358,16 @@ test('join_flock presence does not double-count a client that sends 5 and "5"', 
   try {
     const io = fakeIo();
     const a = fakeSocket('a', { id: 80, name: 'A' });
-    const b = fakeSocket('b', { id: 81, name: 'B' });
     registerHandlers(io, a);
-    registerHandlers(io, b);
 
     await fire(a, 'join_flock', 4103);
     await fire(a, 'join_flock', '4103'); // same Socket.io room, either way
-    await fire(b, 'join_flock', 4103);
 
     assert.deepStrictEqual(
       [...a.rooms].filter((r) => r.startsWith('flock:')),
       ['flock:4103'],
       'both spellings resolve to one room'
     );
-    const roster = b.emitted.find((e) => e.event === 'room_members').payload;
-    assert.strictEqual(roster.members.length, 2, 'one entry per user, not per id spelling');
-
-    // Disconnecting announces each departure once, not once per spelling.
-    await a.handlers.get('disconnect')();
-    const offline = io.emitted.filter((e) => e.event === 'member_offline');
-    assert.strictEqual(offline.length, 1);
-    assert.strictEqual(offline[0].room, 'flock:4103');
   } finally {
     restore();
   }

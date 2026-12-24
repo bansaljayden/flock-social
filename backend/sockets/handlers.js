@@ -31,8 +31,8 @@ const { pushIfOfflineDebounced, isUserOnline } = require('../services/pushHelper
 // Single source of truth in middleware/auth.js.
 const { TOKEN_ALGORITHMS, tokenVersionOf } = require('../middleware/auth');
 
-// Track which users are in which rooms for presence.
-const roomUsers = new Map(); // String(flockId) -> Map(socketId -> { socketId, userId, name, flockId })
+// Which of an account's sockets are in which plan, for the location stop on disconnect.
+const roomUsers = new Map(); // String(flockId) -> Map(socketId -> { userId, flockId })
 
 // The limit on a chat photo, the same whichever way it is sent (routes/messages.js imports it). A
 // data URL is stored and then sent to every member with each page of history, and Socket.IO's own 8
@@ -401,7 +401,7 @@ async function revalidateSession(socket) {
 
     // First, before anything that can throw: drop entries whose socket has left the room.
     // routes/flocks.js removes people from rooms directly, which roomUsers cannot see, and a
-    // stale entry would show somebody who left as online.
+    // stale entry would announce a location stop in a plan they left.
     for (const [key, users] of roomUsers) {
       if (users.has(socket.id) && !socket.rooms.has(`flock:${key}`)) {
         forgetPresence(key, socket.id);
@@ -559,30 +559,6 @@ async function verifyMembership(flockId, userId) {
     [flockId, userId]
   );
   return result.rows.length > 0;
-}
-
-// `emitter` is either `socket.to(room)` (everyone but me) or `io.to(room)` (everyone).
-function broadcastExcluding(emitter, invisibleIds, event, payload) {
-  let target = emitter;
-  const ids = [...(invisibleIds || [])];
-  if (ids.length && typeof target.except === 'function') {
-    target = target.except(ids.map((id) => `user:${id}`));
-  }
-  target.emit(event, payload);
-}
-
-// The presence variant: looks the block list up, and stays silent rather than
-// broadcasting unfiltered if it cannot.
-async function announceToRoomExcludingBlocked(socket, room, event, payload) {
-  let invisible = [];
-  try {
-    invisible = await getInvisibleUserIds(payload.userId);
-  } catch (_) {
-    // Fail closed. A presence ping is worth far less than the guarantee that a
-    // blocked user never sees it.
-    return;
-  }
-  broadcastExcluding(socket.to(room), invisible, event, payload);
 }
 
 // opts.db is the client of a caller inside a transaction that holds the plan's
@@ -984,50 +960,8 @@ function registerHandlers(io, socket) {
       }
       socket.join(room);
 
-      // Track user presence in the room.
-      if (!roomUsers.has(key)) {
-        roomUsers.set(key, new Map());
-      }
-      roomUsers.get(key).set(socket.id, {
-        socketId: socket.id,
-        userId: user.id,
-        name: user.name,
-        flockId,
-      });
-
-      // Presence is identity, so it obeys blocks like every other live signal (typing,
-      // votes, location already do).
-      let invisible;
-      try {
-        invisible = new Set(await getInvisibleUserIds(user.id));
-      } catch (_) {
-        return;
-      }
-
-      broadcastExcluding(socket.to(room), invisible, 'member_joined', {
-        userId: user.id,
-        name: user.name,
-        flockId,
-      });
-
-      // The adapter's room set is the record of who is still here. routes/flocks.js removes
-      // people from it directly, so an entry the room no longer holds is dropped, not listed.
-      const present = roomUsers.get(key) || new Map();
-      const liveRoom = io?.sockets?.adapter?.rooms?.get?.(room);
-      const seen = new Set();
-      const onlineMembers = [];
-      for (const [sid, u] of present) {
-        if (liveRoom && sid !== socket.id && !liveRoom.has(sid)) {
-          present.delete(sid);
-          continue;
-        }
-        if (seen.has(u.userId)) continue;
-        if (invisible.has(u.userId)) continue;
-        seen.add(u.userId);
-        onlineMembers.push({ userId: u.userId, name: u.name });
-      }
-      if (present.size === 0) roomUsers.delete(key);
-      socket.emit('room_members', { flockId, members: onlineMembers });
+      if (!roomUsers.has(key)) roomUsers.set(key, new Map());
+      roomUsers.get(key).set(socket.id, { userId: user.id, flockId });
     } catch (err) {
       console.error('join_flock error:', err);
       socket.emit('error', { message: 'Failed to join flock room' });
@@ -1037,33 +971,8 @@ function registerHandlers(io, socket) {
   socket.on('leave_flock', async (rawFlockId) => {
     const flockId = asId(rawFlockId);
     const key = flockId !== null ? String(flockId) : String(rawFlockId);
-    const room = `flock:${key}`;
-    socket.leave(room);
-
-    // This runs BEFORE the membership lookup so a bad flockId (which makes the query
-    // throw) can never leak a roomUsers entry.
-    let announce = true;
-    if (roomUsers.has(key)) {
-      const users = roomUsers.get(key);
-      users.delete(socket.id);
-      announce = ![...users.values()].some((u) => u.userId === user.id);
-      if (users.size === 0) roomUsers.delete(key);
-    }
-
-    // Leaving the room and the presence bookkeeping stay unconditional (a removed member
-    // must still be able to detach); only the BROADCAST is gated.
-    if (flockId === null) return; // a name no real flock can have — nothing to announce
-    if (!allowEvent(socket, 'leave_flock', 30, 10_000)) return;
-    let isMember = false;
-    try { isMember = await verifyMembership(flockId, user.id); } catch (_) { isMember = false; }
-
-    if (announce && isMember) {
-      await announceToRoomExcludingBlocked(socket, room, 'member_offline', {
-        userId: user.id,
-        name: user.name,
-        flockId,
-      });
-    }
+    socket.leave(`flock:${key}`);
+    forgetPresence(key, socket.id);
   });
 
   // The subscription itself is now gated too, because "no authorization at all"
@@ -1964,13 +1873,8 @@ function registerHandlers(io, socket) {
     for (const [key, users] of roomUsers.entries()) {
       const wasPresent = users.get(socket.id);
       if (users.delete(socket.id)) {
-        // Only report offline when the user has NO other socket in this room.
-        const stillHere = [...users.values()].some((u) => u.userId === wasPresent.userId);
-        if (!stillHere) {
-          // `flockId` is the canonical integer join_flock stored,
-          // which is what App.js's === comparisons against REST ids expect.
-          departures.push({ key, flockId: wasPresent.flockId !== undefined ? wasPresent.flockId : key });
-        }
+        // Not while the account has another socket in this room.
+        if (![...users.values()].some((u) => u.userId === wasPresent.userId)) departures.push(wasPresent.flockId);
       }
       if (users.size === 0) roomUsers.delete(key);
     }
@@ -2004,34 +1908,15 @@ function registerHandlers(io, socket) {
 
     if (departures.length === 0 && sharedHere.length === 0) return;
 
-    // A lookup that fails costs the name, never the stop. This returned here
-    // when the block list could not be read, which dropped the location stop
-    // along with the presence event, and the stop is the one thing on this
-    // path that takes a position OFF somebody's screen. Only member_offline,
-    // which carries the name, waits on the lookup now; the stop goes to the
-    // recorded holders of the pin regardless (see announceFlockShareEnded).
+    // A failed lookup must never cost the stop, which takes a position off somebody's screen.
     let invisible = null;
     try {
       invisible = await getInvisibleUserIds(user.id);
     } catch (err) {
       console.error('disconnect block lookup error:', err.message);
     }
-    if (invisible) {
-      for (const { key, flockId } of departures) {
-        broadcastExcluding(io.to(`flock:${key}`), invisible, 'member_offline', {
-          userId: user.id,
-          name: user.name,
-          flockId,
-        });
-      }
-    }
-
-    // And the location stop, to the pin's audience rather than the room's.
     const ended = new Set(sharedHere);
-    for (const { flockId } of departures) {
-      const id = asId(flockId);
-      if (id !== null) ended.add(id);
-    }
+    for (const flockId of departures) ended.add(flockId);
     for (const flockId of ended) {
       await announceFlockShareEnded(io, user.id, flockId, { invisible });
     }
