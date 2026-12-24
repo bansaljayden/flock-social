@@ -5,18 +5,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
-const PG_PORT = pickEmbeddedPgPort('sqlParameterTypes');
+const db = realDb('sqlParameterTypes');
 const ROOT = path.join(__dirname, '..');
 
 // Where the app's own statements live.
@@ -30,9 +24,7 @@ const PREPARE_EXEMPT = new Map();
 // because the proof at the bottom of this file watches for exactly it.
 const AMBIGUOUS_PARAMETER = '42P08';
 
-let pg;
 let pool;
-let dataDir;
 
 /** Every .js file under the directories above. */
 function sourceFiles() {
@@ -77,24 +69,15 @@ function statementsIn(file) {
 }
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-sqlparams-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'sqlParameterTypes', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase('flock_sqlparams_test');
+  await db.open();
   pool = new Pool({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_sqlparams_test`,
+    connectionString: db.url,
   });
   const { migrate } = require('../db/migrate');
   await migrate(pool);
 });
 
-test.after(async () => {
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'sqlParameterTypes');
-});
+test.after(() => db.stop(pool));
 
 test('every statement the app sends is one Postgres will accept', async () => {
   const statements = sourceFiles().flatMap(statementsIn);
