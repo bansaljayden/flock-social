@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const stubModule = require('./helpers/stubModule');
 
 const issued = [];
 // What the venue SELECT answers with: nothing, unless a test hands selectsFor
@@ -27,12 +28,8 @@ class RecordingPool {
   async connect() { throw new Error('these tests never take a client'); }
   on() {}
 }
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
-stubModule('pg', { Pool: RecordingPool });
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('pg'), { Pool: RecordingPool });
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   // Counted, then thrown as a key-level failure, so a run that gets as far as
   // its first call stops there instead of working through the list.
   fetchWeeklyForecast: async () => {

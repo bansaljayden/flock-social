@@ -3,26 +3,23 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const stubModule = require('./helpers/stubModule');
 
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
 process.env.PGSSLMODE = 'disable';
 process.env.BESTTIME_API_KEY = '';
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
 const realBestTime = require('../scripts/ml/bestTimeService');
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   ...realBestTime,
   fetchLiveBusyness: async () => { throw new Error('this suite must inject fetchLive'); },
   fetchWeeklyForecast: async () => { throw new Error('the realtime collector never fetches a week'); },
 });
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => { throw new Error('this suite must inject weatherFor'); },
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => { throw new Error('storeReading is not under test here'); },
 });
 
@@ -40,7 +37,6 @@ const START = Date.UTC(2026, 8, 25, 23, 0, 0);
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'collectRealtime.js'), 'utf8');
 
 const MAIN = ['philly', 'lehigh'];
-
 
 test('no flag: no fill, and the line says the flag never arrived', () => {
   const r = parseFillCities(['node', 'collectRealtime.js'], { cityScope: MAIN, allCities: false });
@@ -90,7 +86,6 @@ test('repeats and cities already in the main scope are dropped, in the order giv
   assert.deepStrictEqual(all.fillCities, []);
   assert.match(all.note, /already in the main scope/);
 });
-
 
 const byCityOf = (keys) => Object.fromEntries(keys.map((k) => [k, [{ id: k }]]));
 const keysOf = (order) => order.map(([k]) => k);
@@ -199,7 +194,6 @@ test('fillOpenShares counts what the open-hours skip would call, at each city\'s
   assert.strictEqual(shares.get('nyc'), null);
   assert.deepStrictEqual([...shares.keys()], ['bangkok', 'london', 'seoul', 'nyc']);
 });
-
 
 function venuesFor(city, n, firstId) {
   return Array.from({ length: n }, (_, i) => ({
@@ -438,7 +432,6 @@ test('a fill that fits is swept whole, and nothing is left over', async () => {
   const firstFill = calls.findIndex((c) => c.vendorId.startsWith('bt_seoul_'));
   assert.strictEqual(firstFill, 60);
 });
-
 
 test('run() parses the flag, reads the fill with the main scope, orders it last and tallies by city', () => {
   const src = SRC.replace(/\r\n/g, '\n');

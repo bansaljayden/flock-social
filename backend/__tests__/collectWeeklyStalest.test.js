@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const stubModule = require('./helpers/stubModule');
 
 const { Pool } = require('pg');
 const EP = require('embedded-postgres');
@@ -38,14 +39,10 @@ let byNameAnswer = null;
 const AFTER_COMMIT = new Map();
 let afterNextCommit = null;
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
 const WEEK = [0, 1, 2, 3, 4, 5, 6].map((dayInt) => ({
   dayInt, dayText: 'x', hours: Array.from({ length: 24 }, (_, slot) => 20 + slot),
 }));
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   fetchWeeklyForecast: async (name, _address, venueId) => {
     EVENTS.push(['call', name]);
     if (FAILS.has(name)) throw await FAILS.get(name)();
@@ -57,7 +54,7 @@ stubModule('../scripts/ml/bestTimeService', {
 // The one-second pacing is load-bearing in production and pure latency here, so sleep
 // records the pause and returns at once.
 const realConfig = require('../scripts/ml/config');
-stubModule('../scripts/ml/config', {
+stubModule(require.resolve('../scripts/ml/config'), {
   ...realConfig,
   sleep: async (ms) => { EVENTS.push(['sleep', ms]); },
   withCorpusWriteLock: async (lockPool, fn) => {

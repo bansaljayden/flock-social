@@ -2,26 +2,23 @@
 // The realtime sweep's scheduler, on a SIMULATED clock.
 const test = require('node:test');
 const assert = require('node:assert');
+const stubModule = require('./helpers/stubModule');
 
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
 process.env.PGSSLMODE = 'disable';
 process.env.BESTTIME_API_KEY = '';
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
 const realBestTime = require('../scripts/ml/bestTimeService');
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   ...realBestTime,
   fetchLiveBusyness: async () => { throw new Error('this suite must inject fetchLive'); },
   fetchWeeklyForecast: async () => { throw new Error('the realtime collector never fetches a week'); },
 });
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => { throw new Error('this suite must inject weatherFor'); },
   getForecast: async () => [],
 });
-stubModule('../scripts/ml/eventService', {
+stubModule(require.resolve('../scripts/ml/eventService'), {
   getNearestEvent: async () => { throw new Error('storeReading is not under test here'); },
 });
 
@@ -113,7 +110,6 @@ function gaps(calls) {
   for (let i = 1; i < calls.length; i++) out.push(calls[i].startAt - calls[i - 1].startAt);
   return out;
 }
-
 
 test('the defaults are the ones the collector ships: one start a second, eight in flight, ten at most', () => {
   assert.strictEqual(START_INTERVAL_MS, 1000);
@@ -265,7 +261,6 @@ test('a call that throws what it should have handled stops the gate, and drain r
   assert.strictEqual(otherFinishedAt, 5000, 'drain rethrew before the call still in flight had finished');
 });
 
-
 test('the sweep starts venues in list order, one a second, and stores every answer', async () => {
   // The served-first order is decided in collectRealtime before the sweep; the
   // sweep must start venues exactly in the order it is handed them.
@@ -398,7 +393,6 @@ test('a venue the open-hours filter calls shut is not called and costs no pace t
   assert.strictEqual(result.called, 2);
 });
 
-
 function lineAt(lines, re) {
   const hit = lines.find((l) => re.test(l.text));
   assert.ok(hit, `no log line matched ${re}`);
@@ -476,7 +470,6 @@ test('ten upstream errors in a row stop the run as upstream, not as a network or
   assert.ok(gaps(h.calls).every((g) => g >= 2000), `gaps ${gaps(h.calls).slice(0, 3)}`);
 });
 
-
 test('the fifty-minute budget stops new starts, and the calls in flight are still counted', async () => {
   // Slow but successful answers: nineteen seconds each, so eight in flight manage about
   // one call every two and a half seconds and 3,000 venues cannot fit.
@@ -519,7 +512,6 @@ test('a 503 hold that would run past the budget is cut at the budget, so the swe
   assert.strictEqual(result.called, throttledIndex + 1);
 });
 
-
 test('a venue whose clock cannot be read fails the sweep only after every call in flight has landed', async () => {
   // getLocalTime throws RangeError on a time zone Intl does not know.
   const venues = venuesFor('philly', 8);
@@ -560,7 +552,6 @@ test('if a call also fails while the sweep is stopping, the sweep\'s own error s
   assert.ok(lines.some((l) => l.includes(boom.message)), 'the call that failed during the stop was not reported');
   assert.strictEqual(writes, 4, 'the other answers in flight were not written');
 });
-
 
 test('a row gets the weather current when its call STARTED, across an hour turn and a city change', async () => {
   // Calls take fifteen seconds, so the first calls of the hour are answered after 22:00,

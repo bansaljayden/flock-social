@@ -2,6 +2,7 @@
 // The realtime collector's shared Ticketmaster query, on a SIMULATED clock.
 const test = require('node:test');
 const assert = require('node:assert');
+const stubModule = require('./helpers/stubModule');
 
 // Nothing here may reach a real service.
 process.env.DATABASE_URL = 'postgresql://nobody:nothing@127.0.0.1:1/none';
@@ -10,16 +11,12 @@ process.env.BESTTIME_API_KEY = '';
 process.env.TICKETMASTER_API_KEY = '';
 process.env.SEATGEEK_CLIENT_ID = '';
 
-function stubModule(request, exports) {
-  const filename = require.resolve(request);
-  require.cache[filename] = { id: filename, filename, loaded: true, exports, children: [], paths: [] };
-}
 const realBestTime = require('../scripts/ml/bestTimeService');
-stubModule('../scripts/ml/bestTimeService', {
+stubModule(require.resolve('../scripts/ml/bestTimeService'), {
   ...realBestTime,
   fetchLiveBusyness: async () => { throw new Error('this suite must inject fetchLive'); },
 });
-stubModule('../services/weatherService', {
+stubModule(require.resolve('../services/weatherService'), {
   getWeather: async () => { throw new Error('this suite must inject weatherFor'); },
   getForecast: async () => [],
 });
@@ -150,7 +147,6 @@ function busyUniverse(centre, random) {
   return out;
 }
 
-
 test('the shared radius is derived from the lookup radius and the cell, and holds every member venue\'s disk', () => {
   assert.strictEqual(events.NEARBY_KM, 2, 'the per-venue lookup radius this derivation starts from');
   assert.strictEqual(EVENT_CELL_DEG, 0.01);
@@ -193,7 +189,6 @@ test('recentring a 2 km query on the cell is not safe: it loses events a venue\'
   assert.ok(events.distanceKm(c.lat, c.lon, ev.lat, ev.lon) > events.NEARBY_KM, 'a 2 km query from the centre misses it');
   assert.ok(events.distanceKm(c.lat, c.lon, ev.lat, ev.lon) <= sharedEventRadiusKm(events.NEARBY_KM), 'the 3 km one does not');
 });
-
 
 test('venues in one cell share one request, and each gets exactly the answer its own request would give', async () => {
   const random = rng(5);
@@ -284,7 +279,6 @@ test('a new hour is a new request, because Discovery\'s window moves with it', a
   assert.strictEqual(after.event_nearby, true);
 });
 
-
 test('a failed shared request is never kept as an answer: its rows ask for themselves, as before', async () => {
   const cell = [3995, -7517];
   const c = centreOf(cell);
@@ -360,7 +354,6 @@ test('falling back lasts the hour: the next hour tries the cell\'s shared reques
   // shared request serving both venues.
   assert.deepStrictEqual(lookup.stats, { lookups: 3, sharedCalls: 2, perVenueCalls: 1, failedSharedCalls: 1 });
 });
-
 
 test('an incomplete shared list is not shared: each venue makes exactly the old request', async () => {
   const random = rng(21);
@@ -448,7 +441,6 @@ test('an event module without the shared-query parts is asked per venue, as befo
   assert.deepStrictEqual(await lookup.lookup(39.95, -75.16), { observed: true, event_nearby: false });
   assert.deepStrictEqual(asked, [[39.95, -75.16]]);
 });
-
 
 test('through an overlapped sweep, Ticketmaster is asked once per cell and every row gets its own answer', async () => {
   const random = rng(17);
@@ -606,7 +598,6 @@ test('through the sweep and storeReading, the event lookup reads the instant the
   assert.strictEqual(answers[0].observed, true);
   assert.strictEqual(answers[0].event_nearby, false, 'a 22:30 show was attached to a 21:00 row');
 });
-
 
 const PHILLY = CITIES.philly;
 
