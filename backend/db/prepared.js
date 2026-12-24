@@ -5,7 +5,6 @@ const nameByText = new Map();
 const textByName = new Map();
 const retired = new Set();
 
-/** Register `text` as the named statement `name` and hand the text back. */
 function prepared(name, text) {
   const known = textByName.get(name);
   if (known === undefined) {

@@ -25,7 +25,6 @@ const ID = [
   '\\bwristbands?\\b|\\bhand ?stamps?\\b|\\bstamp(?:s|ed)?\\s+your\\s+hands?\\b',
 ];
 
-// Age limits.
 const AGE = [
   '\\b(?:18|19|20|21)\\s*\\+|\\b(?:18|19|20|21)\\s*(?:and|or)\\s*(?:up|over|older)\\b|\\b(?:18|21)[- ]plus\\b',
   '\\b(?:over|under)[- ]?(?:18|21)s?\\b|\\b(?:18|19|20|21)[- ]years?[- ]olds?\\b',
@@ -52,7 +51,6 @@ const RAISES = new RegExp([
   "\\b(?:serve[ds]?|serving|server|underage|ages?|aged|years? old|year olds?|how old|1[3-9]|2[01]|adults?|fake|allowed|get in|getting in|let (?:us|me|them|my \\w+) in)\\b",
 ].join('|'), 'i');
 
-/** Whether `text` says anything about drinks, ID, age limits or getting in. */
 function talksAboutDrinksIdOrDoor(text) {
   return DOOR_TALK.test(String(text == null ? '' : text));
 }

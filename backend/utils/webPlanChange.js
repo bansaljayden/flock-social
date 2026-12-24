@@ -44,7 +44,6 @@ const KEEP_OLD_PLACE_SQL = `INSERT INTO flock_venue_options (flock_id, venue_nam
    WHERE f.id = $1 AND f.venue_name IS NOT NULL
   ON CONFLICT (flock_id, venue_name) DO NOTHING`;
 
-/** The one place its host put an open plan at has the host's vote. */
 const voteForOwnPlace = (run, flockId) => run(
   `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
    SELECT f.id, g.id, f.venue_name
@@ -68,7 +67,6 @@ async function lockPlace(run, flockId, name) {
   return true;
 }
 
-/** The host's one vote, whether or not the vote is still open. */
 async function hostVotesFor(run, flockId, hostId, name) {
   await run('DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3', [flockId, hostId, name]);
   await run(

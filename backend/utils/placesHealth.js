@@ -105,7 +105,6 @@ function placesHealthStatus(now = Date.now()) {
   return { ...legStatus(legs.search, now), photos: legStatus(legs.photos, now) };
 }
 
-/** Test seam. Mirrors __resetPlacesBudget() in utils/placesBudget.js. */
 function __resetPlacesHealth() {
   legs.search = freshLeg();
   legs.photos = freshLeg();

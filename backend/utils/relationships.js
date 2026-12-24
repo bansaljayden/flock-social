@@ -1,5 +1,3 @@
-// It lives here so both transports can share one definition.
-
 const pool = require('../config/database');
 
 /**
@@ -10,7 +8,6 @@ async function hasDmRelationship(userId, otherId) {
   const a = Number(userId);
   const b = Number(otherId);
   if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false;
-  // Removing your own reaction is split in two.
   const r = await pool.query(
     `SELECT 1 WHERE EXISTS (
        SELECT 1 FROM friendships
@@ -45,7 +42,6 @@ function readableParticipants(a, b) {
 
 async function hasDmRelationshipCached(userId, otherId) {
   const pair = readableParticipants(userId, otherId);
-  // Nothing unreadable may reach the cache.
   if (!pair) return false;
   const key = relationshipKey(pair[0], pair[1]);
   const now = Date.now();
@@ -79,9 +75,6 @@ function invalidateDmRelationshipCache(a, b) {
 // read off the other. Phrased for the case a real person will hit.
 const NOT_CONNECTED_MESSAGE = "You can only do that with people you're connected with.";
 
-// So every difference is now a named argument with a reason attached, and there is one
-// place to change when the rule changes.
-
 const SQL_IDENTIFIER = /^[a-z_][a-z0-9_]*$/i;
 const SQL_PLACEHOLDER = /^\$[1-9][0-9]*$/;
 
@@ -97,7 +90,6 @@ function assertPlaceholder(value) {
   }
 }
 
-/** The story visibility predicate, as a SQL fragment with no leading AND. */
 function storyVisibilitySql(options = {}) {
   const {
     story = 's',

@@ -5,7 +5,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const PRUNE_INTERVAL_MS = 5 * 60 * 1000;
 
-/** The rolling hourly limit is what bounds the burst at the boundary. */
 function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }) {
   if (!Number.isInteger(hourly) || hourly < 1) throw new Error(`${name}: hourly must be a positive integer`);
   if (!Number.isInteger(daily) || daily < 1) throw new Error(`${name}: daily must be a positive integer`);
@@ -36,7 +35,6 @@ function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }
     }
   }
 
-  // Consumes one unit if there is one. Returns true when the caller may proceed.
   function allow(userId) {
     const id = accountId(userId);
     if (id === null) return false;
@@ -60,7 +58,6 @@ function createUserBudget({ name = 'budget', hourly, daily, maxEntries = 20000 }
     return true;
   }
 
-  // Non-consuming read, for tests and diagnostics.
   function remaining(userId) {
     const id = accountId(userId);
     if (id === null) return { hourly: 0, daily: 0 };

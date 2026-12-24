@@ -19,7 +19,6 @@ function liveNumberRefusal(profile) {
   return profile && profile.verification_requested_at ? LIVE_NUMBER_PENDING : LIVE_NUMBER_NOT_REQUESTED;
 }
 
-// Every user-visible string this module can emit, for the standing copy walk.
 function __copyStrings() {
   return [REASON_NOT_REQUESTED, REASON_PENDING, LIVE_NUMBER_NOT_REQUESTED, LIVE_NUMBER_PENDING];
 }

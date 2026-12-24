@@ -6,7 +6,6 @@ const { invalidateDmRelationshipCache } = require('./relationships');
 const FIRST_MESSAGE_MAX = 1000;
 const FIRST_MESSAGE_TOO_LONG = `A first message can be up to ${FIRST_MESSAGE_MAX} characters.`;
 
-/** Put a message on the caller's own outstanding request. */
 async function holdFirstMessage(requesterId, addresseeId, text, clientId, rowId = null) {
   const put = await pool.query(
     `UPDATE friendships SET first_message = $3, first_message_client_id = $4, first_message_at = NOW(),

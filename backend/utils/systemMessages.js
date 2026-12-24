@@ -2,12 +2,10 @@
 
 const pool = require('../config/database');
 
-/** The closed set of events the stream records. */
 const SYSTEM_KINDS = Object.freeze({
   VENUE_SET: 'venue_set',
 });
 
-/** Write one system row and return it, or null. */
 async function writeSystemMessage(flockId, actorId, kind, value) {
   const text = typeof value === 'string' ? value.trim() : '';
   // A row with nothing in it would draw an empty grey line the reader has to interpret,

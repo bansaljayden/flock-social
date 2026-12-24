@@ -1,10 +1,8 @@
-// Age computation for the server-side age gate (C4).
 const MIN_AGE = 13;
 
 // A date of birth is a CALENDAR date, not an instant.
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/;
 
-// { y, m, d } with m 1-12, or null.
 function calendarParts(value) {
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return null;

@@ -1,6 +1,5 @@
 // The owner-report attribution label, computed in ONE place.
 
-// The 13 trained categories -> the word a person would use for the place.
 const NOUN_BY_CATEGORY = {
   bar: 'bar',
   brewery: 'brewery',
@@ -19,7 +18,6 @@ const NOUN_BY_CATEGORY = {
 
 const FALLBACK_NOUN = 'venue';
 
-// Free-text words -> canonical category.
 const WORD_TO_CATEGORY = {
   bar: 'bar', pub: 'bar', tavern: 'bar', lounge: 'bar', nightlife: 'bar',
   nightclub: 'nightclub', club: 'nightclub', night: 'nightclub',
@@ -38,7 +36,6 @@ const WORD_TO_CATEGORY = {
   arcade: 'entertainment', bowling: 'entertainment',
 };
 
-// Anything -> one of the 13 category tokens, or null.
 function normalizeCategory(raw) {
   if (typeof raw !== 'string') return null;
   const token = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
@@ -77,13 +74,11 @@ function categoryFromTypes(types) {
   return null;
 }
 
-// The short word: 'bar', 'cafe', 'club', ... — 'venue' when unknown.
 function venueNoun(category) {
   const token = normalizeCategory(category);
   return token ? NOUN_BY_CATEGORY[token] : FALLBACK_NOUN;
 }
 
-// The full label: "the bar says", "the cafe says", "the venue says".
 function ownerAttribution(category) {
   return `the ${venueNoun(category)} says`;
 }

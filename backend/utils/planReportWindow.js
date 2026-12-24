@@ -71,7 +71,6 @@ function deviceZoneForPlan(zone, plan) {
   return Math.abs(offsetMinutes / 60 - longitude / 15) <= DEVICE_ZONE_TOLERANCE_HOURS ? z : null;
 }
 
-/** Where one member's report on one plan stands against this window. */
 function planReportStanding(plan, { venuePlaceId, nowMs, zone }) {
   if (!plan || typeof plan !== 'object') return null;
   const eventMs = asNumber(plan.event_ms);

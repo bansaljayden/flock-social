@@ -2,7 +2,6 @@
 
 const MINUTE_MS = 60 * 1000;
 
-/** Seconds for the `Retry-After` header. */
 function retryAfterSeconds(ms) {
   const n = Number(ms);
   if (!Number.isFinite(n) || n <= 0) return 1;
@@ -54,7 +53,6 @@ function refusalBody(res, ms, error) {
   };
 }
 
-/** Milliseconds until the next UTC midnight. */
 function msUntilUtcMidnight() {
   const now = new Date();
   const next = Date.UTC(
@@ -63,7 +61,6 @@ function msUntilUtcMidnight() {
   return Math.max(1, next - now.getTime());
 }
 
-/** Milliseconds until the first of the next month, UTC. */
 function msUntilUtcMonthStart() {
   const now = new Date();
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0);

@@ -33,7 +33,6 @@ function formatterFor(zone) {
   return f;
 }
 
-/** The zone name when this runtime can use it, else null. */
 function validTimeZone(zone) {
   if (typeof zone !== 'string' || !ZONE_NAME_RE.test(zone)) return null;
   try {
@@ -82,7 +81,6 @@ function civilTime(ms, zone) {
   return out;
 }
 
-/** Weekday (0 = Sunday) of a civil date. */
 function civilWeekday(year, month, day) {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
@@ -155,7 +153,6 @@ function clockInZone(ms, zone) {
   };
 }
 
-/** Null for an unusable zone. */
 function nextHourStart(ms, zone) {
   const from = civilTime(ms, zone);
   if (!from) return null;

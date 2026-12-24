@@ -89,7 +89,6 @@ const blockCache = new Map();
 const BLOCK_CACHE_TTL = 30 * 1000;
 const BLOCK_CACHE_MAX = 5000;
 
-// One key builder for BOTH the cache write and the invalidation.
 function pairKey(a, b) {
   const x = Number(a);
   const y = Number(b);
@@ -108,7 +107,6 @@ async function isBlockedBetweenCached(a, b) {
   const hit = blockCache.get(key);
   if (hit && now - hit.ts < BLOCK_CACHE_TTL) return hit.blocked;
   const blocked = await isBlockedBetween(x, y);
-  // Expire what is stale, then evict oldest-first (same shape as checkin.js's tapCache).
   blockCache.delete(key);
   blockCache.set(key, { ts: now, blocked });
   if (blockCache.size > BLOCK_CACHE_MAX) {
@@ -140,12 +138,10 @@ const ROSTER_BLOCK_SQL = `SELECT 1
               AND fm.user_id <> $2
             LIMIT 1`;
 
-// And both answer it the same way.
 const ROSTER_BLOCK_REFUSAL = Object.freeze({ error: 'You cannot join this plan.', code: 'CANNOT_JOIN' });
 
 module.exports = {
   isBlockedBetween, isBlockedOrBannedBetween, isBlockedBetweenCached, getInvisibleUserIds, invalidateBlockCache,
   ROSTER_BLOCK_SQL, ROSTER_BLOCK_REFUSAL,
 };
-// Exposed for __tests__/safetyFlow.test.js.
 module.exports.__test = { pairKey, blockCache, BLOCK_CACHE_TTL };
