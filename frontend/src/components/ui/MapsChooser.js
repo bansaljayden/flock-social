@@ -1,32 +1,23 @@
-// "Open in": the choice of maps app behind every Directions button.
 import React from 'react';
 import { mapsChoices } from '../../lib/mapsLinks';
 
 let present = null;
 
-// noopener, as App.js openExternal does: a page opened with window.open keeps
-// a handle back to this one unless it is told not to. In the iOS app the
-// shell hands the url to the system, which opens Apple Maps for a
-// maps.apple.com link and Google Maps (or Safari) for a Google one.
+// noopener, as App.js openExternal does. In the iOS app the shell hands the url to the system.
 function openInNewWindow(url) {
   if (typeof window === 'undefined' || typeof window.open !== 'function') return false;
   window.open(url, '_blank', 'noopener,noreferrer');
   return true;
 }
 
-// Offers the maps apps for one place. `place` is { name, address, lat, lng };
-// `googleUrl` is the caller's Google Maps link. Returns false when there is
-// nothing to open. A single choice (Android, which has no Apple Maps, or a
-// place with one usable link) opens directly, since a sheet with one app on it
-// is a tap that chooses nothing. So does the first choice when no host is
-// mounted (a screen rendered on its own), so the button never does nothing.
+// False when there is nothing to open. A single choice opens directly, and so does the first when
+// no host is mounted, so the button never does nothing.
 export function openMapsChooser({ place, googleUrl } = {}) {
   let choices;
   try {
     choices = mapsChoices({ place, googleUrl });
   } catch {
-    // The Apple link could not be built (encodeURIComponent throws on text it cannot
-    // encode).
+    // encodeURIComponent throws on text it cannot encode.
     choices = mapsChoices({ googleUrl });
   }
   if (choices.length === 0) return false;
