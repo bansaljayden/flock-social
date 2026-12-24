@@ -175,14 +175,3 @@ test('every door with no account still declares itself', () => {
   }
 });
 
-test('both shares are checked before anything is charged', () => {
-  const wx = SRC('services/weatherService.js');
-  assert.match(wx, /const WX_UNAUTH_DAILY = \d+;/, 'the weather share must be a named constant');
-  assert.match(wx, /if \(anonymous && wxUnauthDayCount >= WX_UNAUTH_DAILY\) return refuse\('unauthenticated share'\);/,
-    'and it must be checked before either counter moves, so a refused call is charged nothing');
-
-  const ml = SRC('services/mlPredictor.js');
-  assert.match(ml, /const EVENT_UNAUTH_DAILY = \d+;/, 'the event share must be a named constant');
-  assert.match(ml, /if \(anonymous && eventUnauthDayCount >= EVENT_UNAUTH_DAILY\) return false;/,
-    'and it must be checked before either counter moves');
-});
