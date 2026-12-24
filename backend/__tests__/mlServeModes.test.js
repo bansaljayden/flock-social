@@ -14,6 +14,7 @@ const { NO_MODEL } = require('./helpers/trainedModel');
 require('./helpers/sharedOnnxSession');
 const B = require('../scripts/ml/train/bandEval');
 const crowdEngine = require('../services/crowdEngine');
+const { withEnv: withVars } = require('./helpers/toCapture');
 const FX = require('./helpers/bandEvalFixture');
 
 const ML_DIR = path.join(__dirname, '..', 'scripts', 'ml');
@@ -23,22 +24,8 @@ const PREDICTOR = require.resolve('../services/mlPredictor');
 // (mlPredictor hourlyAttributionOn), so every case here starts with it off.
 const SWITCH_ENV = ['CROWD_SERVE_MODE', 'CROWD_NOWCAST_ENABLED', 'CROWD_QMAP_ENABLED', 'CROWD_NO_CURVE_FALLBACK'];
 
-function withEnv(env, fn) {
-  const saved = Object.fromEntries(SWITCH_ENV.map((k) => [k, process.env[k]]));
-  for (const k of SWITCH_ENV) delete process.env[k];
-  Object.assign(process.env, env);
-  const restore = () => {
-    for (const k of SWITCH_ENV) {
-      if (saved[k] === undefined) delete process.env[k];
-      else process.env[k] = saved[k];
-    }
-  };
-  let out;
-  try { out = fn(); } catch (e) { restore(); throw e; }
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
+const OFF = Object.fromEntries(SWITCH_ENV.map((k) => [k, undefined]));
+const withEnv = (env, fn) => withVars({ ...OFF, ...env }, fn);
 
 function freshPredictor() {
   delete require.cache[PREDICTOR];
