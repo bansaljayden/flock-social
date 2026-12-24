@@ -217,6 +217,9 @@ const money = (n) => {
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 };
 
+// A count the server sent, or the one already on the page.
+const countOf = (sent, was) => (Number.isFinite(Number(sent)) ? Number(sent) : (was || 0));
+
 // How long after the last read a tab somebody comes back to is read again, by what it is
 // showing. A page that failed gets its next try almost at once.
 const REREAD_AFTER_MS = { ready: 4000, slow: 60000, error: 2000, stalled: 2000, blocked: 2000 };
@@ -920,8 +923,8 @@ export default function GuestInvite() {
           enabled: true,
           context: typeof me.context === 'string' ? me.context : (was.context || null),
           locked: me.locked === true,
-          submissionCount: Number.isFinite(Number(me.submissionCount)) ? Number(me.submissionCount) : (was.submissionCount || 0),
-          totalMembers: Number.isFinite(Number(me.totalMembers)) ? Number(me.totalMembers) : (was.totalMembers || 0),
+          submissionCount: countOf(me.submissionCount, was.submissionCount),
+          totalMembers: countOf(me.totalMembers, was.totalMembers),
           isReady: me.isReady === true,
         };
       }
@@ -1123,12 +1126,7 @@ export default function GuestInvite() {
     }
     // NO_REACH and TOO_SLOW are 0 and -1, so this one bound covers every real
     // refusal and both of the answers that were never an answer.
-    if (r.status < 200 || r.status >= 300) {
-      setPendingRsvp(null);
-      complain('rsvp', failureText(r, 'Your answer did not save. Try again.'));
-      return;
-    }
-    if (r.torn) {
+    if (r.status < 200 || r.status >= 300 || r.torn) {
       setPendingRsvp(null);
       complain('rsvp', failureText(r, 'Your answer did not save. Try again.'));
       return;
@@ -1330,8 +1328,8 @@ export default function GuestInvite() {
         budget: {
           ...was,
           enabled: true,
-          submissionCount: Number.isFinite(Number(body.submissionCount)) ? Number(body.submissionCount) : (was.submissionCount || 0),
-          totalMembers: Number.isFinite(Number(body.totalMembers)) ? Number(body.totalMembers) : (was.totalMembers || 0),
+          submissionCount: countOf(body.submissionCount, was.submissionCount),
+          totalMembers: countOf(body.totalMembers, was.totalMembers),
           isReady: body.isReady === true,
           locked: body.budgetLocked === true,
         },
@@ -1393,8 +1391,8 @@ export default function GuestInvite() {
         reconfirm: {
           ...was,
           open: true,
-          count: Number.isFinite(Number(body.count)) ? Number(body.count) : (was.count || 0),
-          total: Number.isFinite(Number(body.total)) ? Number(body.total) : (was.total || 0),
+          count: countOf(body.count, was.count),
+          total: countOf(body.total, was.total),
           deadline: body.deadline || was.deadline || null,
         },
         // This guest's own row, marked now rather than when the refresh
@@ -1577,12 +1575,7 @@ export default function GuestInvite() {
         help: 'The link is probably fine. Try it again.',
         retry: true,
       },
-    }[phase] || {
-      title: "We couldn't load this invite",
-      lead: 'Something unexpected happened.',
-      help: 'Try it again.',
-      retry: true,
-    };
+    }[phase];
 
     return (
       <Shell>
@@ -1668,23 +1661,21 @@ export default function GuestInvite() {
   // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
   const planLink = `${window.location.origin}/${linkPath}/${encodeURIComponent(token)}`;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-  const copyLink = async () => {
+  const copy = async (link, done, refused) => {
     try {
-      await navigator.clipboard.writeText(planLink);
-      say('host', 'Link copied.');
+      await navigator.clipboard.writeText(link);
+      say('host', done);
     } catch {
-      // An insecure origin or a denied permission. The link is on the page, and a tap selects it.
-      complain('host', 'That did not copy. Select the link above and copy it.');
+      complain('host', refused);
     }
   };
-  const copyHostLink = async () => {
-    try {
-      await navigator.clipboard.writeText(hostLinkFor(planLink, guest.guestToken));
-      say('host', 'Host link copied. Keep it for yourself: it changes the plan from any phone.');
-    } catch {
-      complain('host', 'That did not copy. Try it in your own browser.');
-    }
-  };
+  // The plan's link is on the page, and a tap selects it.
+  const copyLink = () => copy(planLink, 'Link copied.', 'That did not copy. Select the link above and copy it.');
+  const copyHostLink = () => copy(
+    hostLinkFor(planLink, guest.guestToken),
+    'Host link copied. Keep it for yourself: it changes the plan from any phone.',
+    'That did not copy. Try it in your own browser.',
+  );
   const shareLink = async () => {
     try {
       await navigator.share({
