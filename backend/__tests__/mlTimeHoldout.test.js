@@ -4,41 +4,16 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
-
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
-
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
+const { TRAIN_DIR, pythonSuite } = require('./helpers/toPython');
 
 test('test_time_holdout.py passes: the cutoff, the split, the served-baseline blend, the anchor weight and the feed scenarios',
-  { skip: PY_PANDAS ? false : 'python with pandas not available' }, () => {
-    const r = spawnSync(PY_PANDAS, ['test_time_holdout.py'], { cwd: TRAIN_DIR, encoding: 'utf8' });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 16, `only ${summary[2]} checks ran`);
-    for (const name of ['test_feed_dead_through_the_export_holds_out_09_29_to_10_12',
-      'test_feed_back_by_10_20_and_running_to_10_31_holds_out_10_18_to_10_31']) {
-      assert.match(r.stdout, new RegExp(`PASS  ${name}`), `${name} did not run`);
-    }
-  });
+  ...pythonSuite('test_time_holdout.py', { atLeast: 16, passed: [
+    'test_feed_dead_through_the_export_holds_out_09_29_to_10_12',
+    'test_feed_back_by_10_20_and_running_to_10_31_holds_out_10_18_to_10_31',
+  ] }));
 
 test('test_final_refit.py passes: a refit needs a passed gate and the gated recipe',
-  { skip: PY_PANDAS ? false : 'python with pandas not available' }, () => {
-    const r = spawnSync(PY_PANDAS, ['test_final_refit.py'], { cwd: TRAIN_DIR, encoding: 'utf8' });
-    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-    const summary = r.stdout.match(/(\d+)\/(\d+) passed/);
-    assert.ok(summary, r.stdout);
-    assert.equal(summary[1], summary[2]);
-    assert.ok(Number(summary[2]) >= 8, `only ${summary[2]} checks ran`);
-  });
+  ...pythonSuite('test_final_refit.py', { atLeast: 8 }));
 
 test('the pipeline runs the band gate last and the exporter is not skipped', () => {
   const sh = fs.readFileSync(path.join(TRAIN_DIR, 'run_training.sh'), 'utf8').replace(/\r\n/g, '\n');
