@@ -479,6 +479,7 @@ describe('finishing an output directory', () => {
       'venuelogin.js': '/static/js/venuelogin.8c8c8c8c.chunk.js',
       'planlink.css': '/static/css/planlink.7b7b7b7b.chunk.css',
       'planlink.js': '/static/js/planlink.3d3d3d3d.chunk.js',
+      'claimvenue.js': '/static/js/claimvenue.8c8c8c8c.chunk.js',
       'guestinvite.css': '/static/css/guestinvite.4e4e4e4e.chunk.css',
       'guestinvite.js': '/static/js/guestinvite.5f5f5f5f.chunk.js',
       'static/js/4242.6a6a6a6a.chunk.js': '/static/js/4242.6a6a6a6a.chunk.js',
@@ -489,7 +490,7 @@ describe('finishing an output directory', () => {
     for (const url of Object.values(files)) if (url !== files['guestinvite.js']) put(url, url === files['main.css'] ? main : '');
     // The lists webpack writes into main.js: what each import waits for.
     const load = (...ids) => `load:()=>Promise.all([${ids.map((id) => `n.e(${id})`).join(',')}]).then(n.bind(n,7))`;
-    put(files['main.js'], `n.u=e=>"static/js/"+({11:"startplan",12:"app",13:"guestinvite"}[e]||e)+"."+{11:"0a"}[e];${load(4242, 13, 11)};${load(4242, 13)};${load(4242, 12)}`);
+    put(files['main.js'], `n.u=e=>"static/js/"+({11:"startplan",12:"app",13:"guestinvite",14:"claimvenue"}[e]||e)+"."+{11:"0a"}[e];${load(4242, 13, 11)};${load(4242, 13)};${load(4242, 12)};${load(4242, 14)}`);
     fs.writeFileSync(path.join(out, 'asset-manifest.json'), JSON.stringify({ files }));
     const finish = () => withEnv({ APPLE_TEAM_ID: fakeTeamId(), CF_PAGES: '1' }, () => build.finishOutput(out));
     finish();
@@ -507,13 +508,15 @@ describe('finishing an output directory', () => {
       // sign-in screen's opening is last, since nothing after it is asked for until it is there.
       '/app': app + picks,
       '/signup': app + picks,
+      // The one screen of its kind that is the same for everybody, so nothing picks it.
+      '/claim': script(files['claimvenue.js']) + script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/i': script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/w': script(files['static/js/4242.6a6a6a6a.chunk.js']),
       '/plan': script(files['planlink.js']),
     };
     expect(build.SHELL_CHUNKS.map((s) => s.route).sort()).toEqual(Object.keys(hints).sort());
     // The link pages' files hold what they draw first and its styles, which are then not asked for.
-    expect(Object.keys(build.OPENINGS).sort()).toEqual(['/app', '/i', '/plan', '/signup', '/start', '/w']);
+    expect(Object.keys(build.OPENINGS).sort()).toEqual(['/app', '/claim', '/i', '/plan', '/signup', '/start', '/w']);
     const opened = (route) => {
       const html = build.withHead(plain, route);
       const opening = build.OPENINGS[route];
@@ -546,7 +549,7 @@ describe('finishing an output directory', () => {
     put(files['main.css'], 'body{margin:0}');
     fs.writeFileSync(path.join(out, 'index.html'), shell);
     finish();
-    for (const route of ['/app', '/signup']) {
+    for (const route of ['/app', '/signup', '/claim']) {
       expect(page(`${route.slice(1)}.html`)).toContain('<div id="root"></div>');
       expect(page(`${route.slice(1)}.html`)).not.toMatch(/auth-opening/);
     }
@@ -565,6 +568,7 @@ describe('finishing an output directory', () => {
       planlink: './website/PlanLink',
       startplan: './website/StartPlan',
       guestinvite: './website/GuestInvite',
+      claimvenue: './components/auth/ClaimVenuePage',
       app: './App',
     };
     for (const { route, chunk } of [...build.ROUTE_CHUNKS, ...build.SHELL_CHUNKS]) {

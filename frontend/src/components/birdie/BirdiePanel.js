@@ -50,6 +50,13 @@ function answerTopOf(box, last, index) {
   return landingTop(box, box.querySelector(`[data-birdie-turn="${index}"]`), THREAD_TOP_GAP_PX);
 }
 
+function glideTo(box, top) {
+  let still = false;
+  try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { still = false; }
+  if (typeof box.scrollTo === 'function') box.scrollTo({ top, behavior: still ? 'auto' : 'smooth' });
+  else box.scrollTop = top;
+}
+
 export default function BirdiePanel({
   AI_CHAT_MAX_MESSAGES,
   AI_CHAT_MAX_MESSAGE_CHARS,
@@ -129,13 +136,19 @@ export default function BirdiePanel({
   const threadAutoTopRef = useRef(null);
   const threadModeRef = useRef(null);
   const consentRef = useRef(null);
+  const consentAnswersRef = useRef(null);
   useEffect(() => {
     if (!isInline || birdieConsented) return;
     const el = consentRef.current;
     if (!el || typeof document === 'undefined') return;
     const active = document.activeElement;
     if (!active || active === document.body || active.isConnected === false) el.focus({ preventScroll: true });
-  }, [isInline, birdieConsented]);
+    // The question is taller than the field it replaces, and its answers opened under the page's edge.
+    const box = getPageScroller ? getPageScroller() : null;
+    if (!box || !consentAnswersRef.current) return;
+    const under = consentAnswersRef.current.getBoundingClientRect().bottom + 24 - box.getBoundingClientRect().bottom;
+    if (under > 0) glideTo(box, box.scrollTop + under);
+  }, [isInline, birdieConsented]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Focus the input only when there is already a conversation to continue.
   useEffect(() => {
@@ -161,11 +174,7 @@ export default function BirdiePanel({
       let top = box.scrollTop + (turn.getBoundingClientRect().top - boxTop) - 12;
       const keep = box.querySelector('[data-nest-keep]');
       if (keep) top = Math.min(top, box.scrollTop + (keep.getBoundingClientRect().top - boxTop) - 12);
-      let still = false;
-      try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { still = false; }
-      const to = Math.max(0, top);
-      if (typeof box.scrollTo === 'function') box.scrollTo({ top: to, behavior: still ? 'auto' : 'smooth' });
-      else box.scrollTop = to;
+      glideTo(box, Math.max(0, top));
     });
   }, [aiMessages, isInline]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -301,18 +310,21 @@ export default function BirdiePanel({
               mounted while it shows (the words typed wait in aiInputValueRef). Not now closes
               Birdie, and the question comes back the next time. */}
           {!birdieConsented ? (
-            <div className={isInline ? undefined : 'birdie-bg'} style={isInline ? { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px' } : { flex: 1, padding: '12px', overflowY: 'auto', position: 'relative' }}>
-              {/* The sheets keep their centred card. */}
-              <div ref={consentRef} tabIndex={-1} role="group" aria-labelledby="birdie-consent-title" style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: isInline ? 'flex-start' : 'center', gap: '10px', maxWidth: isInline ? 'none' : '320px', margin: '0 auto', padding: '4px 4px 8px', textAlign: isInline ? 'left' : 'center', outline: 'none' }}>
+            <div className={isInline ? undefined : 'birdie-bg'} style={isInline ? { backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '16px' } : { flex: 1, minHeight: 0, padding: '12px', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+              {/* The sheets keep their centred card. In them the words scroll and the two answers
+                  stay on screen. */}
+              <div ref={consentRef} tabIndex={-1} role="group" aria-labelledby="birdie-consent-title" style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: isInline ? 'flex-start' : 'center', gap: '10px', maxWidth: isInline ? 'none' : '320px', minHeight: 0, margin: '0 auto', padding: '4px 4px 8px', textAlign: isInline ? 'left' : 'center', outline: 'none' }}>
+                <div data-birdie-consent-words="" style={isInline ? { display: 'contents' } : { flex: '0 1 auto', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
                 <BirdieStill size={isAiPanel || isInline ? 64 : 96} eager />
                 <p id="birdie-consent-title" style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Before Birdie answers</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, your time zone with the date and time it is there, and what you have open in Flock. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Your email, your exact location and your chats with friends are not sent. Answers are generated and can be wrong. You can turn this off later in You, under Safety and privacy.</p>
                 <button type="button" className="hit44" onClick={() => openExternal('https://www.flockcorp.com/privacy#ai')} style={{ background: 'none', border: 'none', padding: isInline ? '2px 0' : '2px 4px', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', textDecoration: 'underline', cursor: 'pointer' }}>What Birdie sends, in full</button>
+                </div>
                 {birdieConsentError && (
                   <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--accent-red-text)', fontWeight: '600', margin: 0, lineHeight: 1.4 }}>{birdieConsentError}</p>
                 )}
-                <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
+                <div ref={consentAnswersRef} style={{ display: 'flex', gap: '8px', width: '100%', flexShrink: 0 }}>
                   <button type="button" className="hit44" onClick={closeAiChat} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'default' : 'pointer' }}>Not now</button>
                   <button type="button" className="hit44" onClick={() => answerBirdieConsent(true)} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'wait' : 'pointer', opacity: birdieConsentBusy ? 0.6 : 1 }}>{birdieConsentBusy ? 'Saving…' : 'Allow'}</button>
                 </div>

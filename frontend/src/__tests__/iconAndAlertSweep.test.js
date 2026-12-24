@@ -101,7 +101,7 @@ describe('no raw star glyph renders a rating anywhere in App.js', () => {
     expect(ICONS).toMatch(/export \{[^}]*starSvgString[^}]*\}/);
   });
 
-  it('the Popular Chains rows draw starFilled beside the number', () => {
+  it('the Popular nearby rows draw starFilled beside the number', () => {
     // Two identical rows (flock chat + DM chat). Each used to append "4.2★"
     // as text; each must now call the system icon.
     const rows = APP.match(/\{venue\.type \|\| venue\.category\}\{venue\.stars \? [^\n]*/g) || [];

@@ -299,6 +299,9 @@ describe('the section at rest (NestBirdieSection)', () => {
     const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
     box.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
+    // Asked this early, the question would be up for the tap's own click to press Allow.
+    expect(onAskConsent).not.toHaveBeenCalled();
+    fireEvent.click(box);
     expect(onAskConsent).toHaveBeenCalledTimes(1);
     fireEvent.focus(box);
     expect(props.onFocusField).not.toHaveBeenCalled();
@@ -307,6 +310,26 @@ describe('the section at rest (NestBirdieSection)', () => {
     fireEvent.keyDown(box, { key: ' ' });
     expect(onAskConsent).toHaveBeenCalledTimes(3);
     expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  test('the page moves until both answers to the question are in view, and only then', () => {
+    const box = document.createElement('div');
+    box.scrollTop = 40;
+    box.scrollTo = jest.fn();
+    box.getBoundingClientRect = () => ({ top: 0, bottom: 406 });
+    const real = Element.prototype.getBoundingClientRect;
+    let answersEnd = 669;
+    Element.prototype.getBoundingClientRect = function rect() {
+      return this.lastElementChild && this.lastElementChild.textContent === 'Allow' ? { top: answersEnd - 44, bottom: answersEnd } : real.call(this);
+    };
+    const open = () => render(<BirdiePanel {...panelProps({ presentation: 'inline', isAiPanel: false, getPageScroller: () => box, birdieConsented: false })} />);
+    open().unmount();
+    expect(box.scrollTo).toHaveBeenCalledTimes(1);
+    expect(box.scrollTo.mock.calls[0][0].top).toBe(40 + 669 + 24 - 406);
+    answersEnd = 380;
+    open();
+    expect(box.scrollTo).toHaveBeenCalledTimes(1);
+    Element.prototype.getBoundingClientRect = real;
   });
 
   test('the consent question takes focus when it took the place of what had it', () => {

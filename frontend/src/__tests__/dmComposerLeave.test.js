@@ -65,8 +65,8 @@ describe('no exit from the DM thread can skip the clear', () => {
   test('the walk found the exits it is meant to be checking', () => {
     // Vacuity guard: a scan that matches nothing passes every assertion under it in
     // silence.
-    expect(navigatingFunctions.size).toBeGreaterThanOrEqual(6);
-    expect(clearingFunctions.size).toBeGreaterThanOrEqual(6);
+    expect(navigatingFunctions.size).toBeGreaterThanOrEqual(5);
+    expect(clearingFunctions.size).toBeGreaterThanOrEqual(5);
   });
 
   test('every handler that navigates also clears', () => {

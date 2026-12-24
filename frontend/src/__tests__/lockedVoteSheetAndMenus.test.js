@@ -579,10 +579,10 @@ const usePick = new Function('React', 'env', `
   ${PICK_STATE}
   ${PICK_ENDS}
   ${PICK}
-  return { pickingVenueForFlockId, pickingVenueSuggests, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests };
+  return { pickingVenueForFlockId, pickingVenueSuggests, pickCancelsTo, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests };
 `);
 // FlockDetail's "Change the venue" for a host, and Discover's Cancel while picking.
-const CHANGE_THE_VENUE = "setPickingVenueForFlockId(flock.id); setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main');";
+const CHANGE_THE_VENUE = "setPickingVenueForFlockId(flock.id, { from: 'detail' }); setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main');";
 const CANCEL_THE_PICK = lifted(read('screens', 'ExploreScreen.js'), '() => { setPickingVenueForCreate(false); if (pickingVenueForDm) {', "setCurrentScreen('create'); } }");
 const cardParams = (() => {
   const src = read('components', 'venue', 'ConsumerVenueCard.js');
@@ -687,7 +687,7 @@ describe('a host puts a second place to the vote', () => {
       updateFlockVotes: (id, votes) => patch(id, { votes }),
       showToast: (text) => probe.log.push(['toast', text]),
     });
-    const { pickingVenueForFlockId, pickingVenueSuggests, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests } = pick;
+    const { pickingVenueForFlockId, pickingVenueSuggests, pickCancelsTo, setPickingVenueForFlockId, pickVenueForFlock, pickSuggests } = pick;
     const flock = flocks[0];
     const setters = { setPickingVenueForFlockId, setPickingVenueForCreate, setCurrentTab, setCurrentScreen };
     Object.assign(probe, {
@@ -696,7 +696,7 @@ describe('a host puts a second place to the vote', () => {
       // eslint-disable-next-line no-new-func
       changeTheVenue: () => new Function('flock', ...Object.keys(setters), CHANGE_THE_VENUE)(flock, ...Object.values(setters)),
       // eslint-disable-next-line no-new-func
-      cancel: new Function('pickingVenueForDm', 'pickingVenueForFlockId', 'setPickingVenueForDm', 'setSelectedFlockId', ...Object.keys(setters), `return (${CANCEL_THE_PICK});`)(false, pickingVenueForFlockId, () => {}, () => {}, ...Object.values(setters)),
+      cancel: new Function('pickCancelsTo', 'pickingVenueForDm', 'pickingVenueForFlockId', 'setPickingVenueForDm', 'setSelectedFlockId', ...Object.keys(setters), `return (${CANCEL_THE_PICK});`)(pickCancelsTo, false, pickingVenueForFlockId, () => {}, () => {}, ...Object.values(setters)),
       goTo: (tab, screenName) => { setCurrentTab(tab); setCurrentScreen(screenName); },
     });
     if (currentTab === 'explore') {
@@ -767,6 +767,18 @@ describe('a host puts a second place to the vote', () => {
     expect(probe.plan.venue).toBe('Pier 9');
     expect(probe.plan.votes).toEqual(PLAN.votes);
     expect(probe.log).toEqual([]);
+  });
+
+  test('Cancel goes back to where the pick was started: the plan page, or the chat', () => {
+    const probe = start();
+    act(() => { probe.changeTheVenue(); });
+    act(() => { probe.cancel(); });
+    expect(probe.state).toEqual({ ...AT_REST, currentScreen: 'detail' });
+    act(() => { probe.goTo('chat', 'chatDetail'); });
+    search();
+    act(() => { probe.cancel(); });
+    expect(probe.state).toEqual(AT_REST);
+    expect(read('App.js').match(/\n\s+pickCancelsTo,\n/g)).toHaveLength(1);
   });
 
   test('leaving Discover by another tab ends it too', () => {

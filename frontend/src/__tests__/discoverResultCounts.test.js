@@ -57,6 +57,12 @@ test('twelve: "See all 12" and "All 12 results"', () => {
   expect(screen.getByRole('button', { name: 'All 12 results' })).toBeTruthy();
 });
 
+test('looking for a place for a plan has the list too', () => {
+  render(<ExploreScreen {...exploreProps({ budgetFilteredVenues: list(12), allVenues: list(12), pickingVenueForCreate: true, pickSuggests: true })} />);
+  expect(screen.getByText('Tap a venue to suggest')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All 12 results' })).toBeTruthy();
+});
+
 test('the chip is not drawn while the list is open, and sits top left when it is', () => {
   const { unmount } = render(<ExploreScreen {...exploreProps({ venueQuery: 'tor', venueResults: list(12), venueResultsFor: 'tor', showSearchDropdown: true, budgetFilteredVenues: list(12), allVenues: list(12) })} />);
   expect(screen.queryByRole('button', { name: 'All 12 results' })).toBeNull();

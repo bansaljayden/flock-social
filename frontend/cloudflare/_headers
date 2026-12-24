@@ -226,6 +226,13 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/start>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+# A venue's own link (components/auth/ClaimVenuePage.js). Its token is behind the #, so every venue
+# is served this one page.
+/claim
+  X-Robots-Tag: noindex
+  Referrer-Policy: no-referrer
+  Cache-Control: public, max-age=0, must-revalidate
+
 /app
   X-Robots-Tag: noindex
   Link: <https://accounts.google.com>; rel=preconnect

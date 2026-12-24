@@ -51,7 +51,7 @@ describe.each([['ChatDetail', CHAT], ['DmDetail', DM]])(
       // The heading is conditional, and the fallback branch names a city rather
       // than asserting proximity.
       expect(text).toMatch(
-        /venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular Chains Nearby'/,
+        /venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular nearby'/,
       );
     });
 
@@ -73,6 +73,6 @@ describe('the flock panel', () => {
 
   test('and tells the reader whose city they are looking at', () => {
     // In the list's own heading.
-    expect(CHAT).toMatch(/\{suggestedVenues\.length > 0 && \([\s\S]{0,400}\{venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular Chains Nearby'\}/);
+    expect(CHAT).toMatch(/\{suggestedVenues\.length > 0 && \([\s\S]{0,400}\{venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular nearby'\}/);
   });
 });

@@ -402,12 +402,16 @@ async function autoVerifyClaim(claim, userId) {
   return out.verified;
 }
 
-// The operator's copy, so a person still sees every claim that verified itself.
+// The operator's copy, so a person still sees every claim that verified itself. `domain` is the
+// listing's website, and there is none for a venue that came in by its own link.
 async function tellOperatorVerifiedItself(claim, domain) {
   const name = ownerWords(claim.business_name, 200) || 'A venue';
+  const why = domain
+    ? `the owner's confirmed address is on the listing's own website (${domain})`
+    : "the owner opened the link we mailed to the address on the venue's own website";
   console.log(
     `[venue-verification] profile #${claim.id} (${name}) was verified automatically. `
-    + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, listing website ${domain}.`
+    + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, ${domain ? `listing website ${domain}` : 'by its own link'}.`
   );
 
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
@@ -415,7 +419,7 @@ async function tellOperatorVerifiedItself(claim, domain) {
 
   const result = await sendClaimNotice(claim, name, {
     subject: `Venue verified automatically: ${name}`,
-    lead: `${name} was verified automatically on Flock, because the owner's confirmed address is on the listing's own website (${domain}).`,
+    lead: `${name} was verified automatically on Flock, because ${why}.`,
     board,
     link: 'Open the audit log',
     next,
@@ -440,6 +444,31 @@ async function notifyVerifiedAutomatically(claim, auto) {
       console.error('[venue-verification] operator notification failed:', err?.message);
     }),
   ]);
+}
+
+/**
+ * Verifies the claim of an owner who came in by the link mailed to the address on the venue's own
+ * website (services/venueInvites.js). That address is the claim's owner_email, and the statement
+ * holds it to the same conditions as any claim verifying itself. Never rejects.
+ */
+async function verifyInvitedClaim(claim) {
+  if (!autoVerifyEnabled()) return false;
+  try {
+    const row = await decideVenueClaim({
+      verified: true,
+      profileId: claim.id,
+      moderatorId: null,
+      reason: "Automatic: the owner came in by the link mailed to the address on the venue's own website.",
+      reviewedPlaceId: claim.google_place_id,
+      provedEmail: claim.owner_email,
+    });
+    if (!row || row.id == null) return false;
+    notifyVerifiedAutomatically(claim, { row });
+    return true;
+  } catch (err) {
+    console.error(`[venue-verification] profile #${claim.id}: the invited claim was not verified (${err?.message}). It waits for a person.`);
+    return false;
+  }
 }
 
 // A log line always, and an email when RESEND_API_KEY is set.
@@ -616,6 +645,7 @@ module.exports = {
   autoVerifyClaim,
   notifyVerifiedAutomatically,
   notifyVerificationRequested,
+  verifyInvitedClaim,
   requestForgottenClaims,
   grantApprovedClaims,
   sweepPendingClaims,

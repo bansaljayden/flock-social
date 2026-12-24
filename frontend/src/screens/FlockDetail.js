@@ -491,7 +491,7 @@ export default function FlockDetail({
           {!isCompleted && (
             <button className="hit44 glass-btn glass-secondary" onClick={() => {
               if (isCreator) {
-                setPickingVenueForFlockId(flock.id); setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main');
+                setPickingVenueForFlockId(flock.id, { from: 'detail' }); setPickingVenueForCreate(true); setCurrentTab('explore'); setCurrentScreen('main');
               } else {
                 setCurrentScreen('chatDetail'); setShowVotePanel(true); loadPopularVenues();
               }

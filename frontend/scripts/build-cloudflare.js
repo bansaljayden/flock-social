@@ -100,6 +100,7 @@ const SHELL_CHUNKS = [
   { route: '/start', chunk: 'startplan' },
   { route: '/app', chunk: 'app' },
   { route: '/signup', chunk: 'app' },
+  { route: '/claim', chunk: 'claimvenue' },
   { route: '/i', chunk: 'guestinvite' },
   { route: '/w', chunk: 'guestinvite' },
   { route: '/plan', chunk: 'planlink' },
@@ -278,11 +279,12 @@ const INVITE_OPENING = '<main class="gi"><a class="gi-skip" href="#gi-content">S
   + ['h1', 'meta', 'row', 'row', 'block'].map((bar) => '<span class="gi-skel gi-skel-' + bar + '"></span>').join('')
   + '</div></div></main>';
 // A sign-in screen's (src/components/auth/AuthOpening.js). The file holds every one its address
-// could open, and cloudflare/auth-opening.js shows one of them to somebody with no session.
+// could open, and cloudflare/auth-opening.js shows one of them to somebody with no session. An
+// address with one screen for everybody (`always`) has nothing to pick.
 const AUTH_OPENINGS = require('../src/components/auth/authOpenings.json');
-const authOpening = (screen) => {
+const authOpening = (screen, picked = true) => {
   const { title, line, terms, rest } = AUTH_OPENINGS[screen];
-  return '<div class="auth-root auth-opening" data-opening-for="' + screen + '"><div class="auth-col"><header class="auth-hero">'
+  return '<div class="auth-root auth-opening"' + (picked === false ? '' : ' data-opening-for="' + screen + '"') + '><div class="auth-col"><header class="auth-hero">'
     + '<div class="auth-bg" aria-hidden="true"></div><img class="auth-mark" src="/logo192.png" alt="" loading="lazy" aria-hidden="true">'
     + '<h1 class="auth-h1">' + title + '</h1>' + (line ? '<p class="auth-sub">' + line + '</p>' : '') + '</header>'
     + '<div class="auth-sheet" aria-hidden="true">' + (terms ? '<div class="auth-wait-terms"></div>' : '')
@@ -291,8 +293,9 @@ const authOpening = (screen) => {
     + '<p class="sr-only" role="status">Loading Flock.</p></div>';
 };
 const OPENINGS = {
-  '/app': { auth: true, html: ['login', 'venue', 'setup'].map(authOpening).join('') },
+  '/app': { auth: true, html: ['login', 'venue', 'setup'].map((screen) => authOpening(screen)).join('') },
   '/signup': { auth: true, html: authOpening('signup') },
+  '/claim': { auth: true, always: true, html: authOpening('claim', false) },
   '/start': {
     css: 'guestinvite',
     html: '<main class="gi gi-start"><div class="gi-wrap">' + LETTERHEAD
@@ -327,19 +330,20 @@ function hidesAuthOpenings(out) {
 // The script tag that picks one. The last thing in the head: Chrome asks for nothing past a script
 // it is waiting on, so main.js and the hints have to come first.
 function openingScript(route, out) {
-  if (!OPENINGS[route] || !OPENINGS[route].auth || !hidesAuthOpenings(out)) return '';
+  if (!OPENINGS[route] || !OPENINGS[route].auth || OPENINGS[route].always || !hidesAuthOpenings(out)) return '';
   const venue = chunkFile(manifestUrls(out) || [], 'venuelogin', 'js');
   return '<script src="' + authOpeningScript().url + '"' + (venue ? ' data-venue="' + venue + '"' : '') + '></script>';
 }
 
 // What a SHELL_CHUNKS route's copy preloads: the named chunk's files, when the manifest lists
-// them and the build holds them. The chunks it shares come too on a page with an opening of its
-// own. On the app's pages they would only hold main.js back.
+// them and the build holds them. The chunks it shares come too on a page that opens the same way
+// for everybody. On the app's pages they would only hold main.js back.
 function shellPreloads(out, route) {
   const named = SHELL_CHUNKS.find((s) => s.route === route);
   const urls = named && manifestUrls(out);
   if (!urls) return [];
-  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js'), ...(OPENINGS[route] && !OPENINGS[route].auth ? sharedChunks(out, urls, named.chunk) : [])]
+  const opening = OPENINGS[route];
+  return [chunkFile(urls, named.chunk, 'css'), chunkFile(urls, named.chunk, 'js'), ...(opening && (!opening.auth || opening.always) ? sharedChunks(out, urls, named.chunk) : [])]
     .filter((url) => url && fs.existsSync(path.join(out, url)));
 }
 
@@ -458,7 +462,7 @@ async function prerender(out) {
 const APP_ROUTES = [
   // The help and legal pages, then the web-only pages (PAGES in src/index.js).
   '/support', '/privacy', '/terms', '/guidelines', '/delete-account',
-  '/pro', '/tap', '/start',
+  '/pro', '/tap', '/start', '/claim',
   // The app's own entry, signup, and the two standalone pages the reset and
   // verification emails link to (APP_PATHS and their branches).
   '/app', '/signup', '/reset-password', '/verify-email',

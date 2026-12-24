@@ -78,6 +78,7 @@ const SUITE_SLOTS = {
   guestVotesFull: 39,
   venueOptionsRealDb: 41,
   venuesOnFlock: 42,
+  venueInvitesRealDb: 43,
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the slots

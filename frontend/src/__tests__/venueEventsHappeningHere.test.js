@@ -82,6 +82,10 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(eventWhenLine('2026-10-22', '9 PM', NOW)).toBe('Tomorrow · 9 PM');
     expect(eventWhenLine('2026-10-21', null, NOW)).toBe('Today');
     expect(eventWhenLine('this Friday', 'doors 9', NOW)).toBe('this Friday · doors 9');
+    // The clock box saves "20:00".
+    expect(eventWhenLine('2026-10-22', '20:00', NOW)).toBe('Tomorrow · 8 PM');
+    expect(eventWhenLine('2026-10-22', '20:30', NOW)).toBe('Tomorrow · 8:30 PM');
+    expect(eventWhenLine('2026-10-22', '25:99', NOW)).toBe('Tomorrow · 25:99');
     expect(eventWhenLine(null, null, NOW)).toBe('');
     expect(`${eventWhenLine('2026-10-22', '9 PM', NOW)}`).not.toMatch(/—/);
   });

@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { deleteAccount, trackNotificationPermission, updatePaymentMethods, logoutAll, currentAccount, getCurrentUser, clearLocalSession, getProStatus, openProPortal, cancelProSubscription, resumeProSubscription, getAnalyticsChoice, setAnalyticsChoice, knownAnalyticsChoice, getPrivacySettings, setPrivacySettings, userMessage } from '../services/api';
 import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -400,6 +401,14 @@ export default function ProfileSettings({
     const edgeBack = useEdgeSwipeBack(backToYou);
     // The Interests field, so Add with nothing typed can send the tap there.
     const interestInputRef = React.useRef(null);
+    const addInterest = (typed) => {
+      const draft = typed.trim();
+      if (!draft) { interestInputRef.current?.focus(); return false; }
+      if (userInterests.includes(draft)) { showToast(`${draft} is already on your list`, 'info'); return false; }
+      setUserInterests([...userInterests, draft]);
+      setNewInterest('');
+      return true;
+    };
     // A settings page's fields stay above the keyboard (Interests, the
     // pay-back handles, Edit profile).
     const pageRef = React.useRef(null);
@@ -733,18 +742,23 @@ export default function ProfileSettings({
                       <div key={interest} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: 'var(--r-pill)', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500' }}>
                         {interest}
                         {/* hit44 sets the position itself. */}
-                        <button aria-label="Remove interest" className="hit44" onClick={(e) => { confirmClick(e); setUserInterests(userInterests.filter(i => i !== interest)); }} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', padding: 0, display: 'flex' }}>{Icons.x('rgba(255,255,255,0.7)', 14)}</button>
+                        <button aria-label={`Remove ${interest}`} className="hit44" onClick={(e) => { confirmClick(e); setUserInterests(userInterests.filter(i => i !== interest)); }} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', padding: 0, display: 'flex' }}>{Icons.x('rgba(255,255,255,0.7)', 14)}</button>
                       </div>
                     ))}
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <SearchInputLocal inputRef={interestInputRef} aria-label="Add an interest" type="text" initialValue={newInterest} onCommit={setNewInterest} placeholder="Add an interest..." style={{ ...styles.input, flex: 1 }} autoComplete="off" />
-                    <button className="hit44 glass-btn glass-navy" onClick={(e) => {
-                      const draft = newInterest.trim();
-                      if (!draft) { interestInputRef.current?.focus(); return; }
-                      if (userInterests.includes(draft)) { showToast(`${draft} is already on your list`, 'info'); return; }
-                      confirmClick(e); setUserInterests([...userInterests, draft]); setNewInterest('');
-                    }} style={{ padding: '0 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer', position: 'relative', overflow: 'hidden', opacity: newInterest.trim() ? 1 : 0.55 }}>Add</button>
+                    <SearchInputLocal inputRef={interestInputRef} aria-label="Add an interest" type="text" enterKeyHint="done" maxLength={40} initialValue={newInterest} onCommit={setNewInterest} placeholder="Add an interest..." style={{ ...styles.input, flex: 1 }} autoComplete="off"
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                        e.preventDefault();
+                        const box = e.currentTarget;
+                        // The box hands its text up as it loses focus, and that has to land before the text is cleared.
+                        flushSync(() => box.blur());
+                        addInterest(box.value);
+                        box.focus();
+                      }}
+                    />
+                    <button className="hit44 glass-btn glass-navy" onClick={(e) => { if (addInterest(newInterest)) confirmClick(e); }} style={{ padding: '0 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer', position: 'relative', overflow: 'hidden', opacity: newInterest.trim() ? 1 : 0.55 }}>Add</button>
                   </div>
                 </div>
                 <div style={styles.card}>

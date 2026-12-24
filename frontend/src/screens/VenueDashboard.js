@@ -50,7 +50,7 @@ import { withSupportAddress } from '../components/ui/SupportAddress';
 import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
-import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
+import { venueClosingAsks, venueTimesReadable, readHoursRows, VENUE_TIME_HINT } from '../lib/venueTime';
 import { venueWords, venueGoalLabel, venueSeatingAsks } from '../lib/venueWords';
 import { qrCardFile, saveQrFile } from '../lib/qrImage';
 
@@ -442,6 +442,7 @@ export default function VenueDashboard({
   setShowHoursModal,
   openHoursEditor,
   cancelHoursEditor,
+  hoursBeforeEditRef,
   setShowPromoModal,
   setShowUpgradeModal,
   setVenueBusyDraft,
@@ -513,7 +514,11 @@ export default function VenueDashboard({
     const hoursBoxRef = React.useRef(null);
     const hoursRoomRef = React.useRef(null);
     useScrollBoxKeyboard(hoursBoxRef, hoursRoomRef);
-    const setHoursField = (index, field, value) => setOperatingHours(operatingHours.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+    // The box Save could not read, { index, field }.
+    const [hoursWrong, setHoursWrong] = React.useState(null);
+    React.useEffect(() => { if (!showHoursModal) setHoursWrong(null); }, [showHoursModal]);
+    const hoursBox = (index, field) => ({ 'data-hours': `${index}-${field}`, 'aria-invalid': (hoursWrong && hoursWrong.index === index && hoursWrong.field === field) || undefined });
+    const setHoursField = (index, field, value) => { setHoursWrong(null); setOperatingHours(operatingHours.map((row, i) => (i === index ? { ...row, [field]: value } : row))); };
     const hoursInput = { flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-label)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' };
 
     // Incoming flocks — real data from backend
@@ -1594,7 +1599,7 @@ export default function VenueDashboard({
                     // card).
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 0 4px' }}>
                       <BirdieStill bird={WARM_BIRD} size={84} />
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', margin: 0, padding: '10px 0 12px' }}>No promotions yet. Create your first one!</p>
+                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', margin: 0, padding: '10px 0 12px' }}>No promotions yet.</p>
                     </div>
                   )
                 ) : promotions.map(promo => {
@@ -2524,14 +2529,17 @@ export default function VenueDashboard({
                     /* Two lines, the days over the times. */
                     <div key={index} style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input aria-label={`Days for hours row ${index + 1}`} placeholder="Mon to Fri" value={slot.days} onChange={(e) => setHoursField(index, 'days', e.target.value)} style={hoursInput} />
-                        <button aria-label={`Delete hours row ${index + 1}`} className="hit44" onClick={() => setOperatingHours(operatingHours.filter((_, i) => i !== index))} style={{ flexShrink: 0, padding: '4px', border: 'none', background: 'none', cursor: 'pointer' }}>{Icons.trash(colors.red, 16)}</button>
+                        <input aria-label={`Days for hours row ${index + 1}`} placeholder="Mon to Fri" value={slot.days} onChange={(e) => setHoursField(index, 'days', e.target.value)} {...hoursBox(index, 'days')} style={hoursInput} />
+                        <button aria-label={`Delete hours row ${index + 1}`} className="hit44" onClick={() => { setHoursWrong(null); setOperatingHours(operatingHours.filter((_, i) => i !== index)); }} style={{ flexShrink: 0, padding: '4px', border: 'none', background: 'none', cursor: 'pointer' }}>{Icons.trash(colors.red, 16)}</button>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input aria-label={`Opening time for hours row ${index + 1}`} placeholder={words.opens} value={slot.open} onChange={(e) => setHoursField(index, 'open', e.target.value)} style={hoursInput} />
+                        <input aria-label={`Opening time for hours row ${index + 1}`} placeholder={words.opens} value={slot.open} onChange={(e) => setHoursField(index, 'open', e.target.value)} {...hoursBox(index, 'open')} style={hoursInput} />
                         <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>to</span>
-                        <input aria-label={`Closing time for hours row ${index + 1}`} placeholder={words.closes} value={slot.close} onChange={(e) => setHoursField(index, 'close', e.target.value)} style={hoursInput} />
+                        <input aria-label={`Closing time for hours row ${index + 1}`} placeholder={words.closes} value={slot.close} onChange={(e) => setHoursField(index, 'close', e.target.value)} {...hoursBox(index, 'close')} style={hoursInput} />
                       </div>
+                      {hoursWrong && hoursWrong.index === index && (
+                        <p role="alert" style={{ fontSize: 'var(--t-meta)', color: colors.redText, margin: 0, lineHeight: 1.4 }}>{hoursWrong.field === 'days' ? 'Say which days, like Mon to Fri.' : VENUE_TIME_HINT}</p>
+                      )}
                     </div>
                   ))}
                   <button className="hit44" onClick={() => setOperatingHours([...operatingHours, { days: '', open: '', close: '' }])} style={{ padding: '8px', borderRadius: 'var(--r-xs)', border: `1px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>+ Add Hours</button>
@@ -2554,9 +2562,14 @@ export default function VenueDashboard({
                 <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
                   <button className="hit44" onClick={cancelHoursEditor} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
                   <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
+                    const { rows: filled, wrong } = readHoursRows(operatingHours, hoursBeforeEditRef.current);
+                    if (wrong) {
+                      setHoursWrong(wrong);
+                      const box = hoursBoxRef.current && hoursBoxRef.current.querySelector(`[data-hours="${wrong.index}-${wrong.field}"]`);
+                      if (box) box.focus();
+                      return;
+                    }
                     try {
-                      // A row added and never filled in is not hours.
-                      const filled = operatingHours.filter((row) => [row.days, row.open, row.close].some((v) => String(v || '').trim()));
                       // Google's own rows saved as they are would stop following Google.
                       const own = JSON.stringify(filled) !== JSON.stringify(googleHours);
                       await updateVenueProfile({ operatingHours: own ? filled : [] });

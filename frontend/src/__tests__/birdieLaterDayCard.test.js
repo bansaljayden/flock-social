@@ -130,7 +130,7 @@ describe('the words', () => {
     const fs = require('fs');
     const path = require('path');
     const src = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
-    expect((src('screens', 'ChatDetail.js').match(/\.\.\.planDayOf\(flock\.eventTime\) \}, \{ panMap: true \}\);/g) || []).length).toBe(3);
+    expect((src('screens', 'ChatDetail.js').match(/\.\.\.planDayOf\(flock\.eventTime\) \}\)/g) || []).length).toBe(3);
     expect(src('screens', 'FlockDetail.js')).toMatch(/const openPlanVenue = \(\) => openVenueDetail\(flock\.venueId, \{[^\n]+\.\.\.planDayOf\(flock\.eventTime\) \}\);/);
   });
 

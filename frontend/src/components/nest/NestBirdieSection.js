@@ -84,7 +84,9 @@ export default function NestBirdieSection({
                 readOnly={!consented}
                 disabled={outOfChirps}
                 defaultValue={inputValueRef.current || ''}
-                onPointerDown={consented ? undefined : (e) => { e.preventDefault(); if (onAskConsent) onAskConsent(); }}
+                // The question opens on the click, the tap's last event, so nothing is left to land on its buttons.
+                onPointerDown={consented ? undefined : (e) => e.preventDefault()}
+                onClick={consented ? undefined : () => { if (onAskConsent) onAskConsent(); }}
                 onFocus={consented ? (e) => { liftNestField(e); onFocusField(); } : undefined}
                 onBlur={consented ? dropNestField : undefined}
                 onInput={(e) => {

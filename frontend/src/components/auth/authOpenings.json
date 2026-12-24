@@ -3,5 +3,6 @@
   "app": { "title": "Plan the night", "line": "Nurturing friendship, one flock at a time.", "terms": true, "rest": 350 },
   "signup": { "title": "Create your account", "terms": true, "rest": 723 },
   "venue": { "title": "Venue portal", "rest": 356 },
-  "setup": { "title": "Register your venue", "terms": true, "rest": 646 }
+  "setup": { "title": "Register your venue", "terms": true, "rest": 646 },
+  "claim": { "title": "Your venue on Flock", "line": "\u00a0", "rest": 423 }
 }

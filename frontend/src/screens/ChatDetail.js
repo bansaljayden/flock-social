@@ -35,6 +35,7 @@ import { crowdChipFor } from '../lib/crowd';
 import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
 import { isEstimateBill, isQuarantinedBill, owedOn, shellEstimate } from '../lib/billShares';
 import { mergeBudgetUpdate, budgetCrowdSize } from '../lib/budgetStatus';
+import { askedCount } from '../lib/planAsked';
 import { lsSet } from '../lib/storage';
 import { createDraftStore } from '../lib/draftStore';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
@@ -741,6 +742,8 @@ export default function ChatDetail({
     // A plan that has ended, either way: the host called it off, the host marked it done,
     // or the sweep closed it after the night.
     const planClosed = flock.status === 'completed' || flock.status === 'cancelled';
+    // A member cannot leave a finished plan (the route answers 409), so their menu would be empty.
+    const menuHasSomething = isCreator || flock.status !== 'completed';
     // A place locked in closes the venue vote too; the server refuses one after it.
     const voteClosed = planClosed || flock.status === 'confirmed' || flock.status === 'locked';
     // Read once here so the header bar and the sheet below cannot disagree.
@@ -936,38 +939,31 @@ export default function ChatDetail({
         loadPopularVenues();
         return;
       }
-      leaveChatScreen();
-      setVenueDetailReturnTo({ tab: 'chat', screen: 'chatDetail', flockId: selectedFlockId });
-      setCurrentTab('explore');
-      setCurrentScreen('main');
+      // The place's sheet opens over the chat, so closing it is being back.
       if (flock.venueId) {
-        setTimeout(() => {
-          openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng, ...planDayOf(flock.eventTime) }, { panMap: true });
-        }, 500);
-      } else if (flock.venueLat) {
-        setTimeout(() => {
-          if (window.__flockPanToVenue) {
-            window.__flockPanToVenue({ lat: flock.venueLat, lng: flock.venueLng, name: flock.venue, address: flock.venueAddress, rating: flock.venueRating });
-          }
-        }, 300);
+        openVenueDetail(flock.venueId, { name: flock.venue, formatted_address: flock.venueAddress, place_id: flock.venueId, rating: flock.venueRating, lat: flock.venueLat, lng: flock.venueLng, ...planDayOf(flock.eventTime) });
+        return;
       }
-    };
-
-    /* A photo in the vote panel or the share list. Those rows vote or share
-       when tapped, so the photo is a button of its own (ThumbToSheet in
-       components/ui/GoogleCredit.js) and lands here: the same trip as a venue
-       card in this chat, to the venue's sheet, which credits the photo in
-       full. The seed hands the sheet the row's photo with its own credit. */
-    const openListVenue = (venue) => {
+      // A place with no page of its own is shown on the map, or stays a name.
+      if (!flock.venueLat) return;
       leaveChatScreen();
-      setShowVotePanel(false);
-      setShowVenueShareModal(false);
       setVenueDetailReturnTo({ tab: 'chat', screen: 'chatDetail', flockId: selectedFlockId });
       setCurrentTab('explore');
       setCurrentScreen('main');
       setTimeout(() => {
-        openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude, ...planDayOf(flock.eventTime) }, { panMap: true });
-      }, 500);
+        if (window.__flockPanToVenue) {
+          window.__flockPanToVenue({ lat: flock.venueLat, lng: flock.venueLng, name: flock.venue, address: flock.venueAddress, rating: flock.venueRating });
+        }
+      }, 300);
+    };
+
+    /* A photo in the vote panel or the share list. Those rows vote or share
+       when tapped, so the photo is a button of its own (ThumbToSheet in
+       components/ui/GoogleCredit.js) and lands here: the venue's sheet, which
+       credits the photo in full, over the list, so closing it is back at the
+       rows. The seed hands the sheet the row's photo with its own credit. */
+    const openListVenue = (venue) => {
+      openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude, ...planDayOf(flock.eventTime) });
     };
 
     /* The banner's "Change" button, which is PUT /api/flocks/:id and therefore
@@ -1075,7 +1071,10 @@ export default function ChatDetail({
       const otherMembers = roster.length > 0
         ? roster.filter(m => m.id !== authUser?.id).length
         : Math.max(0, (Number(flock.memberCount) || 0) - 1);
-      if (otherMembers === 0) { showToast('No one else in this flock to share with', 'error'); return false; }
+      if (otherMembers === 0) {
+        showToast(askedCount(flock) > 1 ? "Nobody else has said they're coming yet" : 'No one else in this flock to share with', 'error');
+        return false;
+      }
       return true;
     };
 
@@ -1466,15 +1465,9 @@ export default function ChatDetail({
                error. */
             resolvePhoto={resolveVenuePhoto}
             placeholder={VENUE_PHOTO_PLACEHOLDER}
-            onOpen={vc.place_id ? () => {
-              leaveChatScreen();
-              setVenueDetailReturnTo({ tab: 'chat', screen: 'chatDetail', flockId: selectedFlockId });
-              setCurrentTab('explore');
-              setCurrentScreen('main');
-              setTimeout(() => {
-                openVenueDetail(vc.place_id, { name: vc.name, formatted_address: vc.addr || vc.formatted_address, place_id: vc.place_id, rating: vc.stars || vc.rating, ...planDayOf(flock.eventTime) }, { panMap: true });
-              }, 500);
-            } : undefined}
+            onOpen={vc.place_id
+              ? () => openVenueDetail(vc.place_id, { name: vc.name, formatted_address: vc.addr || vc.formatted_address, place_id: vc.place_id, rating: vc.stars || vc.rating, ...planDayOf(flock.eventTime) })
+              : undefined}
             /* No Vote on a plan that has ended; the count stays as the record.
                The card draws its action only when it is handed one. */
             onAction={m.vote && m.vote.closed ? undefined : () => {
@@ -1696,7 +1689,7 @@ export default function ChatDetail({
               {/* Ask Birdie, Vote on a venue, Invite friends, Search messages and the
                   cash pool are all tiles in ComposerPlusSheet now. */}
             </div>
-            <div style={{ position: 'relative', flexShrink: 0 }}>
+            {menuHasSomething && <div style={{ position: 'relative', flexShrink: 0 }}>
               <button aria-label="More options" className="hit44" onClick={() => setShowFlockMenu(!showFlockMenu)} ref={flockMenuButtonRef} aria-expanded={showFlockMenu} style={{ width: '34px', height: '34px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(255,255,255,0.15)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moreVertical('white', 16)}</button>
               {showFlockMenu && (
                 <div ref={flockMenuRef} style={{ position: 'absolute', top: '38px', right: 0, backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', minWidth: '180px', zIndex: 60, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
@@ -1706,16 +1699,12 @@ export default function ChatDetail({
                       {Icons.ban('var(--accent-red-text)', 16)} Cancel plan
                     </button>
                   )}
-                  {/* A member cannot leave a plan that has finished: it stays on their
-                      history, and the route answers 409 every time. */}
-                  {(isCreator || flock.status !== 'completed') && (
                   <button className="hit44 glass-btn glass-danger" onClick={() => { setShowFlockMenu(false); setShowLeaveConfirm(true); }} style={{ width: '100%', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: '#EF4444' }}>
                     {Icons.doorOpen('currentColor', 16)} Leave flock
                   </button>
-                  )}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -1748,7 +1737,7 @@ export default function ChatDetail({
         )}
 
         {/* Dismiss menu on outside tap */}
-        {showFlockMenu && (
+        {menuHasSomething && showFlockMenu && (
           <div onClick={() => setShowFlockMenu(false)} style={{ position: 'absolute', inset: 0, zIndex: 55 }} />
         )}
 
@@ -2409,10 +2398,10 @@ export default function ChatDetail({
                       </div>
                     </div>
                     <div style={{ marginBottom: '14px' }}>
-                      <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>What was the total?</label>
+                      <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>What was the bill before tip?</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy }}>$</span>
-                        <SearchInputLocal aria-label="Bill total" type="number" inputMode="decimal" initialValue={billTotal} onCommit={setBillTotal} placeholder="0.00" style={{ ...styles.input, paddingLeft: '28px', fontSize: 'var(--t-body)', fontWeight: '600' }} />
+                        <SearchInputLocal aria-label="Bill before tip" type="number" inputMode="decimal" initialValue={billTotal} onCommit={setBillTotal} placeholder="0.00" style={{ ...styles.input, paddingLeft: '28px', fontSize: 'var(--t-body)', fontWeight: '600' }} />
                       </div>
                     </div>
                     <div style={{ marginBottom: '14px' }}>
@@ -2791,7 +2780,7 @@ export default function ChatDetail({
                   <>
                     {/* "Nearby" is a claim about distance and it is only true
                         when a real coordinate produced this list. */}
-                    <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{venuesFromLabel ? `Popular in ${venuesFromLabel}` : 'Popular Chains Nearby'}</p>
+                    <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{venuesFromLabel ? `Popular in ${venuesFromLabel}` : 'Popular nearby'}</p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       {suggestedVenues.map(venue => {
                         /* The row's tap votes, so the photo has its own button

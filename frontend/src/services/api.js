@@ -351,7 +351,7 @@ export function currentAccount() {
 
 // The sign-in doors are never refused: they mint a session of their own, and
 // the tab that signs in becomes that account's (storeSession below).
-const SIGN_IN_DOORS = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple'];
+const SIGN_IN_DOORS = ['/api/auth/login', '/api/auth/signup', '/api/auth/google', '/api/auth/apple', '/api/auth/venue-invite'];
 
 // Throws, and tells the page, when another tab has moved the stored session to
 // a different account (or signed it out) under this one.
@@ -1155,10 +1155,11 @@ function authFailureReason(err) {
   return AUTH_FAILURE_BY_STATUS[err.status] || 'other';
 }
 
-export async function signup(name, email, password, dateOfBirth, { venue = false } = {}) {
+export async function signup(name, email, password, dateOfBirth, { venue = false, venueInvite } = {}) {
   const body = { name, email, password };
   // A venue sign-up's confirm link says so, for a link opened on another device.
   if (venue) body.venue = true;
+  if (venueInvite) body.venue_invite = venueInvite;
   // Send DOB only when provided so the backend's server-side age gate (>= 13)
   // can compute and enforce age. Field name + ISO format match POST /api/auth/signup.
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
@@ -1172,12 +1173,19 @@ export async function signup(name, email, password, dateOfBirth, { venue = false
     if (authFailureIsRecordable(err)) track('signup_failed', { method: 'email', reason: authFailureReason(err) });
     throw err;
   }
+  // A venue's own link can be opened where somebody else is signed in, and what they kept here is theirs.
+  if (venueInvite && getToken()) clearLocalSession();
   storeSession(data);
   // Before the confirm email: the tab its link opens has none of this tab's own storage.
   bindPlanPlace(data && data.user && data.user.id);
   identifyUser(data.user);
   track('signup', { method: 'email' });
   return data;
+}
+
+// The venue a link of its own opens, as { state, name, town, email } (backend/services/venueInvites.js).
+export async function openVenueInvite(token) {
+  return request('/api/auth/venue-invite', { method: 'POST', body: JSON.stringify({ token }) });
 }
 
 // Add report/block helpers next to the auth client so they share the request() wrapper.

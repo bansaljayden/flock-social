@@ -1,4 +1,5 @@
 // A venue's own events, as the venue card and the owner's dashboard print them.
+import { choiceOfClock } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,7 +50,9 @@ export const eventDayLabel = (text, now = new Date(), { nights = true } = {}) =>
 // it, or, for an older event with no calendar date, the words as typed.
 export const eventWhenLine = (date, time, now = new Date(), kind) => {
   const label = eventDayLabel(date, now, kind);
-  const t = typeof time === 'string' ? time.trim() : '';
+  const typed = typeof time === 'string' ? time.trim() : '';
+  // "20:00" reads "8 PM", like every other time in the app.
+  const t = (/^\d{2}:\d{2}$/.test(typed) && choiceOfClock(typed)) || typed;
   if (label) return t ? `${label} · ${t}` : label;
   return [typeof date === 'string' ? date.trim() : '', t].filter(Boolean).join(' · ');
 };

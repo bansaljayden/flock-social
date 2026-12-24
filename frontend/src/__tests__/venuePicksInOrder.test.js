@@ -5,7 +5,7 @@ const path = require('path');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 const OPEN = 'const updateFlockVenue = useCallback((flockId, venue) => {';
 const from = APP.indexOf(OPEN) + OPEN.length;
-const BODY = APP.slice(from, APP.indexOf('\n  }, [showToast]);', from));
+const BODY = APP.slice(from, APP.indexOf('\n  }, [showToast, saidToOthers]);', from));
 
 const flush = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
 const row = (name, more) => ({ flock: { venue_name: name, venue_id: `id-${name}`, venue_address: `${name} St`, status: 'planning', ...more } });
@@ -24,6 +24,7 @@ function rig(start = { venue: 'Old', venueId: 'id-Old', venueAddress: 'Old St', 
     hapticLocked: () => buzzed.push('locked'),
     hapticRefused: (_err, took) => buzzed.push(['refused', took]),
     showToast: (text) => said.push(text),
+    saidToOthers: (lead) => lead,
     userMessage: (_err, fallback) => fallback,
   };
   // eslint-disable-next-line no-new-func

@@ -26,6 +26,10 @@ export const withMoreAsked = (flock, ids, blockedIds) => {
   return held.size === flock.askedIds.length ? flock : { ...flock, askedIds: [...held] };
 };
 
+// Whether another account has said yes, which is who hears of a lock-in or a cancel.
+export const othersOnPlan = (flock, myId) => [...((flock && flock.members) || []), ...((flock && flock.memberPreviews) || [])]
+  .some((m) => m && typeof m === 'object' && m.id != null && String(m.id) !== String(myId) && (!m.status || m.status === 'accepted'));
+
 // Everyone asked: askedIds and the roster on hand, each person once, and the guests.
 export const askedCount = (flock) => {
   if (!flock) return 0;

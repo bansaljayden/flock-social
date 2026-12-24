@@ -291,6 +291,8 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
     const member = { id: MEMBER, name: 'Bo' };
     let m = mount({ showFlockMenu: true, authUser: member, flock: { status: 'completed' } });
     expect(screen.queryByRole('button', { name: /Leave flock/ })).toBeNull();
+    // With nothing to put in it there is no menu either, and nothing to open it.
+    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
     m.unmount();
     m = mount({ showFlockMenu: true, authUser: member, flock: { status: 'cancelled' } });
     expect(screen.getByRole('button', { name: /Leave flock/ })).toBeInTheDocument();
@@ -810,15 +812,15 @@ function lift(open, close) {
   return APP.slice(start + open.length, end);
 }
 
-const CANCEL_BODY = lift('const cancelFlockPlan = useCallback((flockId) => (', '\n  ), [showToast]);');
+const CANCEL_BODY = lift('const cancelFlockPlan = useCallback((flockId) => (', '\n  ), [showToast, saidToOthers]);');
 
 // api.js's own: only an error it wrote for people speaks, anything else gets
 // the handler's copy. This suite mocks the module, so the real one is fetched.
 const { userMessage } = jest.requireActual('../services/api');
 
 function runCancel(scope, flockId) {
-  const factory = new Function('setFlockStatus', 'setFlocks', 'showToast', 'userMessage', 'flockId', `return (${CANCEL_BODY});`);
-  return factory(scope.setFlockStatus, scope.setFlocks, scope.showToast, userMessage, flockId);
+  const factory = new Function('setFlockStatus', 'setFlocks', 'showToast', 'saidToOthers', 'userMessage', 'flockId', `return (${CANCEL_BODY});`);
+  return factory(scope.setFlockStatus, scope.setFlocks, scope.showToast, (lead) => `${lead} Everyone in the flock has been told.`, userMessage, flockId);
 }
 
 const cancelScope = (over = {}) => ({

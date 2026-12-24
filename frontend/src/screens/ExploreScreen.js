@@ -83,6 +83,7 @@ export default function ExploreScreen({
   pickingVenueForCreate,
   pickingVenueForDm,
   pickingVenueForFlockId,
+  pickCancelsTo = 'chatDetail',
   pickSuggests,
   renderConsumerVenueCard,
   requestUserLocation,
@@ -218,7 +219,7 @@ export default function ExploreScreen({
       {pickingVenueForCreate && (
         <div style={{ padding: '10px 14px', background: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, boxShadow: '0 2px 8px rgba(13,40,71,0.10)' }}>
           <span style={{ color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.mapPin('white', 14)} {pickSuggests ? 'Tap a venue to suggest' : 'Tap venue to select'}</span>
-          <button className="hit44 glass-btn glass-secondary" onClick={() => { setPickingVenueForCreate(false); if (pickingVenueForDm) { setPickingVenueForDm(false); setCurrentTab('chat'); setCurrentScreen('dmDetail'); } else if (pickingVenueForFlockId) { setSelectedFlockId(pickingVenueForFlockId); setPickingVenueForFlockId(null); setCurrentTab('chat'); setCurrentScreen('chatDetail'); } else { setCurrentTab('home'); setCurrentScreen('create'); } }} style={{ backgroundColor: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 'var(--r-md)', padding: '4px 12px', color: 'white', fontSize: 'var(--t-meta)', cursor: 'pointer', fontWeight: '500', transition: 'opacity 0.2s ease' }}>Cancel</button>
+          <button className="hit44 glass-btn glass-secondary" onClick={() => { setPickingVenueForCreate(false); if (pickingVenueForDm) { setPickingVenueForDm(false); setCurrentTab('chat'); setCurrentScreen('dmDetail'); } else if (pickingVenueForFlockId) { setSelectedFlockId(pickingVenueForFlockId); setPickingVenueForFlockId(null); setCurrentTab('chat'); setCurrentScreen(pickCancelsTo); } else { setCurrentTab('home'); setCurrentScreen('create'); } }} style={{ backgroundColor: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 'var(--r-md)', padding: '4px 12px', color: 'white', fontSize: 'var(--t-meta)', cursor: 'pointer', fontWeight: '500', transition: 'opacity 0.2s ease' }}>Cancel</button>
         </div>
       )}
 
@@ -423,7 +424,7 @@ export default function ExploreScreen({
         {/* Floating "See All Results" on map. */}
         {/* The chip follows the box (boxAheadOfPins above): it counts and
             opens the box's answer when the pins are not that answer yet. */}
-        {chipCount > 0 && !activeVenue && !showConnectPanel && !pickingVenueForCreate && !searchListOpen && (
+        {chipCount > 0 && !activeVenue && !showConnectPanel && !searchListOpen && (
           <button
             className="hit44 glass-btn"
             onClick={() => {

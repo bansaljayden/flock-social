@@ -61,6 +61,7 @@ import { blankVenueOnboarding, readVenueDraft, saveVenueDraft, VENUE_ONBOARDING_
 import { normalizeVenueTime, VENUE_TIME_HINT } from './lib/venueTime';
 import { VENUE_CATEGORIES, venueWords } from './lib/venueWords';
 import { glideFabHome, stopFabGlide } from './lib/fabGlide';
+import { dropTapsClick } from './lib/tapClick';
 import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, needsAvatarRefit, refitAvatar } from './lib/avatarImage';
 // `process.env.REACT_APP_PURCHASES !== 'off'` below is whether this build
 // sells Flock Pro at all (off: no purchase surface), and the same test with
@@ -112,7 +113,7 @@ import { owedOn } from './lib/billShares';
 // answer buttons for the reason owedOn is shared: see lib/budgetStatus.js.
 import { mergeBudgetUpdate } from './lib/budgetStatus';
 import { nestAsksHowItWas } from './lib/planNight';
-import { askedMemberIds, notGoingPeople, withMoreAsked } from './lib/planAsked';
+import { askedMemberIds, notGoingPeople, othersOnPlan, withMoreAsked } from './lib/planAsked';
 import { readUntilQuiet, spacedReads } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
 import { justYou, nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
@@ -3011,9 +3012,10 @@ const SearchInputLocal = React.memo(function SearchInputLocal({
   const timerRef = React.useRef(null);
   React.useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
   // The last value this input committed upward. The parent stores it and hands
-  // it straight back as initialValue, and that echo must not reset the box.
+  // it straight back as initialValue, and that echo must not reset the box. In the same frame:
+  // a key pressed right after the parent emptied the box used to land on the old words.
   const committedRef = React.useRef(initialValue);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (initialValue === committedRef.current) return;
     committedRef.current = initialValue;
     setVal(transform ? transform(initialValue) : initialValue);
@@ -3687,9 +3689,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // A pick started as a suggestion goes on the vote whoever makes it. Every start and end of a
   // pick writes both, so the mode never outlives the pick it was started for.
   const [pickingVenueSuggests, setPickingVenueSuggests] = useState(false);
-  const setPickingVenueForFlockId = useCallback((id, { suggests = false } = {}) => {
+  // Where Cancel goes back to: the plan's chat, or the plan page.
+  const [pickCancelsTo, setPickCancelsTo] = useState('chatDetail');
+  const setPickingVenueForFlockId = useCallback((id, { suggests = false, from = 'chatDetail' } = {}) => {
     setPickingFlockId(id);
     setPickingVenueSuggests(id != null && suggests);
+    setPickCancelsTo(from);
   }, []);
   // A plan typed before the app was closed, read once when the app opens.
   const [planDraft] = useState(() => readPlanDraft(authUser && authUser.id));
@@ -4342,7 +4347,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueLoadError(userMessage(err, 'Search is not responding. Try again in a moment.'));
       venueSearchErrorRef.current = userMessage(err, 'Search is not responding. Try again in a moment.');
       if (err.message && (err.message.includes('429') || err.message.toLowerCase().includes('rate') || err.message.toLowerCase().includes('too many'))) {
-        showToast('Slow down! Try again in a few seconds.', 'error');
+        showToast('That was a lot of searches at once. Try again in a few seconds.', 'error');
       }
     } finally {
       if (venueSearchAbortRef.current === controller) venueSearchAbortRef.current = null;
@@ -8294,6 +8299,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   }, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);
 
+  // Looking for a place for a plan starts clean, not in an earlier search's words, pins or filter.
+  useLayoutEffect(() => {
+    if (!pickingVenueForCreate) return;
+    setCategory('All');
+    setActiveVenue(null);
+    setShowSearchDropdown(false);
+    setShowSearchResults(false);
+    if (venueQueryRef.current) {
+      cancelPendingVenueSearch();
+      setVenueQuery('');
+      setVenueResults([]);
+    }
+    // With location off nothing else would fill the map, so an earlier search's places stay on it.
+    if (!pinsFor || !locationEnabledRef.current) return;
+    setMapVenuesLoaded(false);
+    requestUserLocation();
+  }, [pickingVenueForCreate]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Location is not asked for on the home tab, where nothing uses it. Tapping Explore, the All
   // chip, "Try again" on the location banner or the settings toggle asks, because there the reason
   // is what was just tapped.
@@ -8667,6 +8690,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, loadFlockVotes]);
 
+  // Somebody alone on a plan told nobody.
+  const saidToOthers = useCallback((lead, flockId) => (
+    othersOnPlan(flocksRef.current.find(f => f.id === flockId), meRef.current?.id) ? `${lead} Everyone in the flock has been told.` : lead
+  ), []);
+
   // saveFlockVenue() leaves out null fields, because the server refuses `venue_latitude:
   // null`, and handles sign-in, session expiry and the error text.
   // A plan's picks are sent one after another, so the server ends on the last one, and only the
@@ -8729,7 +8757,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (line.held) line.held = asSaved(line.held);
         if (pick !== line.newest) return true;
         setFlocks(prev => prev.map(f => f.id === flockId ? asSaved(f) : f));
-        if (confirming) showToast('Locked in. Everyone in the flock has been told.');
+        if (confirming) showToast(saidToOthers('Locked in.', flockId));
         return true;
       })
       .catch((err) => {
@@ -8743,7 +8771,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (!err?.sessionExpired) showToast(userMessage(err, confirming ? "Couldn't lock this in. Try again." : "Couldn't save that venue. Try again."), 'error');
         return false;
       });
-  }, [showToast]);
+  }, [showToast, saidToOthers]);
 
   // Lock a plan in: planning -> confirmed.
   const confirmFlockPlan = useCallback((flockId) => {
@@ -8761,7 +8789,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'confirmed' } : f));
         // The server pushes "It's happening!" to every other accepted member
         // after it answers, so this only has to speak to the person who tapped.
-        showToast('Locked in. Everyone in the flock has been told.');
+        showToast(saidToOthers('Locked in.', flockId));
         return true;
       })
       .catch((err) => {
@@ -8770,7 +8798,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't lock this in. Try again."), 'error');
         return false;
       });
-  }, [showToast]);
+  }, [showToast, saidToOthers]);
 
   // Open the "who showed up" sheet for a flock.
   const [rosterError, setRosterError] = useState(false);
@@ -8824,14 +8852,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockStatus(flockId, 'cancelled')
       .then(() => {
         setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'cancelled', reconfirm: null } : f));
-        showToast('Plan cancelled. Everyone in the flock has been told.');
+        showToast(saidToOthers('Plan cancelled.', flockId));
         return true;
       })
       .catch((err) => {
         if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't cancel this plan. Try again."), 'error');
         return false;
       })
-  ), [showToast]);
+  ), [showToast, saidToOthers]);
 
   // Set or change a flock's time.
   const saveFlockEventTime = useCallback(async (flockId, isoString) => {
@@ -12615,7 +12643,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       aria-label="Safety and emergency SOS"
       onPointerDown={(e) => handleFabPointerDown(e, 'sos')}
       onPointerMove={handleFabPointerMove}
-      onPointerUp={(e) => { const wasDrag = handleFabPointerUp(e); if (!wasDrag) setShowSOS(true); }}
+      onPointerUp={(e) => { const wasDrag = handleFabPointerUp(e); if (!wasDrag) { dropTapsClick(); setShowSOS(true); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowSOS(true); } }}
       style={{
         position: 'absolute',
@@ -14282,8 +14310,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const nestAskList = nestAsks(flocks, needsAction, liveFlocks.filter(justYou));
     const openNestAsk = (flockId, kind) => {
       setSelectedFlockId(flockId);
-      if (kind === 'vote' || kind === 'how') { setCurrentScreen('detail'); return; }
+      if (kind === 'how') { setCurrentScreen('detail'); return; }
       setCurrentScreen('chatDetail');
+      if (kind === 'vote') { setShowVotePanel(true); loadPopularVenues(); return; }
       // The chat's own invite sheet, which leads with the link.
       if (kind === 'bring') {
         setCopiedInviteUrl('');
@@ -16503,7 +16532,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setShowDmReactionPicker,
         setShowDmVenueSearch,
         setShowDmVotePanel,
-        setVenueDetailReturnTo,
         showDeleteDmConfirm,
         showDmChatSearch,
         showDmImagePreview,
@@ -16621,6 +16649,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setShowHoursModal,
         openHoursEditor,
         cancelHoursEditor,
+        hoursBeforeEditRef,
         setShowPromoModal,
         setShowUpgradeModal,
         setVenueBusyDraft,
@@ -17319,6 +17348,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     pickingVenueForCreate,
     pickingVenueForDm,
     pickingVenueForFlockId,
+    pickCancelsTo,
     pickSuggests,
     renderConsumerVenueCard,
     requestUserLocation,

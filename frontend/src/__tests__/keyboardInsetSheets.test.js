@@ -118,7 +118,7 @@ describe('the CSS and the mount the lift depends on', () => {
   test('the budget and bill amounts ask for the decimal keypad', () => {
     const chat = read('screens', 'ChatDetail.js');
     expect(chat).toMatch(/aria-label="Amount" type="number" inputMode="decimal"/);
-    expect(chat).toMatch(/aria-label="Bill total" type="number" inputMode="decimal"/);
+    expect(chat).toMatch(/aria-label="Bill before tip" type="number" inputMode="decimal"/);
   });
 });
 

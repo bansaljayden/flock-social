@@ -902,7 +902,7 @@ describe('the app-site-association function', () => {
     const claiming = (at) => components.filter((c) => !c.exclude && pattern(c).test(at)).map((c) => c['/']);
     expect(claiming('/i/' + GOOD_TOKEN)).toEqual(['/i/*']);
     // A plan started on the website has no account behind it, and the app cannot answer one.
-    for (const at of ['/w/' + GOOD_TOKEN, '/w/', '/w', '/start']) expect([at, claiming(at)]).toEqual([at, []]);
+    for (const at of ['/w/' + GOOD_TOKEN, '/w/', '/w', '/start', '/claim']) expect([at, claiming(at)]).toEqual([at, []]);
     expect(components.map((c) => c['/']).filter((p) => /^\/w(\/|\*|$)/.test(p))).toEqual([]);
     expect(read('api/apple-app-site-association.js')).not.toMatch(/['"]\/w[/*'"]/);
   });

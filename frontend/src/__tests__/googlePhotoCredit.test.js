@@ -328,7 +328,7 @@ describe('the credits travel with the photos', () => {
     ]) {
       const src = readSrc(...rel);
       for (const id of ids) {
-        const seed = src.slice(src.indexOf(`openVenueDetail(${id}, {`), src.indexOf('}, { panMap: true })', src.indexOf(`openVenueDetail(${id}, {`)));
+        const seed = src.slice(src.indexOf(`openVenueDetail(${id}, {`), src.indexOf('\n', src.indexOf(`openVenueDetail(${id}, {`)));
         expect(seed.length).toBeGreaterThan(20);
         expect(`${id}: ${/photo_url/.test(seed)}`).toBe(`${id}: false`);
       }
@@ -530,12 +530,12 @@ describe('every thumbnail reaches the credited sheet', () => {
   test('both chat screens open the pinned venue\'s sheet itself, not a pan to whatever pin is nearby', () => {
     const chat = readSrc('screens', 'ChatDetail.js');
     const strip = chat.slice(chat.indexOf('const openPinStrip = (model) => {'), chat.indexOf('const openListVenue = (venue) => {'));
-    expect(strip).toMatch(/openVenueDetail\(flock\.venueId, \{[^;]*\}, \{ panMap: true \}\)/);
+    expect(strip).toMatch(/openVenueDetail\(flock\.venueId, \{[^;]*\}\);/);
     expect(strip).not.toMatch(/window\.__flockPanToVenue\(\{ place_id/);
     expect(chat).toMatch(/thumbUrl: \(flock\.venueId && flock\.venuePhoto\) \|\| undefined, caption: 'Pinned', placeId: flock\.venueId \|\| null/);
     const dm = readSrc('screens', 'DmDetail.js');
-    const pin = dm.slice(dm.indexOf('const openPinnedVenueOnMap = () => {'), dm.indexOf('const openListVenue = (venue) => {'));
-    expect(pin).toMatch(/openVenueDetail\(pinned\.place_id, \{[^;]*\}, \{ panMap: true \}\)/);
+    const pin = dm.slice(dm.indexOf('const openPinnedVenue = () => {'), dm.indexOf('const openListVenue = (venue) => {'));
+    expect(pin).toMatch(/openVenueDetail\(pinned\.place_id, \{[^;]*\}\);/);
     expect(pin).not.toMatch(/__flockPanToVenue/);
     expect(dm).toMatch(/thumbUrl: dmPinnedVenue\.place_id \? resolveVenuePhoto\(dmPinnedVenue\.photo_url\) : null,\s*placeId: dmPinnedVenue\.place_id \|\| null,/);
   });
