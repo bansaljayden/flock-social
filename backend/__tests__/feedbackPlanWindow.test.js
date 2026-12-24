@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'test-secret-for-feedback-plan-window-tests';
 
@@ -317,21 +318,13 @@ test.beforeEach(() => { reset(); clock.now = realNow; });
 
 async function report(nowIso, body = {}) {
   clock.now = () => at(nowIso);
-  const res = await fetch(`${base}/api/feedback`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      venue_place_id: PLACE,
-      venue_name: 'The Vault',
-      crowd_level: 3,
-      flock_id: 10,
-      ...body,
-    }),
+  return jsonRequest('POST', `${base}/api/feedback`, {
+    venue_place_id: PLACE,
+    venue_name: 'The Vault',
+    crowd_level: 3,
+    flock_id: 10,
+    ...body,
   });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
 }
 
 const VERIFIED = 13;
