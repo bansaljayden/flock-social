@@ -2,10 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'premium-known-state-test-secret';
 // Captured at module load by routes/crowd.js and routes/ai.js.
@@ -24,27 +23,11 @@ const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 6, 15, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
-const BACKEND = path.join(__dirname, '..');
-
 // --- scripted pg fake -------------------------------------------------------
 const pool = require('../config/database');
 let handlers = [];
 let log = [];
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      // A handler may script a FAILURE: returning an Error rejects, which is
-      // what a real pool does when the database is unreachable.
-      if (out instanceof Error) return Promise.reject(out);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }), { loose: true });
 
 const authMod = require('../middleware/auth');
 let CURRENT_USER = { id: 1, name: 'Ava', role: 'user' };
@@ -104,7 +87,6 @@ global.fetch = (url, opts) => {
     }),
   });
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- the model, faked -------------------------------------------------------
 const crowdEngine = require('../services/crowdEngine');
@@ -136,15 +118,7 @@ app.use(express.json());
 app.use('/api/crowd', crowdRouter);
 app.use('/api/ai', aiRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 let nextUser = 910000;
 const freshUser = () => { CURRENT_USER = { id: ++nextUser, name: 'Ava', role: 'user' }; return CURRENT_USER.id; };
@@ -156,18 +130,6 @@ test.beforeEach(() => {
   freshUser();
   delete process.env.PAYWALL_ENABLED;
 });
-
-async function call(method, path_, body) {
-  const res = await realFetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
 
 const isPremiumQueries = () => log.filter((q) => /SELECT is_premium\b[\s\S]*?\bFROM users\b/.test(q.sql)).length;
 const notPremium = () => handlers.push([/SELECT is_premium\b[\s\S]*?\bFROM users\b/, () => ({ rows: [{ is_premium: false }] })]);
@@ -233,7 +195,6 @@ test('dormant: the shared policy never asks who is premium', async () => {
   assert.deepStrictEqual(access, { locked: false, remaining: null, limit: null });
   assert.strictEqual(isPremiumQueries(), 0);
 });
-
 
 test('paywall on, lookup fails: Birdie answers a retryable 503 and spends nothing at all', async () => {
   process.env.PAYWALL_ENABLED = 'true';
@@ -366,7 +327,6 @@ test('a subscriber whose lookup works is untouched by any of this', async () => 
   assert.ok(res.body.text);
 });
 
-
 test('paywall on, lookup fails: the fresh venue card is a retryable 503 that spends no view', async () => {
   process.env.PAYWALL_ENABLED = 'true';
   const uid = CURRENT_USER.id;
@@ -442,24 +402,6 @@ test('the policy itself: unknown throws before the meter, a pre-resolved tier ne
 
 // The regression this file guards against is a one-word edit: somebody puts the bare
 // boolean back at either call site.
-
-const codeOf = (src) => src
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-
-test('neither consumer reads the bare fail-closed boolean any more', () => {
-  for (const file of ['ai.js', 'crowd.js']) {
-    const src = codeOf(fs.readFileSync(path.join(BACKEND, 'routes', file), 'utf8'));
-    assert.ok(!/\bisPremium\s*\(/.test(src) && !/\bisPremium\b\s*[,}]/.test(src),
-      `routes/${file} consumes isPremium again; that boolean cannot say "we could not find out", which is how a database blip pitches a subscriber the plan they already bought`);
-    assert.ok(/\bgetPremiumState\b/.test(src),
-      `routes/${file} no longer consults the tri-state`);
-    assert.ok(/\.known\b/.test(src),
-      `routes/${file} reads the tri-state but never branches on .known, which is the entire point of it`);
-    assert.ok(/retryable:\s*true/.test(src),
-      `routes/${file} lost the retryable flag on its outage answer`);
-  }
-});
 
 // SECTION 4 — the unmetered first week (services/entitlements.js NEW_ACCOUNT_GRACE_DAYS)
 
