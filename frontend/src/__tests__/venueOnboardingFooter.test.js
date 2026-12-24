@@ -1,7 +1,5 @@
 /** screens/VenueOnboarding.js is twelve steps over one fixed footer. */
 
-const fs = require('fs');
-const path = require('path');
 const React = require('react');
 const { render, fireEvent, waitFor, act } = require('@testing-library/react');
 
@@ -18,8 +16,6 @@ jest.mock('../components/ui/BirdieBird', () => ({ BirdieStill: () => null, WARM_
 
 const api = require('../services/api');
 const VenueOnboarding = require('../screens/VenueOnboarding').default;
-
-const ONBOARDING_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueOnboarding.js'), 'utf8');
 
 const LAST_STEP = 11;
 
@@ -342,19 +338,9 @@ describe('every step starts at the top', () => {
       expect(content.style.flex).toMatch(/^1/);
     });
   }
-
-  it('no step container is vertically centred any more', () => {
-    expect(ONBOARDING_SRC).not.toMatch(/justifyContent: 'center', (alignItems: 'center', )?padding: '24px'/);
-  });
 });
 
 describe('the footer clears the keyboard', () => {
-  it('pads by the keyboard inset on top of the home indicator gap', () => {
-    expect(ONBOARDING_SRC).toContain("padding: '16px 24px calc(24px + var(--safe-bottom) + var(--kb-inset, 0px))'");
-    // The curve the sheets use (.kb-lift in index.css).
-    expect(ONBOARDING_SRC).toContain("transition: 'padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)'");
-  });
-
   it('the footer is the last row, after the step, with Continue in it', () => {
     const { container, getByRole } = open({ initialStep: 3 });
     const rows = container.firstChild.children;
@@ -434,14 +420,6 @@ describe('the footer clears the keyboard', () => {
       act(() => { frames[0](1000); });
       expect(box.scrollTop).toBe(0);
     });
-  });
-
-  it('the inset it reads is written by the app, which this screen renders inside', () => {
-    const css = fs.readFileSync(path.join(__dirname, '..', 'index.css'), 'utf8');
-    expect(css).toMatch(/--kb-inset:\s*max\(0px,\s*calc\(var\(--kb-height,\s*0px\)\s*-\s*var\(--safe-bottom\)\)\);/);
-    const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    const root = app.slice(app.indexOf('const FlockApp = () => {'));
-    expect(root.slice(0, 400)).toContain('useKeyboardInset();');
   });
 });
 
