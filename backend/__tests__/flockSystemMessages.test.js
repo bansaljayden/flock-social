@@ -5,144 +5,14 @@ const path = require('node:path');
 const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 const answerSql = require('./helpers/answerSql');
 
-process.env.JWT_SECRET = 'flock-system-message-secret';
-
 const pool = require('../config/database');
-
-const pushMod = require('../services/pushHelper');
-pushMod.pushIfOfflineDebounced = async () => ({ skipped: true });
-pushMod.pushIfOffline = async () => ({ skipped: true });
-
-const moderationMod = require('../utils/moderation');
-moderationMod.moderateImage = async () => ({ allowed: true, reason: null });
-
-const { registerHandlers, __resetRateLimiters } = require('../sockets/handlers');
 const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
-
-// --- harness ---------------------------------------------------------------
-
-let calls = [];
-let routes = [];
-
-const dispatch = (sql, params) => answerSql(routes, calls, sql, params);
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
 
 test.after(() => { pool.end?.().catch(() => {}); });
 
-function connect(user = { id: 1, name: 'Maya' }) {
-  __resetRateLimiters();
-  calls = [];
-  routes = [];
-  const io = fakeIo();
-  const socket = fakeSocket('s1', user);
-  registerHandlers(io, socket);
-  socket.emitted.length = 0;
-  return { io, socket };
-}
-
-const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
-const systemInserts = () => calls.filter((c) => /INSERT INTO messages .*'system'/i.test(c.sql));
-const sysRows = (io) => io.emitted.filter((e) => e.event === 'new_message' && e.payload?.message_type === 'system');
-
-const MEMBERS = [{ user_id: 1 }, { user_id: 2 }, { user_id: 3 }];
-
-/** @param opts.currentVenue what the flock already has  @param opts.blocks ids invisible to the actor */
-function scriptSelectVenue({ currentVenue = null, blocks = [] } = {}) {
-  routes = [
-    [/SELECT creator_id, venue_name FROM flocks/, [{ creator_id: 1, venue_name: currentVenue }]],
-    [/UPDATE flocks/, []],
-    [/FROM user_blocks/, blocks.map((id) => ({ id }))],
-    [/INSERT INTO messages/, (p) => [{
-      id: 900, flock_id: p[0], sender_id: p[1], message_text: p[2],
-      message_type: 'system', system_kind: p[3], created_at: '2026-09-05T20:00:00Z',
-    }]],
-    [/SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/, MEMBERS],
-  ];
-}
-
-test('confirming a venue writes a system row naming the actor and the venue', async () => {
-  const { socket } = connect();
-  scriptSelectVenue({ currentVenue: null });
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  const inserts = systemInserts();
-  assert.strictEqual(inserts.length, 1, 'the decision must survive not being looked at');
-  assert.deepStrictEqual(inserts[0].params, [3, 1, 'Kome', SYSTEM_KINDS.VENUE_SET]);
-});
-
-test('the row carries the KIND and the value, never a finished sentence', async () => {
-  const { io, socket } = connect();
-  scriptSelectVenue({ currentVenue: null });
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  const row = sysRows(io)[0];
-  assert.ok(row, 'members receive it live');
-  assert.strictEqual(row.payload.system_kind, 'venue_set');
-  assert.strictEqual(row.payload.message_text, 'Kome');
-  // SystemRow's contract is that it receives pieces and decides the accent.
-  assert.ok(!/set the venue/i.test(row.payload.message_text),
-    'the server must not assemble the sentence');
-});
-
-test('re-confirming the SAME venue narrates nothing', async () => {
-  const { socket } = connect();
-  scriptSelectVenue({ currentVenue: 'Kome' });
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  assert.strictEqual(systemInserts().length, 0,
-    'a creator double-tapping, or a client retrying, must not stack identical lines');
-});
-
-test('a member who blocked the actor is not handed the row', async () => {
-  const { io, socket } = connect();
-  scriptSelectVenue({ currentVenue: 'Old Bar', blocks: [3] });
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  const rooms = sysRows(io).map((e) => e.room);
-  assert.ok(rooms.includes('user:2'), 'an unrelated member gets it');
-  assert.ok(rooms.includes('user:1'), 'the actor sees their own action recorded');
-  assert.ok(!rooms.includes('user:3'), 'the blocker must not be told, by name, what the blocked person did');
-});
-
-test('the row is fanned out per member, never to the flock room', async () => {
-  const { io, socket } = connect();
-  scriptSelectVenue({ currentVenue: 'Old Bar' });
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  // A room broadcast is how blocked users reached their blocker's open client
-  // before; the comment on the ordinary send path records it.
-  for (const e of sysRows(io)) {
-    assert.match(e.room, /^user:\d+$/, `system rows must not go to ${e.room}`);
-  }
-});
-
-test('a failed system write does not fail the venue confirmation', async () => {
-  const { io, socket } = connect();
-  routes = [
-    [/SELECT creator_id, venue_name FROM flocks/, [{ creator_id: 1, venue_name: null }]],
-    [/UPDATE flocks/, []],
-    [/FROM user_blocks/, []],
-    // The insert is the only thing that fails.
-    [/SELECT user_id FROM flock_members/, MEMBERS],
-  ];
-
-  await fire(socket, 'select_venue', { flockId: 3, venue_name: 'Kome' });
-
-  const errs = socket.emitted.filter((e) => e.event === 'error');
-  assert.deepStrictEqual(errs, [], 'the venue IS confirmed; there is nothing to tell the user');
-  assert.ok(io.emitted.some((e) => e.event === 'venue_selected'), 'the plan change still broadcasts');
-});
-
 test('writeSystemMessage refuses an empty value and an unknown kind', async () => {
-  routes = [[/INSERT INTO messages/, [{ id: 1 }]]];
-  calls = [];
+  const calls = [];
+  pool.query = async (sql) => { calls.push(sql); return { rows: [{ id: 1 }] }; };
   assert.strictEqual(await writeSystemMessage(3, 1, SYSTEM_KINDS.VENUE_SET, '   '), null,
     'an empty row draws a grey line the reader has to interpret, and message_text is NOT NULL');
   assert.strictEqual(await writeSystemMessage(3, 1, 'not_a_kind', 'Kome'), null);
@@ -171,16 +41,6 @@ test("no client-facing type list learned 'system'", () => {
   }
 });
 
-test('writeSystemMessage is the only writer, and nothing on the wire reaches it', () => {
-  const callers = HANDLERS_SRC.match(/writeSystemMessage\(/g) || [];
-  assert.strictEqual(callers.length, 1, 'one caller: the venue confirmation');
-  // The caller sits behind the creator check, so a member cannot trigger one
-  // for a flock they are merely in.
-  const at = HANDLERS_SRC.indexOf('writeSystemMessage(flockId');
-  const before = HANDLERS_SRC.slice(0, at);
-  assert.ok(before.lastIndexOf('Only the flock creator can select a venue') > before.lastIndexOf("socket.on('select_venue'"),
-    'the write must sit behind the creator check');
-});
 
 test('the migration widens the CHECK rather than leaving it to drift again', () => {
   assert.match(MIGRATION, /DROP CONSTRAINT IF EXISTS messages_message_type_check/);

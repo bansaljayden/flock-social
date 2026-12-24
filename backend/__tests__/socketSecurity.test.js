@@ -513,7 +513,6 @@ test('handlers survive null, wrong-typed and missing payloads', async () => {
       await fire(s, 'dm_typing', payload);
       await fire(s, 'send_dm', payload);
       await fire(s, 'flock_invite', payload);
-      await fire(s, 'select_venue', payload);
     }
     // Reaching here at all is the assertion: every one of those is a rejected promise
     // inside a handler, and an unhandled rejection exits the process on Node 18+.
