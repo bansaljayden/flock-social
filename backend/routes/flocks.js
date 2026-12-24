@@ -1,8 +1,6 @@
 const express = require('express');
-// These readers only publish a settled ceiling, so they ask the crowd the budget settled over
-// (routes/budget.js settledSharersOf and settledCrowdHolds): member rows that shared an amount,
-// present or not, never a guest's. Withholding the number when a sharer leaves would tell the room
-// that person had shared one.
+// The crowd the budget settled over: withholding the number when a sharer leaves would say that
+// person had shared one.
 const { settledSharersOf, settledCrowdHolds } = require('./budget');
 const { body, param, validationResult } = require('express-validator');
 const { rejectInvalid } = require('../validators/shape');
@@ -12,18 +10,15 @@ const { authenticate, requireVerified, UNVERIFIED_MESSAGE } = require('../middle
 const { stripHtml } = require('../utils/sanitize');
 const { rejectIfProfane, rejectIfProfaneVenue } = require('../utils/moderation');
 const { safeVenuePhotoUrl } = require('../utils/venuePayload');
-// The helper is unchanged and keeps every other caller it has.
 const { getInvisibleUserIds, ROSTER_BLOCK_SQL, ROSTER_BLOCK_REFUSAL } = require('../utils/blocks');
-// An account can choose to take plan invites from its friends only; one that never chose
-// takes them from anyone, whatever its age (MINOR_SAFER_DEFAULTS is off).
+// An account can choose to take plan invites from friends only.
 const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
 const OPEN_TO_INVITER_SQL = acceptsInvitesFromSql('users', '$2');
 const {
   GUEST_RSVP_SELECT, toGuestEntry, combineRsvpCounts, carryGuestVote, lockVoteSlot, RETIRE_ON_INVITE_ACCEPT_SQL,
   goingCount,
 } = require('../utils/guestRsvp');
-// The member-facing venue tally's own fan-out, for the vote an accepted invite
-// carries across from a retired guest row (POST /:id/join).
+// For the vote an accepted invite carries over from a guest row (POST /:id/join).
 const { broadcastGuestVote } = require('./venues');
 const { reconfirmState, RECONFIRM_MEMBER_WRITE_SQL } = require('../utils/reconfirm');
 const { createUserBudget } = require('../utils/probeBudget');
@@ -35,17 +30,14 @@ const { PRESERVE_REPORTED_PLAN_CONTENT_SQL, reportedPlanContentInsert } = requir
 const {
   emitToFlockExcludingBlocked,
   emitToFlockMembers,
-  // The end of a live location share, for a member leaving and for a plan
-  // being deleted. See the leave route and the two delete paths below.
+  // For a member leaving and for a deleted plan.
   announceFlockShareEnded,
   announceFlockSharesEnded,
   markShareEnded,
-  // Who a departure or a deletion is announced to, read under the plan's row
-  // lock before the write and announced from after the COMMIT.
+  // Read under the plan's lock before the write, announced after the commit.
   readFlockAudience,
 } = require('../sockets/handlers');
-// The ceiling served here is a cached column, only as banded as whatever last wrote it, so it goes
-// through budget.js's settledCeiling on the way out. Banding a banded value changes nothing.
+// The cached column is only as banded as whatever wrote it, so it is banded again on the way out.
 const { settledCeiling } = require('./budget');
 
 // The base an invite link is minted on.
@@ -69,9 +61,8 @@ async function askAboutPlace(placeId) {
   };
 }
 
-// Where a place is, its address, rating and photo, for a plan given only its name and id: a vote
-// holds no more than that. Null when Google is slow or the caller's lookups are spent; `onLate`
-// is handed the answer still on its way, so the plan gets it all the same.
+// For a plan given only a name and id. Null when Google is slow or the lookups are spent; `onLate`
+// gets the answer still on its way.
 const PLACE_WAIT_MS = 2000;
 async function placeFacts(userId, placeId, onLate) {
   if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) return null;
@@ -98,9 +89,8 @@ function savePlaceFacts(flockId, placeId, facts) {
   ).catch((err) => console.error('Place details not saved:', err.message));
 }
 
-// The plan's row once its place is filled in. Read again whatever came of the lookup: a later pick
-// may have been saved during the wait, and that one is what everybody is told. The pick itself is
-// already saved, so nothing that goes wrong here is the request's failure.
+// Read again whatever the lookup did: a later pick may have been saved meanwhile. A failure here is
+// not the request's.
 async function withPlaceFacts(userId, flock) {
   if (!flock.venue_id || (flock.venue_latitude != null && flock.venue_longitude != null)) return flock;
   const save = (facts) => savePlaceFacts(flock.id, flock.venue_id, facts);
@@ -122,8 +112,7 @@ function closeRsvpWindow(key) {
 }
 
 function openRsvpWindow(key, seed) {
-  // Each entry is a live timer, and an unbounded map here would be an unbounded number of
-  // them; the oldest windows are the ones closest to firing anyway.
+  // Each entry is a live timer. The oldest are closest to firing anyway.
   while (rsvpWindows.size >= RSVP_WINDOWS_MAX) {
     const oldest = rsvpWindows.keys().next().value;
     if (oldest === undefined) break;
@@ -140,8 +129,7 @@ async function flushRsvpWindow(key) {
   const win = closeRsvpWindow(String(key));
   if (!win) return;
   if (win.count === 0) return; // nobody joined during the window, so nothing to say
-  // Re-armed rather than left closed, so a steady stream of joins stays at one
-  // notification a minute instead of alternating batched and immediate.
+  // Re-armed, so a steady stream of joins stays at one notification a minute.
   openRsvpWindow(String(key), { io: win.io, hostId: win.hostId, flockName: win.flockName });
   // Who this push names, and why the id has to travel with the name.
   const data = { type: 'flock_rsvp', flockId: String(key) };
@@ -157,9 +145,8 @@ async function flushRsvpWindow(key) {
   }
 }
 
-// Accepting an invite (POST /api/flocks/:id/join) and joining through a shared link (POST
-// /api/guest/:token/join) both call this and share one window per plan, so a group arriving
-// together is one notification.
+// Accepting an invite and joining by link share one window per plan, so a group arriving together
+// is one notification.
 function claimRsvpPush({ io, flockId, hostId, flockName, joinerName, joinerId }) {
   const key = String(flockId);
   const open = rsvpWindows.get(key);
@@ -175,16 +162,10 @@ function claimRsvpPush({ io, flockId, hostId, flockName, joinerName, joinerId })
   return true;
 }
 
-// SERIAL primary/foreign keys are INT4 (migrations 000/001). express-validator
-// `isInt()` with no bound accepts "9999999999", which then reaches the query and
-// comes back a 500 ("integer out of range") instead of a clean 400 — the same
-// class routesReliability.test.js pins for admin.js/venueDashboard.js, and the
-// reason friends.js bounds user ids with MAX_USER_ID. Every :id/:flockId param
-// below is bounded to this ceiling so a too-large id is a 400 before any query.
+// Ids are INT4: an unbounded isInt() turns a long number into a 500.
 const INT4_MAX = 2147483647;
 
-// Nothing bounded it but the general 300/15min limiter, so one account could ring ~28,000
-// strangers' phones a day — and read the directory while doing it.
+// Otherwise one account could ring thousands of strangers' phones a day.
 const inviteBudget = createUserBudget({ name: 'flock-invite', hourly: 25, daily: 60 });
 
 // Reliability accrues at the speed of the calendar (game-rule abuse round)
@@ -196,34 +177,25 @@ const MAX_FLOCK_MEMBERSHIPS = 50;
 // A flock's ROWS are bounded separately, and by a different number.
 const MAX_FLOCK_ROWS = 200;
 
-// A person's own flocks grow slowly, but this list also holds invites, rows somebody else created,
-// and each row carries about five correlated subqueries. Newest first, so a flood of invites sorts
-// to the top.
+// Newest first, because the list also holds invites, and somebody could flood them.
 const FLOCK_LIST_LIMIT = 300;
 
-// Neither route bounded venue_name at all, so a 256-character venue name came
-// back as a 500 (Postgres 22001) rather than a 400. venue_address is TEXT and
-// so has no column ceiling of its own — 512 is not the column, it is the number
-// the OTHER writer of these two columns already uses: sockets/handlers.js
-// `select_venue` clamps venue_name to 255 and venue_address to 512 before the
-// same UPDATE. Two writers, one pair of ceilings. (It clamps where these routes
-// refuse, which is right for a transport with no response to refuse into.)
+// The columns' widths. venue_address is TEXT, so 512 is the only ceiling it has.
 const NAME_MAX = 255;
 const VENUE_NAME_MAX = 255;
 const VENUE_ADDRESS_MAX = 512;
 const BUDGET_CONTEXT_MAX = 100;
 
-// Arrays and objects are refused before any query. validator.js checks a one-element array as if
-// it were its value, so one would skip stripHtml and reach Postgres as a 500.
+// validator.js reads a one-element array as its value, so one would skip stripHtml and 500 in
+// Postgres.
 const isScalar = (v) => v === undefined || v === null || typeof v !== 'object';
 const scalarOnly = (chain, label) => chain.custom(isScalar).withMessage(`Invalid ${label}`);
 
 // `shape → trim → strip markup → trim again`, as a reusable chain fragment.
 const freeText = (chain, label) => scalarOnly(chain, label).trim().customSanitizer(stripHtml).trim();
 
-// event_time is a naive TIMESTAMP holding UTC wall time, so the value is parsed here and not only
-// checked for its shape: an impossible date or a week or ordinal form would be a 500 from Postgres,
-// and an offset would be dropped without a word. routes/calendar.js does the same for event_date.
+// The column is a naive UTC timestamp, so an impossible date would be a 500 and an offset silently
+// dropped.
 const EVENT_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i;
 function toEventInstant(value) {
   if (typeof value !== 'string') return null;
@@ -245,20 +217,15 @@ const eventTimeField = (chain) => scalarOnly(chain, 'event time')
   .custom((v) => toEventInstant(v) !== null).withMessage('Invalid event time')
   .customSanitizer(toEventInstant);
 
-// When a new link stops working, computed in SQL from the plan `f`'s own event_time so the
-// deadline follows the plan rather than the moment somebody pressed share.
+// From the plan's own time, not from when somebody pressed share.
 const LINK_EXPIRES_AT_SQL = `GREATEST(
                   NOW() + INTERVAL '14 days',
                   COALESCE(f.event_time AT TIME ZONE 'UTC', NOW()) + INTERVAL '7 days'
                 )`;
 
-// WHY BOTH. The deny list matches `POST /api/flocks/:id/join`. Rename that
-// route to `/accept`, mount this router under a second prefix, or add a new way
-// to become a member, and the pattern quietly stops matching while the routes
-// keep working — the gate would fail silently and open. `requireVerified` on
-// the route itself travels with the route.
+// The deny list in middleware/auth.js matches paths, so a renamed route would fail open.
+// requireVerified travels with the route.
 
-// All flock routes require authentication
 router.use(authenticate);
 
 async function hasMembershipRow(flockId, userId) {
@@ -269,12 +236,8 @@ async function hasMembershipRow(flockId, userId) {
   return r.rows.length > 0;
 }
 
-// GET /api/flocks - Get all flocks the user belongs to
-
-// Nor does a quarantined bill (migration 089, routes/billing.js): it can no longer be settled,
-// so counting it would make the plan undeletable. A share a banned account holds does count
-// here, unlike in memberBoundToBill below, because deleting the plan would erase a record of
-// money owed.
+// A quarantined bill (migration 089) can never be settled, so it does not count. A banned account's
+// share does: deleting the plan would erase money owed.
 async function outstandingBillFor(flockId, db = pool) {
   const { rows } = await db.query(
     `SELECT EXISTS (
@@ -294,11 +257,8 @@ async function outstandingBillFor(flockId, db = pool) {
 const OUTSTANDING_BILL_MESSAGE =
   'Someone still owes money on this plan. Settle the bill first, then you can delete it.';
 
-// Answers null when the member is free to go, or the refusal to send. Runs on the leave
-// transaction's client, under the flock row lock POST /api/billing/:flockId/create also takes, so
-// no bill can be written against this member before the DELETE below.
-// A quarantined bill binds nobody, because it can no longer be settled. Nor does a banned account's
-// unsettled share hold the payer: that account can never sign in to settle it.
+// Null when free to go, or the refusal to send. Runs under the lock bill creation takes. A
+// quarantined bill, or a share only a banned account holds, binds nobody.
 const SHARE_HOLDER_CAN_SETTLE =
   'NOT EXISTS (SELECT 1 FROM users bu WHERE bu.id = bss.user_id AND bu.is_banned IS TRUE)';
 
@@ -340,17 +300,13 @@ const OWN_SHARE_UNSETTLED_MESSAGE =
 const OWED_TO_YOU_MESSAGE =
   'People still owe you on this plan\'s bill. Settle it first, then you can leave.';
 
-// The members a bill would be split across. POST /api/billing/:flockId/create leaves out banned
-// accounts, which stay accepted but can never sign in to settle; member_count still counts them, so
-// a preview divides by this instead. Same predicate as /create's roster (budgetBillIntegrity checks
-// the two agree). Somebody you have blocked is still billed. `flockIdCol` is a column this file
-// names, never a request value.
+// Who a bill would be split across: as POST /api/billing/:flockId/create, banned accounts are left
+// out though member_count counts them. `flockIdCol` is never a request value.
 const billableCountOf = (flockIdCol) => `(SELECT COUNT(*) FROM flock_members bfm
                    JOIN users bu ON bu.id = bfm.user_id AND bu.is_banned IS NOT TRUE
                   WHERE bfm.flock_id = ${flockIdCol} AND bfm.status = 'accepted')::int`;
 
-// A named statement is parsed once per pooled connection, and after five runs Postgres
-// settles on a generic plan.
+// Named, so it is parsed once per connection.
 let listStatementUsable = true;
 async function queryFlockList(text, values) {
   if (!listStatementUsable) return pool.query(text, values);
@@ -515,10 +471,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/flocks - Create a new flock
 router.post('/',
-  // Creating a flock makes you its first accepted member — the exact asset the
-  // unverified-account gate exists to withhold.
+  // Creating a flock makes you an accepted member, which is what an unverified account may not
+  // become.
   requireVerified,
   [
     // Two sentences for two mistakes.
@@ -530,14 +485,12 @@ router.post('/',
     scalarOnly(body('venue_id').optional({ checkFalsy: true }), 'venue id').trim().custom(isPlaceIdShaped).withMessage('Invalid venue id'),
     scalarOnly(body('venue_latitude').optional(), 'latitude').isFloat(),
     scalarOnly(body('venue_longitude').optional(), 'longitude').isFloat(),
-    // 0 to 5, the scale every rating here comes from. flocks.venue_rating is
-    // NUMERIC(2,1), so 10 or more overflowed it and answered 500, not 400.
+    // The column is NUMERIC(2,1), so 10 or more would be a 500.
     scalarOnly(body('venue_rating').optional(), 'rating').isFloat({ min: 0, max: 5 }),
     scalarOnly(body('venue_photo_url').optional(), 'photo url').trim(),
     eventTimeField(body('event_time').optional()),
     body('invited_user_ids').optional().isArray({ max: 25 }).withMessage('invited_user_ids must be an array'),
-    // toBoolean(true): isBoolean accepts the STRING "false", and the insert
-    // below reads `!!budget_enabled`, which made "false" a budget that was on.
+    // isBoolean accepts the string "false", and `!!` would read that as true.
     scalarOnly(body('budget_enabled').optional(), 'budget flag').isBoolean().toBoolean(true),
     freeText(body('budget_context').optional(), 'budget note').isLength({ max: BUDGET_CONTEXT_MAX }).withMessage('Budget note is too long'),
     scalarOnly(body('ghost_mode_enabled').optional(), 'ghost mode flag').isBoolean().toBoolean(true),
@@ -575,7 +528,6 @@ router.post('/',
       try {
         await client.query('BEGIN');
 
-        // Create the flock
         const flockResult = await client.query(
           `INSERT INTO flocks (name, creator_id, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, budget_enabled, budget_context, ghost_mode_enabled)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -586,13 +538,11 @@ router.post('/',
         const flock = flockResult.rows[0];
         console.log('[Flock Create] Flock created with id:', flock.id);
 
-        // Add the creator as an accepted member
         await client.query(
           `INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')`,
           [flock.id, req.user.id]
         );
 
-        // Invite additional users if provided (parameterized, status = 'invited').
         const invitedUids = [];
         const seenInvitees = new Set();
         if (invited_user_ids && invited_user_ids.length > 0) {
@@ -600,7 +550,6 @@ router.post('/',
           const candidates = [];
           for (const userId of invited_user_ids) {
             const uid = parseInt(userId, 10);
-            // for free, and cost the caller their flock either way.
             if (!Number.isInteger(uid) || uid < 1 || uid > 2147483647 || uid === req.user.id) continue;
             if (seenInvitees.has(uid)) continue;
             seenInvitees.add(uid);
@@ -649,8 +598,7 @@ router.post('/',
         console.log('[Flock Create] Success - flock id:', flock.id);
         if (lateFacts) lateFacts.then((late) => savePlaceFacts(flock.id, venue_id, late));
 
-        // Notify invited users via socket (only the ones actually inserted —
-        // blocked pairs were skipped above)
+        // Only the ones actually inserted.
         if (invitedUids.length > 0) {
           const io = req.app.get('io');
           if (io) {
@@ -671,8 +619,7 @@ router.post('/',
         }
 
         res.status(201).json({ flock, invited_user_ids: invitedUids });
-        // Carried out of the transaction block so the push below runs after the
-        // connection is released and outside the ROLLBACK handler. See there.
+        // So the push runs after the connection is released.
         pushTargets = invitedUids.map((uid) => ({ user_id: uid }));
         pushFlock = { id: flock.id, name: flock.name };
       } catch (err) {
@@ -695,17 +642,13 @@ router.post('/',
     } catch (err) {
       console.error('[Flock Create] Error:', err.message);
       console.error('[Flock Create] Detail:', err.detail || 'none');
-      // headersSent: the invite push above runs post-response, so a failure
-      // there must not attempt a second write to a finished response.
+      // The push runs after the response, so a failure there must not answer twice.
       if (!res.headersSent) res.status(500).json({ error: 'Failed to create flock' });
     }
   }
 );
 
-// GET /api/flocks/history: the finished flocks (completed or cancelled) the caller was an accepted
-// member of, newest event first, at most 50. Each is { id, name, status, event_time, venue_name,
-// venue_address, venue_place_id, members: [{ id, name, profile_image_url }] }; venue_place_id is
-// flocks.venue_id.
+// Completed or cancelled plans the caller was accepted in, newest first, at most 50.
 router.get('/history', async (req, res) => {
   try {
     const result = await pool.query(
@@ -745,14 +688,12 @@ router.get('/history', async (req, res) => {
   }
 });
 
-// GET /api/flocks/:id - Get a specific flock with members
 router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res) => {
   try {
     if (rejectInvalid(req, res, 'Invalid flock ID')) return;
 
     const flockId = req.params.id;
 
-    // Verify user is a member
     const membership = await pool.query(
       prepared('flock-membership-status', 'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2'),
       [flockId, req.user.id]
@@ -817,8 +758,7 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
       });
     }
 
-    // None of these five reads another's result, so they go out together: this is the most opened
-    // signed-in screen in the app.
+    // Together: none reads another's result.
     const [membersResult, guestsResult, votesResult, guestVotesResult, invisibleIds] = await Promise.all([
       pool.query(prepared('flock-detail-roster',
         `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url, u.reliability_score, fm.status, fm.attendance, fm.joined_at, fm.reconfirmed_at,
@@ -830,9 +770,8 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
         [flockId]
       ),
       pool.query(prepared('flock-guest-rsvps', GUEST_RSVP_SELECT), [flockId]),
-      // The two venue-vote tallies, scored at `uniqueVoters` below. Counted by the rule
-      // routes/venues.js collectVoteRows uses: an accepted member who is not banned, and a guest
-      // who is a visible 'in'.
+      // Counted as routes/venues.js collectVoteRows does: accepted members not banned, and guests
+      // who are a visible 'in'.
       pool.query(prepared('flock-member-voters',
         `SELECT COUNT(DISTINCT vv.user_id) AS voters
          FROM venue_votes vv
@@ -855,8 +794,6 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
 
     // ── Momentum Meter calculation ──
     const flock = flockResult.rows[0];
-    // Same gates as the list route: the SQL withheld this below three non-skips and
-    // before the lock, and this re-applies the lock gate and bands whatever survived.
     flock.budget_ceiling = settledCeiling(flock.budget_locked, flock.budget_ceiling);
     const members = membersResult.rows;
     // Counts come from the FULL roster on purpose (see visibleMembers below).
@@ -877,29 +814,22 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
     const hasVenue = flock.venue_name && flock.venue_name !== 'TBD';
     if (hasVenue) score += 20;
 
-    // Venue votes cast (0-10 pts), from the two tallies read in the batch
-    // above. Guests vote too (routes/guest.js), and the denominator below now
-    // includes them, so counting only member voters would have made every
-    // guest RSVP push this score DOWN. Hidden guests are excluded in the guest
-    // tally exactly as they are in routes/venues.js and routes/guest.js.
+    // Guests are in the denominator, so their votes have to count too.
     const uniqueVoters =
       parseInt(votesResult.rows[0].voters || 0) + parseInt(guestVotesResult.rows[0].voters || 0);
     if (accepted > 0) {
       score += Math.min(10, Math.round((uniqueVoters / accepted) * 10));
     }
 
-    // Event time set (10 pts)
     if (flock.event_time) score += 10;
 
-    // Budget progress (0-20 pts, only if budget enabled)
     if (flock.budget_enabled) {
       const budgetResult = await pool.query(
         'SELECT COUNT(*) AS submissions FROM budget_submissions WHERE flock_id = $1',
         [flockId]
       );
       const submissions = parseInt(budgetResult.rows[0].submissions || 0);
-      // A guest can answer the budget now (migration 071), so this numerator can include
-      // guest rows while the denominator stays members.
+      // The numerator can include guests (migration 071) while the denominator stays members.
       if (counts.memberAccepted > 0) {
         score += Math.min(10, Math.round((submissions / counts.memberAccepted) * 10));
       }
@@ -909,13 +839,10 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
       score += 20;
     }
 
-    // Flock confirmed (10 pts)
     if (flock.status === 'confirmed' || flock.status === 'locked') score += 10;
 
-    // Cap at 100
     score = Math.min(100, score);
 
-    // Map score to stage
     let stage;
     if (flock.status === 'completed') stage = 'complete';
     else if (score >= 85) stage = 'lets_go';
@@ -933,14 +860,12 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
       guestCount: counts.guestCount,
     };
 
-    // Counts on the flock object itself, for the header/list surfaces that read
-    // the flock row rather than the roster.
+    // For the surfaces that read the flock row rather than the roster.
     flock.member_count = counts.memberAccepted;
     flock.guest_count = counts.guestsGoing;
     flock.going_count = counts.accepted;
 
-    // A head count is not identity; the name and the face are, and those are what stop
-    // being served.
+    // The count stays; the name and face are what stop being served.
     const invisible = new Set(invisibleIds);
     const visibleMembers = members.filter((m) => !invisible.has(m.id));
 
@@ -964,7 +889,6 @@ router.get('/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res
   }
 });
 
-// PUT /api/flocks/:id - Update a flock (creator only)
 router.put('/:id',
   [
     // Every check here names its message.
@@ -978,13 +902,11 @@ router.put('/:id',
     scalarOnly(body('venue_id').optional({ checkFalsy: true }), 'venue id').trim().custom(isPlaceIdShaped).withMessage('Invalid venue id'),
     scalarOnly(body('venue_latitude').optional(), 'latitude').isFloat().withMessage('Invalid latitude'),
     scalarOnly(body('venue_longitude').optional(), 'longitude').isFloat().withMessage('Invalid longitude'),
-    // 0 to 5, the scale every rating here comes from. flocks.venue_rating is
-    // NUMERIC(2,1), so 10 or more overflowed it and answered 500, not 400.
+    // The column is NUMERIC(2,1), so 10 or more would be a 500.
     scalarOnly(body('venue_rating').optional(), 'rating').isFloat({ min: 0, max: 5 }).withMessage('Rating must be between 0 and 5'),
     scalarOnly(body('venue_photo_url').optional(), 'photo url').trim(),
     eventTimeField(body('event_time').optional()),
-    // isIn() coerces too — `{"status": ["planning"]}` passed it and then went
-    // into the column as an array. scalarOnly settles that before isIn looks.
+    // isIn() accepts ["planning"], which would reach the column as an array.
     scalarOnly(body('status').optional(), 'status').isIn(['planning', 'confirmed', 'completed', 'cancelled'])
       .withMessage('Status must be planning, confirmed, completed, or cancelled'),
   ],
@@ -994,14 +916,12 @@ router.put('/:id',
 
       const flockId = req.params.id;
 
-      // Verify ownership
       const flock = await pool.query('SELECT creator_id FROM flocks WHERE id = $1', [flockId]);
       if (flock.rows.length === 0) {
         return res.status(404).json({ error: 'Flock not found' });
       }
       if (flock.rows[0].creator_id !== req.user.id) {
-        // 403 here would confirm the flock is real to a total outsider walking
-        // the id space (see hasMembershipRow). Members already know it exists.
+        // 404, because a 403 would tell an outsider the plan exists.
         if (!(await hasMembershipRow(flockId, req.user.id))) {
           return res.status(404).json({ error: 'Flock not found' });
         }
@@ -1019,15 +939,12 @@ router.put('/:id',
         }
       }
 
-      // Same UGC screen as creation — editing must not be a bypass.
       if (name && rejectIfProfane(res, name)) return;
       if (venue_name && rejectIfProfaneVenue(res, venue_name, venue_id)) return;
       if (venue_address && rejectIfProfaneVenue(res, venue_address, venue_id)) return;
-      // Photo-proxy-only, same as creation.
       const safePhotoUrl = safeVenuePhotoUrl(venue_photo_url);
 
-      // created_at is the one timestamp on this row that nobody can move, so event_time
-      // is floored to it.
+      // created_at is the one time here nobody can move, so event_time is held to it.
       if (event_time !== undefined && event_time !== null) {
         const current = await pool.query('SELECT created_at, status FROM flocks WHERE id = $1', [flockId]);
         if (current.rows.length === 0) {
@@ -1043,17 +960,12 @@ router.put('/:id',
         }
       }
 
-      // A moved plan is a new question. "Still in for 9?" answered yes is not
-      // an answer to "still in for 11?", so a time change closes any night-of
-      // window that had opened and clears every answer in it; the sweep opens
-      // a fresh one at the new lead (services/reconfirmSweep.js). Only when a
-      // window existed, so a plan that never had one costs nothing here.
+      // "Still in for 9?" is no answer for 11, so a time change clears the night-of answers. The
+      // sweep asks again (services/reconfirmSweep.js).
       const leftConfirmed = status !== undefined && status !== null && status !== 'confirmed' && status !== 'completed';
       const mayCloseWindow = (event_time !== undefined && event_time !== null) || leftConfirmed;
-      // A new venue is one block. When the body names a different venue, every venue column comes
-      // from the body and what it leaves out is cleared, so a plan never keeps the last venue's
-      // pin, photo, rating or place id under the new name. For the venue the plan is already at,
-      // an empty address is one the sender did not have, and the plan keeps its own.
+      // A different venue replaces every venue column, so the last one's pin or photo never stays
+      // under the new name. For the same venue, an empty address keeps the stored one.
       const runFlockUpdate = (db) => db.query(
         `UPDATE flocks
          SET name = COALESCE($1, name),
@@ -1093,8 +1005,7 @@ router.put('/:id',
             await client.query('UPDATE guest_rsvps SET reconfirmed_at = NULL WHERE flock_id = $1', [flockId]);
             reconfirmReset = true;
           }
-          // The same expression, against the time this transaction just wrote, and only
-          // ever later: moving a plan earlier shortens nothing.
+          // Only ever later: moving a plan earlier shortens nothing.
           if (result.rowCount > 0 && event_time !== undefined && event_time !== null) {
             await client.query(
               `UPDATE flock_invite_links il
@@ -1119,8 +1030,7 @@ router.put('/:id',
         result = await runFlockUpdate(pool);
       }
 
-      // The reopen check above is a separate statement too, so a plan that closed between
-      // it and this write would have been reopened by a request carrying a status.
+      // The write checks this too, or a plan closed in between would be reopened.
       if (result.rowCount === 0) {
         const now = await pool.query('SELECT status FROM flocks WHERE id = $1', [flockId]);
         if (now.rows.length === 0) {
@@ -1131,7 +1041,6 @@ router.put('/:id',
       // After the write, so a slow lookup cannot save this pick over a later one.
       if (venue_name) result.rows[0] = await withPlaceFacts(req.user.id, result.rows[0]);
 
-      // Notify flock members of the update
       const io = req.app.get('io');
       const updated = result.rows[0];
 
@@ -1184,8 +1093,7 @@ router.put('/:id',
             [flockId]
           );
           const ff = updated;
-          // Minutes from creation to the host CLOSING the plan, after the night, whatever
-          // the column's name says.
+          // To the host closing the plan after the night, whatever the column's name says.
           const minutesElapsed = Math.round((Date.now() - new Date(ff.created_at).getTime()) / 60000);
 
           let stallPoint = 'completed';
@@ -1223,8 +1131,7 @@ router.put('/:id',
 
       const flockResponse = { ...result.rows[0] };
       if (flockResponse.budget_ceiling != null) {
-        // The lock gate first, and it costs no query: an unlocked flock has no
-        // published number, so there is nothing to threshold or band.
+        // An unlocked flock has no published number, so this costs no query.
         flockResponse.budget_ceiling = settledCeiling(flockResponse.budget_locked, flockResponse.budget_ceiling);
         // Settled, so the crowd it settled over decides, as on every reader.
         if (flockResponse.budget_ceiling != null
@@ -1234,8 +1141,7 @@ router.put('/:id',
       }
       res.json({ flock: flockResponse });
 
-      // After the response: the update is already committed and nothing in the answer waits on a
-      // notification.
+      // After the response: the update is committed.
       const newlyConfirmed = status === 'confirmed' && wasStatus !== 'confirmed';
       if (newlyConfirmed) {
         try {
@@ -1243,8 +1149,8 @@ router.put('/:id',
             "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
             [flockId, req.user.id]
           );
-          // No time in this push: event_time is a naive TIMESTAMP and this process runs in UTC, so
-          // it would print the wrong hour. The app shows the right one a tap away.
+          // No time here: event_time is naive and this process runs in UTC, so it would print the
+          // wrong hour.
           const where = [updated.name, updated.venue_name].filter(Boolean).join(' at ');
           const bodyText = where ? `${where} is on.` : 'Your plan is on.';
           // allSettled so one member's failed delivery does not abort the rest.
@@ -1260,8 +1166,6 @@ router.put('/:id',
         }
       }
 
-      // Until now this route pushed on exactly one transition: status becoming
-      // 'confirmed'.
       const cancelled = status === 'cancelled' && wasStatus !== 'cancelled';
       // A confirm that also carries the final time is ONE announcement, not two.
       const moved = status !== 'cancelled' && !newlyConfirmed
@@ -1301,14 +1205,12 @@ router.put('/:id',
       }
     } catch (err) {
       console.error('Update flock error:', err);
-      // headersSent: everything after res.json above runs post-response, so a
-      // failure there must not attempt a second write to a finished response.
+      // This runs after the response, so a failure must not answer twice.
       if (!res.headersSent) res.status(500).json({ error: 'Failed to update flock' });
     }
   }
 );
 
-// DELETE /api/flocks/:id - Delete a flock (creator only)
 router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1326,8 +1228,7 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
       return res.status(403).json({ error: 'Only the creator can delete this flock' });
     }
 
-    // The guard and the delete are one transaction, under the flock row lock
-    // POST /api/billing/:flockId/create holds for the whole of its own write.
+    // One transaction under the lock bill creation takes.
     const io = req.app.get('io');
     const client = await pool.connect();
     let cancelRecipients = [];
@@ -1342,8 +1243,7 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
       }
       const nameResult = await client.query('SELECT name FROM flocks WHERE id = $1', [flockId]);
       flockName = nameResult.rows[0]?.name;
-      // Read before it, because the DELETE cascades flock_members away and a fan-out or a
-      // push that goes looking for its recipients afterwards finds nobody.
+      // Read first: the DELETE cascades the members away.
       if (io) {
         audience = await readFlockAudience(flockId, req.user.id, { includeInvited: true, db: client });
       }
@@ -1377,8 +1277,6 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
     // This is the one notification that cannot wait for the next launch.
     if (cancelRecipients.length > 0) {
       try {
-        // flockName was read inside the transaction above, before the DELETE
-        // took the row with it.
         const cancelledName = flockName || 'A plan';
         await Promise.allSettled(
           cancelRecipients.map((userId) => pushIfOffline(io, userId,
@@ -1397,11 +1295,8 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
   }
 });
 
-// POST /api/flocks/:id/invite-link — create (or return) the flock's shareable
-// guest link. Any accepted member can share it; guests RSVP + vote from the
-// link with no account (routes/guest.js). One active link per flock; calling
-// with { regenerate: true } revokes the old one (kills a leaked link) and is
-// CREATOR-ONLY (see below).
+// Any accepted member can share it. One active link per flock; { regenerate: true } revokes the old
+// one and is for the creator only.
 router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1436,8 +1331,7 @@ router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max
       await pool.query('UPDATE flock_invite_links SET revoked = true WHERE flock_id = $1', [flockId]);
     }
 
-    // An expired row is dead here for the same reason it is dead in resolveLink —
-    // otherwise this route would keep handing back a token the join path already refuses.
+    // An expired one is dead to the join path too.
     const existing = await pool.query(
       'SELECT token FROM flock_invite_links WHERE flock_id = $1 AND revoked = false AND expires_at > NOW() LIMIT 1',
       [flockId]
@@ -1456,8 +1350,7 @@ router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max
         [token, flockId, req.user.id]
       );
       if (inserted.rowCount === 0) {
-        // The write carries the closed-plan rule itself, so a cancel landing between the
-        // status check above and this statement mints nothing.
+        // The write carries the closed-plan rule, so a cancel in between mints nothing.
         const now = await pool.query('SELECT id, name, status FROM flocks WHERE id = $1', [flockId]);
         if (now.rows.length === 0) return res.status(404).json({ error: 'Flock not found' });
         return res.status(409).json({
@@ -1476,13 +1369,8 @@ router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max
   }
 });
 
-// POST /api/flocks/:id/reconfirm — the night-of "still in?" tap, from the app.
-//
-// The window is opened by services/reconfirmSweep.js a few hours before a
-// confirmed plan's time and closes at that time; utils/reconfirm.js decides
-// both in SQL, and routes/guest.js answers the same window for a guest holding
-// the link. One tap, once. A second tap is answered with the current count
-// rather than refused, because the count is what the person came back for.
+// The window opens a few hours before the plan and closes at its time (utils/reconfirm.js). A
+// second tap answers with the current count.
 router.post('/:id/reconfirm', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -1506,8 +1394,7 @@ router.post('/:id/reconfirm', param('id').isInt({ min: 1, max: INT4_MAX }).withM
       });
     }
 
-    // The write re-checks the window in the same statement (utils/reconfirm.js) and
-    // changes only a row that has not answered this window.
+    // Re-checks the window in the same statement.
     const write = await pool.query(RECONFIRM_MEMBER_WRITE_SQL, [flockId, req.user.id]);
     const after = await reconfirmState(run, flockId);
     if ((write.rowCount || 0) === 0) {
@@ -1521,8 +1408,7 @@ router.post('/:id/reconfirm', param('id').isInt({ min: 1, max: INT4_MAX }).withM
     }
     res.json({ reconfirmed: true, count: after.count, total: after.total, deadline: after.deadline });
 
-    // After the response, like every fan-out in this file: the answer is
-    // committed and nothing in it depends on the room hearing.
+    // After the response: the answer is committed.
     try {
       const io = req.app.get('io');
       if (io) {
@@ -1561,14 +1447,12 @@ function carriedGuestTokens(body) {
   return out;
 }
 
-// POST /api/flocks/:id/join - Accept a flock invite
 router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
     const flockId = req.params.id;
 
-    // One lookup answers membership and existence, so an uninvited caller gets the same 404
-    // for a real id and a made-up one.
+    // The same 404 for a real id and a made-up one.
     const membership = await pool.query(
       'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
       [flockId, req.user.id]
@@ -1582,9 +1466,8 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });
     }
 
-    // Under the flock row lock, on one connection. POST /api/billing/:flockId/create holds the same
-    // lock while it reads the accepted roster, so a join cannot land between that read and its
-    // commit and be left off the bill.
+    // Under the lock bill creation takes, so a join cannot land after it reads the roster and be
+    // left off the bill.
     const guestTokens = carriedGuestTokens(req.body);
     let retiredGuestIds = [];
     let carriedVote = null;
@@ -1593,26 +1476,20 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
     let result;
     try {
       await joinClient.query('BEGIN');
-      // An accept that may carry a vote takes the vote routes' flockvote: lock BEFORE the
-      // plan's row, the order every vote writer uses.
+      // The vote lock before the plan's row, the order every vote writer uses.
       if (guestTokens.length > 0) {
         await lockVoteSlot((q, p) => joinClient.query(q, p), flockId, req.user.id);
       }
       await joinClient.query('SELECT id FROM flocks WHERE id = $1 FOR UPDATE', [flockId]);
-      // Read it again here: a cancel is an UPDATE on this row and has to wait for the
-      // lock, so what this read sees is what the accept commits against.
+      // Read again: a cancel waits for this lock, so this is what the accept commits against.
       const locked = await joinClient.query('SELECT status FROM flocks WHERE id = $1', [flockId]);
       const lockedStatus = locked.rows[0] && locked.rows[0].status;
       if (lockedStatus === 'completed' || lockedStatus === 'cancelled') {
         await joinClient.query('ROLLBACK');
         return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });
       }
-      // Under the plan's row lock, before the write. The link door asks it
-      // under the same lock, after the same status read (routes/guest.js
-      // POST /:token/join), so the roster read here is the roster the accept
-      // commits against: two people with a block between them joining at the
-      // same moment, through either door, cannot each read the other as not
-      // yet in.
+      // Under the lock, as in the link door, so two people with a block between them cannot both
+      // join at once.
       if (membership.rows[0].status !== 'accepted') {
         const blocked = await joinClient.query(ROSTER_BLOCK_SQL, [flockId, req.user.id]);
         if (blocked.rows.length > 0) {
@@ -1627,8 +1504,7 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
          RETURNING *`,
         [flockId, req.user.id]
       );
-      // HIDE, not delete, by the ledger's own rule (hidden rows keep their cap slot and
-      // every read filters them).
+      // Hidden, not deleted: a hidden row keeps its place under the cap.
       if (guestTokens.length > 0) {
         const hid = await joinClient.query(RETIRE_ON_INVITE_ACCEPT_SQL, [flockId, guestTokens, req.user.id]);
         retiredGuestIds = (hid.rows || []).map((r) => r.id);
@@ -1679,12 +1555,9 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
     }
 
     if (transitioned) {
-      // Notify flock members that someone joined
       const io = req.app.get('io');
       if (io) {
-        // To each member's own room and not `flock:{id}`, which a socket joins only while the
-        // flock's screen is open: the host waiting to hear who is coming is rarely on it.
-        // Block-aware, so the joiner's name and photo do not reach somebody who blocked them.
+        // To each person's own room, because the host is rarely on the flock's screen. Block-aware.
         ownAvatar(req.user.id).then(async (userImage) => {
           const going = await goingCount((q, p) => pool.query(q, p), flockId);
           return emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_invite_responded', {
@@ -1712,8 +1585,7 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
         const io = req.app.get('io');
         const flockData = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [flockId]);
         if (flockData.rows.length > 0 && flockData.rows[0].creator_id !== req.user.id) {
-          // First RSVP in the window goes out now and names the joiner; everyone behind
-          // it is folded into one digest a minute later.
+          // The first RSVP names the joiner; the rest go in one digest a minute later.
           const firstOfWindow = claimRsvpPush({
             io,
             flockId,
@@ -1740,11 +1612,9 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
   }
 });
 
-// The caller has already established that `inviter` is an accepted member of `flockId`
-// and that the flock exists; this function does everything after that.
+// The caller has checked that `inviter` is an accepted member and the flock exists.
 async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, refuseClosed = false }) {
-  // Bound the flock itself, not just the caller — on BOTH of its ceilings (see
-  // MAX_FLOCK_MEMBERSHIPS and MAX_FLOCK_ROWS).
+  // Both ceilings (MAX_FLOCK_MEMBERSHIPS and MAX_FLOCK_ROWS).
   const rosterSize = await pool.query(
     `SELECT (SELECT COUNT(*)::int FROM flock_members fm_all WHERE fm_all.flock_id = $1) AS total,
             COUNT(*)::int AS n FROM flock_members WHERE flock_id = $1 AND status IN ('invited', 'accepted')`,
@@ -1753,19 +1623,16 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
   let seatsLeft = MAX_FLOCK_MEMBERSHIPS - (rosterSize.rows[0]?.n || 0);
   let rowsLeft = MAX_FLOCK_ROWS - (rosterSize.rows[0]?.total || 0);
   if (seatsLeft <= 0) {
-    // Nothing was consulted and nothing is written; the caller turns an empty
-    // `invited` plus `full` into the same 400 the old early return sent.
+    // The caller turns this into a 400.
     return { invited: [], throttled: false, full: true };
   }
 
-  // Three reads for the whole list, not three per person: who is already in the plan, their names,
-  // and who has blocked whom.
+  // Three reads for the whole list, not three per person.
   const invited = [];
   let throttled = false; // ran out of personal allowance
   let full = false;      // ran out of seats, or of rows, in this flock
 
-  // Candidate pass — pure bookkeeping, no I/O, same filters as before.
-  // Duplicate ids in one call must not each buy a seat or a budget unit.
+  // A repeated id must not buy a second seat or budget unit.
   const seen = new Set();
   const candidates = [];
   for (const userId of userIds) {
@@ -1805,12 +1672,10 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
           AND ${OPEN_TO_INVITER_SQL}`,
       [pending, inviter.id]
     );
-    // `set`, not a truthiness test: a NULL display name is an EXISTING user,
-    // and the per-id version pushed that null through to the response.
+    // `set` rather than a truthiness test: a NULL name is still an existing user.
     for (const row of userRows.rows) names.set(Number(row.id), row.name);
 
-    // Same bidirectional rule as utils/blocks.js, asked once. Verbatim from
-    // POST / — do not respell it.
+    // The rule in utils/blocks.js, asked once.
     const blockRows = await pool.query(
       `SELECT blocker_id, blocked_id FROM user_blocks
        WHERE (blocker_id = $1 AND blocked_id = ANY($2::int[]))
@@ -1840,12 +1705,10 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
 
     if (!names.has(uid)) continue;
 
-    // Blocked pairs never invite each other
     if (blocked.has(uid)) continue;
 
     seatsLeft -= 1;
-    // A row is only spent when one is created. The re-invite branch writes
-    // into a row that is already counted in `total`.
+    // A re-invite writes into a row `total` already counts.
     if (status === undefined) rowsLeft -= 1;
 
     if (status === 'declined') {
@@ -1895,15 +1758,13 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
   if (refuseClosed && wroteNothing) {
     const now = await pool.query('SELECT id, name, status FROM flocks WHERE id = $1', [flockId]);
     const st = now.rows[0] && now.rows[0].status;
-    // A status that cannot be read is closed here because the write already treated it so
-    // (NOT IN is not true of NULL), and "closed" is the answer that seats nobody twice.
+    // The write treats an unreadable status as closed, so this does too.
     if (!now.rows[0]) return { invited, throttled: false, full: false, closed: true, gone: true };
     if (typeof st !== 'string' || st === 'completed' || st === 'cancelled') {
       return { invited, throttled: false, full: false, closed: true };
     }
   }
 
-  // Notify invited users via socket
   if (invited.length > 0 && io) {
     // Best effort: a miss leaves the fields null and the card says "still open".
     let eventTime = null;
@@ -1961,8 +1822,7 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
 const INVITE_PUSH_DEBOUNCE_MS = 30 * 1000;
 const lastInvitePush = new Map(); // recipient key -> ms timestamp
 
-// Entries older than two windows are dead by definition — nothing reads a timestamp past
-// DEBOUNCE_MS.
+// Nothing reads a timestamp past DEBOUNCE_MS.
 const INVITE_PUSH_MAX = 20000;
 function sweepInvitePushes(now) {
   for (const [k, ts] of lastInvitePush) {
@@ -1977,8 +1837,7 @@ async function pushInvitesToOffline({ io, inviter, flockId, flockName, invited }
   if (invited.length === 0) return;
   try {
     if (io) {
-      // The response has gone out and the announcement's read of the plan is a moment
-      // old.
+      // Read again: the announcement's copy is a moment old.
       const plan = await pool.query('SELECT id, name, status FROM flocks WHERE id = $1', [flockId]);
       const st = plan.rows[0] && plan.rows[0].status;
       if (!plan.rows[0] || st === 'completed' || st === 'cancelled') return;
@@ -2009,13 +1868,9 @@ async function pushInvitesToOffline({ io, inviter, flockId, flockName, invited }
   }
 }
 
-// POST /api/flocks/:id/invite - invite people to a plan that exists.
-// An `invited` row buys the invite card and a notification. Chat, votes, budget, bills, the roster
-// and the live rooms all need an accepted one, so an unverified account may be invited, like a
-// pending friend request.
+// An unverified account may be invited; everything else in the plan needs an accepted row.
 router.post('/:id/invite',
-  // Inviting is a state-changing action on a flock the caller is a member of,
-  // so it needs a verified actor for the same reason join and create do.
+  // Inviting needs a verified account, as joining and creating do.
   requireVerified,
   [
     param('id').isInt({ min: 1, max: INT4_MAX }),
@@ -2033,7 +1888,6 @@ router.post('/:id/invite',
       const flockId = parseInt(req.params.id);
       const { user_ids } = req.body;
 
-      // Verify the inviter is an accepted member
       const membership = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, req.user.id]
@@ -2053,8 +1907,6 @@ router.post('/:id/invite',
         });
       }
 
-      // Everything from the roster ceilings to the socket fan-out is the shared pipeline
-      // — see inviteUsersToFlock above.
       const { invited, throttled, full, closed, gone } = await inviteUsersToFlock({
         io: req.app.get('io'),
         inviter: req.user,
@@ -2074,8 +1926,7 @@ router.post('/:id/invite',
         });
       }
       if (closed) {
-        // No flock snapshot here: the one in hand predates the close and would say the
-        // plan is open.
+        // No flock snapshot: the one in hand would say the plan is open.
         return res.json({
           message: `Invited ${invited.length} user(s)`,
           invited,
@@ -2098,8 +1949,6 @@ router.post('/:id/invite',
         flock: flockResult.rows[0],
       });
 
-      // Offline pushes, after the response — shared with rerun for the same
-      // reason as the pipeline above (see pushInvitesToOffline).
       await pushInvitesToOffline({
         io: req.app.get('io'),
         inviter: req.user,
@@ -2127,8 +1976,7 @@ router.post('/:id/rerun',
       const sourceId = parseInt(req.params.id);
       const { event_time } = req.body;
 
-      // Same existence-oracle rule as every other route here: no membership row, no
-      // admission the flock exists.
+      // No membership row, no saying the flock exists.
       const membership = await pool.query(
         'SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2',
         [sourceId, req.user.id]
@@ -2153,8 +2001,7 @@ router.post('/:id/rerun',
         return res.status(400).json({ error: 'Only a completed or cancelled flock can be run again' });
       }
 
-      // Same transaction shape as POST /: the flock and its creator row land
-      // together or not at all.
+      // The flock and its creator's row land together or not at all.
       const client = await pool.connect();
       let flock;
       try {
@@ -2172,8 +2019,7 @@ router.post('/:id/rerun',
         );
         await client.query('COMMIT');
       } catch (txErr) {
-        // Guarded for the same reason as POST /: a throwing ROLLBACK must not
-        // swallow the error that caused it.
+        // A failed ROLLBACK must not hide the error that caused it.
         await client.query('ROLLBACK').catch(() => {});
         throw txErr;
       } finally {
@@ -2204,8 +2050,7 @@ router.post('/:id/rerun',
         return res.status(201).json({ flock, invited_user_ids: [], invitesFailed: true });
       }
 
-      // A plan that closed in the second between its creation and these invites (a sweep,
-      // an admin) is said so, and nobody is pushed onto it.
+      // Closed between its creation and these invites: say so, and push nobody.
       if (outcome.gone) {
         return res.status(404).json({ error: 'Flock not found' });
       }
@@ -2231,7 +2076,6 @@ router.post('/:id/rerun',
   }
 );
 
-// POST /api/flocks/:id/decline - Decline a flock invite
 router.post('/:id/decline', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
@@ -2249,7 +2093,6 @@ router.post('/:id/decline', param('id').isInt({ min: 1, max: INT4_MAX }).withMes
       return res.status(404).json({ error: 'No pending invite for this flock' });
     }
 
-    // Notify flock members
     const io = req.app.get('io');
     if (io) {
       // Per-member fan-out for the same reason as the accept path above.
@@ -2275,14 +2118,11 @@ const LAST_LEAVE_PRESERVE_SQL = reportedPlanContentInsert(
                     WHERE lo.flock_id = $1 AND lo.status = 'accepted' AND lo.user_id <> $2)`
 );
 
-// POST /api/flocks/:id/leave - Leave a flock
 router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
     const flockId = req.params.id;
 
-    // `status` joined this SELECT for the completed-flock refusal below. It is
-    // the same row the route already read, so it costs no extra round trip.
     const flock = await pool.query('SELECT id, name, creator_id, status FROM flocks WHERE id = $1', [flockId]);
     if (flock.rows.length === 0) {
       return res.status(404).json({ error: 'Flock not found' });
@@ -2302,15 +2142,10 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       if (mem.rows.length === 0) {
         return res.status(404).json({ error: 'Flock not found' });
       }
-      // Anyone holding an invite could fire that at a flock repeatedly and make the
-      // roster appear to drain.
+      // Somebody holding only an invite could repeat this and make the roster appear to drain.
       wasAccepted = mem.rows[0].status === 'accepted';
 
-      // Closing that needs a membership row that survives departure, and
-      // flock_members.status is CHECK-constrained to invited/accepted/declined
-      // (migration 000), so it needs a migration and a decision about what a
-      // departure after the event means. That is a product call, not a patch,
-      // and it is written up in the report rather than guessed at here.
+      // Leaving after the night would erase who came, and there is no status for it.
       if (flockStatus === 'completed') {
         return res.status(409).json({
           error: 'This plan is already finished, so it stays on your history. You can leave a plan before it happens, not after.',
@@ -2321,8 +2156,7 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
     const io = req.app.get('io');
 
     if (isCreator) {
-      // The creator leaving DELETES the flock, so it is a delete and takes the delete's
-      // rule.
+      // The creator leaving deletes the flock, so the delete's rule applies.
       let cancelRecipients = [];
       let audience = null;
       const client = await pool.connect();
@@ -2333,8 +2167,7 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
           await client.query('ROLLBACK').catch(() => {});
           return res.status(409).json({ error: OUTSTANDING_BILL_MESSAGE });
         }
-        // On this connection, never a second one from the pool while this holds the row
-        // lock.
+        // On this connection, while it holds the lock.
         if (io) {
           audience = await readFlockAudience(flockId, req.user.id, { includeInvited: true, db: client });
         }
@@ -2353,20 +2186,15 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       } finally {
         client.release();
       }
-      // Block-aware (`deletedBy` is a name), to the audience read before the
-      // cascade, and only now that the delete has committed.
+      // `deletedBy` is a name, so block-aware, and only after the commit.
       if (io && audience) {
         await emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_deleted', {
           flockId: parseInt(flockId), flockName, deletedBy: req.user.name,
         }, { audience }).catch((e) => console.error('flock_deleted fan-out failed:', e.message));
       }
       if (io) io.socketsLeave(`flock:${flockId}`); // no ghost listeners on a dead room
-      // Every live pin in the plan comes off every map it is on, the host's
-      // own included: see DELETE /:id, which this branch is.
       announceFlockSharesEnded(io, flockId);
       res.json({ message: 'Left flock', flock_name: flockName, deleted: true });
-      // The host walking away deletes the plan, so everybody else needs the
-      // same notice DELETE /:id sends. Id-less for the same reason.
       if (cancelRecipients.length > 0) {
         try {
           await Promise.allSettled(
@@ -2383,13 +2211,11 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       return undefined;
     }
 
-    // Under the flock row lock, which POST /api/billing/:flockId/create also takes before it
-    // reads the roster. Otherwise somebody could leave in between and end up as the payer of a
-    // bill they can no longer open.
+    // Bill creation takes this lock too, or somebody could leave in between and be the payer of a
+    // bill they cannot open.
     const leaveClient = await pool.connect();
     let left;
-    // Who hears about the departure: read below, before the row goes, and
-    // null when that read failed, in which case it is read after the COMMIT.
+    // Null when the read failed, and then it is read after the commit.
     let audience = null;
     try {
       await leaveClient.query('BEGIN');
@@ -2424,10 +2250,8 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
          RETURNING f.id`,
         [flockId, req.user.id]
       );
-      // The share is marked ended before the delete commits. A position the
-      // leaver's app sent while this request was in flight reads the mark
-      // when it arrives and again after its membership and roster reads, and
-      // is dropped when the mark moved (sockets/handlers.js markShareEnded).
+      // Before the commit, so a position still in flight is dropped (markShareEnded in
+      // sockets/handlers.js).
       if (io && wasAccepted) markShareEnded(parseInt(flockId, 10), req.user.id);
       await leaveClient.query('COMMIT');
     } catch (txErr) {
@@ -2444,11 +2268,8 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       await emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_member_left', {
         flockId: parseInt(flockId), userId: req.user.id, userName: req.user.name,
       }, audience ? { audience } : {}).catch((e) => console.error('flock_member_left fan-out failed:', e.message));
-      // Other members' apps drop a pin only on member_stopped_sharing, and after the DELETE the
-      // leaver's own stop is refused at the membership check. So it is sent here, to the audience
-      // above and to everyone recorded as holding the pin, blocked members included
-      // (sockets/handlers.js announceFlockShareEnded). It marks the share again first, so a
-      // position still being read is dropped. Never throws.
+      // After the DELETE the leaver's own stop would be refused, so it is sent here, to blocked
+      // members holding the pin too. Never throws.
       await announceFlockShareEnded(io, req.user.id, flockId, audience ? { audience } : {});
     }
 
@@ -2459,14 +2280,11 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       io.to(`user:${flock.rows[0].creator_id}`).emit('flock_deleted', {
         flockId: parseInt(flockId), flockName, reason: 'emptied',
       });
-      // And any pin still shown in the plan comes off, as on the other two
-      // delete paths.
       announceFlockSharesEnded(io, flockId);
     }
 
     res.json({ message: 'Left flock', flock_name: flockName, deleted });
 
-    // Not this: a push per departure.
     if (deleted && isPushConfigured()) {
       try {
         await pushIfOffline(io, flock.rows[0].creator_id,
@@ -2484,7 +2302,6 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
   }
 });
 
-// POST /api/flocks/:id/attendance - Mark who attended (creator only, completed flocks)
 router.post('/:id/attendance',
   [
     param('id').isInt({ min: 1, max: INT4_MAX }),
@@ -2497,7 +2314,6 @@ router.post('/:id/attendance',
       const flockId = req.params.id;
       const { attendance } = req.body;
 
-      // Verify creator + completed status
       const flock = await pool.query('SELECT creator_id, status, name FROM flocks WHERE id = $1', [flockId]);
       if (flock.rows.length === 0) return res.status(404).json({ error: 'Flock not found' });
       if (flock.rows[0].creator_id !== req.user.id) {
@@ -2517,8 +2333,7 @@ router.post('/:id/attendance',
 
         // Four statements for the whole list, not four per person.
 
-        // An id past INT4 is still a positive integer, and would reach the UPDATE below and abort
-        // the transaction.
+        // An id past INT4 would abort the transaction.
         const attendanceByUid = new Map();
         for (const entry of attendance) {
           const userId = parseInt(entry?.userId, 10);
@@ -2528,12 +2343,7 @@ router.post('/:id/attendance',
 
         if (attendanceByUid.size > 0) {
           await client.query(
-            // No `fm` alias on flock_members — the target table is spelled out
-            // in the WHERE instead. That keeps the statement's opening literally
-            // `UPDATE flock_members SET attendance`, which is what the fixture
-            // dispatchers in __tests__/alertPreferences.test.js and
-            // __tests__/pushRestDelivery.test.js match on. Aliasing it would
-            // have red-tested four passing cases for a cosmetic reason.
+            // No alias: tests match this statement's opening.
             `UPDATE flock_members SET attendance = t.mark
              FROM UNNEST($1::int[], $2::text[]) AS t(uid, mark)
              WHERE flock_members.flock_id = $3
@@ -2543,7 +2353,6 @@ router.post('/:id/attendance',
           );
         }
 
-        // Recalculate reliability for each affected user.
         const memberRows = await client.query(
           "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted'",
           [flockId]
@@ -2551,16 +2360,14 @@ router.post('/:id/attendance',
         const memberSet = new Set(memberRows.rows.map(r => r.user_id));
         const affectedUserIds = [...new Set(attendance.map(a => parseInt(a?.userId)).filter(id => Number.isFinite(id) && memberSet.has(id)))];
 
-        // These ids do not get scored (there is no membership row to score), but they are
-        // named back to the caller so the surface that asked can say so.
+        // Named back to the caller, so the screen can say so.
         unrecordedUserIds = [...new Set(attendance
           .map(a => parseInt(a?.userId))
           .filter(id => Number.isInteger(id) && id > 0 && id <= INT4_MAX && !memberSet.has(id)))];
 
         if (affectedUserIds.length > 0) {
-          // Both counts also need two accepted members (mc.accepted_count >= 2): otherwise somebody
-          // could raise their own score with a flock of one, by checking in to it or by marking
-          // themselves attended here.
+          // Two accepted members at least, or somebody could raise their own score with a flock of
+          // one.
           const tally = await client.query(
             `SELECT t.uid,
                     COUNT(DISTINCT CASE
@@ -2626,8 +2433,7 @@ router.post('/:id/attendance',
             results.push({ userId, reliabilityScore: score, totalPlansJoined: totalJoined, totalPlansAttended: totalAttended });
           }
 
-          // Unaliased for the same reason as the UPDATE above: the opening stays
-          // literally `UPDATE users SET reliability_score`.
+          // No alias here either.
           await client.query(
             `UPDATE users SET reliability_score = t.score,
                               total_plans_joined = t.joined,
@@ -2640,20 +2446,16 @@ router.post('/:id/attendance',
 
         await client.query('COMMIT');
       } catch (txErr) {
-        // Guarded for the same reason as the create path: a throwing ROLLBACK
-        // must not swallow the error that caused it.
+        // A failed ROLLBACK must not hide the error that caused it.
         await client.query('ROLLBACK').catch(() => {});
         throw txErr;
       } finally {
         client.release();
       }
 
-      // Socket notifications
       const io = req.app.get('io');
       if (io) {
-        // The counts still go to the person they belong to, on the
-        // `reliability_updated` event below, and routes/users.js already serves
-        // them the same three fields about themselves.
+        // The counts go only to the person they are about, on `reliability_updated` below.
         await emitToFlockExcludingBlocked(io, flockId, req.user.id, 'attendance_marked', {
           flockId: parseInt(flockId),
           attendance: results.map((r) => ({ userId: r.userId, reliabilityScore: r.reliabilityScore })),
@@ -2694,11 +2496,7 @@ router.post('/:id/attendance',
 
 module.exports = router;
 
-// NOT a test seam. routes/guest.js needs the same RSVP window this file keeps,
-// because a link join and an invite acceptance are the same news to the same
-// host and must share one window rather than each opening their own. It is a
-// property on the router for the same reason __testables below is: this module
-// exports an express router, and that is the only place to hang anything.
+// For routes/guest.js: a link join and an accepted invite share one RSVP window.
 module.exports.claimRsvpPush = claimRsvpPush;
 // The plan a visitor starts on the website (routes/guest.js POST /) is checked by these.
 module.exports.eventTimeField = eventTimeField;
@@ -2708,12 +2506,10 @@ module.exports.LINK_EXPIRES_AT_SQL = LINK_EXPIRES_AT_SQL;
 
 module.exports.__testables = { pushInvitesToOffline, claimRsvpPush, flushRsvpWindow };
 
-// Test hook only — the invite budget is process-wide in-memory state, so a test
-// suite needs a way to start each case from a clean allowance.
+// Tests reset the process-wide budget.
 module.exports.__resetBudgets = () => {
   inviteBudget.reset();
   lastInvitePush.clear();
-  // Same for the RSVP digest windows. Their timers are cleared rather than
-  // dropped: an orphaned one would fire a digest into the next test's push spy.
+  // Cleared, not dropped: an orphaned timer would fire in the next test.
   for (const key of Array.from(rsvpWindows.keys())) closeRsvpWindow(key);
 };
