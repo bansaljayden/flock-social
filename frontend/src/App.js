@@ -1901,6 +1901,21 @@ const colorsDark = {
 // eslint-disable-next-line no-unused-vars
 const colors = colorsLight;
 
+const liveSensorCard = (payload, prev) => ({
+  sensor_data: {
+    venue_place_id: payload.venue_place_id,
+    ir_beam_count: payload.ir_beam_count,
+    thermal_headcount: payload.thermal_headcount,
+    occupancy: payload.occupancy ?? null,
+    occupancy_low: payload.occupancy_low ?? null,
+    occupancy_high: payload.occupancy_high ?? null,
+    dwell_minutes: payload.dwell_minutes ?? null,
+    noise_db: payload.noise_db,
+    recorded_at: payload.recorded_at,
+  },
+  recent_checkins: prev?.recent_checkins || 0,
+});
+
 // A plan this person just started, from the server's answer and what was asked for.
 const startedPlan = (f, name, eventTime, host, venue) => ({
   id: f.id,
@@ -5978,21 +5993,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     joinVenueRoom(pid);
     const offUpdate = onVenueSensorUpdate((payload) => {
       if (!payload || payload.venue_place_id !== pid) return;
-      setSensorData(prev => ({
-        forPlaceId: pid,
-        sensor_data: {
-          venue_place_id: pid,
-          ir_beam_count: payload.ir_beam_count,
-          thermal_headcount: payload.thermal_headcount,
-          occupancy: payload.occupancy ?? null,
-          occupancy_low: payload.occupancy_low ?? null,
-          occupancy_high: payload.occupancy_high ?? null,
-          dwell_minutes: payload.dwell_minutes ?? null,
-          noise_db: payload.noise_db,
-          recorded_at: payload.recorded_at,
-        },
-        recent_checkins: prev?.recent_checkins || 0,
-      }));
+      setSensorData(prev => ({ forPlaceId: pid, ...liveSensorCard(payload, prev) }));
       setSensorHistory(prev => foldSensorReading(prev, payload, 48));
     });
     // One at once, then the server's count of people.
@@ -13667,20 +13668,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // Folded into the hour's bucket the way the server builds it.
     const offUpdate = onVenueSensorUpdate((payload) => {
       if (!payload || payload.venue_place_id !== pid) return;
-      setOwnerSensorData(prev => ({
-        sensor_data: {
-          venue_place_id: pid,
-          ir_beam_count: payload.ir_beam_count,
-          thermal_headcount: payload.thermal_headcount,
-          occupancy: payload.occupancy ?? null,
-          occupancy_low: payload.occupancy_low ?? null,
-          occupancy_high: payload.occupancy_high ?? null,
-          dwell_minutes: payload.dwell_minutes ?? null,
-          noise_db: payload.noise_db,
-          recorded_at: payload.recorded_at,
-        },
-        recent_checkins: prev?.recent_checkins || 0,
-      }));
+      setOwnerSensorData(prev => liveSensorCard(payload, prev));
       setOwnerSensorHistory(prev => foldSensorReading(prev, payload, 72));
     });
     // The server counts people over the last hour, each once (routes/sensors.js).
