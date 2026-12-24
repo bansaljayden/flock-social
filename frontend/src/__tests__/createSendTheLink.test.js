@@ -4,8 +4,6 @@
  */
 
 const React = require('react');
-const fs = require('fs');
-const path = require('path');
 const { render, screen, fireEvent, act, cleanup } = require('@testing-library/react');
 
 jest.mock('../services/api', () => ({
@@ -22,59 +20,14 @@ jest.mock('../components/ui/BirdieBird', () => {
 
 const api = require('../services/api');
 const CreateScreen = require('../screens/CreateScreen').default;
+const { createProps } = require('./helpers/screenProps.cjs');
 
-const CREATE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'CreateScreen.js'), 'utf8');
-
-// Every parameter CreateScreen takes, read off its own signature.
-const PARAMS = (() => {
-  const start = CREATE_SRC.indexOf('export default function CreateScreen({');
-  const block = CREATE_SRC.slice(start, CREATE_SRC.indexOf('}) {', start));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-
-const Stub = () => null;
 const ANA = { id: 2, name: 'Ana' };
 const BEN = { id: 3, name: 'Ben' };
-function props() {
-  const out = {};
-  for (const name of PARAMS) {
-    out[name] = /^(set|handle|show|start|persist|send|on[A-Z])/.test(name) ? jest.fn() : undefined;
-  }
-  return {
-    ...out,
-    DialogBehavior: Stub,
-    ListSkeleton: Stub,
-    SearchInputLocal: Stub,
-    Toggle: Stub,
-    formatEventTime: () => 'Fri 8:00 PM',
-    isServerId: () => true,
-    resolveEventTime: () => new Date('2026-11-06T20:00:00Z'),
-    resolveVenuePhoto: () => null,
-    authUser: { id: 1, name: 'Ren' },
-    colors: {},
-    styles: {},
-    emailConfirmLine: null,
-    flockBudgetContext: 'dinner',
-    flockCashPool: false,
-    flockGhostMode: true,
-    flockDate: 'today',
-    flockTime: '20:00',
-    flockFriends: [ANA, BEN],
-    flockName: 'Friday',
-    flockNameError: '',
-    inviteResults: [],
-    inviteSearch: '',
-    inviteSearchError: '',
-    inviteSearching: false,
-    isLoading: false,
-    nameFromEventRef: { current: '' },
-    needsEmailVerification: () => false,
-    newlyCreatedFlockRef: { current: null },
-    selectedVenueForCreate: null,
-    suggestedUsers: [],
-    waitingDmIds: new Set(),
-  };
-}
+const props = () => createProps({
+  resolveEventTime: () => new Date('2026-11-06T20:00:00Z'),
+  flockDate: 'today', flockTime: '20:00', flockFriends: [ANA, BEN], flockName: 'Friday',
+});
 
 const FLOCK = { id: 77, name: 'Friday', creator_id: 1, event_time: '2026-11-06T20:00:00Z' };
 const LINK = 'https://flock.test/i/abc';
