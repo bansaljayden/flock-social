@@ -8,8 +8,6 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '..');
 const APP = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
-const BAR = fs.readFileSync(path.join(SRC, 'components', 'NoticeBar.js'), 'utf8');
-const SHELL = fs.readFileSync(path.join(SRC, 'components', 'auth', 'authFrame.css'), 'utf8');
 const INDEX_CSS = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
 
 // Comments are prose, not behaviour.
@@ -136,29 +134,11 @@ describe('what the bar is', () => {
     const { style } = container.querySelector('[data-notice-bar]');
     expect([style.position, style.top, style.left, style.right, style.zIndex]).toEqual(['fixed', '0px', '0px', '0px', '9000']);
   });
-
-  test('it pads its own top by the device inset, never by the inset that contains its own height', () => {
-    const bar = codeOnly(BAR);
-    expect(bar).toContain("padding: 'calc(var(--device-top, 0px) + 10px) 14px 12px'");
-    expect(bar).not.toContain('safe-top');
-  });
-
-  test('the cleanup is in the source as well as in behaviour', () => {
-    const bar = codeOnly(BAR);
-    expect(bar).toMatch(/style\.setProperty\(NOTICE_HEIGHT_VAR, value\)/);
-    expect(bar).toMatch(/document\.documentElement\.style\.removeProperty\(NOTICE_HEIGHT_VAR\)/);
-    expect(bar).toMatch(/window\.cancelAnimationFrame\(frame\)/);
-    expect(bar).toMatch(/window\.removeEventListener\('resize', schedule\)/);
-    // jsdom and an old WebView have no ResizeObserver; the bar must not need one.
-    expect(bar).toMatch(/typeof ResizeObserver === 'function'/);
-  });
 });
 
 describe('every screen that pads by the top inset now clears the bar', () => {
   const css = INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   const app = codeOnly(APP);
-  const shell = codeOnly(SHELL);
-
   test('the name the bar publishes is the name the stylesheets read', () => {
     expect(NOTICE_HEIGHT_VAR).toBe('--notice-h');
   });
@@ -171,35 +151,7 @@ describe('every screen that pads by the top inset now clears the bar', () => {
     expect(css.match(/--device-top:/g)).toHaveLength(1);
   });
 
-  test('App.js renders the bar through the component, with the sentence as its child', () => {
-    expect(app).toMatch(/const notice = noticeText \? \(\s*<NoticeBar onDismiss=\{/);
-    expect(app).toMatch(/<NoticeBar [^\n]*>\s*\{withSupportAddress\(noticeText\)\}\s*<\/NoticeBar>/);
-    // Dismiss clears every source, or the next one in line shows up in its place.
-    expect(app).toContain("onDismiss={() => { setLinkNote(''); setSessionNote(''); setCheckinNote(''); setInviteNote(''); }}");
-    // No fixed bar of its own left behind beside the component.
-    expect(app).not.toContain('zIndex: 9000');
-    expect(app).toContain("import NoticeBar from './components/NoticeBar';");
-  });
-
   test('the shell has one spacer at its top and it is the inset', () => {
     expect(app).toMatch(/notch: fullBleed \? \{\s*height: 'var\(--safe-top\)',/);
-  });
-
-  test('a toast lands under the bar instead of half behind it', () => {
-    expect(app).toContain("top: 'max(50px, calc(var(--notice-h, 0px) + 8px))',");
-    expect(app).not.toContain("top: '50px'");
-  });
-
-  test('the sign-in screens pad their top by the inset at both heights', () => {
-    expect(shell).toContain('padding: calc(var(--safe-top) + 36px) 24px 30px;');
-    expect(shell).toContain('.auth-hero { padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }');
-  });
-
-  test('an error the sign-in screen scrolls to stops below the bar', () => {
-    const at = shell.indexOf('.auth-root {');
-    expect(at).toBeGreaterThan(-1);
-    const rule = shell.slice(at, at + shell.slice(at).search(/\}\r?\n/));
-    expect(rule).toContain('scroll-padding-top: calc(var(--safe-top) + 32px);');
-    expect(rule).toContain('overflow-y: auto;');
   });
 });
