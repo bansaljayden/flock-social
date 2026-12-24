@@ -4,14 +4,11 @@ import SiteFooter from './SiteFooter';
 
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
-// See the same constant in AboutPage.js for the history.
 const READABLE = { color: 'var(--pp-ink-2)' };
 
-// PER-ROUTE <title> AND <meta name="description">.
 const DESCRIPTION = 'Answers on signing in, notifications, location, deleting your account, how budget matching stays private, and what happens when you tap SOS.';
 
-// The seven questions below are the ones rendered on this page, and the answers are the
-// paragraphs under them word for word.
+// The questions on the page, and its FAQPage markup.
 const FAQ = [
   {
     q: "Why can't I sign in to Flock?",
@@ -77,8 +74,6 @@ export default function SupportPage() {
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
 
-    // index.html's own JSON-LD comment says the same thing and names this file as where
-    // it goes.
     const script = document.createElement('script');
     script.type = 'application/ld+json';
     script.text = JSON.stringify(FAQ_SCHEMA);
@@ -116,57 +111,15 @@ export default function SupportPage() {
       <section>
         <h2>Common questions</h2>
 
-        <h3>Why can't I sign in to Flock?</h3>
-        <p>
-          Check that the email matches the one you signed up with. If you signed up with Google
-          or Apple, use the same button. A password account isn't created automatically.
-          Still stuck? Email me with the email you tried.
-        </p>
-
-        <h3>Why am I not getting Flock notifications?</h3>
-        <p>
-          Open Settings, then Notifications, then Flock, and confirm Allow Notifications is on. On iOS,
-          also check that Focus modes aren't silencing them. Inside the app, go to You (the last tab) and
-          check that Push notifications says On.
-        </p>
-
-        <h3>Why isn't the map showing my location?</h3>
-        <p>
-          In Settings, go to Privacy & Security, then Location Services, then Flock, and set it to "While
-          Using the App." If it's set to Never, the Discover map won't be able to center on you.
-        </p>
-
-        <h3>How do I delete my account?</h3>
-        <p>
-          Open Flock, go to the You tab, tap Delete account, then type DELETE to confirm. You'll
-          also enter your password (or sign in again if you use Apple or Google) so nobody else
-          can delete your account from a borrowed phone. This immediately and permanently
-          removes your account, messages, flocks you created, friend connections, and personal
-          info. If you can't sign in to delete it yourself, email me from the address on the
-          account and I'll do it.
-        </p>
-
-        <h3>How does the budget feature stay anonymous?</h3>
-        <p>
-          The app server never sends individual budget amounts back to the group. It only sends
-          the aggregate ceiling, the submission count, and whether everyone has submitted. No member
-          (including the flock creator) sees what you personally entered.
-        </p>
-
-        <h3>What happens when I tap SOS?</h3>
-        <p>
-          Your trusted contacts (the You tab, then SOS and safety, then Trusted contacts) get an email with the time
-          and, when your phone can find it, your location. People who, like you, have accepted
-          a confirmed plan that starts within twelve hours of the alert also get an alert in the
-          app, with the same location when there is one, unless they are banned or one of you
-          has blocked the other. Add at least one contact before you need it.
-        </p>
-
-        <h3>How do I report a bug or suggest a feature?</h3>
-        <p>
-          Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with "Bug" or "Feature"
-          in the subject. I go through them every week.
-        </p>
+        {FAQ.map(({ q, a }) => {
+          const [before, after] = a.split(SUPPORT_EMAIL);
+          return (
+            <React.Fragment key={q}>
+              <h3>{q}</h3>
+              <p>{before}{after && <><a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>{after}</>}</p>
+            </React.Fragment>
+          );
+        })}
       </section>
 
       <section>
@@ -177,12 +130,6 @@ export default function SupportPage() {
         </p>
       </section>
 
-      {/* The shared SiteFooter carries the legal links, the mailbox and the
-          copyright; the lead line below keeps this page's brand row. The
-          anchor is written out here, not defaulted inside SiteFooter, because
-          marketingSiteAccessibility.test.js pins by source scan of this file
-          that every footer link carries the READABLE override; linkStyle
-          threads the same override onto the links SiteFooter renders. */}
       <SiteFooter className="pp-footer" linkStyle={READABLE}>
         <p>
           Flock &middot; <a href="/" style={READABLE}>flockcorp.com</a>
