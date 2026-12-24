@@ -1,4 +1,5 @@
 // Run: node --test (from backend/)
+const { serve } = require('./helpers/toServe');
 
 // Env must be set before ANY require.
 process.env.JWT_SECRET = 'test-secret-for-minors-compliance-tests';
@@ -12,39 +13,18 @@ delete process.env.NODE_ENV;
 const test = require('node:test');
 const { mock } = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
+const { stubApple } = require('./helpers/toSocialSignIn');
 const { pinClock } = require('./helpers/pinnedClock');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 7, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
-// Apple server-to-server exchange: unconfigured, so no authorizationCode is
-// required and no code exchange runs — the age gate is what is under test.
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
+const { privateKey: APPLE_PRIV } = stubApple();
 
 const appleIdentityToken = (claims) => jwt.sign(
   { iss: 'https://appleid.apple.com', aud: 'com.flockcorp.flock', ...claims },
@@ -156,15 +136,10 @@ app.use(express.json());
 app.set('io', fakeIo);
 app.use('/api/auth', authRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => { pool.query = realQuery; pool.end().catch(() => {}); });
 
-const post = (path, body) => fetch(base + path, {
+const post = (path, body) => fetch(api.base + path, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
