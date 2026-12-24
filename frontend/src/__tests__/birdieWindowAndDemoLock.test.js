@@ -114,9 +114,10 @@ const {
 } = evaluate(APP_NAMES.map((n) => extractDeclaration(appSource, n)), APP_NAMES);
 
 const DEMO_CONSTS = ['pct', 'venueName', 'forecastIsLocked', 'LOCKED_FORECAST_COPY', 'crowdCovered', 'COVERED_COPY', 'pinRank'];
-const DEMO_FUNCS = ['crowdWord', 'cardSentence'];
+const DEMO_FUNCS = ['cardSentence'];
 const demo = evaluate(
   [
+    `const crowdLabelFor = ${require('../lib/crowd').crowdLabelFor};`,
     ...DEMO_CONSTS.map((n) => extractDeclaration(demoSource, n)),
     ...DEMO_FUNCS.map((n) => extractFunction(demoSource, n)),
   ],

@@ -3,7 +3,7 @@ import { BASE_URL } from '../services/api';
 
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, PhotoCredit } from '../components/ui/GoogleCredit';
-import { demoNoteLead } from '../lib/crowd';
+import { crowdLabelFor, demoNoteLead } from '../lib/crowd';
 import { buildFlockStyle } from '../components/map/flockStyle';
 import { keylessBasemapStyle } from '../components/map/keylessBasemap';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
@@ -219,7 +219,7 @@ function cardSentence(card) {
   if (card.is_open === false) return `${venueName(card)} is closed right now.${tail}`;
   // "Good Dog Bar, 35 percent busy, Not Busy" is what reading the two fields in
   // order gets you. Said as a sentence it is "Good Dog Bar is not busy, 35 percent".
-  return `${venueName(card)} is ${(card.label || crowdWord(s)).toLowerCase()}, ${s} percent.${tail}`;
+  return `${venueName(card)} is ${(card.label || crowdLabelFor(s)).toLowerCase()}, ${s} percent.${tail}`;
 }
 
 // The app's AnimatedDial (App.js), verbatim technique at 104px: canvas ring
@@ -312,6 +312,12 @@ function DemoDial({ score, color, textColor, label }) {
   );
 }
 
+// A venue on the map, said to a screen reader.
+const pinSentence = (v) => {
+  if (isShut(v)) return `${venueName(v)}, closed right now`;
+  return crowdCovered(v) ? `${venueName(v)}, crowd level shown with a free account` : `${venueName(v)}, ${pct(v.score)} percent busy`;
+};
+
 // App-style circular photo pin (App.js buildPhotoPin): photo clipped in a
 // circle, ring colored by crowd level, % badge underneath.
 function buildDemoPin(venue, onClick) {
@@ -320,11 +326,7 @@ function buildDemoPin(venue, onClick) {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = 'lpd-pin';
-  el.setAttribute('aria-label', isShut(venue)
-    ? `${venueName(venue)}, closed right now`
-    : (covered
-      ? `${venueName(venue)}, crowd level shown with a free account`
-      : `${venueName(venue)}, ${score} percent busy`));
+  el.setAttribute('aria-label', pinSentence(venue));
   el.setAttribute('aria-pressed', 'false');
   el.addEventListener('click', onClick);
 
@@ -784,7 +786,7 @@ export default function LiveDemo() {
   const dialLabel = selected
     ? (shut
       ? `${venueName(selected)} is closed right now`
-      : `Crowd this hour: ${score} percent, ${selected.label || crowdWord(score)}`)
+      : `Crowd this hour: ${score} percent, ${selected.label || crowdLabelFor(score)}`)
     : '';
   // Subtracting a server epoch from Date.now() made a phone whose clock is four minutes
   // fast read a card built one second ago as "4m ago".
@@ -915,11 +917,7 @@ export default function LiveDemo() {
           {shownVenues.length > 0 && mapState !== 'failed' && (
             <ul className="sr-only" aria-label="Venues on the map">
               {shownVenues.map(v => (
-                <li key={v.place_id}>{isShut(v)
-                  ? `${venueName(v)}, closed right now`
-                  : (crowdCovered(v)
-                    ? `${venueName(v)}, crowd level shown with a free account`
-                    : `${venueName(v)}, ${pct(v.score)} percent busy`)}</li>
+                <li key={v.place_id}>{pinSentence(v)}</li>
               ))}
             </ul>
           )}
@@ -992,7 +990,7 @@ export default function LiveDemo() {
                   <h3>{venueName(selected)}</h3>
                   {(!covered || shut) && (
                     <p className="lpd-label" style={{ color: shut ? CROWD_CLOSED_TEXT : crowdTextColor(score) }}>
-                      {shut ? 'Closed right now' : (selected.label || crowdWord(score))}
+                      {shut ? 'Closed right now' : (selected.label || crowdLabelFor(score))}
                     </p>
                   )}
                   {/* Built by joining the parts that exist. */}
@@ -1114,13 +1112,4 @@ function emptySentence(q) {
   return q
     ? `Google has no "${q}" around here. Try another word, or move the map.`
     : 'No venues came back for this spot. Move the map or search a kind of place.';
-}
-
-// The server sends the word with the score.
-function crowdWord(s) {
-  if (s <= 20) return 'Quiet';
-  if (s <= 39) return 'Not Busy';
-  if (s <= 69) return 'Steady';
-  if (s <= 84) return 'Busy';
-  return 'Packed';
 }
