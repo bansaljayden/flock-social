@@ -130,14 +130,12 @@ function buildEventResult(events, lat, lng, tsHour) {
 
 module.exports = {
   distanceKm,
-  EVENT_DURATION_HOURS,
   EVENT_MAX_DURATION_H,
   HOUR_MS,
   mapTmEventType,
   MAX_EVENT_ATTENDANCE,
   estimateTmAttendance,
   hasCoordinates,
-  EVENT_ZERO,
   eventsObserved,
   eventsUnavailable,
   buildEventResult,
