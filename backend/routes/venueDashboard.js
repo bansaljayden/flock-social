@@ -201,7 +201,6 @@ router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), a
   }
 });
 
-
 function eventPublicStatus(e, venue, now = new Date()) {
   if (!e) return null;
   if (e.is_hidden === true) return 'hidden';

@@ -1352,7 +1352,6 @@ router.get('/venues/unverified', async (req, res) => {
   }
 });
 
-
 // The verify route stops a revoked claim's Roost billing through it.
 const venueBilling = require('../services/venueBilling');
 // The decision and the owner's email are shared with the claims that verify themselves.
