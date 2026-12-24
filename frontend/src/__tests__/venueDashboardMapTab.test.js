@@ -82,12 +82,7 @@ describe('owner view of the card', () => {
     expect(card).toContain("cd.ownerReport.noun");
     // The nearby list's attribution reads the same field.
     expect(card).toContain("v.ownerReport?.noun");
-    // lib/crowd cardSourceLine (no longer drawn on the card)
-    // reads it too.
-    const crowdLib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'crowd.js'), 'utf8');
-    expect(crowdLib).toContain("cd.ownerReport?.noun");
     expect(card).not.toMatch(/bar says/i);
-    expect(crowdLib).not.toMatch(/bar says/i);
   });
 
   it('the locked-forecast tease does not open the consumer paywall on a venue account', () => {

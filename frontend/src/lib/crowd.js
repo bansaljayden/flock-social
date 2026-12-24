@@ -9,8 +9,6 @@ export const crowdLabelFor = (score) => {
   return 'Packed';
 };
 
-export default crowdLabelFor;
-
 /**
  * The colour of the crowd dial's arc, read off the word above so the two always change together:
  * Quiet and Not Busy are green, Steady and Busy amber, Packed red.
@@ -51,9 +49,6 @@ const NUMBER_SOURCE_PHRASES = {
   model_alone: 'the Flock crowd model alone',
   category_typical: 'what is typical for this kind of place at this hour of the week',
 };
-// The predictionMethod that number carries, the server's
-// crowdEngine.NO_CURVE_FALLBACK_METHOD.
-export const NO_CURVE_FALLBACK_METHOD = 'rule_engine_category_table';
 // The same sources once visitor reports adjusted the number. "Alone" goes:
 // the model's number is not alone any more.
 const ADJUSTED_BASE_PHRASES = {
@@ -68,7 +63,7 @@ const ADJUSTED_SUFFIX = '_adjusted';
 // last Friday move tonight's number, and nothing requires any reporter to be
 // in the room now, so the words say when the reports are from and never that
 // people who are there made the number.
-export const REPORTS_ADJUSTED_WORDS = 'adjusted by visitor reports from this time of week over the last four weeks';
+const REPORTS_ADJUSTED_WORDS = 'adjusted by visitor reports from this time of week over the last four weeks';
 
 // 'live_reading_1h', 'live_reading_2h', ...: the number IS the venue's live reading from
 // that many hours ago, carried forward at full weight.
@@ -101,43 +96,9 @@ export const numberSourcePhrase = (source) => {
   return `${base}, ${REPORTS_ADJUSTED_WORDS}`;
 };
 
-// True when the named source already says visitor reports adjusted the
-// number, so a line that adds those words itself does not say them twice.
-export const isAdjustedSource = (source) => {
-  const parsed = parseSource(source);
-  return Boolean(parsed && parsed.adjusted);
-};
-
-export const isCategoryTypicalSource = (source) => {
+const isCategoryTypicalSource = (source) => {
   const parsed = parseSource(source);
   return Boolean(parsed && parsed.base === 'category_typical');
-};
-
-/**
- * Every published figure carries confidenceBasis, and a number a serving switch made
- * carries numberSource too.
- */
-export const RULE_ENGINE_WORDS = 'what is typical for a venue like this';
-export const cardSourceLine = (cd) => {
-  if (!cd) return null;
-  if (cd.confidenceBasis === 'owner_report') return `From the ${cd.ownerReport?.noun || 'venue'} itself, not a Flock estimate.`;
-  const madeFrom = numberSourcePhrase(cd.numberSource);
-  const model = cd.predictionMethod === 'ml';
-  if (cd.confidenceBasis === 'user_reports') {
-    if (madeFrom && isAdjustedSource(cd.numberSource)) return `From ${madeFrom}.`;
-    if (madeFrom) return `From ${madeFrom}, ${REPORTS_ADJUSTED_WORDS}.`;
-    return model ? `From the crowd model, ${REPORTS_ADJUSTED_WORDS}.` : `From ${RULE_ENGINE_WORDS}, ${REPORTS_ADJUSTED_WORDS}.`;
-  }
-  if (isCategoryTypicalSource(cd.numberSource)) return `From ${madeFrom}.`;
-  if (model) return madeFrom ? `From ${madeFrom}.` : 'From the Flock crowd model.';
-  return 'An estimate from typical patterns for this kind of place.';
-};
-
-// True when the number is the venue's weekly pattern with no live reading and no model
-// run in it (curve_offset with neither an offset nor a reading), adjusted or not.
-export const isPatternOnlySource = (source) => {
-  const parsed = parseSource(source);
-  return Boolean(parsed && parsed.base === 'venue_pattern');
 };
 
 // What each source is made of: the base it starts from (null when a carried
@@ -201,7 +162,7 @@ export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
 export const hourlyTypicalOnly = (bars) => hourlySourcePhrase(bars) === CATEGORY_HOURS_WORDS;
 
 /** The note under the public demo's chart, without its "updated" tail. */
-export const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
+const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
 const MODEL_BASES = ['model_holdout', 'model_unverified_axis'];
 export const demoNoteLead = (crowdBars, card) => {
   const bars = Array.isArray(crowdBars) ? crowdBars.filter(Boolean) : [];
@@ -227,61 +188,9 @@ export const demoNoteLead = (crowdBars, card) => {
   return { text: ruleHours ? `From the model inside Flock, ${RULE_HOURS_WORDS_VISITOR}` : 'From the model inside Flock' };
 };
 
-/**
- * The words for a row of OTHER venues' numbers, one bar per venue (the venue dashboard's
- * strip of evening peaks nearby).
- */
-const CATEGORY_WORDS = "what is typical for each venue's category";
-const CATEGORY_SOME_WORDS = 'or what is typical for the category where a row says so';
-export const peersSourcePhrase = (bars) => {
-  if (!Array.isArray(bars)) return null;
-  const drawn = bars.filter((b) => b && b.predictionMethod === 'ml');
-  const ruleRows = bars.some((b) => b && typeof b.predictionMethod === 'string' && b.predictionMethod !== 'ml');
-  if (!drawn.some((b) => parseSource(b.numberSource))) {
-    if (!ruleRows) return null;
-    if (drawn.length === 0) return CATEGORY_WORDS;
-  }
-  const phrase = modelPeersPhrase(drawn);
-  return ruleRows ? `${phrase}, ${CATEGORY_SOME_WORDS}` : phrase;
-};
-
-// The words for the model-path bars alone (at least one).
-const modelPeersPhrase = (drawn) => {
-  const bases = new Set();
-  let readings = 0;
-  let measured = 0;
-  let live = 0;
-  for (const b of drawn) {
-    const parsed = parseSource(b.numberSource);
-    if (parsed && liveReadingHours(parsed.base) !== null) { readings += 1; continue; }
-    const known = parsed ? SOURCE_PARTS[parsed.base] : { base: 'model', live: false };
-    const flag = typeof b.liveReadings === 'boolean' ? b.liveReadings : known.live;
-    bases.add(known.base);
-    measured += 1;
-    if (flag) live += 1;
-  }
-
-  const words = [];
-  if (bases.has('pattern')) words.push("each venue's usual pattern");
-  if (bases.has('model')) words.push('the Flock crowd model');
-  let phrase = words.join(' or ');
-  if (measured > 0 && live === measured) phrase += ' and readings from the last four weeks';
-  else if (live > 0) phrase += ', with readings from the last four weeks for some venues';
-  if (readings > 0) {
-    phrase = phrase ? `${phrase}, or a reading taken in an earlier hour` : 'readings taken in earlier hours';
-  }
-  return phrase;
-};
-
 /** What made the number a strip row draws, for its "typical for its category" label. */
 export const stripRowMethod = (row) => {
   if (!row) return null;
   if (typeof row.peakLiveReadings === 'boolean') return row.peakMethod || null;
   return row.method || null;
 };
-
-// The strip's rows as bars for peersSourcePhrase: only rows that say what made their
-// peak, which is every row while a switch is on and none with both off.
-export const stripPeakBars = (rows) => (Array.isArray(rows) ? rows : [])
-  .filter((v) => v && typeof v.peakLiveReadings === 'boolean')
-  .map((v) => ({ predictionMethod: v.peakMethod, numberSource: v.peakNumberSource, liveReadings: v.peakLiveReadings }));
