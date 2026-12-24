@@ -324,14 +324,9 @@ function inviteLinkToken() {
   return t;
 }
 
-async function seed(dbUrl) {
-  // The session is UTC here too, and the plan times below go in as instants.
-  const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
-  await db.connect();
-  const q = (text, params) => db.query(text, params);
+async function userMaker(q) {
   const hash = await bcrypt.hash(DEMO.password, 10);
-
-  const mkUser = async (u, role = 'user') => {
+  return async (u, role = 'user') => {
     const r = await q(
       `INSERT INTO users (email, password, name, role, terms_accepted_at, date_of_birth, email_verified, verified_email)
        VALUES ($1,$2,$3,$4,NOW(),'2004-06-15',TRUE,$1)
@@ -340,6 +335,15 @@ async function seed(dbUrl) {
     );
     return r.rows[0].id;
   };
+}
+
+async function seed(dbUrl) {
+  // The session is UTC here too, and the plan times below go in as instants.
+  const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
+  await db.connect();
+  const q = (text, params) => db.query(text, params);
+
+  const mkUser = await userMaker(q);
 
   const maya = await mkUser(DEMO.camera);
   const ids = {};
@@ -773,16 +777,7 @@ async function seedSite(dbUrl) {
   await db.connect();
   const q = (text, params) => db.query(text, params);
   const at = SITE_CLOCK.at;
-  const hash = await bcrypt.hash(DEMO.password, 10);
-  const mkUser = async (u, role = 'user') => {
-    const r = await q(
-      `INSERT INTO users (email, password, name, role, terms_accepted_at, date_of_birth, email_verified, verified_email)
-       VALUES ($1,$2,$3,$4,NOW(),'2004-06-15',TRUE,$1)
-       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-      [u.email, hash, u.name, role]
-    );
-    return r.rows[0].id;
-  };
+  const mkUser = await userMaker(q);
   const jayden = await mkUser(DEMO.camera);
   const ids = {};
   for (const f of DEMO.friends) ids[f.name.split(' ')[0].toLowerCase()] = await mkUser(f);
