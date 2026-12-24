@@ -20,7 +20,7 @@ const {
   PLACES_UP, listVenueOptions, distinctPlaces, putUpHostPlaces, putUpGuestPlace,
 } = require('../utils/venueOptions');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { broadcastGuestRsvp, emitToFlockExcludingBlocked, emitToFlockMembers } = require('../sockets/handlers');
 // The ONE authenticated route in this file (POST /:token/join).
 const {
@@ -724,8 +724,7 @@ router.post('/',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const { name, title, eventTime, guestToken } = req.body;
       const venue = req.body.venue || null;
@@ -829,8 +828,7 @@ router.get('/:token',
   param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid link' });
+      if (rejectInvalid(req, res, 'Invalid link')) return;
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
@@ -921,8 +919,7 @@ router.post('/:token/rsvp',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
@@ -1200,8 +1197,7 @@ router.post('/:token/vote',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
@@ -1373,8 +1369,7 @@ router.post('/:token/budget',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
 
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
@@ -1479,8 +1474,7 @@ router.post('/:token/me',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
 
@@ -1648,8 +1642,7 @@ router.post('/:token/plan',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const { guestToken, eventTime, place, newPlace, remove, change, when } = req.body;
       const places = [place, newPlace, remove].filter((p) => p !== undefined).length;
       if (eventTime === undefined && places === 0 && !change) {
@@ -1751,8 +1744,7 @@ router.post('/:token/weekly',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const { guestToken, weekly, zone } = req.body;
       if (weekly && !zone) return res.status(400).json({ error: 'Invalid time zone' });
 
@@ -1830,8 +1822,7 @@ router.post('/:token/reconfirm',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const link = await resolveLink(req.params.token);
       if (!link) return res.status(404).json({ error: 'This invite link is no longer active' });
       if (flockIsOver(link)) return res.status(409).json({ error: 'This plan is over' });
@@ -1937,8 +1928,7 @@ router.post('/:token/join',
   param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid link' });
+      if (rejectInvalid(req, res, 'Invalid link')) return;
 
       const link = await resolveLink(req.params.token);
       // The same sentence the other three routes answer a dead token with.
