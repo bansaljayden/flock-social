@@ -167,19 +167,6 @@
 .lp *, .lp *::before, .lp *::after { box-sizing: border-box; }
 .lp img { max-width: 100%; display: block; }
 
-/* Available to the accessibility tree, absent from the page. */
-.lp-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* z-index has to clear the sticky bar (70) and the menu panel (60), or the first thing a
    keyboard user focuses is painted underneath the navbar. */
 .lp-skip {
@@ -209,10 +196,6 @@
    the markup. */
 #lp-main { scroll-margin-top: 76px; }
 #lp-main:focus { outline: none; }
-
-/* Five images on this page are wrapped in <picture> so a WebP source can be offered ahead
-   of the PNG (see LandingPage.js). */
-.lp-row-media picture { display: contents; }
 
 .lp-wrap {
   width: 100%;
@@ -556,18 +539,6 @@ html:has(.lp) body { overflow-x: clip; }
 /* Every ink and the steel accent clear 4.5:1 on --paper-2 (lowest is ink-3 at 4.62). */
 .lp-sec-sand { background: var(--paper-2); }
 
-/* The kicker is the field guide's plate label, so it is set in the serif's text cut (opsz
-   9) rather than as another 14px sans eyebrow. */
-.lp-kicker {
-  font-family: var(--font-display-9);
-  font-variation-settings: 'opsz' 9;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--steel);
-  margin-bottom: 12px;
-}
-.lp-sec-navy .lp-kicker { color: var(--steel-lift); }
-
 /* ============ hero ============ */
 
 .lp-hero {
@@ -589,9 +560,6 @@ html:has(.lp) body { overflow-x: clip; }
   max-width: 12.5em;
   font-size: clamp(32px, 1.1667rem + 4.1667vw, 72px);
 }
-
-/* The rule under the chapter title. */
-
 
 /* Balanced, and "& industry-leading" is one .lp-keep, so no line of the
    lead ends on the ampersand or runs much shorter than the rest. */
@@ -1543,7 +1511,6 @@ html:has(.lp) body { overflow-x: clip; }
 .lp-phone { container-type: inline-size; }
 .lp-phone > .lp-reel-device { --reel-w: 100cqw; }
 .lp-phone .lp-shot { border: 0; border-radius: 0; background: var(--navy-deep); }
-.lp-fig-cap { margin-top: 10px; font-size: var(--fs-cap); line-height: 1.45; color: var(--ink-3); }
 .lp-friday-more { margin-top: clamp(28px, 4vw, 40px); font-size: var(--fs-body); color: var(--ink-2); }
 .lp-friday-more a { color: var(--steel); font-weight: 600; text-underline-offset: 3px; }
 
@@ -1728,7 +1695,6 @@ html:has(.lp) body { overflow-x: clip; }
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.lp-on-navy .lp-fig-cap { color: var(--cream-3); }
 .lp-on-navy .lp-plate .lp-shot { border-color: rgba(244, 239, 227, 0.24); }
 .lp-on-navy .lp-friday-more { color: var(--cream-2); }
 .lp-on-navy .lp-friday-more a { color: var(--steel-lift); }
