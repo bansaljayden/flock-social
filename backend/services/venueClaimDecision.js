@@ -518,6 +518,43 @@ async function requestForgottenClaims({ limit = 10 } = {}) {
   return tally;
 }
 
+// Claims a person checked and approved by naming them in the deployment's settings:
+// VENUE_APPROVED_CLAIMS, comma separated, each "profile id:place id:owner's address".
+function approvedClaims() {
+  return String(process.env.VENUE_APPROVED_CLAIMS || '').split(',').map((entry) => {
+    const [id, place, email] = entry.trim().split(':');
+    return /^[1-9]\d{0,8}$/.test(id) && place && emailService.isMailableAddress(email)
+      ? { profileId: Number(id), place, email: email.trim() } : null;
+  }).filter(Boolean);
+}
+
+// Grants each named claim once, through the statement a claim verifying itself goes through: it
+// must still wait, name that place, belong to that confirmed address, and have no person's no on
+// it. So an entry left in the settings does nothing later. Resolves to how many it verified.
+// Never rejects.
+async function grantApprovedClaims() {
+  let verified = 0;
+  for (const { profileId, place, email } of approvedClaims()) {
+    try {
+      const row = await decideVenueClaim({
+        verified: true,
+        profileId,
+        moderatorId: null,
+        reason: 'Approved by the operator in the deployment settings.',
+        reviewedPlaceId: place,
+        provedEmail: email,
+      });
+      if (!row || row.id == null) continue;
+      verified += 1;
+      console.log(`[venue-verification] profile #${profileId} was verified: the operator approved it.`);
+      await notifyVerificationDecided(row);
+    } catch (err) {
+      console.error(`[venue-verification] profile #${profileId}: the approved claim was not verified (${err?.message}).`);
+    }
+  }
+  return verified;
+}
+
 const CLAIM_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 // Boot staggers its sweeps; this one starts five seconds after the money watch's 120 s.
 const CLAIM_SWEEP_KICKOFF_MS = 125 * 1000;
@@ -580,6 +617,7 @@ module.exports = {
   notifyVerifiedAutomatically,
   notifyVerificationRequested,
   requestForgottenClaims,
+  grantApprovedClaims,
   sweepPendingClaims,
   CLAIM_SWEEP_INTERVAL_MS,
   CLAIM_SWEEP_KICKOFF_MS,

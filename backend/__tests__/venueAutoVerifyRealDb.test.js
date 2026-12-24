@@ -43,7 +43,7 @@ const placesBudget = require('../utils/placesBudget');
 const venueProfileRoutes = require('../routes/venueProfile');
 const adminRoutes = require('../routes/admin');
 const venueClaimDecision = require('../services/venueClaimDecision');
-const { autoVerifyClaim, notifyVerifiedAutomatically, requestForgottenClaims, sweepPendingClaims } = venueClaimDecision;
+const { autoVerifyClaim, grantApprovedClaims, notifyVerifiedAutomatically, requestForgottenClaims, sweepPendingClaims } = venueClaimDecision;
 const { migrate } = require('../db/migrate');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'ops', 'verifyVenueClaim.js');
@@ -866,6 +866,44 @@ test('nobody is asked for who is mid set-up, unconfirmed, banned, without a list
   assert.deepStrictEqual(await requestForgottenClaims(), { asked: 0, verified: 0 });
   assert.deepStrictEqual(sent, []);
   assert.deepStrictEqual(lookups, []);
+});
+
+test('a claim the settings approve is verified once, and only as it was checked', async () => {
+  await nobodyUnasked();
+  const good = await waiting('Approved Room', 1, { domain: 'gmail.com' });
+  const moved = await waiting('Moved Room', 1, { domain: 'gmail.com' });
+  const other = await waiting('Other Owner', 1, { domain: 'gmail.com' });
+  const unproved = await waiting('Unproved Owner', 1, { domain: 'gmail.com', over: { confirmed: false, proved: null, link: null } });
+  const unnamed = await waiting('Unnamed', 1, { domain: 'gmail.com' });
+  process.env.VENUE_APPROVED_CLAIMS = [
+    `${good.id}:${good.place}:${good.who.email.toUpperCase()}`,
+    `${moved.id}:ChIJsomewhereElse:${moved.who.email}`,
+    `${other.id}:${other.place}:${good.who.email}`,
+    `${unproved.id}:${unproved.place}:${unproved.who.email}`,
+    `999999:${good.place}:${good.who.email}`,
+    `${unnamed.id}`, `${unnamed.id}:${unnamed.place}`, `x:${unnamed.place}:${unnamed.who.email}`, '',
+  ].join(', ');
+  try {
+    assert.strictEqual(await grantApprovedClaims(), 1);
+    assert.deepStrictEqual(await verifiedOf(good, moved, other, unproved, unnamed), [true, false, false, false, false]);
+    assert.deepStrictEqual(told(), [`${good.who.email}: Approved Room is verified on Flock`]);
+    assert.deepStrictEqual((await audits(good.id)).map((a) => [a.moderator_id, a.action, a.reason]),
+      [[null, 'venue_verified', 'Approved by the operator in the deployment settings.']]);
+
+    // Taken away by a person later and asked for again: the old entry does not give it back.
+    await testPool.query('UPDATE venue_profiles SET verified = false WHERE id = $1', [good.id]);
+    await testPool.query(
+      `INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id, reason)
+       VALUES ($1, $2, 'venue_unverified', 'venue_profile', $3, 'no')`,
+      [admin, good.who.id, good.id]
+    );
+    await markRequested(good.id, 0);
+    assert.strictEqual(await grantApprovedClaims(), 0);
+    assert.deepStrictEqual(await verifiedOf(good), [false]);
+  } finally {
+    delete process.env.VENUE_APPROVED_CLAIMS;
+  }
+  assert.strictEqual(await grantApprovedClaims(), 0);
 });
 
 test('a run asks for ten at most, the oldest first', async () => {

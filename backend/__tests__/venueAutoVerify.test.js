@@ -1005,6 +1005,8 @@ test('server.js starts the sweep about two minutes after boot, repeats it every 
 
   assert.match(boot, /^\s*venueClaimAskInterval = setInterval\(requestForgottenClaims, CLAIM_SWEEP_INTERVAL_MS\);$/m);
   assert.match(boot, /^\s*venueClaimAskKickoff = setTimeout\(requestForgottenClaims, CLAIM_SWEEP_KICKOFF_MS \+ 10 \* 1000\);$/m);
+  assert.match(boot, /^\s*venueClaimGrantKickoff = setTimeout\(require\('\.\/services\/venueClaimDecision'\)\.grantApprovedClaims, CLAIM_SWEEP_KICKOFF_MS \+ 20 \* 1000\);$/m);
+  assert.match(shutdown, /^\s*if \(venueClaimGrantKickoff\) clearTimeout\(venueClaimGrantKickoff\);$/m);
   assert.match(shutdown, /^\s*if \(venueClaimAskInterval\) clearInterval\(venueClaimAskInterval\);$/m);
   assert.match(shutdown, /^\s*if \(venueClaimAskKickoff\) clearTimeout\(venueClaimAskKickoff\);$/m);
 
