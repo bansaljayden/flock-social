@@ -4,18 +4,14 @@ import MessageGroup from './MessageGroup';
 import { groupRows } from './groupRows';
 import './chat.css';
 
-/**
- * The message list: bottom anchored, and it never moves under a reader looking at something else.
- * Loading an older page keeps them on the message they were reading: the scroll offset is corrected
- * by the height that appeared, in a layout effect, before the browser paints.
- */
+/** Bottom anchored, and it never moves under a reader looking at something else. Loading an
+ *  older page corrects the scroll offset before the browser paints. */
 
-/* The follow band, and why it is two numbers and not one. */
+/* Two numbers and not one, so the band has hysteresis. */
 const LEAVE_BOTTOM_PX = 600;
 const RETURN_BOTTOM_PX = 200;
 
-/* One shared empty array, so a screen that renders before its rows exist does
-   not hand the layout effect a new reference on every render. */
+/* Shared, so the layout effect is not handed a new reference on every render. */
 const NO_ROWS = [];
 
 function prefersReducedMotion() {
@@ -34,14 +30,12 @@ function scrollToBottom(el, smooth) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
       return;
     } catch (err) {
-      // Some engines have the method and refuse the options object. Fall
-      // through to the assignment, which every one of them honours.
+      // Some engines have the method and refuse the options object.
     }
   }
   el.scrollTop = el.scrollHeight;
 }
 
-/* Where a row's top edge sits in the box, for rule 3. */
 function rowTop(el, id) {
   if (!el || id == null) return NaN;
   let node = null;
@@ -74,8 +68,7 @@ function MessageList({
   onReactionTap,
 }) {
   const list = Array.isArray(rows) ? rows : NO_ROWS;
-  /* Which rows are messages. The scroll rules count only those: a nudge or a location row at the
-     end used to offer "1 new message" for something nobody sent. */
+  /* The scroll rules count only messages: a nudge or a location row is nothing anybody sent. */
   const syntheticSet = useMemo(() => (
     Array.isArray(syntheticIds) && syntheticIds.length > 0 ? new Set(syntheticIds) : null
   ), [syntheticIds]);
@@ -83,7 +76,6 @@ function MessageList({
     syntheticSet ? list.filter((m) => !syntheticSet.has(m && m.id)) : list
   ), [list, syntheticSet]);
   const scrollerRef = useRef(null);
-  /* The hook's `registerList` is a `useCallback` with no dependencies, so it does. */
   const attachScroller = useCallback((el) => {
     scrollerRef.current = el || null;
     if (typeof registerScroller === 'function') registerScroller(el || null);
@@ -94,7 +86,6 @@ function MessageList({
   const [newCount, setNewCount] = useState(0);
   const [offBottom, setOffBottom] = useState(false);
 
-  /* Tapping the pill sets nearBottomRef true and then animates down. */
   const settlingRef = useRef(false);
   const settleTimerRef = useRef(null);
   const clearSettle = useCallback(() => {
@@ -118,8 +109,6 @@ function MessageList({
     !!m && (m.sender === 'You' || (myId != null && m.senderId != null && String(m.senderId) === String(myId)))
   ), [myId]);
 
-  /* The next pass then takes the mount branch and opens the new thread at its newest
-     message. */
   useLayoutEffect(() => {
     mountedRef.current = false;
     prevRef.current = { firstId: null, lastId: null, height: 0, firstTop: NaN, count: 0, rows: 0 };
@@ -135,7 +124,6 @@ function MessageList({
     const firstId = messages.length ? messages[0].id : null;
     const lastRow = messages.length ? messages[messages.length - 1] : null;
     const lastId = lastRow ? lastRow.id : null;
-    /* Catching up, written once because two branches below do it. */
     const catchUp = () => {
       beginSettle();
       scrollToBottom(el, true);
@@ -154,22 +142,16 @@ function MessageList({
         && messages.some((m) => m.id === prev.firstId);
 
       if (prev.count === 0) {
-        /* The first page landing on an empty list is the thread OPENING, not messages
-           arriving. */
+        /* The first page landing on an empty list is the thread OPENING. */
         scrollToBottom(el, false);
       } else if (prepended) {
-        /* Correct by how far the row that WAS first moved, not by how much the box grew,
-           because the two are not always the same number. */
+        /* By how far the row that WAS first moved, not by how much the box grew. */
         const moved = rowTop(el, prev.firstId) - prev.firstTop;
         const grew = moved > 0 ? moved : el.scrollHeight - prev.height;
         if (grew > 0) el.scrollTop = el.scrollTop + grew;
       } else if (lastId !== prev.lastId && messages.length > prev.count) {
-        /* A MESSAGE landed at the end. The count has to have grown as well as
-           the id changed: an optimistic row swapping its temporary id for the
-           server's is not a new message, and treating it as one would raise
-           a "1 new message" pill for a message the reader wrote. Both halves
-           read the messages rather than the rows, so a card the screen
-           invented cannot be mistaken for traffic. */
+        /* The count has to have grown as well as the id changed: an optimistic row swapping its
+           temporary id for the server's is not a new message. */
         if (isMineRow(lastRow) || nearBottomRef.current) {
           catchUp();
         } else {
@@ -180,8 +162,7 @@ function MessageList({
       } else if (list.length > prev.rows && nearBottomRef.current) {
         catchUp();
       } else if (prev.height > 0) {
-        // A row grew where it stands (a first reaction, "Didn't send"). Whoever was at the
-        // newest message stays at it; anybody further up is left alone.
+        // A row grew where it stands. Whoever was at the newest message stays at it.
         const grew = el.scrollHeight - prev.height;
         if (grew > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= grew + 1) scrollToBottom(el, false);
       }
@@ -191,35 +172,31 @@ function MessageList({
       firstId,
       lastId,
       height: el.scrollHeight,
-      // Read now, while this commit's rows are in the box: rule 3 on the next
-      // commit needs to know where this row WAS, and by then it has moved.
+      // The next commit needs to know where this row WAS.
       firstTop: rowTop(el, firstId),
       count: messages.length,
       rows: list.length,
     };
-    // beginSettle is a useCallback with no deps, so it is stable and this
-    // list still changes only when the thread, the rows or the ownership test do.
+    // beginSettle is a useCallback with no deps, so it is stable.
   }, [threadKey, list, messages, isMineRow, beginSettle]);
 
   const onScroll = (e) => {
     const c = e.currentTarget;
     const fromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
     if (settlingRef.current) {
-      // Our own animation. Hold the answer it is travelling towards, and let
-      // go as soon as it has actually arrived.
+      // Our own animation: let go once it has arrived.
       if (fromBottom <= RETURN_BOTTOM_PX) clearSettle();
       nearBottomRef.current = true;
       if (offBottom) setOffBottom(false);
       if (newCount !== 0) setNewCount(0);
       return;
     }
-    // The ref holds the previous answer, which is the half of the band that
-    // decides which threshold this event is measured against.
+    // The previous answer decides which threshold this event is measured against.
     const wasOff = !nearBottomRef.current;
     const off = wasOff ? fromBottom > RETURN_BOTTOM_PX : fromBottom > LEAVE_BOTTOM_PX;
     nearBottomRef.current = !off;
     setOffBottom(off);
-    // Reaching the bottom IS reading them, so the pill has nothing left to say.
+    // Reaching the bottom IS reading them.
     if (!off && newCount !== 0) setNewCount(0);
   };
 
@@ -230,7 +207,6 @@ function MessageList({
       ref={attachScroller}
       className="chat-scroller"
       onScroll={onScroll}
-      /* All four, to one function. */
       onTouchStart={onTouch}
       onTouchMove={onTouch}
       onTouchEnd={onTouch}
@@ -295,7 +271,6 @@ function MessageList({
       ))}
 
       {(offBottom || newCount > 0) && (
-        /* The way back to now, offered when a message arrived below or when you simply scrolled up. */
         <div
           className="chat-pill-in"
           style={{
@@ -341,6 +316,5 @@ function MessageList({
   );
 }
 
-/* MEMOISED, because the composer above it re-renders this screen on every character
-   typed. */
+/* The composer above it re-renders this screen on every character typed. */
 export default React.memo(MessageList);
