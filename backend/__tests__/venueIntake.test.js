@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'venue-intake-test-secret';
 
@@ -14,19 +15,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.resolve({ rows: [], rowCount: 0 });
-}
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
+scriptPool(pool, () => ({ handlers, log }), { loose: true });
 
 // Patched BEFORE the router is required: venueProfile.js calls
 // router.use(authenticate) at require time.
@@ -41,12 +30,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/venue-profile', venueProfileRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => { server.close(() => resolve()); }));
+const { call } = serve(app);
 
 const PLACE = 'ChIJrTLr_TestPlaceId';
 
@@ -76,18 +60,6 @@ function baseHandlers({ profile = {}, corpus = null } = {}) {
 
 let lastFollowUp = null;
 test.beforeEach(() => { handlers = []; log = []; lastFollowUp = null; });
-
-async function call(method, path_, body) {
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, text, body: json };
-}
 
 // Pull "column -> value" out of the follow-up UPDATE, so an assertion names the
 // COLUMN rather than a parameter index that moves whenever a field is added.
@@ -121,7 +93,6 @@ const FULL_INTAKE = {
   anchorNote: 'Across from the arena',
   quirks: 'The patio holds 40 more but we close it below 55 degrees.',
 };
-
 
 test('a full intake lands in every column it names, on POST', async () => {
   baseHandlers();
@@ -188,7 +159,6 @@ test('a weekday set is stored in one canonical order', async () => {
   assert.deepStrictEqual(followUpColumns().owner_busy_nights, ['monday', 'friday', 'saturday'],
     'two spellings of the same set must not be two values');
 });
-
 
 test('every numeric is bounded on both ends', async () => {
   const cases = [
@@ -269,7 +239,6 @@ test('a non-scalar cannot reach a scalar intake column', async () => {
   }
 });
 
-
 const { moderateText } = require('../utils/moderation');
 const DIRTY = ['shit', 'fuck', 'bitch'].find((w) => !moderateText(w).allowed);
 
@@ -319,7 +288,6 @@ test('over-long prose is a 400, not a truncated column', async () => {
   }
 });
 
-
 test('all ages clears the time the age rule starts', async () => {
   baseHandlers();
   // "Everyone is welcome, after 22:00" is a value an advisor would read out.
@@ -335,7 +303,6 @@ test('a request that never mentions the age policy leaves the stored time alone'
   assert.ok(!('age_restricted_after' in followUpColumns()),
     'an unrelated save wiped a field the owner set earlier');
 });
-
 
 test('a claim records which of the three answers this venue is', async () => {
   const cases = [
@@ -419,7 +386,6 @@ test('repointing the profile at a different place re-asks immediately', async ()
     'the corpus answer for the OLD place survived a change of place');
 });
 
-
 test('only a real baseline curve counts as model-backed', () => {
   assert.strictEqual(hasModelBackedData({ corpus_status: 'baselines', corpus_baseline_rows: 168 }), true);
   assert.strictEqual(hasModelBackedData({ corpus_status: 'baselines', corpus_baseline_rows: 0 }), false);
@@ -439,7 +405,6 @@ test('the profile a client receives carries the answer and the sentence', async 
   // is on its way.
   assert.match(res.body.corpus_summary, /no crowd history/i);
 });
-
 
 const CLIENT_SRC = path.join(__dirname, '..', '..', 'frontend', 'src');
 const APP_JS = fs.readFileSync(path.join(CLIENT_SRC, 'App.js'), 'utf8')
