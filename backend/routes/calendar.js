@@ -194,4 +194,3 @@ router.delete('/:id', [eventId()], async (req, res) => {
 module.exports = router;
 
 module.exports.__rowToEvent = rowToEvent;
-module.exports.__toCalendarDate = toCalendarDate;

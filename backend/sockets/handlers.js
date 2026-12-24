@@ -1739,7 +1739,6 @@ module.exports = {
   DM_VOTE_TALLY_SQL,
   // Exported for tests.
   allowEvent,
-  allowPacket,
   PACKETS_PER_WINDOW,
   PACKET_FLOOD_DISCONNECT,
   clearBuckets,

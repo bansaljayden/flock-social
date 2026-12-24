@@ -42,7 +42,6 @@ const { priceLevelToNum } = require('../utils/priceLevel');
 const {
   PHOTO_CACHE_TTL_MS, photoCacheKey, readStoredPhoto, writeStoredPhoto,
   chargePhotoFetch, refundPhotoFetch, photoSpendStatus,
-  PHOTO_FETCH_BUDGET_MONTH, PHOTO_FETCH_BURST_PER_DAY, PHOTO_BUDGET_USD_PER_YEAR,
 } = require('../services/photoStore');
 
 const router = express.Router();
@@ -1173,7 +1172,6 @@ module.exports.__test = {
   faultHoldMs,
   MAX_HEALED_PLACES,
   rememberHealedPlace,
-  placeIdOfPhotoRef,
   isPhotoRefShaped,
   photoInflightSize: () => photoInflight.size,
   healingKeysSize: () => healingKeys.size,
@@ -1217,8 +1215,3 @@ module.exports.warmPhoto = (photoRef, maxWidth, req) =>
 
 // The shared Places ledger is charged first and can overcount photos; this cannot.
 module.exports.photoProxyStatus = () => photoSpendStatus();
-module.exports.photoBudgetLimits = {
-  budgetUsdPerYear: PHOTO_BUDGET_USD_PER_YEAR,
-  fetchesPerMonth: PHOTO_FETCH_BUDGET_MONTH,
-  burstPerDay: PHOTO_FETCH_BURST_PER_DAY,
-};

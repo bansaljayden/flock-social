@@ -166,8 +166,6 @@ module.exports = router;
 module.exports.pruneCrashReports = pruneCrashReports;
 module.exports.RETENTION_DAYS = RETENTION_DAYS;
 module.exports.__test = {
-  scrubMessage,
-  fingerprintOf,
   MAX_BODY_BYTES,
   MAX_COMPONENTS,
   MAX_NEW_ROWS_PER_DAY,

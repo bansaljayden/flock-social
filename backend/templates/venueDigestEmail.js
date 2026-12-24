@@ -4,7 +4,6 @@ const { KIND_FORECAST, isKindForecast, saysWhose } = require('../services/kindFo
 
 // A card id not listed here still renders, in the recap.
 const HEADS_UP_CARD_IDS = ['around_you', 'week_ahead'];
-const RECAP_CARD_IDS = ['last_night_verdict', 'readings_vs_estimates', 'listing_read_back'];
 
 // The block that opens the email, whatever else is in the stack.
 const LEAD_CARD_ID = 'last_night_verdict';
@@ -270,8 +269,5 @@ module.exports = {
   cardsForTier,
   factGateFires,
   ADVISOR_FEATURE_NAME,
-  HEADS_UP_CARD_IDS,
-  RECAP_CARD_IDS,
-  LEAD_CARD_ID,
   sectionsFor,
 };

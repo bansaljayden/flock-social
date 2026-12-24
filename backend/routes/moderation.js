@@ -376,10 +376,8 @@ module.exports = router;
 module.exports.__test = {
   VALID_CONTENT_TYPES,
   VALID_REASONS,
-  REPORTS_PER_HOUR,
   REPORT_ACCEPTED,
   blockProbeBudget,
   resetBlockProbeBudget: () => blockProbeBudget.reset(),
   BLOCK_PROBE_HOURLY,
-  BLOCK_PROBE_DAILY,
 };

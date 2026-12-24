@@ -688,7 +688,6 @@ module.exports.__test = {
   lastCacheKey: () => lastCacheKey,
   spent: () => tmDayCount,
   budgetLimits: { ...tmUserBudget.limits, globalDaily: TM_GLOBAL_DAILY },
-  parseLocation,
   CACHE_TTL,
   NEGATIVE_TTL,
 };

@@ -2174,7 +2174,6 @@ module.exports = router;
 module.exports.identityDigest = identityDigest;
 module.exports.isIdentityBanned = isIdentityBanned;
 module.exports.rejectIfBannedIdentity = rejectIfBannedIdentity;
-module.exports.purgeExpiredBannedIdentities = purgeExpiredBannedIdentities;
 // routes/auth.js calls this after each account it creates.
 module.exports.forfeitGraceIfReturning = forfeitGraceIfReturning;
 module.exports.recordGraceSpentIdentity = recordGraceSpentIdentity;
