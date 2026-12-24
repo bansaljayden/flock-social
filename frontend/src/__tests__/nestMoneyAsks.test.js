@@ -73,6 +73,15 @@ describe('what the Nest asks for, and in what order', () => {
     expect(asks.map((a) => a.kind)).toEqual(['vote']);
     expect(justYou(plan(30, { status: 'voting', memberCount: 1, invitesOut: false }))).toBe(true);
   });
+
+  test('the list, the create form, a rerun and the invite sheet each say when somebody was asked', () => {
+    const read = (...p) => require('fs').readFileSync(require('path').join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+    const app = read('App.js');
+    expect(app).toContain('invitesOut: f.invites_out === true,');
+    expect(app).toContain('invitesOut: rerunInvited,');
+    expect(app).toContain('if (sent > 0) setFlocks((prev) => prev.map((f) => (f.id === selectedFlockId ? { ...f, invitesOut: true } : f)));');
+    expect(read('screens', 'CreateScreen.js')).toContain('memberCount: 1, invitesOut: acceptedInvites > 0,');
+  });
 });
 
 describe('the words on each row', () => {
@@ -132,7 +141,35 @@ describe('whether a bill just sent leaves the reader owing', () => {
   });
 });
 
+describe('App.js reads the flags, and the card uses them', () => {
+  test('the list read maps both flags, undefined when the server says nothing', () => {
+    expect(APP).toMatch(/iBudgetOpen: typeof f\.i_budget_open === 'boolean' \? f\.i_budget_open : undefined,/);
+    expect(APP).toMatch(/iOwe: typeof f\.i_owe === 'boolean' \? f\.i_owe : undefined,/);
+  });
+
+  test('the rows are built from the whole list and the vote asks, and money opens the money sheet', () => {
+    const at = APP.indexOf('const HomeScreen = () => {');
+    const home = APP.slice(at, at + 40000);
+    // The vote half is untouched, so nestCardTruth's lift still runs it.
+    expect(home).toMatch(/const needsAction = liveFlocks\.filter\(f => f\.status === 'voting' && !f\.timePassed && needsMyVote\(f\)\);/);
+    expect(home).toMatch(/const nestAskList = nestAsks\(flocks, needsAction, liveFlocks\.filter\(justYou\)\);/);
+    expect(home).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
+    // An invite lands on its own card in Messages (highlightedInviteId).
+    expect(home).toMatch(/onClick: r\.kind === 'invite' \? \(\) => \{ setHighlightedInviteId\(r\.flockId\); setCurrentTab\('chat'\); \}\n\s+: r\.kind === 'friends' \? openAddFriendsFromNest\n\s+: \(\) => openNestAsk\(r\.flockId, r\.kind\),/);
+    expect(home).toMatch(/<NestRows rows=\{nestOpenRows\} \/>/);
+    // The hero's button goes to the same places: money to the money sheet,
+    // a vote to the vote sheet, a night to rate to the plan.
+    expect(home).toMatch(/const openNestAsk = \(flockId, kind\) => \{\s+setSelectedFlockId\(flockId\);\s+if \(kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}\s+setCurrentScreen\('chatDetail'\);\s+if \(kind === 'vote'\) \{ setShowVotePanel\(true\); loadPopularVenues\(\); return; \}\s+\/\/ [^\n]+\n\s+if \(kind === 'bring'\) \{\s+setCopiedInviteUrl\(''\);\s+setFlockInviteSelected\(\[\]\);\s+setFlockInviteSearch\(''\);\s+setShowFlockInviteModal\(true\);\s+return;\s+\}\s+setShowChatPool\(true\);\s+\};/);
+    expect(home).toMatch(/onAction=\{\(\) => heroAsk && openNestAsk\(heroFlock\.id, heroAsk\.kind\)\}/);
+  });
+});
+
 describe('the flags follow what the reader does between two list reads', () => {
+  test('answering or skipping the budget clears the ask at once', () => {
+    expect(CHAT).toMatch(/setFlocks\(prev => prev\.map\(f => f\.id === selectedFlockId \? \{ \.\.\.f, iBudgetOpen: false, \.\.\.\(data\.ceiling \? \{ budgetCeiling: data\.ceiling \} : \{\}\) \} : f\)\);/);
+    expect(CHAT).toMatch(/setFlocks\(prev => prev\.map\(f => f\.id === selectedFlockId \? \{ \.\.\.f, iBudgetOpen: false \} : f\)\);\s+showToast\('Skipped\./);
+  });
+
   test('marking a share paid clears "you owe", and taking it back restores it', () => {
     expect(CHAT).toMatch(/const settled = await settleShare\(selectedFlockId\);[\s\S]{0,900}iOwe: false/);
     expect(CHAT).toMatch(/const unsettled = await unsettleShare\(selectedFlockId\);[\s\S]{0,900}iOwe: true/);
