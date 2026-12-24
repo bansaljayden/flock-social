@@ -77,6 +77,7 @@ const settleWhen = (picked, hour, hours, now = new Date()) => {
 
 // What the link here filled in: /start?plan=New Year's Eve&on=2026-12-31, or a weekly night as
 // /start?plan=Trivia&on=tue&at=19:00&where=The Copper Finch. More than one `where` goes to a vote.
+// The public lists put the same after a # (startHref in tonightList.js).
 // A day a plan cannot be on any more fills in nothing, so an old link opens the empty form.
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const NOTHING_FILLED = { title: '', day: '', hour: '', places: [] };
@@ -87,7 +88,7 @@ const nextWeekday = (n, hour, now) => {
 };
 const filledIn = (now = new Date()) => {
   try {
-    const q = new URLSearchParams(window.location.search);
+    const q = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`);
     const places = q.getAll('where').map((place) => place.trim().slice(0, PLACE_MAX)).filter(Boolean).slice(0, PLACES_MAX);
     const filled = { title: (q.get('plan') || '').trim().slice(0, TITLE_MAX), day: '', hour: choiceOfClock(q.get('at')) || '', places };
     const on = (q.get('on') || '').toLowerCase();

@@ -132,12 +132,12 @@ describe('the nights themselves', () => {
 
   test("a night's Start a plan fits the start form, and fills it in", () => {
     for (const { area, place, night } of everyNight) {
-      const q = new URL(startHref(area, place, night), 'https://flockcorp.com').searchParams;
+      const q = new URLSearchParams(startHref(area, place, night).split('#')[1]);
       expect([place.n, q.get('plan').length <= 60, q.get('where').length <= 80, q.get('on'), q.get('at')]).toEqual([place.n, true, true, night[0], night[1]]);
       expect(q.get('where')).toMatch(/, (PA|NJ|DE|NY|CT|MD|Baltimore)$/);
     }
     const lv = areaOf('lehigh-valley');
-    const where = (n) => { const place = lv.places.find((p) => p.n === n); return new URL(startHref(lv, place, place.on[0]), 'https://flockcorp.com').searchParams.get('where'); };
+    const where = (n) => { const place = lv.places.find((p) => p.n === n); return new URLSearchParams(startHref(lv, place, place.on[0]).split('#')[1]).get('where'); };
     expect(where('50 Yard Line')).toBe('50 Yard Line, Bethlehem, PA');
     expect(where('Apple Mountain Country Club')).toBe('Apple Mountain Country Club, Belvidere, NJ');
 
@@ -372,7 +372,7 @@ describe('the copy the app reads (backend/data/weeklyNights.json)', () => {
   const app = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'weeklyNights.json'), 'utf8'));
 
   test('it has the same places and nights, each night under the name of its plan', () => {
-    const planOf = (area, place, night) => new URLSearchParams(startHref(area, place, night).split('?')[1]).get('plan');
+    const planOf = (area, place, night) => new URLSearchParams(startHref(area, place, night).split('#')[1]).get('plan');
     expect(app.places.map(([, name, town, , , nights]) => [name, town, nights])).toEqual(
       DATA.areas.flatMap((area) => area.places.map((place) => [place.n, place.t, place.on.map((night) => [night[0], night[1], planOf(area, place, night), ...night.slice(3)])])),
     );

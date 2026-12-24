@@ -995,6 +995,25 @@ describe('a link that fills the form in', () => {
     expect(pressed('4:30 PM')).toBe('true');
   });
 
+  test('what a public list filled in comes after a #, and reads the same', () => {
+    at(2026, 11, 26);
+    window.location.hash = '#plan=Trivia+night&on=tue&at=19:30&where=The+Copper+Finch&where=Juniper+Bowl';
+    open('');
+    expect(title()).toBe('Trivia night');
+    expect(screen.getByLabelText('Where').value).toBe('The Copper Finch');
+    expect(screen.getByLabelText('Place 2').value).toBe('Juniper Bowl');
+    expect(pressed('7:30 PM')).toBe('true');
+    expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent).toMatch(/^Tue, Dec 29/);
+  });
+
+  test('a site that adds its own ? to the link takes nothing away from it', () => {
+    at(2026, 11, 26);
+    window.location.hash = '#plan=Trivia&on=tue&where=The+Copper+Finch';
+    open('?fbclid=abc');
+    expect(title()).toBe('Trivia');
+    expect(screen.getByLabelText('Where').value).toBe('The Copper Finch');
+  });
+
   test('two letters are not a day, and a place is cut to what its box holds', () => {
     at(2026, 11, 26);
     open('?plan=Quiz&on=tu');

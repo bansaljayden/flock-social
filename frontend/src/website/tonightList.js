@@ -38,8 +38,11 @@ export const inTown = (town) => {
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
 
-/** The start form (StartPlan.js) filled in with one night. */
-export const startHref = (area, place, [day, at, what]) => `/start?${new URLSearchParams({
+/**
+ * The start form (StartPlan.js) filled in with one night. It goes after a # because a crawler reads
+ * an address only up to there, and hundreds of filled-in forms are one page to a search engine.
+ */
+export const startHref = (area, place, [day, at, what]) => `/start#${new URLSearchParams({
   plan: PLAN_NAMES[what] || what,
   on: day,
   at,
