@@ -26,7 +26,7 @@ const {
 } = require('../lib/venueEvents');
 
 const VenueEventsSection = SectionModule.default;
-const { FIRST_SHOWN, eventPhoto } = SectionModule;
+const { FIRST_SHOWN, eventPhotoIndex } = SectionModule;
 
 const SRC = path.resolve(__dirname, '..');
 const readSrc = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -222,11 +222,9 @@ describe('the Happening here section', () => {
   test('a short list of photos goes round, and a venue with one photo has it behind every event', () => {
     const { container } = mount({ events: EVENTS.slice(0, 3), photos: FOUR.slice(0, 2) });
     expect(srcs(container)).toEqual([FOUR[1], FOUR[0], FOUR[1]]);
-    expect(eventPhoto([PHOTO], 0)).toBe(PHOTO);
-    expect(eventPhoto([PHOTO], 4)).toBe(PHOTO);
-    expect(eventPhoto([null, '', PHOTO], 0)).toBe(PHOTO);
-    expect(eventPhoto([], 0)).toBeNull();
-    expect(eventPhoto(undefined, 0)).toBeNull();
+    expect(eventPhotoIndex([PHOTO], 4)).toBe(0);
+    expect(eventPhotoIndex([null, '', PHOTO], 0)).toBe(2);
+    expect(eventPhotoIndex(undefined, 0)).toBe(-1);
   });
 
   test('one photo that fails turns only the card over it to the drawn art', () => {

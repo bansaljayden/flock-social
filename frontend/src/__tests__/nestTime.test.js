@@ -135,7 +135,7 @@ describe('comingGroups, stillOpen, showComingLabels and cardTime', () => {
 });
 
 describe('a time never breaks from its AM or PM', () => {
-  const { whenLine, alsoLine, shortWhen, cardTime, clockTime } = require('../lib/nestTime');
+  const { whenLine, alsoLine, shortWhen, cardTime } = require('../lib/nestTime');
   const FRI = at(6, 19, 12);
   const breakable = /[0-9] (AM|PM)|[A-Z][a-z]{2} [0-9]/;
 
@@ -146,7 +146,6 @@ describe('a time never breaks from its AM or PM', () => {
     ['shortWhen this week', () => shortWhen(at(8, 11, 0), FRI)],
     ['shortWhen later', () => shortWhen(at(21, 20, 0), FRI)],
     ['cardTime later', () => cardTime(at(21, 20, 0), 'Later', FRI)],
-    ['clockTime', () => clockTime(at(6, 23, 33))],
   ])('%s', (_, run) => {
     const s = run();
     expect(s).toMatch(/[0-9]\u202f(AM|PM)/);

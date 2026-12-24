@@ -4,7 +4,7 @@ import { initialOf } from '../../lib/initialOf';
 
 export const FACE_SIZES = [28, 32, 36];
 
-export default function Face({
+function Face({
   name,
   image = null,
   size = 28,

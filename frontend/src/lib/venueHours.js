@@ -90,5 +90,3 @@ export const openStatus = (openingHours, { now = new Date(), utcOffsetMinutes } 
   const day = DAY_NAMES[Math.floor((best.start % WEEK_MIN) / 1440)];
   return { open: false, text: sameDay ? `Opens ${clockWords(best.start)}` : `Opens ${day} ${clockWords(best.start)}` };
 };
-
-export default openStatus;

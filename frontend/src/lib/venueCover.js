@@ -1,4 +1,4 @@
-const COVERS = {
+export const VENUE_COVERS = {
   restaurant: '/venue-covers/restaurant.webp',
   bar: '/venue-covers/bar.webp',
   cafe: '/venue-covers/cafe.webp',
@@ -20,7 +20,5 @@ const RULES = [
 export function fallbackVenueCover(category) {
   const text = typeof category === 'string' ? category : '';
   const hit = RULES.find(([re]) => re.test(text));
-  return COVERS[hit ? hit[1] : 'restaurant'];
+  return VENUE_COVERS[hit ? hit[1] : 'restaurant'];
 }
-
-export const VENUE_COVERS = COVERS;

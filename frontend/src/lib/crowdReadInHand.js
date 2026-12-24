@@ -8,5 +8,3 @@ export function freshCrowdReadFor(placeId, reads, freshMs, now = Date.now()) {
   }
   return null;
 }
-
-export default freshCrowdReadFor;

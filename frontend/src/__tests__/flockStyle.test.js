@@ -7,11 +7,8 @@ const {
   FLOCK_BUILDINGS,
   FLOCK_STYLE_VERSION,
   HIDDEN_POI_SUBCLASSES,
-  LIGHT,
-  DARK,
-  POI,
-  CROWD_TINT,
-} = require('../components/map/flockStyle');
+} = require('../components/map/flockStyle/buildFlockStyle');
+const { LIGHT, DARK, POI, CROWD_TINT } = require('../components/map/flockStyle/palette');
 
 const KEY = 'test_key_123';
 const light = buildFlockStyle({ dark: false, key: KEY });

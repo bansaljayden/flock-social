@@ -181,11 +181,6 @@ export function nextFreeLine(data, tables, nowMs, clock = clockIn(null)) {
   };
 }
 
-export function nextFreeText(data, tables, nowMs, clock) {
-  const line = nextFreeLine(data, tables, nowMs, clock);
-  return line ? line.text : null;
-}
-
 // "3 of 8 free".
 export function freeSummary(tables) {
   const free = tables.filter((t) => t.state === 'free').length;
@@ -280,9 +275,6 @@ export function clockIn(timeZone) {
   if (CLOCKS.size < 32) CLOCKS.set(key, clock);
   return clock;
 }
-
-// The words for the footer under any section that prints a time of day.
-export const clockWords = (venue) => (venue ? "your venue's clock" : "this device's clock");
 
 // ── Walk-in waits ──────────────────────────────────────────────────────────
 
@@ -687,11 +679,6 @@ export function longestTurnText(grid) {
   }
   return null;
 }
-
-// The line under the section.
-export const turnTimesFooter = (days, timeZone) => (timeZone
-  ? `Last ${days} days, on your venue's clock.`
-  : `Last ${days} days. Hours in UTC, since your listing has no time zone.`);
 
 // ── Camera looks ───────────────────────────────────────────────────────────
 

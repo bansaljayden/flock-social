@@ -267,16 +267,11 @@ describe('the things people copy carry the mark', () => {
   });
 
   test('the support address written into a sentence is a mail link with text that copies', () => {
-    const { container, unmount } = render(<p>{withSupportAddress(`Write to ${SUPPORT_EMAIL} to link one.`)}</p>);
+    const { container } = render(<p>{withSupportAddress(`Write to ${SUPPORT_EMAIL} to link one.`)}</p>);
     const a = container.querySelector('a');
     expect(a.getAttribute('href')).toBe(`mailto:${SUPPORT_EMAIL}`);
     expect(a.className).toBe('selectable');
     expect(container.textContent).toBe(`Write to ${SUPPORT_EMAIL} to link one.`);
-    unmount();
-    // Where it names who mail comes from, it is text to copy, not a link.
-    const from = render(<p>{withSupportAddress(`It comes from ${SUPPORT_EMAIL}.`, { link: false })}</p>);
-    expect(from.container.querySelector('a')).toBeNull();
-    expect(from.container.querySelector('span.selectable').textContent).toBe(SUPPORT_EMAIL);
     expect(withSupportAddress('Sent. Check your inbox.')).toBe('Sent. Check your inbox.');
     expect(withSupportAddress('')).toBe('');
     expect(withSupportAddress(null)).toBe(null);

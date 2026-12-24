@@ -97,9 +97,6 @@ export function friendQrText(code, qr) {
   return JSON.stringify({ type: 'flock_friend', code: normal });
 }
 
-/** True when the QR's text is a link a phone's own camera can open. */
-export const qrTextIsLink = (text) => typeof text === 'string' && /^https?:\/\//i.test(text);
-
 // The app shows who the code belongs to and the person decides; a link never adds a
 // friend by itself.
 export const PENDING_FRIEND_CODE_KEY = 'flock_pending_friend_code';

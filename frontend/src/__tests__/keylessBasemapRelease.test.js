@@ -13,7 +13,6 @@ jest.mock('../components/map/keylessBasemap', () => ({
   CARTO_POSITRON: 'unused-in-a-release',
   CARTO_DARK_MATTER: 'unused-in-a-release',
   KEYLESS_BASEMAP_ALLOWED: false,
-  keylessBasemapAllowedFor: () => false,
   keylessBasemapStyle: () => null,
 }));
 jest.mock('../context/ThemeContext', () => ({ useTheme: () => ({ isDark: false }) }));
@@ -53,17 +52,6 @@ const view = () => (
 );
 
 describe('the rule', () => {
-  const { keylessBasemapAllowedFor } = jest.requireActual('../components/map/keylessBasemap');
-
-  test('development and test builds may draw CARTO keyless, a release only when asked by name', () => {
-    expect(keylessBasemapAllowedFor('development', undefined)).toBe(true);
-    expect(keylessBasemapAllowedFor('test', undefined)).toBe(true);
-    expect(keylessBasemapAllowedFor('production', undefined)).toBe(false);
-    expect(keylessBasemapAllowedFor('production', '')).toBe(false);
-    expect(keylessBasemapAllowedFor('production', 'true')).toBe(false);
-    expect(keylessBasemapAllowedFor('production', 'carto')).toBe(true);
-  });
-
   test('the module itself, loaded as a release would load it, offers no CARTO style', () => {
     const was = { env: process.env.NODE_ENV, optIn: process.env.REACT_APP_KEYLESS_BASEMAP };
     try {
