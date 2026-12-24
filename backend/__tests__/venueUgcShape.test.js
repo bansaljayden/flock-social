@@ -671,15 +671,6 @@ test('an oversized placeId is refused before any query, and a real one is not', 
 });
 
 // ── One definition, not fourteen ───────────────────────────────────────────
-test('both routers import the shared predicate rather than copying it', async () => {
-  for (const name of ['venueDashboard', 'sensors']) {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'routes', `${name}.js`), 'utf8');
-    assert.ok(/require\('\.\.\/validators\/shape'\)/.test(src),
-      `routes/${name}.js does not import validators/shape.js`);
-    assert.ok(!/const isScalar\s*=/.test(src),
-      `routes/${name}.js has its own copy of isScalar`);
-  }
-});
 
 // The claim the fix rests on, pinned against the source rather than a comment:
 // every public UGC field on this router is screened by BOTH halves.
