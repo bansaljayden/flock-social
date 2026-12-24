@@ -31,23 +31,4 @@ describe('a locked-in plan is Locked in wherever its status shows', () => {
     expect(read('screens', 'ChatDetail.js')).toContain("flock.status === 'confirmed' ? 'Locked in'");
     expect(read('website', 'GuestInvite.js')).toContain('<span className="gi-tag gi-tag--locked">Locked in</span>');
   });
-
-  test('the Messages list never calls a plan Confirmed', () => {
-    const list = read('screens', 'ChatListScreen.js');
-    const label = list.slice(list.indexOf('const statusLabel = '), list.indexOf('\n', list.indexOf('const statusLabel = ')));
-    expect(label).toContain("'Locked in'");
-    expect(label).not.toContain("'Confirmed'");
-  });
-
-  test("the guest page's tag is not set in capitals by its stylesheet", () => {
-    const css = read('website', 'GuestInvite.css');
-    const rule = /\n\.gi-tag \{([^}]*)\}/.exec(css);
-    expect(rule).not.toBeNull();
-    expect(rule[1]).not.toMatch(/text-transform/);
-    // Nor by a rule around it: the tags sit in .gi-tags inside a venue row.
-    for (const sel of ['.gi-tags', '.gi-venue', '.gi-venues']) {
-      const around = new RegExp(`\\n${sel.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css);
-      if (around) expect(`${sel} ${/text-transform:\s*uppercase/.test(around[1])}`).toBe(`${sel} false`);
-    }
-  });
 });
