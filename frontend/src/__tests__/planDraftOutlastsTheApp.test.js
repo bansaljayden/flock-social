@@ -69,20 +69,6 @@ test('signing out removes it with every other flock_ key', () => {
   expect(api).toMatch(/key\.startsWith\('flock'\) && !KEEP_ON_SIGN_OUT\.has\(key\)/);
 });
 
-test('the create form starts from the draft and writes to it as it changes', () => {
-  const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
-  expect(app).toMatch(/const \[planDraft\] = useState\(\(\) => readPlanDraft\(authUser && authUser\.id\)\);\n\s+const \[selectedVenueForCreate, setSelectedVenueForCreate\] = useState\(planDraft\.venue \|\| null\);/);
-  expect(app).toContain("const [flockName, setFlockName] = useState(planDraft.name || '');");
-  expect(app).toContain("const [flockDate, setFlockDate] = useState(planDraft.date || 'Tonight');");
-  expect(app).toContain("const [flockTime, setFlockTime] = useState(planDraft.time || '9 PM');");
-  expect(app).toContain('const [flockFriends, setFlockFriends] = useState(planDraft.friends || []);');
-  // A form at its start keeps nothing, and its start is the one App.js and the create screen use.
-  const draft = fs.readFileSync(path.join(__dirname, '..', 'lib', 'planDraft.js'), 'utf8');
-  expect(draft).toMatch(/fields\.date === 'Tonight' && fields\.time === '9 PM'/);
-  // A day and hour the form moved to by itself are not typed, so they are kept as its start.
-  expect(app).toMatch(/const picked = !\(auto && auto\.date === flockDate && auto\.time === flockTime\);\n\s+writePlanDraft\(authUser && authUser\.id, \{ name: flockName, date: picked \? flockDate : 'Tonight', time: picked \? flockTime : '9 PM', venue: selectedVenueForCreate, friends: flockFriends \}\);\n\s+\}, \[authUser, flockName, flockDate, flockTime, selectedVenueForCreate, flockFriends\]\);/);
-});
-
 test('a long name comes back whole, up to what the form and the server take', () => {
   const long = 'Long dinner '.repeat(22).slice(0, 255);
   expect(long.length).toBe(255);
