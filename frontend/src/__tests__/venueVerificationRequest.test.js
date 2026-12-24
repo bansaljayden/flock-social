@@ -9,6 +9,8 @@ const { blockFrom } = require('./helpers/tools.cjs');
 const VenueInsightCards = require('../components/VenueInsightCards').default;
 
 const SRC_DIR = path.resolve(__dirname, '..');
+const APP_SRC = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8')
+  + fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(SRC_DIR, 'services', 'api.js'), 'utf8');
 // The server's own sentences, copied from backend/utils/verificationCopy.js and
 // routes/venueProfile.js. If these drift, the copy pin below is what notices.
@@ -59,9 +61,28 @@ describe('The wiring behind the button', () => {
     expect(API_SRC).toMatch(/export async function requestVenueVerification\(\)/);
     expect(API_SRC).toMatch(/'\/api\/venue-profile\/request-verification',\s*\{\s*method:\s*'POST',\s*changes:\s*\['venueProfile', 'venueEvents', 'venueReviews'\]\s*\}/);
   });
+
+  test('App.js gates its button on the request not already being in', () => {
+    const button = APP_SRC.match(/\{venueIntel\.unverified && !venueVerificationPending[\s\S]{0,900}?Request verification/);
+    expect(button).not.toBeNull();
+  });
+
+  const DASH_SRC = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
+
+  test('an unverified venue is not offered a reply the server refuses', () => {
+    // POST /api/venue-dashboard/reviews/:id/reply answers 403 for an unverified claim,
+    // because a reply is published as the business.
+    expect(DASH_SRC).toContain('{!review.replied && venueIsVerified && replyingToReview !== review.id && (');
+  });
 });
 
 describe('A request the server settles at once', () => {
+  const DASH = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8').replace(/\r\n/g, '\n');
+  test("Roost's cards and questions mount again when the venue's verified state changes", () => {
+    expect(DASH).toMatch(/<VenueInsightCards\n\s*key=\{venueIsVerified \? 'cards-verified' : 'cards-unverified'\}\n\s*fetchCards=\{getVenueAdvisorCards\}/);
+    expect(DASH).toContain("<VenueAdvisorChat key={venueIsVerified ? 'questions-verified' : 'questions-unverified'} fetchQuestions={getAdvisorQuestions}");
+  });
+
   test('a mount under the new key reads again instead of drawing the refusal', async () => {
     const cards = { available: true, cards: [], week: [] };
     const fetchCards = jest.fn()

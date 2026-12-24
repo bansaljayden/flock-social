@@ -1114,6 +1114,26 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
   const start = APP.indexOf('React.useLayoutEffect(() => {\n    setOwnerTables(undefined);');
   const reopenAt = APP.indexOf("React.useLayoutEffect(() => {\n    if (currentScreen === 'venueDashboard' && venueTab === 'tables'");
   const effect = APP.slice(start, reopenAt);
+  const reopen = APP.slice(reopenAt, APP.indexOf('if (!pushTablesIntent || !authUser) return;', reopenAt));
+
+  test('the read and the reopen rule are found, so the checks below are reading something', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(reopenAt).toBeGreaterThan(start);
+    expect(effect).toContain('React.useEffect(');
+    expect(reopen).toContain('React.useLayoutEffect(');
+  });
+
+  test('only while the owner\'s dashboard is open, starting each visit from the memory and nothing else, before the first paint', () => {
+    // The reset is a layout effect: the bar is drawn from the memory once, never six tabs
+    // and then seven.
+    expect(effect).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*setOwnerTables\(undefined\);\s*setOwnerTableHours\(undefined\);\s*(?:setOwnerTable\w+\(undefined\);\s*|ownerTableStatsReadFor\.current = null;\s*)*setOwnerTablesLocked\(false\);\s*setOwnerTablesSeen\(currentScreen === 'venueDashboard' && tablesRemembered\(ownerVenuePlaceId\)\);\s*\}, \[ownerVenuePlaceId, currentScreen, venueTier, venueProfile\?\.verification_status\]\);/);
+    expect(effect).toMatch(/React\.useEffect\(\(\) => \{\s*const pid = ownerVenuePlaceId;\s*if \(!pid \|\| currentScreen !== 'venueDashboard'\) return undefined;/);
+  });
+
+  test('read again when the plan changes, as the Analytics reads are, so a lock never outlasts a purchase', () => {
+    expect(effect.match(/\}, \[ownerVenuePlaceId, currentScreen, venueTier, venueProfile\?\.verification_status\]\);/g)).toHaveLength(2);
+  });
+
   test('and when the claim\'s status changes, so the refusal an unverified owner got does not outlast the verification', () => {
     // The reset and the reading as written, run by React in a bare component.
     const closes = [...effect.matchAll(/\n {2}\}, \[[^\]]*\]\);/g)];
@@ -1157,6 +1177,49 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
     expect(readings[1].stopped).toBe(false);
     // The board is cleared again first, so the new reading starts from nothing.
     expect(cleared.mock.calls.filter(([value]) => value === undefined)).toHaveLength(2);
+  });
+
+  test('the tables on the loop, the hours once and again while failed, and both stopped on the way out', () => {
+    expect(effect).toMatch(/const hoursReading = startTableHoursReading\(\(\) => getSensorTableHours\(pid\), \(hours, zone\) => \{\s*setOwnerTableHours\(hours\);\s*if \(zone\) setOwnerVenueZone\(\{ placeId: pid, timeZone: zone \}\);\s*\}\);/);
+    expect(effect).toContain('const stopReading = startTablesReading(() => getSensorTables(pid), (data, { planLocked, refused }) => {');
+    // A good tables answer is the turn a failed hours read may be retried on.
+    expect(effect).toContain('if (data) hoursReading.turn();');
+    expect(effect).toMatch(/return \(\) => \{\s*hoursReading\.stop\(\);\s*stopReading\(\);\s*\};/);
+    expect(effect).not.toContain('setInterval');
+    expect(effect).not.toContain('getSensorTableHours(pid).then(');
+  });
+
+  test('a table, or the plan lock of a venue with tables, puts the tab in the bar and remembers the place; no tables forgets it, and takes out a tab that stood on the memory alone', () => {
+    // Every answer goes through nextTablesState, so a failed read keeps the
+    // last good one and a refusal clears it.
+    expect(effect).toMatch(/setOwnerTables\(\(prev\) => nextTablesState\(prev, data, refused\)\);\s*if \(planLocked\) setOwnerTablesLocked\(true\);\s*if \(planLocked \|\| \(data && data\.tables\.length > 0\)\) \{\s*seenThisVisit = true;\s*setOwnerTablesSeen\(true\);\s*rememberTables\(pid\);\s*\} else if \(data \|\| refused\) \{\s*forgetTables\(pid\);\s*if \(!seenThisVisit\) setOwnerTablesSeen\(false\);\s*\}/);
+    // A failure that will be asked again (data null, not refused) touches neither the
+    // memory nor the tab.
+    expect(APP.match(/setOwnerTablesSeen\(/g)).toHaveLength(3);
+    expect(APP.match(/setOwnerTablesLocked\(/g)).toHaveLength(2);
+    expect(APP.match(/rememberTables\(/g)).toHaveLength(1);
+    expect(APP.match(/forgetTables\(/g)).toHaveLength(1);
+  });
+
+  test('a dashboard reopened on the Tables tab stays on it when the tab is in the bar from the memory, else opens on Analytics; leaving it starts nothing', () => {
+    expect(reopen).toContain("if (currentScreen === 'venueDashboard' && venueTab === 'tables' && !ownerTablesSeen && !tablesRemembered(ownerVenuePlaceId)) setVenueTab('analytics');");
+    expect(reopen).toContain('}, [currentScreen, venueTab, ownerTablesSeen, ownerVenuePlaceId]);');
+  });
+
+  test('all four reach the dashboard beside the sensor data, and the venue\'s zone with them', () => {
+    // Phase 2's reads sit between the hours and the tables in the same list
+    // (venueTablesPhase2.test.js names them).
+    expect(APP).toMatch(/ownerSensorData,\s*ownerSensorHistory,\s*(?:ownerSensorStatus,\s*)?(?:ownerTableCameraLooks,\s*)?ownerTableHours,\s*(?:ownerTable\w+,\s*)*ownerTables,\s*ownerTablesLocked,\s*ownerTablesSeen,\s*ownerVenuePlaceId,\s*ownerVenueTimeZone,\s*promotions,/);
+  });
+
+  test('the venue\'s zone is the Google listing\'s, kept with its place, from every read the dashboard already makes of the listing', () => {
+    // Read for the place on screen only, so a re-pointed listing never keeps
+    // the old zone, and null, this device's clock, until a read carries one.
+    expect(APP).toMatch(/const ownerVenueTimeZone = ownerVenueZone && ownerVenuePlaceId && ownerVenueZone\.placeId === ownerVenuePlaceId\s*\? ownerVenueZone\.timeZone\s*: null;/);
+    expect(APP.match(/setOwnerVenueZone\(\{/g)).toHaveLength(3);
+    expect(APP).toContain("if (typeof v.timeZone === 'string' && v.timeZone) setOwnerVenueZone({ placeId, timeZone: v.timeZone });");
+    expect(APP).toMatch(/if \(verifiedVenue && typeof verifiedVenue\.timeZone === 'string' && verifiedVenue\.timeZone\) \{\s*setOwnerVenueZone\(\{ placeId: savedPlaceId, timeZone: verifiedVenue\.timeZone \}\);/);
+    expect(APP).not.toMatch(/getVenueDetails\([^)]*\)[^\n]*timeZone/);
   });
 });
 

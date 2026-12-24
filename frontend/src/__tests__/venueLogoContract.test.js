@@ -9,6 +9,21 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 const app = read('frontend', 'src', 'App.js') + read('frontend', 'src', 'screens', 'VenueDashboard.js');
 
 describe('the venue logo is picked from the listing photos the server vouches for', () => {
+  test('the picker fetches the linked listing photos and saves the picked one', () => {
+    const at = app.indexOf('const openVenueLogoPicker');
+    expect(at).toBeGreaterThan(-1);
+    const picker = app.slice(at, at + 600);
+    // The choices come from getVenueDetails, i.e. the /api/venues/photo?...
+    // proxy URLs the backend mints — the only values its photoRule accepts.
+    expect(picker).toContain('getVenueDetails(venueLogoPlaceId)');
+    const pickAt = app.indexOf('const handleVenueLogoPick');
+    expect(pickAt).toBeGreaterThan(-1);
+    const pick = app.slice(pickAt, app.indexOf('};', pickAt));
+    expect(pick).toContain('updateVenueProfile({ photoUrl: url })');
+    expect(pick).not.toContain('uploadProfileImage');
+    expect((app.match(/photoUrl:/g) || []).length).toBe(1);
+  });
+
   test.each([['answer', true], ['failure', false]])('a picker closed while its photos load stays closed on the %s', async (_, works) => {
     const at = app.indexOf('  const openVenueLogoPicker = async');
     const body = app.slice(at, app.indexOf('\n  };', at) + 5).replace(/\r/g, '');
@@ -27,6 +42,33 @@ describe('the venue logo is picked from the listing photos the server vouches fo
     settle();
     await done;
     expect(shown).toBeNull();
+  });
+
+  test('a failed save rolls the optimistic preview back', () => {
+    const at = app.indexOf('const handleVenueLogoPick');
+    expect(at).toBeGreaterThan(-1);
+    const handler = app.slice(at, at + 1600);
+    expect(handler).toContain('const previousLogo = venueLogoUrl');
+    expect(handler).toContain('setVenueLogoUrl(previousLogo)');
+  });
+
+  test('the stored relative proxy path is resolved on read, both hydration and save', () => {
+    // The server stores photo_url normalized to /api/venues/photo?..., which
+    // this SPA's origin does not serve. Raw reads 404 against Vercel.
+    expect(app).toContain('setVenueLogoUrl(resolveVenuePhoto(p.photo_url))');
+    expect(app).toContain('setVenueLogoUrl(resolveVenuePhoto(saved.photo_url))');
+    expect(app).not.toContain('setVenueLogoUrl(p.photo_url)');
+  });
+
+  test('without a linked listing the logo box is not a control', () => {
+    // A picker over listing photos cannot succeed with no listing, and a
+    // control that cannot succeed is a defect.
+    expect(app).toMatch(/\{venueLogoPlaceId \? \(\s*\n\s*<button/);
+    expect(app).toMatch(/openVenueLogoPicker = async \(\) => \{\s*\n\s*if \(!venueLogoPlaceId\) return;/);
+  });
+
+  test('an empty listing gets an honest empty state, not a blank grid', () => {
+    expect(app).toContain('Your Google listing has no photos yet.');
   });
 });
 

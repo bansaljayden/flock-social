@@ -7,6 +7,14 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { EventModal } from '../App';
 import { localDayString } from '../lib/venueEvents';
 
+const fs = require('fs');
+const path = require('path');
+
+const SRC = path.resolve(__dirname, '..');
+const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
+const APP = read('App.js');
+const DASH = read('screens', 'VenueDashboard.js');
+
 const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847', redText: '#b91c1c' };
 
 const dayFromNow = (n) => {
@@ -177,5 +185,27 @@ describe('an event that repeats every week', () => {
     expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(true);
     pick(dayFromNow(1));
     expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(false);
+  });
+
+  test('the switch is sent with every save, and kept on the owner\'s row', () => {
+    expect(DASH.match(/repeatsWeekly: form\.weekly \}\);/g)).toHaveLength(2);
+    expect(DASH).toContain('weekly: saved.repeats_weekly === true });');
+    expect(APP).toContain('weekly: e.repeats_weekly === true,');
+  });
+});
+
+describe('the dashboard around the form', () => {
+  test('keeps the server\'s answer on every saved row', () => {
+    expect(DASH).toContain('public_status: saved.public_status || null');
+    expect(DASH).toContain('toRow(updated)');
+    expect(DASH).toContain('[toRow(created), ...prev]');
+    expect(APP).toContain('public_status: e.public_status || null,');
+  });
+
+  test('says under each event whether people can see it, and dates read as days', () => {
+    expect(DASH).toContain("import { eventWhenLine, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
+    expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
+    expect(DASH).toContain('const when = event.weekly ? weeklyWhenLine(event.date, event.time) : eventWhenLine(event.date, event.time, undefined, words);');
+    expect(DASH).not.toContain("[event.date, event.time].filter(Boolean).join(' at ')");
   });
 });
