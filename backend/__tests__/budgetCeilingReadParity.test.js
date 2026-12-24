@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'test-secret-for-budget-ceiling-read-parity';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -254,17 +255,8 @@ test.after(() => {
 });
 test.beforeEach(reset);
 
-async function call(method, path, userId, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${signUserToken(USERS[userId])}`,
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  return { status: res.status, text: await res.clone().text(), body: await res.json().catch(() => null) };
-}
+const call = (method, path, userId, body) =>
+  jsonRequest(method, base + path, body, { token: signUserToken(USERS[userId]) });
 
 function assertQueriesUnderstood() {
   assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');

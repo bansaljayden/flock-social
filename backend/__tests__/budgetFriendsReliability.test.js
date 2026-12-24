@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'test-secret-for-budget-friends-reliability';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op (no DB work)
@@ -386,20 +387,8 @@ test.after(() => new Promise((resolve) => server.close(resolve)));
 test.after(() => { pool.query = realQuery; pool.connect = realConnect; return pool.end().catch(() => {}); });
 test.beforeEach(reset);
 
-async function call(method, path, who, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${signUserToken(AUTHED[who])}`,
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, who, body) =>
+  jsonRequest(method, base + path, body, { token: signUserToken(AUTHED[who]) });
 
 const assertQueriesUnderstood = () =>
   assert.deepStrictEqual(unknown, [], 'test fixture did not model one of the queries the route ran');

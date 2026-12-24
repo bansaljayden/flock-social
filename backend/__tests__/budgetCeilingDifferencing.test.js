@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'budget-ceiling-differencing-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // push stays a no-op
@@ -142,17 +143,7 @@ test.before(() => new Promise((resolve) => {
 test.after(() => new Promise((resolve) => { server.close(() => resolve()); pool.end?.().catch(() => {}); }));
 test.beforeEach(() => { reset(); budgetRouter.__resetReminderCooldowns(); });
 
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, body) => jsonRequest(method, base + path, body);
 
 const as = (id) => { CURRENT_USER = { id, name: `U${id}`, email_verified: true, role: 'user' }; };
 const submit = (amount) => call('POST', `/api/budget/${FLOCK}/submit`, { amount });
