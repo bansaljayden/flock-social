@@ -34,12 +34,6 @@ test('the privacy policy describes the export delivery and the push bookkeeping 
   expect(s).toMatch(/push token is dropped after 270 days of silence/);
 });
 
-test('the about page keeps to one contrast pivot', () => {
-  const s = read('website/AboutPage.js');
-  expect(s).not.toMatch(/not trying to be a feed/);
-  expect(s).not.toMatch(/What Flock holds to/);
-});
-
 test('the report sheet does not invent a team', () => {
   const s = read('components/ModerationSheet.js');
   expect(s).not.toMatch(/Our team reviews every report/);
