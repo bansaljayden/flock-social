@@ -1,10 +1,6 @@
 'use strict';
-// Both are services/tableInsights.js, deterministic, no model call. The gate
-// is the one the owner's table routes use (routes/sensors.js): signed in, the
-// VERIFIED owner of this place (anyone else is told only that), then Roost
-// through checkVenueTier, so with venue billing off every verified owner is
-// through. The forecast is owner side only and has no public twin: the Flock
-// app's table summary (counts and minutes) never carries it.
+// For the verified owner, then Roost (checkVenueTier), as the table routes in routes/sensors.js. No
+// model call. The app's own table summary never carries the forecast.
 const express = require('express');
 const { param, query } = require('express-validator');
 const pool = require('../config/database');
