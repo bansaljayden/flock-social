@@ -1477,7 +1477,7 @@ export async function createVenueProfile(data) {
   return created;
 }
 
-// A venue's own link kept from its page (services/venueIntent.js) is taken up before the first read.
+// A venue's own link (services/venueIntent.js) is taken up before the first read.
 export async function getVenueProfile() {
   const claim = venueClaim();
   if (claim) {
@@ -1488,20 +1488,19 @@ export async function getVenueProfile() {
   return readList('venueProfile', '/api/venue-profile');
 }
 
-// Times go as the HH:MM the server takes, so one typed as "9pm" cannot fail the save.
+// As the HH:MM the server takes, so one typed as "9pm" cannot fail the save.
 export async function updateVenueProfile(data) {
   return request('/api/venue-profile', { method: 'PUT', body: JSON.stringify(withReadableTimes(data)) });
 }
 
-// The owner's half of verification. A venue verified on the spot answers differently for its
-// profile, its events and its reviews, so a read of those that was out is read again.
+// A venue verified on the spot answers differently, so its profile, events and reviews are read
+// again.
 export async function requestVenueVerification() {
   const data = await request('/api/venue-profile/request-verification', { method: 'POST', changes: ['venueProfile', 'venueEvents', 'venueReviews'] });
   track('venue_verification_requested', {});
   return data;
 }
 
-// Venue dashboard CRUD
 export async function getVenuePromotions() {
   return readList('promotions', '/api/venue-dashboard/promotions');
 }
@@ -1532,7 +1531,7 @@ export async function getIncomingFlocks() {
   return request('/api/venue-dashboard/incoming-flocks');
 }
 
-// `before` is the previous page's nextBefore, for the page below it.
+// `before` is the previous page's nextBefore.
 export async function getVenueReviews(before) {
   return readList('venueReviews', `/api/venue-dashboard/reviews${before ? `?before=${encodeURIComponent(before)}` : ''}`);
 }
@@ -1548,8 +1547,7 @@ export async function getPublicReviews(placeId) {
 export async function getPublicPromotions(placeId) {
   return request(`/api/venue-dashboard/public-promotions/${encodeURIComponent(placeId)}`);
 }
-// A verified venue's upcoming events, soonest first, or the weekly nights listed for a place
-// nobody runs on Flock, for the venue card's "Happening here" list.
+// Upcoming events, or the weekly nights listed for a place nobody runs on Flock.
 export async function getPublicEvents(placeId) {
   return request(`/api/venue-dashboard/public-events/${encodeURIComponent(placeId)}`);
 }
@@ -1558,42 +1556,32 @@ export function isLoggedIn() {
   return !!getToken();
 }
 
-// `phone` rides the same PUT. It is the ONLY way a number reaches the account
-// (signup deliberately does not accept one), and without a number on file the
-// phone-discovery switch has nothing to hash, so this is what makes that switch
-// reachable at all. An untouched field is spelled `undefined` and falls out of
-// JSON.stringify, so it never rewrites the stored value.
+// The only way a phone number reaches the account. An untouched field is `undefined`, which falls
+// out of JSON.stringify and never rewrites the stored value.
 export async function updateProfile({ name, email, phone, bio, current_password, new_password }) {
   const data = await request('/api/users/profile', {
     method: 'PUT',
     body: JSON.stringify({ name, email, phone, bio, current_password, new_password }),
   });
-  // A password change bumps token_version and the server mints a replacement session in
-  // the same answer.
+  // A password change ends every session, and the answer carries a replacement.
   if (data && typeof data.token === 'string' && data.token) storeSession(data);
   return data;
 }
 
-// POST /api/auth/logout-all bumps token_version: every device is signed out,
-// this one included. Built and tested long before anything called it.
+// Every device is signed out, this one included.
 export async function logoutAll({ account } = {}) {
   return request('/api/auth/logout-all', { method: 'POST', ...(account !== undefined ? { account } : {}) });
 }
 
-// GET /api/auth/me (what `getCurrentUser` reads, and what the app's `authUser`
-// is) does not select that column, so a Settings switch drawn from `authUser`
-// would read Off for somebody who is findable. This is the read that tells the
-// truth about it.
+// GET /api/auth/me does not select phone_discoverable; this read does.
 export async function getUserProfile() {
   return request('/api/users/profile');
 }
 
-// The person card behind a tap on someone's face: id, name, photo, bio.
 export async function getUserCard(id) {
   return request(`/api/users/${id}/card`);
 }
 
-// Flocks
 export async function getFlocks() {
   return readList('plans', '/api/flocks');
 }
@@ -1612,12 +1600,10 @@ export async function createFlock({ name, venue_name, venue_address, venue_id, v
   return data;
 }
 
-// Completed and cancelled flocks, newest first.
 export async function getFlockHistory() {
   return request('/api/flocks/history');
 }
 
-// "Do it again": clone a finished flock into a fresh one.
 export async function rerunFlock(id, { event_time } = {}) {
   const data = await request(`/api/flocks/${id}/rerun`, {
     method: 'POST',
@@ -1628,11 +1614,8 @@ export async function rerunFlock(id, { event_time } = {}) {
   return data;
 }
 
-// The nullish stripping is not cosmetic. backend/routes/flocks.js validates
-// with express-validator v7, whose .optional() skips `undefined` only — it
-// does NOT skip `null`. Sending `venue_latitude: null` (which the old App.js
-// code did on every venue with no coordinates) fails isFloat() and the whole
-// request comes back 400 with nothing saved. Omit the key instead.
+// express-validator's .optional() skips `undefined` but not `null`, so a null key fails the whole
+// save.
 function withoutNullish(obj) {
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
@@ -1642,7 +1625,6 @@ function withoutNullish(obj) {
 }
 
 // venue: { name, addr, place_id, lat, lng, rating, photo_url }
-// Resolves to the updated flock row. Throws on any non-2xx.
 export async function saveFlockVenue(flockId, venue = {}) {
   return request(`/api/flocks/${flockId}`, {
     method: 'PUT',
@@ -1660,8 +1642,7 @@ export async function saveFlockVenue(flockId, venue = {}) {
   });
 }
 
-// Set or change a flock's time. Same PUT /api/flocks/:id, same creator-only
-// rule; `eventTime` must be ISO 8601 or the server answers 400.
+// Creator only; `eventTime` must be ISO 8601.
 export async function setFlockEventTime(flockId, eventTime) {
   return request(`/api/flocks/${flockId}`, {
     method: 'PUT',
@@ -1670,7 +1651,7 @@ export async function setFlockEventTime(flockId, eventTime) {
   });
 }
 
-/* Shared pins: anyone in the thread can pin, up to three, and everyone sees them. */
+// Anyone in the thread can pin, up to three.
 export async function pinFlockMessage(flockId, messageId) {
   const data = await request(`/api/flocks/${flockId}/pins`, {
     method: 'POST',
@@ -1684,12 +1665,9 @@ export async function unpinFlockMessage(flockId, messageId) {
   return Array.isArray(data?.pins) ? data.pins : [];
 }
 
-// Move a flock through its lifecycle. Statuses match the server's enum
-// exactly; anything else is rejected here rather than spending a round trip.
+// The server's enum.
 const FLOCK_STATUSES = ['planning', 'confirmed', 'completed', 'cancelled'];
 
-// "Nurturing friendship, one flock at a time" is the promise on the landing page, and
-// this is the event that tests it.
 export async function setFlockStatus(flockId, status) {
   if (!FLOCK_STATUSES.includes(status)) {
     throw new Error(`Unknown flock status: ${status}`);
@@ -1707,7 +1685,6 @@ export async function leaveFlock(id) {
   return request(`/api/flocks/${id}/leave`, { method: 'POST', changes: ['plans'] });
 }
 
-// A count and nothing else.
 export async function inviteToFlock(flockId, userIds) {
   const data = await request(`/api/flocks/${flockId}/invite`, {
     method: 'POST',
@@ -1717,7 +1694,6 @@ export async function inviteToFlock(flockId, userIds) {
   return data;
 }
 
-// Does an invited person ever answer?
 export async function acceptFlockInvite(flockId, guestTokens) {
   const carried = Array.isArray(guestTokens) ? guestTokens.filter((t) => typeof t === 'string' && t) : [];
   const data = await request(`/api/flocks/${flockId}/join`, {
@@ -1735,8 +1711,6 @@ export async function declineFlockInvite(flockId) {
   return data;
 }
 
-// This is the only measurement behind the reliability score, and the whole anti-flake
-// claim rests on it.
 export async function submitAttendance(flockId, attendance) {
   const data = await request(`/api/flocks/${flockId}/attendance`, {
     method: 'POST',
@@ -1751,14 +1725,12 @@ export async function getAdminAnalytics() {
   return request('/api/admin/analytics');
 }
 
-// Admin only, gated server side by requireAdmin on the whole admin router, so this is the
-// only reader and there is no client-side check worth writing here.
+// Admin only, gated by requireAdmin on the server.
 export async function getAdminCosts() {
   return request('/api/admin/costs');
 }
 
-// Server validates the id against costModel.RECONCILED, the amount, and the date; the
-// response carries the merged block the panel then re-renders.
+// The id must be one of costModel.RECONCILED; the response carries the merged block.
 export async function saveAdminReconciled({ id, usdPerMonth, asOf, note }) {
   return request('/api/admin/costs/reconciled', {
     method: 'POST',
@@ -1766,12 +1738,10 @@ export async function saveAdminReconciled({ id, usdPerMonth, asOf, note }) {
   });
 }
 
-// The owner's money hub (the admin Overview tab).
 export async function getAdminMoneyHub({ refresh = false } = {}) {
   return request(`/api/admin/money${refresh ? '?refresh=1' : ''}`, { timeout: 45000 });
 }
 
-// The expense list (migration 080): the bills costModel.js does not carry.
 export async function createAdminExpense(expense) {
   return request('/api/admin/expenses', {
     method: 'POST',
