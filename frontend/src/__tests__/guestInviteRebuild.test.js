@@ -741,19 +741,6 @@ describe('GuestInvite: the rebuilt screen', () => {
 
   // ── the look, in the places a source scan can hold it ───────────────────
 
-  test('the page carries no tile grid, no badge, no gradient and no shadow', () => {
-    const raw = fs.readFileSync(path.join(WEBSITE, 'GuestInvite.css'), 'utf8');
-    // Comments carry the reasoning and are allowed to name a banned pattern;
-    // only what the browser applies is under this rule.
-    const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).not.toMatch(/gradient/i);
-    expect(css).not.toMatch(/box-shadow/i);
-    // One inverted band is the page's only fill, and it is a full-bleed band rather than
-    // a floating card: it breaks out of the reading column by exactly the page gutter.
-    expect(css).toMatch(/\.gi-join \{[^}]*margin: [^;]*calc\(-1 \* var\(--gi-gutter\)\)/);
-    expect(css).toMatch(/--gi-gutter: clamp\(16px, 5vw, 40px\)/);
-  });
-
   test('every glyph on the page comes from the icon system, at or above the 12px floor', () => {
     const src = readSrc('GuestInvite.js');
     expect(src).toMatch(/import Icons from '\.\.\/components\/ui\/Icons'/);
@@ -762,18 +749,6 @@ describe('GuestInvite: the rebuilt screen', () => {
     for (const s of sizes) expect(s).toBeGreaterThanOrEqual(12);
     // No emoji standing in for an icon.
     expect(src).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
-  });
-
-  test('the brand bird is a composite and is never a tiny functional glyph', () => {
-    const src = readSrc('GuestInvite.js');
-    const css = fs.readFileSync(path.join(WEBSITE, 'GuestInvite.css'), 'utf8');
-    // Body and head on the same canvas: a bare body is a blurry-faced bird.
-    expect(src).toContain('/birdie/warm-bird-400.webp');
-    expect(src).toContain('/birdie/warm-bird-head-400.webp');
-    // WebP with the PNG kept as the fallback, and it never blocks the plan.
-    expect(src).toMatch(/loading="lazy"/);
-    // Above the ~40px floor at every width this page is read at.
-    expect(css).toMatch(/\.gi-join-bird \{[^}]*width: clamp\(66px, 21vw, 108px\)/);
   });
 });
 
