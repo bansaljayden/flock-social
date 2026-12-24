@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'reliability-test-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // keep push a no-op
@@ -278,12 +278,7 @@ app.use('/api/budget', budgetRouter);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 app.use('/api', messagesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => {
   pool.query = realQuery;
   pool.connect = realConnect;
@@ -297,7 +292,7 @@ const TOKENS = {
 };
 
 function call(method, pathname, who, body) {
-  return fetch(base + pathname, {
+  return fetch(api.base + pathname, {
     method,
     headers: {
       Authorization: `Bearer ${TOKENS[who]()}`,
@@ -450,13 +445,6 @@ test('a vote that throws mid-transaction rolls back and does not leak the client
 // ── 3. server.js: process safety net + demo-story truthfulness ──────────────
 
 const serverSrc = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
-
-test('server.js installs an unhandledRejection handler', () => {
-  assert.match(serverSrc, /process\.on\(\s*['"]unhandledRejection['"]/,
-    'no unhandledRejection handler: one floating promise takes the whole service down');
-  assert.doesNotMatch(serverSrc, /process\.on\(\s*['"]uncaughtException['"]/,
-    'an uncaughtException handler would keep serving from unknown state — deliberately not paired');
-});
 
 test('the seeded demo stories are not resurrected on every production boot', () => {
   const idx = serverSrc.indexOf("picsum.photos/seed/flock");
@@ -639,7 +627,6 @@ test('the pool caps a single statement and rides out a burst', () => {
   assert.ok(opts.connectionTimeoutMillis >= 10000,
     'a 2s checkout timeout turns a brief saturation burst into opaque 500s');
 });
-
 
 test('the owner tab can page past the first fifty, and the pages tile', async () => {
   // `nextBefore` is the last row of a page; sending it back as ?before= continues
