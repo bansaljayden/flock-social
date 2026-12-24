@@ -9,17 +9,9 @@ const path = require('node:path');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-const PG_PORT = pickEmbeddedPgPort('adminAccessKeys');
-const DB_NAME = 'flock_admin_access_keys_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
-process.env.PGSSLMODE = 'disable';
-process.env.NODE_ENV = 'test';
+const db = realDb('adminAccessKeys');
 process.env.JWT_SECRET = 'test-secret-for-admin-access-keys';
 // Nothing this file runs may reach a vendor: every route that would read one
 // finds it not connected.
@@ -35,9 +27,7 @@ const BACKEND = path.join(__dirname, '..');
 const SERVER_SRC = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
 const MIGRATION = path.join(BACKEND, 'migrations', '135_admin_access_keys.sql');
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let auth;
@@ -161,13 +151,7 @@ async function settled(keyId) {
 const isKeyRefusal = (res) => res.status === 403 && res.body && res.body.adminKeyRefused === true;
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), `flock-admin-keys-pg-${Date.now()}`);
-  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'adminAccessKeys', port: PG_PORT, databaseDir: dataDir });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
   auth = require('../middleware/auth');
   keys = require('../middleware/adminKeys');
   const emailService = require('../services/emailService');
@@ -188,12 +172,7 @@ test.before(async () => {
   base = await listen(server);
 });
 
-test.after(async () => {
-  if (server) await new Promise((r) => server.close(r));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'adminAccessKeys');
-});
+test.after(() => db.stop(server));
 
 
 test('135 is the one file with its number, and ASCII only for the replay suite', () => {
@@ -1192,7 +1171,7 @@ test('tools/flock-admin/admin.mjs does its work through the real routes with a r
   const cli = await import(pathToFileURL(path.join(BACKEND, '..', 'tools', 'flock-admin', 'admin.mjs')).href);
   const owner = await insertUser({ role: 'admin', name: 'Tool Owner' });
   const k = await mint(owner, { name: 'CLI test' });
-  const keyFile = path.join(dataDir, '..', `flock-admin-key-${process.pid}`);
+  const keyFile = path.join(os.tmpdir(), `flock-admin-key-${process.pid}`);
   cli.writeKeyFile(keyFile, k.key, { replace: true });
   const tool = async (args) => {
     let out = '';
