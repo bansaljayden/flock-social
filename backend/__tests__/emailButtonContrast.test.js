@@ -1,4 +1,3 @@
-// Run: node --test __tests__/emailButtonContrast.test.js (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
