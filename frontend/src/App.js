@@ -58,7 +58,7 @@ import { lsGet, lsSet, lsRemove } from './lib/storage';
 import WhenLoaded from './lib/whenLoaded';
 import { blankVenueOnboarding, readVenueDraft, saveVenueDraft, VENUE_ONBOARDING_LAST_STEP } from './lib/venueOnboardingDraft';
 import { normalizeVenueTime, VENUE_TIME_HINT } from './lib/venueTime';
-import { venueWords } from './lib/venueWords';
+import { VENUE_CATEGORIES, venueWords } from './lib/venueWords';
 import { glideFabHome, stopFabGlide } from './lib/fabGlide';
 import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, needsAvatarRefit, refitAvatar } from './lib/avatarImage';
 // `process.env.REACT_APP_PURCHASES !== 'off'` below is whether this build
@@ -14746,6 +14746,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [venueIntakeDraft, setVenueIntakeDraft] = useState(null);
   const [savingVenueIntake, setSavingVenueIntake] = useState(false);
   const [operatingHours, setOperatingHours] = useState([]);
+  // The listing's own hours, shown until the owner saves different ones and never stored, so
+  // they cannot go out of date.
+  const [googleHours, setGoogleHours] = useState(null);
+  const loadGoogleHours = async () => {
+    const data = await getVenueDetails(ownerVenuePlaceId);
+    const rows = parseGoogleHours((data.venue || data).opening_hours?.weekdayDescriptions);
+    setGoogleHours(rows);
+    return rows;
+  };
   const [showHoursModal, setShowHoursModal] = useState(false);
   /* A ref rather than another piece of state: nothing renders the snapshot, it only has
      to survive between the tap that opens the editor and the tap that abandons it. */
@@ -15401,7 +15410,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 const parsed = parseGoogleHours(venue.opening_hours.weekdayDescriptions);
                 if (parsed.length > 0) {
                   setOperatingHours(parsed);
-                  updateVenueProfile({ operatingHours: parsed, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
+                  setGoogleHours(parsed);
                   got = true;
                 }
               }
@@ -15688,7 +15697,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // props object in renderScreen below.
 
   // VENUE ONBOARDING SCREEN
-  const venueCategories = ['Bar / Nightclub', 'Restaurant', 'Cafe / Coffee', 'Lounge', 'Rooftop', 'Brewery / Winery', 'Event Space', 'Other'];
+  const venueCategories = VENUE_CATEGORIES;
   const venueGoals = ['Increase foot traffic', 'Fill slow nights', 'Reach Gen Z audience', 'Promote events', 'Track crowd analytics', 'Offer deals & promos'];
 
   const venueServiceStyles = [
@@ -16512,6 +16521,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         onLogout,
         openVenueDetail,
         openVenueLogoPicker,
+        googleHours,
+        loadGoogleHours,
         operatingHours,
         ownerSensorData,
         ownerSensorHistory,

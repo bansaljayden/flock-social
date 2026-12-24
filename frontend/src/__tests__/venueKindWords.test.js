@@ -36,7 +36,7 @@ import VenueDashboard from '../screens/VenueDashboard';
 import VenueOnboarding from '../screens/VenueOnboarding';
 import { PromoModal, EventModal } from '../App';
 import { venueKeepsNights, venueClosingAsks } from '../lib/venueTime';
-import { venueWords, venueGoalLabel, listingCategory } from '../lib/venueWords';
+import { VENUE_CATEGORIES, venueWords, venueGoalLabel, venueSeatingAsks, listingCategory } from '../lib/venueWords';
 import { localDayString } from '../lib/venueEvents';
 import { PROMO_CUSTOM } from '../lib/promoChoice';
 
@@ -381,8 +381,67 @@ describe("the type a listing's own types pick", () => {
     expect(listingCategory(['italian_restaurant', 'bar'])).toBe('Restaurant');
     expect(listingCategory(['night_club'])).toBe('Bar / Nightclub');
     expect(listingCategory(['barber_shop', 'point_of_interest'])).toBe('');
-    expect(listingCategory(['bowling_alley'])).toBe('');
+    expect(listingCategory(['bowling_alley', 'point_of_interest'])).toBe('Activity / Games');
+    expect(listingCategory(['adventure_sports_center'])).toBe('Activity / Games');
+    expect(listingCategory(['live_music_venue'])).toBe('Live Music / Shows');
+    expect(listingCategory(['store', 'bakery'])).toBe('Dessert / Bakery');
+    expect(listingCategory(['store', 'bar'])).toBe('Bar / Nightclub');
+    expect(listingCategory(['book_store'])).toBe('Shop / Market');
+    expect(listingCategory(['escape_room'])).toBe('');
     expect(listingCategory(undefined)).toBe('');
+  });
+});
+
+describe('a venue that is not a bar, a restaurant or a cafe', () => {
+  const GAMES = 'Activity / Games';
+
+  test('every type is offered once, and every guess from a listing is one of them', () => {
+    expect(new Set(VENUE_CATEGORIES).size).toBe(VENUE_CATEGORIES.length);
+    const src = read('lib', 'venueWords.js');
+    const guesses = [...src.matchAll(/\['[a-z ]+', '([^']+)'\]/g)].map((m) => m[1]);
+    expect(guesses.length).toBeGreaterThan(20);
+    for (const g of guesses) expect(VENUE_CATEGORIES).toContain(g);
+    expect(read('App.js')).toContain('const venueCategories = VENUE_CATEGORIES;');
+  });
+
+  test('every type has a word for every box', () => {
+    const keys = Object.keys(venueWords(BAR)).sort();
+    for (const c of VENUE_CATEGORIES) {
+      expect(Object.keys(venueWords(c)).sort()).toEqual(keys);
+      for (const [k, v] of Object.entries(venueWords(c))) if (k !== 'nights') expect(v).toBeTruthy();
+    }
+  });
+
+  test('nothing an axe throwing place reads is about food, drink or tables', () => {
+    for (const text of Object.values(venueWords(GAMES))) {
+      if (typeof text === 'string') expect(text).not.toMatch(/bar\b|jazz|wings|appetizer|table|patio|seat|menu|kitchen/i);
+    }
+  });
+
+  test('how people are served and seats outside are asked where people sit down, or where there is an answer', () => {
+    expect(venueSeatingAsks({ category: BAR })).toEqual({ service: true, outdoor: true });
+    expect(venueSeatingAsks({ category: '' })).toEqual({ service: true, outdoor: true });
+    expect(venueSeatingAsks({ category: 'Event Space' })).toEqual({ service: false, outdoor: true });
+    expect(venueSeatingAsks({ category: GAMES })).toEqual({ service: false, outdoor: false });
+    expect(venueSeatingAsks({ category: GAMES, serviceStyle: 'mixed', hasOutdoorSeating: false })).toEqual({ service: true, outdoor: true });
+  });
+
+  test('set-up asks an axe throwing place its own questions', () => {
+    const room = onboarding(6, GAMES);
+    expect(screen.getByText('How many people can play at once')).toBeTruthy();
+    expect(screen.queryByText('How people are served')).toBeNull();
+    expect(screen.queryByText('Outdoor seating')).toBeNull();
+    room.unmount();
+    const groups = onboarding(7, GAMES);
+    expect(screen.getByText('How long one visit lasts')).toBeTruthy();
+    expect(screen.getByText('Typical price per person')).toBeTruthy();
+    groups.unmount();
+    const clock = onboarding(8, GAMES);
+    expect(screen.getByText('Who can come in?')).toBeTruthy();
+    clock.unmount();
+    const bar = onboarding(6, BAR);
+    expect(screen.getByText('How people are served')).toBeTruthy();
+    bar.unmount();
   });
 });
 

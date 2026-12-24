@@ -5,7 +5,7 @@ import { forgetVenueFind, forgetVenueIntent, venueFind } from '../services/venue
 import { lsSet } from '../lib/storage';
 import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
-import { venueWords, venueGoalLabel, listingCategory } from '../lib/venueWords';
+import { venueWords, venueGoalLabel, venueSeatingAsks, listingCategory } from '../lib/venueWords';
 import { queueSync } from '../services/userSettings';
 import { listenForKeyboard } from '../hooks/useKeyboardInset';
 import { isTextField, keyboardHeightNow, KEYS_GAP } from '../hooks/useScrollBoxKeyboard';
@@ -144,6 +144,7 @@ export default function VenueOnboarding({
     }, [venueOnboardingStep]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const words = venueWords(venueOnboardingData.category);
+    const seating = venueSeatingAsks(venueOnboardingData);
 
     // Every step starts at the top, under the progress bar.
     const steps = [
@@ -319,16 +320,16 @@ export default function VenueOnboarding({
       // Step 6: the room
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How big is the room?</h2>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>{words.room}</h2>
           {renderVenueField({
-            label: 'How many people fit comfortably',
+            label: words.capacity,
             children: renderVenueNumber({ value: venueOnboardingData.capacity, onChange: (v) => setVenueOnboardingData(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }),
           })}
-          {renderVenueField({
+          {seating.service && renderVenueField({
             label: 'How people are served',
             children: renderVenueChips({ label: 'Service style', options: venueServiceStyles, value: venueOnboardingData.serviceStyle, onChange: (v) => setVenueOnboardingData(d => ({ ...d, serviceStyle: v })) }),
           })}
-          {renderVenueField({
+          {seating.outdoor && renderVenueField({
             label: 'Outdoor seating',
             children: renderVenueChips({
               label: 'Outdoor seating',
@@ -352,11 +353,11 @@ export default function VenueOnboarding({
             children: renderVenueNumber({ value: venueOnboardingData.largestWalkinGroup, onChange: (v) => setVenueOnboardingData(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }),
           })}
           {renderVenueField({
-            label: 'How long a group usually stays',
+            label: words.dwell,
             children: renderVenueNumber({ value: venueOnboardingData.typicalDwellMinutes, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }),
           })}
           {renderVenueField({
-            label: 'Typical spend per person',
+            label: words.spend,
             children: renderVenueNumber({ value: venueOnboardingData.typicalSpendPerPerson, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }),
           })}
         </div>
@@ -440,7 +441,7 @@ export default function VenueOnboarding({
           <SearchInputLocal as="textarea" aria-label="What a stranger would not guess" maxLength={1000} rows={6}
             initialValue={venueOnboardingData.quirks}
             onCommit={(v) => setVenueOnboardingData(d => ({ ...d, quirks: v }))}
-            placeholder="e.g. The patio holds 40 more but we close it when it drops below 55."
+            placeholder={words.quirks}
             autoComplete="off" data-lpignore="true" data-form-type="other"
             style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
           <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', margin: '8px 0 0', textAlign: 'right' }}>{venueOnboardingData.quirks.length} / 1000</p>

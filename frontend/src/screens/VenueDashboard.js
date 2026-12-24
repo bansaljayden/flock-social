@@ -51,7 +51,7 @@ import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
 import { venueClosingAsks, venueTimesReadable } from '../lib/venueTime';
-import { venueWords, venueGoalLabel } from '../lib/venueWords';
+import { venueWords, venueGoalLabel, venueSeatingAsks } from '../lib/venueWords';
 import { qrCardFile, saveQrFile } from '../lib/qrImage';
 
 // The QR drawing a friend's code uses (screens/AddFriends.js), loaded the same lazy way.
@@ -392,6 +392,8 @@ export default function VenueDashboard({
   onLogout,
   openVenueDetail,
   openVenueLogoPicker,
+  googleHours,
+  loadGoogleHours,
   operatingHours,
   ownerSensorData,
   ownerSensorHistory,
@@ -2056,9 +2058,9 @@ export default function VenueDashboard({
                     ) })}
                     {renderVenueField({ dark: false, label: 'Goals', children: renderVenueChips({ dark: false, label: 'Goals', options: venueGoals.map(g => ({ value: g, label: venueGoalLabel(g, venueIntakeDraft.category) })), value: venueIntakeDraft.goals, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, goals: v })), multi: true }) })}
 
-                    {renderVenueField({ dark: false, label: 'How many people fit comfortably', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }) })}
-                    {renderVenueField({ dark: false, label: 'How people are served', children: renderVenueChips({ dark: false, label: 'Service style', options: venueServiceStyles, value: venueIntakeDraft.serviceStyle, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, serviceStyle: v })) }) })}
-                    {renderVenueField({ dark: false, label: 'Outdoor seating', children: renderVenueChips({
+                    {renderVenueField({ dark: false, label: intakeWords.capacity, children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: 'e.g. 220', ariaLabel: 'Capacity', suffix: 'people' }) })}
+                    {venueSeatingAsks(venueIntakeDraft).service && renderVenueField({ dark: false, label: 'How people are served', children: renderVenueChips({ dark: false, label: 'Service style', options: venueServiceStyles, value: venueIntakeDraft.serviceStyle, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, serviceStyle: v })) }) })}
+                    {venueSeatingAsks(venueIntakeDraft).outdoor && renderVenueField({ dark: false, label: 'Outdoor seating', children: renderVenueChips({
                       dark: false, label: 'Outdoor seating',
                       options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
                       value: venueIntakeDraft.hasOutdoorSeating === true ? 'yes' : venueIntakeDraft.hasOutdoorSeating === false ? 'no' : '',
@@ -2067,8 +2069,8 @@ export default function VenueDashboard({
 
                     {renderVenueField({ dark: false, label: 'Bookings', children: renderVenueChips({ dark: false, label: 'Reservation policy', options: venueReservationPolicies, value: venueIntakeDraft.reservationPolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, reservationPolicy: v })) }) })}
                     {renderVenueField({ dark: false, label: 'Biggest group you will take without a booking', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.largestWalkinGroup, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: 'e.g. 6', ariaLabel: 'Largest walk-in group', suffix: 'people' }) })}
-                    {renderVenueField({ dark: false, label: 'How long a group usually stays', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalDwellMinutes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }) })}
-                    {renderVenueField({ dark: false, label: 'Typical spend per person', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalSpendPerPerson, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }) })}
+                    {renderVenueField({ dark: false, label: intakeWords.dwell, children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalDwellMinutes, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: 'e.g. 90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }) })}
+                    {renderVenueField({ dark: false, label: intakeWords.spend, children: renderVenueNumber({ dark: false, value: venueIntakeDraft.typicalSpendPerPerson, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: 'e.g. 35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }) })}
 
                     {venueClosingAsks(venueIntakeDraft).kitchen && renderVenueField({ dark: false, label: 'Kitchen stops taking orders at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.kitchenLastOrder, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }) })}
                     {venueClosingAsks(venueIntakeDraft).lastCall && renderVenueField({ dark: false, label: 'Last call at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.lastCall, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }) })}
@@ -2533,6 +2535,21 @@ export default function VenueDashboard({
                     </div>
                   ))}
                   <button className="hit44" onClick={() => setOperatingHours([...operatingHours, { days: '', open: '', close: '' }])} style={{ padding: '8px', borderRadius: 'var(--r-xs)', border: `1px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>+ Add Hours</button>
+                  {ownerVenuePlaceId && (
+                  <BusyButton className="hit44" busyLabel="Reading Google" onPress={async () => {
+                    try {
+                      const rows = await loadGoogleHours();
+                      if (!rows.length) { showToast('Google has no hours for your listing.', 'error'); return; }
+                      await updateVenueProfile({ operatingHours: [] });
+                      clearAdvisorCards();
+                      setOperatingHours(rows);
+                      setShowHoursModal(false);
+                      showToast('Following your Google hours.');
+                    } catch (e) {
+                      showToast(userMessage(e, "Your Google hours didn't load. Try again."), 'error');
+                    }
+                  }} style={{ padding: '8px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Use my Google hours</BusyButton>
+                  )}
                 </div>
                 <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
                   <button className="hit44" onClick={cancelHoursEditor} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
@@ -2540,10 +2557,13 @@ export default function VenueDashboard({
                     try {
                       // A row added and never filled in is not hours.
                       const filled = operatingHours.filter((row) => [row.days, row.open, row.close].some((v) => String(v || '').trim()));
-                      await updateVenueProfile({ operatingHours: filled });
+                      // Google's own rows saved as they are would stop following Google.
+                      const own = JSON.stringify(filled) !== JSON.stringify(googleHours);
+                      await updateVenueProfile({ operatingHours: own ? filled : [] });
                       clearAdvisorCards();
                       setOperatingHours(filled);
                       setShowHoursModal(false);
+                      if (own) showToast('Hours saved. Groups still see your Google hours.');
                     } catch (e) {
                       showToast(userMessage(e, "Those hours didn't save. Try again."), 'error');
                     }
