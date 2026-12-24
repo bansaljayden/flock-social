@@ -13,8 +13,7 @@ router.use(authenticate);
 
 // Rules 3 and 4 are process-local for the same reason routes/flocks.js's RSVP
 // digest is: a miss costs one extra notification, never a storm, and a Postgres
-// claim row per pulse would be a write to save a notification. See
-// utils/cacheKeyInventory.js.
+// claim row per pulse would be a write to save a notification.
 const SENDER_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const RECIPIENT_COOLDOWN_MS = 60 * 60 * 1000;
 const PULSE_PUSH_MAX = 20000;
