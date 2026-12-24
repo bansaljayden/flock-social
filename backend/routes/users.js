@@ -28,30 +28,18 @@ const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../serv
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
 const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
-// Deleting an account CASCADEs away every flock the account created, which is
-// somebody else's plan for tonight. DELETE /api/flocks/:id has always told the
-// members; this route never did. Same two helpers it uses, for the same reason
-// its comments give: the members have to be captured before the delete and
-// handed to the emit, and the people who are not in the app are exactly the
-// ones who would otherwise turn up at the bar. See the fan-out in
-// deleteAccount.
+// Deleting an account deletes the plans it created, so their members are told (deleteAccount).
 const { emitToFlockMembers, refreshLiveIdentity } = require('../sockets/handlers');
 const { pushIfOffline, isPushConfigured, recipientZone } = require('../services/pushHelper');
 // The profile streak counts the person's own calendar days.
 const { validTimeZone } = require('../utils/venueZone');
-// has one answer in this codebase and it is the sweep's.
 const { graceHours: flockGraceHours } = require('../services/flockSweep');
-// The plans that CASCADE away with the account keep what other people's open reports name
-// in them, as every plan delete does.
+// Keeps what other people's open reports name in those plans.
 const { PRESERVE_REPORTED_HOSTED_CONTENT_SQL, EVIDENCE_RETENTION_DAYS } = require('../utils/reportEvidence');
-// The card answers a question about SOMEBODY ELSE by bare sequential id, which
-// is the exact shape utils/probeBudget.js was written for. See cardProbeBudget.
+// The card is looked up by a bare sequential id. See cardProbeBudget.
 const { createUserBudget } = require('../utils/probeBudget');
-// Contact discovery. `phoneDiscoveryHash` is the ONLY thing written into
-// users.phone_hash, and it is an HMAC over a canonical E.164 string under a
-// namespace of its own — deliberately a different namespace from the ban
-// tombstone digests below, so neither table's rows can be compared with the
-// other's. See utils/phone.js.
+// The only thing written to users.phone_hash: an HMAC under its own namespace, so it can never be
+// compared with the ban digests.
 const { phoneDiscoveryHash } = require('../utils/phone');
 const { effectiveSettings, suggestableToSql } = require('../utils/invitesAndSuggestions');
 const SUGGESTABLE_SQL = suggestableToSql('u', '$1');
@@ -63,22 +51,14 @@ const opsAlertModule = require('../services/opsAlert');
 const router = express.Router();
 const SALT_ROUNDS = 10;
 
-// users.id is SERIAL (INT4). Same ceiling, same reason as routes/flocks.js:
-// an unbounded isInt() lets "9999999999" reach the query and come back a 500
-// ("integer out of range") instead of a clean 400.
+// users.id is INT4: an unbounded isInt() turns a long number into a 500.
 const INT4_MAX = 2147483647;
 
-// DELETE /api/users/me is defined FIRST, with its own ban-tolerant auth, and is
-// the only route in the app that runs without the ban check. See deleteAccount
-// at the bottom of this file and the comment on makeAuthenticate in
-// middleware/auth.js — this replaces a URL-regex carve-out that any DELETE
-// request could satisfy with a crafted query string.
+// First, with its own auth: the only route that runs without the ban check, so a banned person can
+// still delete.
 router.delete('/me', authenticateAllowBanned, deleteAccount);
 
 router.use(authenticate);
-
-// user_settings table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments.
 
 // Magic bytes for image validation.
 const IMAGE_SIGNATURES = {
@@ -88,8 +68,7 @@ const IMAGE_SIGNATURES = {
     Buffer.from([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]),  // GIF, version 87a
     Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),  // GIF, version 89a
   ],
-  // 'RIFF' alone is a container header, not an image one: WAV and AVI open the
-  // same four bytes. The 'WEBP' form type at offset 8 is what makes it an image.
+  // 'RIFF' alone also opens WAV and AVI; 'WEBP' at offset 8 makes it an image.
   webp: [Buffer.from([0x52, 0x49, 0x46, 0x46])], // RIFF header
 };
 
@@ -116,8 +95,8 @@ const DETECTED_MIME = {
   webp: 'image/webp',
 };
 
-// multer leaves `fields`, `parts` and `files` unlimited unless they are named, so `fileSize` alone
-// would let one request of text fields fill the heap.
+// multer has no limit on fields, parts or files unless they are named, so text fields could fill
+// the heap.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -144,8 +123,7 @@ const upload = multer({
 // The ceiling on the stored data URL, not only on the raw upload.
 const MAX_AVATAR_DATA_URL_BYTES = 600 * 1024;
 
-// The photo size the message names, worked out from the stored ceiling as routes/stories.js does:
-// base64 is 4 bytes for every 3, the data: prefix comes off first, and it rounds down to 50 KB.
+// Base64 is 4 bytes for every 3; rounded down to 50 KB.
 const DATA_URL_PREFIX_BYTES = 'data:image/jpeg;base64,'.length; // the longest of the four
 const advertisedPhotoKb = (ceilingBytes) =>
   Math.floor(Math.floor((ceilingBytes - DATA_URL_PREFIX_BYTES) / 4) * 3 / 1024 / 50) * 50;
@@ -154,15 +132,10 @@ const ADVERTISED_AVATAR_KB = advertisedPhotoKb(MAX_AVATAR_DATA_URL_BYTES);
 const AVATAR_TOO_LARGE_MESSAGE =
   `That photo is too large to use as a profile picture. Please pick a smaller photo (under about ${ADVERTISED_AVATAR_KB} KB).`;
 
-// GET /api/users/profile - Get current user's full profile
 router.get('/profile', async (req, res) => {
   try {
     const result = await pool.query(
-      // phone_discoverable is here because the client cannot render an honest
-      // toggle for it otherwise, and a settings switch that does not show its
-      // real state is worse than no switch. phone_hash is NOT here and must
-      // never be: it is a matching key, the row's owner has no use for it, and
-      // the fewer places it is copied to the better.
+      // phone_hash is not here and must never be: it is a matching key.
       `SELECT id, email, name, phone, phone_discoverable, interests, role, profile_image_url, bio, venmo_username, cashapp_cashtag, zelle_identifier, is_premium, created_at, updated_at
        FROM users WHERE id = $1`,
       [req.user.id]
@@ -172,7 +145,6 @@ router.get('/profile', async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // Include flock count
     const flockCount = await pool.query(
       "SELECT COUNT(*) FROM flock_members WHERE user_id = $1 AND status = 'accepted'",
       [req.user.id]
@@ -188,12 +160,10 @@ router.get('/profile', async (req, res) => {
   }
 });
 
-// GET /:id/card says whether there is a user behind an id and what they are called, so it has a
-// per-user probe budget, like the friend probe in routes/friends.js.
+// The card says whether an id is a user and their name, so it has a per-person budget.
 const cardProbeBudget = createUserBudget({ name: 'card-probe', hourly: 120, daily: 400 });
 
-// GET /search answers the same question without needing an id: two-character searches would list
-// the whole user table, 20 people at a time. Hence its own budget.
+// Two-letter searches could list the whole user table, 20 at a time.
 const searchProbeBudget = createUserBudget({ name: 'search-probe', hourly: 90, daily: 300 });
 
 // GET /api/users/:id/card - Mini profile card for any user: id, name, avatar, bio.
@@ -204,26 +174,20 @@ router.get('/:id/card',
       if (rejectInvalid(req, res)) return;
       const targetId = parseInt(req.params.id, 10);
 
-      // Charged on every probe at somebody else, hit or miss. Charging only on
-      // hits would leave the misses free and unbounded, and "the free answers
-      // are the misses" is the enumeration signal itself (routes/friends.js
-      // makes the same call for the same reason).
+      // Charged on a miss too: a free miss is how ids are enumerated.
       const withinBudget = targetId === req.user.id || cardProbeBudget.allow(req.user.id);
 
-      // Queried even when the budget is spent, so the exhausted path does the same one
-      // lookup a genuine miss does and cannot be separated from it by response time.
+      // Queried even with the budget spent, so the timing matches a real miss.
       const result = await pool.query(
         'SELECT id, name, profile_image_url, bio, is_banned FROM users WHERE id = $1',
         [targetId]
       );
-      // Banned reads as deleted: a banned account's content is withdrawn everywhere else,
-      // and its card must not be the one surface that still vouches for it.
+      // A banned account reads as deleted everywhere.
       if (!withinBudget || result.rows.length === 0 || result.rows[0].is_banned) {
         return res.status(404).json({ error: 'User not found' });
       }
 
-      // Mutual invisibility (utils/blocks.js): if either side blocked the other, neither
-      // can pull the other's card.
+      // Blocked either way, neither can pull the other's card.
       if (await isBlockedBetween(req.user.id, targetId)) {
         return res.status(404).json({ error: 'User not found' });
       }
@@ -259,9 +223,7 @@ function sanitizedAddress(addr) {
   return typeof out === 'string' ? out : trimmed.toLowerCase();
 }
 
-// requirement: banned accounts can still sign in (the ban is enforced by
-// middleware/auth.js on API calls, not by the sign-in routes), so a banned user
-// can always obtain the proof and finish deleting.
+// Banned accounts can still sign in, so they can get this proof and finish deleting.
 const REAUTH_WINDOW_MS = 5 * 60 * 1000;
 
 function tokenIssuedAtMs(req) {
@@ -271,8 +233,7 @@ function tokenIssuedAtMs(req) {
   const token = header.split(' ')[1];
   if (!token) return null;
   try {
-    // Re-verified, not just decoded: this must never accept an unsigned or tampered
-    // `iat`.
+    // Verified, not just decoded, so a tampered `iat` is refused.
     const decoded = jwt.verify(token, process.env.JWT_SECRET, {
       algorithms: TOKEN_ALGORITHMS || ['HS256'],
     });
@@ -286,24 +247,15 @@ function tokenIssuedAtMs(req) {
 function hasFreshSession(req, now = Date.now()) {
   const issuedAt = tokenIssuedAtMs(req);
   if (issuedAt === null) return false;
-  // A token minted "in the future" is clock skew between the signer and this
-  // process, not an attack (the signer is this same app), so it counts as fresh.
+  // A token from the future is clock skew, so it counts as fresh.
   return now - issuedAt <= REAUTH_WINDOW_MS;
 }
 
-// Counts attempts at the password and sign-in proofs in this file. Without it somebody holding a
-// stolen token could guess the account's password on DELETE /api/users/me, and each guess costs a
-// bcrypt round. The same as /login (routes/auth.js).
+// Without this a stolen token could guess the account's password here. The same as /login.
 const ATTEMPT_MAX_KEYS = 20000;
-// Evict down to 90%, not to the ceiling. Stopping exactly at the ceiling makes
-// a map held AT the ceiling sort itself on every single record(), which is a
-// CPU lever the caller controls. Same low-water rule and the same number as
-// routes/auth.js evictLoginFailures, routes/publicCrowd.js and
-// utils/probeBudget.js.
+// Down to 90%: a map held at its ceiling would sort itself on every record().
 const ATTEMPT_LOW_WATER = Math.floor(ATTEMPT_MAX_KEYS * 0.9);
 
-// A control that gets WEAKER the harder it is pushed does not get to stay in the tree on
-// the strength of an argument about how many accounts exist.
 function evictAttempts(hits, now) {
   for (const [k, v] of hits) if (now >= v.expiresAt) hits.delete(k);
   if (hits.size <= ATTEMPT_MAX_KEYS) return;
@@ -324,8 +276,7 @@ function attemptLimiter({ limit, windowMs }) {
       return entry.count >= limit ? entry.expiresAt - now : 0;
     },
     record(key, now = Date.now()) {
-      // Bounded: a caller cycling keys must not grow this without limit — and
-      // must never be able to EMPTY it.
+      // Bounded, and never emptied by a caller cycling keys.
       if (hits.size > ATTEMPT_MAX_KEYS) evictAttempts(hits, now);
       const entry = hits.get(key);
       if (!entry || now >= entry.expiresAt) {
@@ -350,12 +301,7 @@ function attemptLimiter({ limit, windowMs }) {
 
 // Wrong current-password / deletion-password proofs.
 const proofFailures = attemptLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
-// The refusal, with the real window in it. lockedFor() has always returned the
-// milliseconds left, and the three routes that call this threw them away for
-// "a few minutes" against a window of fifteen. That is the advice
-// utils/retryAfter.js exists to stop: the person came back at three, was
-// refused again, and read that as the feature being broken. /login already
-// says it this way, and the client renders the sentence as sent.
+// Says the real time left, as /login does.
 function tooManyProofs(res, lockedMs, extra = {}) {
   return res.status(429).json({
     ...refusalBody(res, lockedMs, `Too many incorrect passwords. You can try again ${waitPhrase(lockedMs)}.`),
@@ -363,41 +309,30 @@ function tooManyProofs(res, lockedMs, extra = {}) {
   });
 }
 
-// Phone-number CHANGE attempts, successful ones included. The uniqueness check
-// added below answers "is this number registered here?", which is an
-// enumeration oracle that would otherwise run at the API limiter's 300 per 15
-// minutes and bypass the contact-sync budget POST /api/friends/find-by-phone is
-// metered by. Nobody changes their number five times an hour.
+// Successful changes count too: "already in use" says a number is registered, which contact sync
+// meters.
 const phoneChangeAttempts = attemptLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
 
-// "Already in use" tells the caller an account exists at that address, which is what signup answers
-// behind its 10-a-minute limit, so a change of email here is limited too.
+// "Already in use" says an account exists there, so this is limited as signup is.
 const emailChangeAttempts = attemptLimiter({ limit: 10, windowMs: 60 * 60 * 1000 });
 const TOO_MANY_EMAIL_CHANGES_MESSAGE =
   'You have changed your email address several times already. Try again later.';
 
-// A banned user is allowed to delete their own account (Apple 5.1.1(v)), and
-// before this nothing survived that deletion, so the ban was reversible by the
-// banned person: delete, sign up again on the same email, get a clean row.
+// A banned person may delete their account (Apple 5.1.1(v)); this stops the ban going with it.
 const BAN_TOMBSTONE_RETENTION_DAYS = 365;
 
-// Dedicated env var if set, JWT_SECRET otherwise (always present — the server cannot mint
-// a token without it).
 function identityPepper() {
   return process.env.BAN_TOMBSTONE_SECRET || process.env.JWT_SECRET || '';
 }
 
-// `kind` is inside the HMAC input so an email digest can never be compared
-// against, or collide with, a phone digest.
+// `kind` is inside the HMAC, so an email digest never matches a phone digest.
 function identityDigest(kind, value) {
   const key = identityPepper();
   if (!key || !value) return null;
   return crypto.createHmac('sha256', key).update(`${kind}:${value}`).digest('hex');
 }
 
-// The last 10 digits, 7 or more. Loose on purpose: this asks whether a new account belongs to
-// somebody who was banned, and they may add a country code, drop a leading 1 or write the number in
-// a shape toE164 would decline.
+// Loose on purpose: somebody banned may write the same number another way.
 function canonicalPhone(phone) {
   if (typeof phone !== 'string' && typeof phone !== 'number') return '';
   const digits = String(phone).replace(/\D/g, '').slice(-10);
@@ -417,8 +352,7 @@ function identityDigests({ email, phone, oauthProvider, oauthId } = {}) {
   };
 }
 
-// The signup-side lookup. Exported for routes/auth.js, which owns every account
-// creation path (password signup, Google, Apple).
+// For routes/auth.js, which owns every creation path.
 async function isIdentityBanned(identity) {
   try {
     const { emailHash, phoneHash, oauthHash } = identityDigests(identity || {});
@@ -440,15 +374,12 @@ async function isIdentityBanned(identity) {
   }
 }
 
-// social@flockcorp.com is the address the app actually sends from
-// (services/emailService.js). Inventing a support@ that nobody reads would be
-// worse than saying nothing, and this is the only route a false positive (a
-// recycled phone number) has back to a human.
+// The address the app sends from, and the only way back for somebody refused by mistake, such as a
+// recycled number.
 const BANNED_IDENTITY_MESSAGE =
   'This account cannot be created. If you believe this is a mistake, contact social@flockcorp.com.';
 
-// Mirrors rejectIfProfane(res, name) in utils/moderation.js: returns true when
-// it has already sent the response, so the caller writes one line.
+// True when it has already answered.
 async function rejectIfBannedIdentity(res, identity) {
   if (!(await isIdentityBanned(identity))) return false;
   console.warn(`[ban-tombstone] blocked signup for a tombstoned identity at ${new Date().toISOString()}`);
@@ -456,11 +387,9 @@ async function rejectIfBannedIdentity(res, identity) {
   return true;
 }
 
-// Written inside the account-deletion transaction (see deleteAccount) so the tombstone
-// and the row's disappearance are the same atomic event.
+// Inside the deletion's transaction, so the tombstone and the row go together.
 async function recordBannedIdentity(client, user) {
-  // The address the account has proved. Rows verified before migration 011 have none recorded, so for
-  // those it is the address they hold.
+  // Rows verified before migration 011 have none recorded, so it is the address they hold.
   const provenAddress = user.verified_email
     || (user.email_verified === true ? user.email : null);
   const { emailHash, phoneHash, oauthHash } = identityDigests({
@@ -470,8 +399,7 @@ async function recordBannedIdentity(client, user) {
     oauthId: user.oauth_id,
   });
   if (!emailHash && !phoneHash && !oauthHash) {
-    // No usable identifier (no pepper configured, or an Apple relay row with nothing but
-    // a placeholder address).
+    // No pepper set, or only a placeholder address.
     console.warn('[ban-tombstone] no usable identifier for the deleted banned account, nothing recorded');
     return false;
   }
@@ -483,8 +411,7 @@ async function recordBannedIdentity(client, user) {
   return true;
 }
 
-// Best-effort and outside any transaction: it must never be able to fail an account
-// deletion.
+// Outside any transaction, so it cannot fail a deletion.
 async function purgeExpiredBannedIdentities() {
   try {
     const result = await pool.query('DELETE FROM banned_identities WHERE expires_at <= NOW()');
@@ -495,11 +422,7 @@ async function purgeExpiredBannedIdentities() {
   }
 }
 
-// There is no scheduler in this app, and hanging retention off "a banned
-// account happened to be deleted" would mean a quiet year leaves expired rows
-// on disk indefinitely. Signups are the one thing that reliably happens, so the
-// lookup triggers the purge — at most once an hour per process, fire and
-// forget, so it can never add latency to a signup or fail one.
+// Nothing schedules this, so signups trigger it, at most once an hour, not awaited.
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 let lastPurgeAt = 0;
 
@@ -510,14 +433,12 @@ function maybePurgeExpired(now = Date.now()) {
   return true;
 }
 
-// The unmetered first week is once per identity (migration 076) services/entitlements.js
-// gives a verified account younger than seven days the limits Pro has.
+// The free first week is once per identity (migration 076).
 const GRACE_IDENTITY_RETENTION_DAYS = 365;
 
 function graceDigests({ email, oauthProvider, oauthId } = {}) {
   const canonicalMail = typeof email === 'string' ? normalizedAddress(email.trim()) : '';
-  // Apple's no-email placeholder (.invalid) proves nothing about a mailbox and
-  // is derived from the Apple subject anyway, which the oauth digest covers.
+  // Apple's placeholder comes from the Apple subject, which the oauth digest covers.
   const mail = canonicalMail && !/\.invalid$/i.test(canonicalMail) ? canonicalMail : '';
   const oauthKey = oauthProvider && oauthId
     ? `${String(oauthProvider).toLowerCase()}:${String(oauthId)}`
@@ -531,20 +452,14 @@ function graceDigests({ email, oauthProvider, oauthId } = {}) {
 const GRACE_SPENT_INSERT_SQL = `INSERT INTO grace_spent_identities (email_hash, oauth_hash, expires_at)
        VALUES ($1::text, $2::text, NOW() + make_interval(days => $3::int))`;
 
-// The address a row PROVED (verified_email, or a grandfathered verified row's
-// email), never one it merely holds. Same rule, and the same order, as
-// recordBannedIdentity above.
+// The address a row proved, never one it merely holds.
 function provenAddressOf(user) {
   if (!user) return null;
   return user.verified_email || (user.email_verified === true ? user.email : null);
 }
 
-// Called after the deletion has COMMITTED, and best-effort: a failure here
-// costs one free week to somebody who comes back, which must never be able to
-// stand in the way of an account deletion (Apple 5.1.1(v)). The address used is
-// the one the account PROVED, never the one it merely holds, for the same
-// poison-pill reason recordBannedIdentity spells out: a squatter who registered
-// a stranger's mailbox must not be able to leave a mark on it.
+// After the commit and best-effort: it must never stop a deletion. Uses the proved address, or a
+// squatter could mark a stranger's mailbox.
 async function recordGraceSpentIdentity(user) {
   try {
     if (!user) return false;
@@ -594,8 +509,7 @@ async function purgeExpiredGraceIdentities() {
   }
 }
 
-// Hung off signups like the ban purge above, at most once an hour per process,
-// fire and forget.
+// Triggered by signups, like the ban purge.
 let lastGracePurgeAt = 0;
 function maybePurgeExpiredGrace(now = Date.now()) {
   if (now - lastGracePurgeAt < PURGE_INTERVAL_MS) return false;
@@ -604,9 +518,8 @@ function maybePurgeExpiredGrace(now = Date.now()) {
   return true;
 }
 
-// Each cap is its column's width, with two exceptions. MAX_PASSWORD is generous because
-// routes/auth.js never had a maximum, so a longer one may exist. Interests are TEXT[] with no
-// width, so theirs come from the picker: 15 can be reached without typing, and 30 is double that.
+// Column widths, except the password (longer ones may exist) and interests (double what the picker
+// can reach).
 const MAX_NAME = 255;
 const MAX_EMAIL = 255;
 const MAX_PHONE = 20;
@@ -615,12 +528,10 @@ const MAX_AVATAR_URL = 255;
 const MAX_PASSWORD = 1024;
 const MAX_INTERESTS = 30;
 const MAX_INTEREST_LEN = 40;
-// users.bio is TEXT (migration 026), so the column has no width of its own and this
-// ceiling is the whole bound.
+// The column is TEXT, so this is the only bound.
 const MAX_BIO = 200;
 
-// interests is TEXT[] and node-pg stores whatever array it is given, so the list's length and each
-// item's are checked here. sanitizeArray (utils/sanitize.js) strips markup and bounds nothing.
+// sanitizeArray strips markup and bounds nothing.
 const interestsRule = body('interests').optional({ nullable: true }).custom((v) => {
   if (!Array.isArray(v)) throw new Error('Interests must be a list');
   if (v.length > MAX_INTERESTS) throw new Error(`Too many interests (max ${MAX_INTERESTS})`);
@@ -633,35 +544,26 @@ const interestsRule = body('interests').optional({ nullable: true }).custom((v) 
   return true;
 });
 
-// PUT /api/users/profile - Update current user's profile (requires current password)
 router.put('/profile',
   [
-    // `scalarOnly` at the HEAD of this chain, not in the handler loop below. That loop catches an
-    // array, because an array survives the chain intact — but `trim()` stringifies an OBJECT, so
-    // `{"name": {}}` had already become the string "[object Object]" by the time the loop saw it,
-    // passed as a perfectly good string, and was stored in users.name. Shape has
-    // to be settled before the first sanitizer, not after the last one.
+    // Shape first: trim() turns {"name": {}} into the stored text "[object Object]".
     freeText(body('name').optional({ nullable: true }), 'name')
       .isLength({ min: 1, max: MAX_NAME }).withMessage(`Name must be 1-${MAX_NAME} characters`),
     // Same treatment as name: shape -> trim -> stripHtml -> trim, then the ceiling.
     freeText(body('bio').optional({ nullable: true }), 'bio')
       .isLength({ max: MAX_BIO }).withMessage(`Bio must be ${MAX_BIO} characters or fewer`),
-    // normalizeEmail() matches signup and login (routes/auth.js), so
-    // `v.ictim@gmail.com` cannot be stored as a distinct row that shadows
-    // `victim@gmail.com` in the LOWER(email) lookups those paths use.
+    // As in signup and login, or v.ictim@gmail.com could shadow victim@gmail.com.
     body('email').optional({ nullable: true })
       .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
       .isEmail().withMessage('Valid email required')
       .normalizeEmail(EMAIL_FORM)
       .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long'),
-      // The disposable-domain rule is applied in the handler, once the stored address is
-      // known: it is a rule about MOVING to such an address, not about naming one.
+      // The disposable-domain rule is in the handler, because it only applies to a change.
     body('phone').optional({ nullable: true, checkFalsy: true }).trim()
       .isMobilePhone().withMessage('Invalid phone number')
       .isLength({ max: MAX_PHONE }).withMessage('Phone number is too long'),
     interestsRule,
-    // Optional at the validator layer: OAuth accounts have no password, and a notEmpty()
-    // here 400'd their profile edits before the OAuth-aware handler below could run.
+    // Optional: Google and Apple accounts have no password.
     body('current_password').optional({ nullable: true }).isString()
       .isLength({ max: MAX_PASSWORD }).withMessage('Password is too long'),
     body('new_password').optional({ nullable: true })
@@ -676,9 +578,7 @@ router.put('/profile',
 
       const { name, email, phone, interests, bio, current_password, new_password } = req.body;
 
-      // Scalars only: a chain runs once per element, so `{"phone": ["+12025550122"]}` passes
-      // isMobilePhone and is still an array here, which Postgres would store as the text
-      // `{"+12025550122"}` and bcrypt would throw on.
+      // A chain runs per element and leaves an array an array, which bcrypt throws on.
       for (const [field, value] of Object.entries({ name, email, phone, bio, current_password, new_password })) {
         if (value !== undefined && value !== null && typeof value !== 'string') {
           return res.status(400).json({ error: `Invalid ${field.replace('_', ' ')}` });
@@ -688,13 +588,10 @@ router.put('/profile',
       // UGC text filter on display name (Apple 1.2).
       if (name && rejectIfProfane(res, name)) return;
 
-      // Same UGC screen for the bio, on the stripped string (freeText already
-      // ran), for the same Apple 1.2 reason as the name above.
+      // Another person reads it, so it is screened like the name (Apple 1.2).
       if (bio && rejectIfProfane(res, bio)) return;
 
-      // Interests are read by somebody other than their author: a moderator sees them in the
-      // queue's profile evidence (routes/admin.js). So they go through the profanity screen;
-      // sanitizeArray only strips markup.
+      // Moderators read these.
       let safeInterests = null;
       if (interests) {
         safeInterests = sanitizeArray(interests).map((v) => String(v).trim());
@@ -707,7 +604,6 @@ router.put('/profile',
         }
       }
 
-      // Fetch current user with password
       const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
       if (userResult.rows.length === 0) {
         return res.status(404).json({ error: 'User not found' });
@@ -715,22 +611,19 @@ router.put('/profile',
 
       const user = userResult.rows[0];
 
-      // The sign-in check (middleware/auth.js) read the account a moment ago and this is
-      // a second read.
+      // The account may have changed since middleware/auth.js read it.
       if (currentTokenVersion(user) !== currentTokenVersion(req.user)) {
         return res.status(401).json({ error: 'Session expired, please sign in again' });
       }
 
-      // A name, bio or interests edit saves on the session, as it already did for a Google or Apple
-      // account. The password is asked for when the address, the phone number or the password moves,
-      // and checked whenever one is sent.
+      // The password is asked for when the address, number or password changes, and checked
+      // whenever one is sent.
       const movesAddress = Boolean(email) && String(email).trim() !== sanitizedAddress(user.email);
       const movesPhone = (req.body.phone === null && Boolean(user.phone))
         || (Boolean(phone) && canonicalPhone(phone) !== canonicalPhone(user.phone));
       const passwordSent = typeof current_password === 'string' && current_password.length > 0;
       if (user.password && (movesAddress || movesPhone || new_password || passwordSent)) {
-        // Bounded. See proofFailures above — this is a password
-        // guessing surface for anyone holding a token, and it counted nothing.
+        // Anyone holding a token could guess the password here.
         const lockedMs = proofFailures.lockedFor(user.id);
         if (lockedMs > 0) return tooManyProofs(res, lockedMs);
         const validPassword = await bcrypt.compare(
@@ -739,8 +632,7 @@ router.put('/profile',
         );
         if (!validPassword) {
           proofFailures.record(user.id);
-          // reauthRequired: the client treats any other 401 on a signed-in request as a
-          // dead session, cleared it, and said "Your session expired".
+          // Without reauthRequired the client treats a 401 as a dead session.
           return res.status(401).json({ error: 'Current password is incorrect', reauthRequired: 'password' });
         }
         proofFailures.clear(user.id);
@@ -748,18 +640,14 @@ router.put('/profile',
         return res.status(400).json({ error: 'This account signs in with Google or Apple and has no password.' });
       }
 
-      // Check email uniqueness if changing email
       const changingEmail = Boolean(email) && String(email).trim() !== sanitizedAddress(user.email);
       if (changingEmail) {
-        // The disposable-address rule the account-creation paths in routes/auth.js apply. Only on a
-        // change: the form sends the current address on every save, and a rule on that would block
-        // every edit for an account whose domain joined the list later.
+        // Only on a change: the form sends the current address on every save.
         if (isDisposableEmail(email)) {
           return res.status(400).json({ error: 'Temporary email addresses cannot be used. Use an address you keep.' });
         }
-        // An account that signs in with Google or Apple cannot change its address here. Nothing
-        // proves the caller owns the new one, so it could be used to hold somebody else's, and
-        // sign-up never takes a row back once it carries an oauth_provider.
+        // Nothing proves the caller owns the new address, and sign-up never takes a row back once
+        // it has an oauth_provider.
         if (user.oauth_provider) {
           return res.status(400).json({
             error: 'This account signs in with Google or Apple, so its email is managed by that provider and cannot be changed here.',
@@ -778,8 +666,7 @@ router.put('/profile',
         }
         emailChangeAttempts.record(req.user.id);
 
-        // Compared in the canonical alphabet, like every lookup in routes/auth.js. A Google row
-        // keeps its dots, so a plain LOWER() match would let two accounts own one Gmail mailbox.
+        // As in routes/auth.js: a plain LOWER() match would let two accounts own one Gmail mailbox.
         const { canonicalEmail, EMAIL_CANONICAL_SQL } = require('./auth');
         const emailCheck = await pool.query(
           `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2
@@ -794,17 +681,12 @@ router.put('/profile',
         if (await rejectIfBannedIdentity(res, { email })) return;
       }
 
-      // POST /api/friends/find-by-phone resolves contact-sync lookups against
-      // it, so whoever holds a number receives the friend requests meant for
-      // it. Nothing here verified ownership (no SMS verification exists yet)
-      // and nothing even checked the number was free, so an attacker could type
-      // a victim's number into their own profile and start collecting the
-      // victim's contact-sync hits. Two guards, in the order they matter:
+      // Contact sync finds people by this number, and nothing verifies it, so somebody could type a
+      // stranger's and collect their friend requests.
       const clearPhone = req.body.phone === null && Boolean(user.phone);
       const changingPhone = Boolean(phone) && canonicalPhone(phone) !== canonicalPhone(user.phone);
       if (changingPhone) {
-        // Only a verified account may set a phone number. Contact search would otherwise lead a person's
-        // friends to whoever typed their number first.
+        // Contact search would otherwise lead to whoever typed the number first.
         if (user.email_verified === false || req.user.email_verified === false) {
           return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
         }
@@ -816,18 +698,14 @@ router.put('/profile',
           });
         }
 
-        // The 409 below is an existence oracle for "is this number registered
-        // with Flock", and it must not be a cheaper one than contact sync,
-        // which POST /api/friends/find-by-phone meters for exactly that reason.
+        // The 409 below says a number is registered, so it is metered like contact sync.
         if (phoneChangeAttempts.lockedFor(req.user.id) > 0) {
           return res.status(429).json({ error: 'You have changed your phone number several times already. Try again later.' });
         }
         phoneChangeAttempts.record(req.user.id);
 
-        // A banned account's phone number stays banned after the account is deleted
-        // (banned_identities.phone_hash), so it cannot be attached to a new one and found by
-        // contact sync again. Checked after the verification and metering above, so this is not a
-        // cheap way to ask whether a number is banned.
+        // A banned account's number stays banned. After the metering, so this cannot be used to ask
+        // which are.
         if (await rejectIfBannedIdentity(res, { phone })) return;
 
         const digits = canonicalPhone(phone);
@@ -845,14 +723,12 @@ router.put('/profile',
         }
       }
 
-      // Hash new password if provided
       let hashedPassword = null;
       if (new_password) {
         hashedPassword = await bcrypt.hash(new_password, SALT_ROUNDS);
       }
 
-      // A new address is unverified until it is confirmed, so an account cannot sit on somebody else's and
-      // block their sign-in. phone_hash moves with the number, because find-by-phone matches on it.
+      // A new address is unverified until confirmed. phone_hash moves with the number.
       const nextPhoneHash = changingPhone ? phoneDiscoveryHash(phone) : null;
       // The session version is named too ($13).
       const runProfileUpdate = (db) => db.query(
@@ -874,8 +750,7 @@ router.put('/profile',
            AND password IS NOT DISTINCT FROM $12::text
            AND token_version IS NOT DISTINCT FROM $13::int
          RETURNING id, email, name, phone, phone_discoverable, interests, role, profile_image_url, bio, email_verified, token_version, created_at, updated_at`,
-        // Only write the email column on a real change, so an unchanged form never
-        // silently rewrites a stored address into its normalized form.
+        // Only on a real change, so an unchanged save never rewrites a stored address.
         [
           name || null, changingEmail ? email : null, phone || null, safeInterests,
           hashedPassword, req.user.id, bio ?? null,
@@ -888,8 +763,7 @@ router.put('/profile',
         ]
       );
 
-      // The address being given up is recorded as having used its free week, in the same transaction, so
-      // moving an account and deleting it does not earn another.
+      // The old address is recorded as having used its free week, in the same transaction.
       const vacated = changingEmail ? provenAddressOf(user) : null;
       const vacatedGraceHash = vacated ? graceDigests({ email: vacated }).emailHash : null;
       let result;
@@ -936,8 +810,7 @@ router.put('/profile',
           .catch((e) => console.error(`[users] reset link retirement failed for user ${req.user.id}:`, e.message));
       }
 
-      // Handing back only the access token signed this device out a day later with
-      // nothing able to renew it.
+      // The refresh token too, or this device is signed out a day later.
       if (name && !hashedPassword) {
         refreshLiveIdentity(req.app.get('io'), req.user.id, { name: result.rows[0].name });
       }
@@ -947,10 +820,7 @@ router.put('/profile',
       res.json({
         user: safeUser,
         ...(replacement || {}),
-        // The address moved, so the row is unverified again and its
-        // gate is back on. Say so, or the next payment/friend/flock call is an
-        // unexplained 403. POST /api/auth/resend-verification mails the link for
-        // the new address.
+        // Unverified again, so say so before the next call is an unexplained 403.
         ...(changingEmail ? { emailVerificationRequired: true } : {}),
       });
     } catch (err) {
@@ -963,20 +833,14 @@ router.put('/profile',
   }
 );
 
-// The consent switch behind POST /api/friends/find-by-phone. Two reasons this
-// is its own route rather than another field on PUT /api/users/profile:
-//
-//   2. Turning this ON is the moment users.phone_hash is written, and turning
-//      it OFF is the moment it is erased. Keeping that in one small statement
-//      is what makes "the database holds a phone digest only for people who
-//      asked to be findable by phone" a fact you can read rather than a claim.
+// Turning this on writes users.phone_hash and turning it off erases it, so only people who asked to
+// be found have one.
 router.put('/phone-discovery',
   scalarOnly(body('enabled'), 'enabled').isBoolean().withMessage('enabled must be true or false'),
   async (req, res) => {
     try {
       if (rejectInvalid(req, res)) return;
-      // isBoolean() accepts the strings 'true'/'false' as well as the literals,
-      // so normalise rather than trusting the type that arrived.
+      // isBoolean() accepts the strings too.
       const enabled = req.body.enabled === true || req.body.enabled === 'true';
 
       const current = await pool.query('SELECT phone FROM users WHERE id = $1', [req.user.id]);
@@ -1018,8 +882,7 @@ router.put('/phone-discovery',
   }
 );
 
-// GET / PUT /api/users/me/analytics - "Share usage analytics" The app asks no analytics
-// question on screen.
+// The app asks no analytics question on screen.
 router.get('/me/analytics', async (req, res) => {
   try {
     const result = await pool.query(
@@ -1072,8 +935,7 @@ router.get('/me/privacy', async (req, res) => {
   }
 });
 
-// Strictly typed for the reason /me/analytics gives: only the exact words and a JSON true
-// or false are accepted, so what is stored is what the switch showed.
+// Only the exact words and a JSON true or false, so what is stored is what the switch showed.
 router.put('/me/privacy',
   scalarOnly(body('invitesFrom').optional(), 'invitesFrom')
     .isIn(['everyone', 'friends'])
@@ -1088,8 +950,7 @@ router.put('/me/privacy',
   async (req, res) => {
     try {
       if (rejectInvalid(req, res)) return;
-      // NULL keeps the stored value (COALESCE), so a field that was not sent
-      // is not written.
+      // NULL keeps the stored value, so a field not sent is not written.
       const friendsOnly = req.body.invitesFrom === undefined ? null : req.body.invitesFrom === 'friends';
       const suggested = req.body.showInSuggestions === undefined ? null : req.body.showInSuggestions;
       const result = await pool.query(
@@ -1110,7 +971,6 @@ router.put('/me/privacy',
   }
 );
 
-// GET /api/users/stats - Get user's real stats (friends, XP, streak)
 router.get('/stats', async (req, res) => {
   try {
     const userId = req.user.id;
@@ -1118,8 +978,7 @@ router.get('/stats', async (req, res) => {
     const zone = validTimeZone(req.query.tz)
       || validTimeZone(await recipientZone(userId))
       || 'UTC';
-    // Node's ICU and Postgres ship separate copies of the zone table, so a name one
-    // accepts can in principle be one the other has never heard of.
+    // Node and Postgres carry separate zone tables, so one may not know the other's name.
     const activityDays = (tz) => pool.query(
       `SELECT DISTINCT
               to_char(((ts AT TIME ZONE 'UTC') AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS d,
@@ -1134,8 +993,7 @@ router.get('/stats', async (req, res) => {
       [userId, tz]
     );
 
-    // Awaiting them one at a time therefore bought nothing and charged the profile screen
-    // seven sequential Postgres round trips, stacked end to end.
+    // Together, not one after another.
     const [
       friendResult,
       flockResult,
@@ -1190,8 +1048,7 @@ router.get('/stats', async (req, res) => {
     const xp = (flocksCreated * 50) + (Math.max(0, flockCount - flocksCreated) * 20) + (messageCount * 5) + (friendCount * 10);
     const level = Math.floor(xp / 100) + 1;
 
-    // Streak: count consecutive days with activity (messages or flock joins) going back
-    // from today.
+    // Days in a row with a message or a plan joined, back from today.
     let streak = 0;
     if (activityResult.rows.length > 0) {
       const dayNumber = (ymd) => {
@@ -1235,15 +1092,11 @@ router.get('/search',
     try {
       if (rejectInvalid(req, res)) return;
 
-      // Normalise before charging, because a term that cannot match is not a probe and
-      // should not cost the caller a unit or the database a scan.
+      // Before charging: a term that cannot match is not a probe.
       const term = String(req.query.q).normalize('NFKC').replace(/\s+/g, ' ').trim();
-      // Only reachable when normalisation emptied a string the validator had
-      // already accepted. Same body as "nobody matched", which is what it is.
       if (!term) return res.json({ users: [] });
 
-      // Charged per request, hit or miss, BEFORE the query — and unlike /card this route
-      // returns early rather than querying anyway.
+      // Charged per request, hit or miss, before the query.
       if (!searchProbeBudget.allow(req.user.id)) {
         return res.json({ users: [] });
       }
@@ -1253,11 +1106,9 @@ router.get('/search',
       const searchTerm = `%${escaped}%`;
       const prefixTerm = `${escaped}%`;
 
-      // Banned accounts are left out. Exact names come first, or twenty rows in table order can miss the
-      // person being looked for.
+      // No banned accounts. Exact names first, or twenty rows could miss the person.
       const result = await pool.query(
-        // An oversized avatar comes back NULL, as in the other lists that carry one, and the app
-        // draws the first letter of the name.
+        // An oversized avatar comes back NULL and the app draws the first letter.
         `SELECT id, name, CASE WHEN LENGTH(profile_image_url) > 12000 THEN NULL ELSE profile_image_url END AS profile_image_url
          FROM users
          WHERE name ILIKE $1 AND id != $2
@@ -1288,13 +1139,11 @@ router.get('/search',
   }
 );
 
-// GET /api/users/suggested - Get suggested users (flock mates, ordered by shared flock
-// count)
+// Flock mates, by plans shared.
 router.get('/suggested', async (req, res) => {
   try {
     const result = await pool.query(
-      // Grouped by id alone, the primary key, so Postgres does not hash or sort the 600 KB
-      // image for every candidate.
+      // Grouped by id alone, so Postgres does not sort the 600 KB images.
       `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url, COUNT(fm2.flock_id) AS shared_flocks
        FROM flock_members fm1
        JOIN flock_members fm2 ON fm2.flock_id = fm1.flock_id AND fm2.user_id != fm1.user_id AND fm2.status = 'accepted'
@@ -1319,7 +1168,6 @@ router.get('/suggested', async (req, res) => {
   }
 });
 
-// POST /api/users/upload-image - Upload profile image
 router.post('/upload-image', (req, res) => {
   upload.single('image')(req, res, async (err) => {
     if (err) {
@@ -1352,8 +1200,6 @@ router.post('/upload-image', (req, res) => {
       }
       const dataUrl = `data:${detectedMime};base64,${imageBytes.toString('base64')}`;
 
-      // See MAX_AVATAR_DATA_URL_BYTES above for the ceiling and for how the number this
-      // refusal quotes is derived from it.
       if (Buffer.byteLength(dataUrl) > MAX_AVATAR_DATA_URL_BYTES) {
         return res.status(400).json({ error: AVATAR_TOO_LARGE_MESSAGE });
       }
@@ -1378,12 +1224,7 @@ router.post('/upload-image', (req, res) => {
   });
 });
 
-// PUT /api/users/profile-image - Save a drawn avatar's URL (services/avatarArt.js)
-// Taking a photo down. The upload above and the
-// avatar save below were the only writers of profile_image_url, and both set
-// a value, so a person who had uploaded their face could not remove it
-// without putting a cartoon in its place. NULL is what a new account has and
-// every reader already renders the initial in that case.
+// NULL is what a new account has, and every reader draws the initial.
 router.delete('/profile-image', async (req, res) => {
   try {
     await pool.query(
@@ -1400,8 +1241,6 @@ router.delete('/profile-image', async (req, res) => {
 
 router.put('/profile-image',
   [
-    // A 500 on the one route in this file that writes the avatar every roster, message
-    // row and push renders.
     scalarOnly(body('url'), 'URL').trim()
       .isLength({ max: MAX_AVATAR_URL }).withMessage('Avatar URL is too long')
       // http as well as https: a local build names its API over plain http.
@@ -1431,7 +1270,6 @@ router.put('/profile-image',
   }
 );
 
-// PUT /api/users/payment-methods — Update all payment method handles
 router.put('/payment-methods',
   [
     scalarOnly(body('venmo_username').optional({ nullable: true }), 'Venmo username')
@@ -1442,19 +1280,11 @@ router.put('/payment-methods',
       .trim().isLength({ max: 50 })
       .withMessage('Cash App cashtag too long')
       .matches(/^[a-zA-Z0-9_]*$/).withMessage('Cashtag can only contain letters, numbers, and underscores'),
-    // zelle_identifier is the only one of the three that is FREE TEXT — the other
-    // two are constrained to [a-zA-Z0-9_-] by the rules above, so neither can
-    // carry markup — and routes/billing.js hands it to OTHER flock members:
-    // `Open your banking app and send $X to ${payer.zelle_identifier} via Zelle`
-    // is rendered on their bill-split screen. So it is UGC on somebody else's
-    // screen, and it went through no strip and no screen. freeText strips the
-    // markup; the wordlist runs in the handler, on the stripped string.
+    // The only free-text handle, and routes/billing.js shows it on other people's screens.
     freeText(body('zelle_identifier').optional({ nullable: true }), 'Zelle identifier')
       .isLength({ max: 255 })
       .withMessage('Zelle identifier too long')
-      // A Zelle identifier is an email or a US phone number, and it is shown on other members' bill
-      // screens, so a link here would be phishing in the app's own voice. freeText has stripped
-      // markup; this refuses a scheme, a www. prefix or a path separator, and nothing else.
+      // Shown to others, so a link here would be phishing in the app's own voice.
       .custom((v) => {
         if (typeof v === 'string' && /[\/\\]|www\.|https?:/i.test(v)) {
           throw new Error('A Zelle identifier is an email address or phone number, not a link.');
@@ -1468,13 +1298,8 @@ router.put('/payment-methods',
 
       const { venmo_username, cashapp_cashtag, zelle_identifier } = req.body;
 
-      // See the note on the zelle_identifier rule above: this string is rendered
-      // to other flock members by routes/billing.js. Screened AFTER freeText has
-      // stripped it, so the wordlist reads the string that will be stored rather
-      // than one with tags sitting between its letters. venmo_username and
-      // cashapp_cashtag are not screened: their character class already rules out
-      // markup, and they are handles a bank or Venmo assigned, which we cannot
-      // ask the user to change.
+      // After freeText, so the wordlist reads what is stored. The other two are assigned handles
+      // with a fixed character set.
       if (zelle_identifier && rejectIfProfane(res, zelle_identifier)) return;
 
       // Clean inputs — strip leading @ for venmo, $ for cashapp
@@ -1530,7 +1355,6 @@ router.put('/payment-methods',
   }
 );
 
-// GET /api/users/settings - Fetch user's synced app settings
 router.get('/settings', async (req, res) => {
   try {
     const result = await pool.query(
@@ -1559,8 +1383,7 @@ router.patch('/settings', async (req, res) => {
     if (JSON.stringify(partial).length > 8192) {
       return res.status(400).json({ error: 'Settings payload too large' });
     }
-    // An upsert merges against the row as it stands when the statement takes its lock, so
-    // overlapping saves each land.
+    // An upsert merges against the row under its lock, so overlapping saves each land.
     const result = await pool.query(
       `INSERT INTO user_settings (user_id, settings, updated_at)
        VALUES ($1, $2::jsonb, NOW())
@@ -1581,12 +1404,9 @@ router.patch('/settings', async (req, res) => {
   }
 });
 
-// A copy of your data: what the person provided and what was observed about their use. It has no
-// moderation state, no predictions, and only their own budget answer.
-//
-// A stolen session is not enough. Password accounts send the password again, in a header so it stays
-// out of access logs; the others need a recent sign-in. That check comes before the hourly count, so
-// a thief cannot use up the owner's exports.
+// The person's own data, with no moderation state or predictions. A password account sends it
+// again, in a header so it stays out of logs; others need a recent sign-in. Checked before the
+// hourly count, so a thief cannot use up the exports.
 const EXPORT_MESSAGE_ROW_CAP = 5000; // messages, direct_messages
 const EXPORT_ROW_CAP = 2000;         // every other per-row section
 const exportRequests = attemptLimiter({ limit: 5, windowMs: 60 * 60 * 1000 });
@@ -1600,16 +1420,14 @@ const EXPORT_IMAGE_OMITTED_NOTE =
 const EXPORT_OMISSIONS_NOTE =
   'Not in this file: the crowd predictions served to you, the accounts you have blocked, ' +
   "your device's push tokens, and any venue profile. Email social@flockcorp.com for those.";
-// The privacy policy names the same exception, and the period is the one the purge runs
-// on.
+// The privacy policy names this exception and its period.
 const EXPORT_REPORT_COPY_NOTE =
   'Also left out on purpose: while a report about a message you sent is being handled, ' +
   'Flock may keep a copy of that message, including after its plan is deleted, ' +
   `until the last report about it has been closed for ${EVIDENCE_RETENTION_DAYS} days. ` +
   'That copy is not in this file, because finding it here would tell you somebody had reported you.';
 
-// Fetches cap+1 and slices, so "exactly cap rows exist" and "the cap cut rows
-// off" are distinguishable and the payload can say so honestly.
+// One over the cap, so a cut-off list can say so.
 async function exportRows(text, params, cap) {
   const result = await pool.query(text, [...params, cap + 1]);
   const truncated = result.rows.length > cap;
@@ -1629,9 +1447,7 @@ router.get('/export', async (req, res) => {
     const userId = req.user.id;
 
     const u = await pool.query(
-      // phone_hash is NOT here and must not be. It is a keyed HMAC of the
-      // number under a server secret, so it is not a copy of anything the user
-      // gave us; the number itself is already exported as `phone`.
+      // phone_hash must not be here: it is a keyed digest, not something the user gave us.
       `SELECT id, email, name, phone, interests, role, profile_image_url, bio,
               venmo_username, cashapp_cashtag, zelle_identifier, is_premium, stripe_customer_id,
               oauth_provider, email_verified, terms_accepted_at, date_of_birth,
@@ -1672,8 +1488,7 @@ router.get('/export', async (req, res) => {
       });
     }
 
-    // Metered AFTER the proof, so an unproven token cannot burn the owner's
-    // quota — the same ordering the phone-change branch documents.
+    // After the proof, so an unproven token cannot use up the owner's quota.
     if (exportRequests.lockedFor(userId) > 0) {
       return res.status(429).json({ error: TOO_MANY_EXPORTS_MESSAGE });
     }
@@ -1793,11 +1608,8 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
-    // A quarantined bill (migration 089, routes/billing.js) is listed, so the
-    // file still says the caller was on it, and marked `withheld`, with every
-    // figure and flag null. The caller's own share on one can hold somebody
-    // else's budget answer, which an early ghost commit copied into it, and a
-    // copy of your data is not a place for another person's.
+    // A withheld bill (migration 089) is listed with its figures null: the share may hold somebody
+    // else's budget answer.
     const billShares = await exportRows(
       `SELECT b.flock_id,
               (b.quarantined IS TRUE) AS withheld,
@@ -1816,8 +1628,7 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
-    // withdrawn_at is when the caller stood the alert down (migration 084): their own
-    // action, and the privacy policy names it.
+    // When the caller stood the alert down (migration 084). The privacy policy names it.
     const sosAlerts = await exportRows(
       `SELECT latitude, longitude, contacts_alerted, contact_recipients, created_at, withdrawn_at
          FROM emergency_alerts WHERE user_id = $1
@@ -1825,8 +1636,7 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
-    // No UI can create a story (server-only by decision), but the API can, so
-    // any row that does exist is this user's content and belongs in their copy.
+    // No screen creates a story, but the API can.
     const storyRows = await exportRows(
       `SELECT caption, image_url, created_at, expires_at
          FROM stories WHERE user_id = $1
@@ -1844,8 +1654,7 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
-    // The message a friend request of theirs is carrying (migration 142): words
-    // they wrote that are in no other section until the request is accepted.
+    // The message on a pending friend request (migration 142) is in no other section.
     const requestMessages = await exportRows(
       `SELECT addressee_id AS to_user_id, first_message AS message_text, first_message_at AS created_at
          FROM friendships
@@ -1872,8 +1681,7 @@ router.get('/export', async (req, res) => {
         version: 1,
         product: 'Flock',
         generated_at: new Date().toISOString(),
-        // Honest about scope: what is absent and why, in the file itself, so
-        // the copy the user keeps explains itself without our help.
+        // What is absent and why.
         notes: [
           'This export contains the data you provided to Flock and activity recorded about your account.',
           'Messages other people sent (including their half of your DMs), other members\' budget amounts, group budget results, other members\' bill-split shares, and venue owners\' replies to your reviews are their data and are not included.',
@@ -1889,8 +1697,7 @@ router.get('/export', async (req, res) => {
         phone: account.phone,
         interests: account.interests || [],
         role: account.role,
-        // An uploaded avatar is a data: URL, and the client refuses to deliver a file
-        // carrying image data (see services/dataExport.js).
+        // The client refuses to deliver a file carrying image data (services/dataExport.js).
         ...(typeof account.profile_image_url === 'string' && account.profile_image_url.startsWith('data:')
           ? { profile_image_url: null, profile_photo_omitted: true }
           : { profile_image_url: account.profile_image_url || null }),
@@ -1908,28 +1715,14 @@ router.get('/export', async (req, res) => {
         reliability_score: account.reliability_score,
         total_plans_joined: account.total_plans_joined,
         total_plans_attended: account.total_plans_attended,
-        // A consent and its timestamp are the user's own record of what they agreed to,
-        // which is the first thing an export is for.
         phone_discoverable: account.phone_discoverable ?? false,
         phone_discoverable_at: account.phone_discoverable_at ?? null,
-        // Whether this account was made on an address or sign-in that already
-        // had a Flock account, which is why it had no free first week
-        // (migration 076). A decision about the person, so it is theirs to see.
+        // Why this account had no free first week (migration 076).
         grace_forfeited: account.grace_forfeited ?? false,
-        // The friend code other people add this account by, once one has been
-        // issued (migration 079). The user is shown it in the app already.
         friend_code: account.friend_code ?? null,
-        // When the user allowed Birdie to send their data to Google's Gemini, or null
-        // while they have not (migration 100).
         birdie_ai_consent_at: account.birdie_ai_consent_at ?? null,
-        // Which wording of Birdie's question that yes answered (migration 122): 2 for the
-        // first that names the time zone, null for an earlier one or none on record.
         birdie_ai_consent_copy: account.birdie_ai_consent_copy ?? null,
-        // When the venue owner allowed Roost to send typed questions to Google's Gemini,
-        // or null (migration 127).
         roost_ai_consent_at: account.roost_ai_consent_at ?? null,
-        // Whether the account switched off "Share usage analytics" (migration
-        // 111). A choice the user made, so it is theirs to see.
         analytics_opt_out: account.analytics_opt_out ?? false,
         // Choices the user made, so theirs to see.
         invites_friends_only: account.invites_friends_only ?? null,
@@ -1983,23 +1776,19 @@ router.get('/export', async (req, res) => {
       truncated_sections: truncatedSections,
     };
 
-    // A file download, and a sensitive one: name it, and keep it out of every
-    // cache on the path.
+    // Kept out of every cache.
     res.setHeader('Content-Disposition', 'attachment; filename="flock-data-export.json"');
     res.setHeader('Cache-Control', 'no-store');
     res.json(payload);
   } catch (err) {
     console.error('Export data error:', err);
-    // The slot was spent before the queries ran; a failure on our side
-    // hands it back so a mid-export 500 does not count against the person.
+    // A failure on our side hands the slot back.
     if (res.locals.exportMetered) exportRequests.forgive(req.user.id);
     res.status(500).json({ error: 'Failed to export your data' });
   }
 });
 
-// Deleting an account and deleting a plan touch the same rows in opposite orders, which can
-// deadlock. Locking the account's plans first, in id order, makes one wait for the other. FOR
-// UPDATE, because this transaction deletes the plans the account made.
+// Locked in id order, because deleting a plan touches the same rows the other way round.
 const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
    WHERE id IN (SELECT id FROM flocks WHERE creator_id = $1
         UNION SELECT flock_id FROM flock_members WHERE user_id = $1
@@ -2016,13 +1805,8 @@ const ACCOUNT_FLOCK_LOCKS_SQL = `SELECT id FROM flocks
    ORDER BY id
    FOR UPDATE`;
 
-// Plans this person hosts that still have money owed on them. Deleting a plan is refused while
-// money is owed (routes/flocks.js outstandingBillFor), but deleting an account cannot be (Apple
-// 5.1.1(v)), and the cascade would take everybody's bill with it. So the plan goes to somebody else
-// first and survives the DELETE below. What is the account's own still goes: its messages,
-// membership, votes, budget answer and bill share.
-// Returns the heir and their name, for the host change the members' open apps are told about once
-// the deletion has committed.
+// Deleting a plan with money owed is refused, but deleting an account cannot be (Apple 5.1.1(v)),
+// so the plan goes to somebody else first. Returns the heir.
 const HAND_ON_OWED_PLANS_SQL = `UPDATE flocks f
    SET creator_id = heir.user_id, updated_at = NOW()
   FROM (SELECT DISTINCT ON (bs.flock_id) bs.flock_id, fm.user_id, hu.name AS heir_name
@@ -2043,25 +1827,20 @@ const HAND_ON_OWED_PLANS_SQL = `UPDATE flocks f
  WHERE f.id = heir.flock_id
 RETURNING f.id, heir.user_id AS heir_id, heir.heir_name`;
 
-// A report names two accounts, so two people who reported each other and delete at the same moment
-// would each lock one report and wait on the other. Every report naming the account, from either
-// side, is locked in one pass in id order, so the second deletion waits for the first.
+// Locked in id order, so two people who reported each other can delete at once without a deadlock.
 const ACCOUNT_REPORT_LOCKS_SQL = `SELECT id FROM content_reports
    WHERE reporter_id = $1 OR reported_user_id = $1
    ORDER BY id
    FOR UPDATE`;
 
-// Then, once the account row is locked too (deleteAccount says why), one
-// statement clears whichever side names the account, and leaves the other
-// name on the report as it was.
+// Clears whichever side names the account and leaves the other name.
 const DEATTRIBUTE_REPORTS_SQL = `UPDATE content_reports
     SET reporter_id = NULLIF(reporter_id, $1),
         reported_user_id = NULLIF(reported_user_id, $1)
   WHERE reporter_id = $1 OR reported_user_id = $1`;
 
-// A checkout and a deletion of the same account run one after the other. Otherwise a checkout
-// could save a new Stripe customer after the deletion had looked for one, and a card would be
-// billed every month for an account that no longer exists.
+// Otherwise a checkout could save a Stripe customer after the deletion looked for one, and bill a
+// card for an account that is gone.
 async function holdAccountCheckouts(userId) {
   const releasePro = await holdCheckoutLock(userId);
   const releaseRoost = await holdCheckoutLock(venueCheckoutKey(userId));
@@ -2097,25 +1876,15 @@ function alertAppleTokenNotRevoked() {
   })).catch(() => {});
 }
 
-// Hard-deletes the user row; ON DELETE CASCADE removes their flocks (except those
-// HAND_ON_OWED_PLANS_SQL gives to another member first), memberships, messages, DMs, friendships,
-// budgets, contacts, device tokens and settings, and a few keys are set NULL. Required by Apple
-// 5.1.1(v) and Google Play. Irreversible.
-// Registered at the top of this file against authenticateAllowBanned, so the banned-user exemption
-// belongs to this one route.
+// Irreversible; required by Apple 5.1.1(v) and Google Play. Cascades delete the person's content,
+// except plans HAND_ON_OWED_PLANS_SQL hands on.
 async function deleteAccount(req, res) {
-  // Set while this deletion holds the account's checkout queues (see
-  // holdAccountCheckouts); the finally below lets them go on every way out.
+  // The finally below releases these on every way out.
   let releaseCheckouts = null;
   try {
     const u = await pool.query(
-      // email_verified + verified_email are selected so recordBannedIdentity can
-      // tell a PROVEN address from an unverified squat. They
-      // trail the columns the test harness matches this SELECT on, so the
-      // `apple_refresh_token, is_banned, banned_at` substring stays intact.
-      // apple_refresh_client_id (migration 128) trails them for the same
-      // reason: the Apple revocation below has to be sent as the client that
-      // issued the token, the iPhone app or the website.
+      // verified_email tells a proved address from a squat. apple_refresh_client_id is who the
+      // Apple revocation must be sent as.
       `SELECT id, email, phone, password, oauth_provider, oauth_id, apple_refresh_token, is_banned, banned_at, email_verified, verified_email, apple_refresh_client_id
          FROM users WHERE id = $1`,
       [req.user.id]
@@ -2125,8 +1894,7 @@ async function deleteAccount(req, res) {
 
     // Deletion stays reachable, which Apple 5.1.1(v) requires.
     if (account.password) {
-      // The same ceiling PUT /profile puts on its two password fields, on the one this
-      // route reads by hand.
+      // The same ceiling as PUT /profile.
       if (typeof req.body?.password === 'string' && req.body.password.length > MAX_PASSWORD) {
         return res.status(400).json({ error: 'Password is too long', reauthRequired: 'password' });
       }
@@ -2149,17 +1917,13 @@ async function deleteAccount(req, res) {
       });
     }
 
-    // When revocation is CONFIGURED and fails, abort — deleting the
-    // row destroys the only stored refresh token, so a swallowed failure would
-    // make revocation permanently impossible. Unconfigured env does not block
-    // the deletion, and is reported once it commits (alertAppleTokenNotRevoked).
+    // Abort if a configured revocation fails: the row holds the only refresh token. Unconfigured is
+    // reported after the commit.
     let appleRevoked = false;
     let appleNotRevoked = false;
     if (u.rows[0].oauth_provider === 'apple' && u.rows[0].apple_refresh_token && appleAuthConfigured()) {
       let revoked = false;
-      // Sent as the client that issued the token (NULL is the app); Apple
-      // refuses a token revoked as any other client, and the 503 below would
-      // then hold the deletion for ever.
+      // Apple refuses a token revoked as any client but the one it was issued to. NULL is the app.
       try {
         revoked = await revokeAppleToken(u.rows[0].apple_refresh_token, u.rows[0].apple_refresh_client_id || null);
       } catch (_) { revoked = false; }
@@ -2171,10 +1935,8 @@ async function deleteAccount(req, res) {
       appleNotRevoked = true;
     }
 
-    // A web subscription must not outlive the account. Deleting the Stripe customer cancels it
-    // at once. If that fails, refuse and let the person try again: the row is the only record
-    // of which customer to cancel. An App Store subscription is theirs to stop in their Apple
-    // settings.
+    // Deleting the Stripe customer cancels a web subscription. If that fails, refuse: the row is
+    // the only record of which customer. App Store ones are theirs to stop.
     releaseCheckouts = await holdAccountCheckouts(req.user.id);
     const stripeCustomer = await stripeCustomerIdFor(req.user.id);
     let stripeClosed = false;
@@ -2190,8 +1952,7 @@ async function deleteAccount(req, res) {
         console.error(`[users] account ${req.user.id} holds Stripe customer ${stripeCustomer} and Stripe did not confirm it was cancelled, so the deletion was refused.`);
         return res.status(503).json({ error: "We couldn't cancel your Flock Pro web subscription just now. Try again in a minute.", code: 'SUBSCRIPTION_NOT_CANCELLED' });
       }
-      // Forget the customer at once, so a deletion that fails below does not leave the account
-      // pointing at a Stripe customer that is gone.
+      // Saved at once, or a failure below leaves the account pointing at a deleted Stripe customer.
       try {
         await pool.query('UPDATE users SET stripe_customer_id = NULL WHERE id = $1 AND stripe_customer_id = $2::text', [req.user.id, stripeCustomer]);
       } catch (err) {
@@ -2200,8 +1961,7 @@ async function deleteAccount(req, res) {
       }
     }
 
-    // By now the Pro subscription above may be gone, and closeVenueCustomer may have
-    // ended one Roost plan before failing on the next customer.
+    // One Roost plan may have ended before the next customer failed.
     let roostCancelled = false;
     try {
       const roost = await closeVenueCustomer(req.user.id);
@@ -2218,11 +1978,10 @@ async function deleteAccount(req, res) {
       return res.status(503).json({ error: "We couldn't cancel your Roost subscription just now. Try again in a minute.", code: 'SUBSCRIPTION_NOT_CANCELLED' });
     }
 
-    // Deleting an account deletes its messages, reported or not. Evidence behind a CyberTipline report
-    // must be kept for a year (18 U.S.C. § 2258A(h)), so it is exported first: MODERATION-LEGAL.md, step 2.
+    // Evidence behind a CyberTipline report must be kept for a year (18 U.S.C. § 2258A(h)), so it
+    // is exported first: MODERATION-LEGAL.md, step 2.
 
-    // Deleting this account deletes every plan it created (ON DELETE CASCADE), so the members
-    // are told, as DELETE /api/flocks/:id tells them.
+    // Members are told, as DELETE /api/flocks/:id tells them.
     const deleterName = req.user.name;
     let cancelledFlocks = [];
     let invisibleToDeleter = new Set();
@@ -2248,8 +2007,7 @@ async function deleteAccount(req, res) {
         invisibleToDeleter = new Set(await getInvisibleUserIds(req.user.id));
       }
     } catch (readErr) {
-      // A notification that could not be prepared must never stop a deletion Apple
-      // 5.1.1(v) requires to stay reachable.
+      // A failed notification must never stop a deletion.
       console.error('Delete account: could not read the flocks this cancels:', readErr.message);
       cancelledFlocks = [];
     }
@@ -2262,51 +2020,40 @@ async function deleteAccount(req, res) {
     try {
       await client.query('BEGIN');
 
-      // Before anything else in this transaction: every plan it will touch, locked in id
-      // order.
+      // First in the transaction, in id order.
       await client.query(ACCOUNT_FLOCK_LOCKS_SQL, [req.user.id]);
 
-      // Under those locks, and before the DELETE whose cascade would take
-      // them: a plan where somebody is still owed goes to another member.
+      // Before the DELETE whose cascade would take them.
       const kept = await client.query(HAND_ON_OWED_PLANS_SQL, [req.user.id]);
       handedOn = new Map(((kept && kept.rows) || []).map((r) => [r.id, { id: r.heir_id, name: r.heir_name }]));
 
-      // Every report naming this account, locked in id order (see
-      // ACCOUNT_REPORT_LOCKS_SQL).
+      // In id order (ACCOUNT_REPORT_LOCKS_SQL).
       await client.query(ACCOUNT_REPORT_LOCKS_SQL, [req.user.id]);
 
-      // messages.sender_id is ON DELETE SET NULL (anonymize). Explicitly remove the
-      // user's flock messages so no authored content is retained after deletion.
+      // messages.sender_id is ON DELETE SET NULL, so they are deleted here.
       await client.query('DELETE FROM messages WHERE sender_id = $1', [req.user.id]);
 
-      // The plans this account still hosts go with the users row below (flocks.creator_id
-      // is ON DELETE CASCADE), and with them what OTHER people wrote in them.
+      // What other people wrote in these plans goes with them.
       await client.query(PRESERVE_REPORTED_HOSTED_CONTENT_SQL, [req.user.id]);
 
-      // Decided on the row as it is now, locked inside the transaction. Since the first read there
-      // has been a bcrypt compare and perhaps a call to Apple, and a ban that landed in that time
-      // must still leave its tombstone.
+      // Read again under the lock: a ban may have landed since, and must still leave its tombstone.
       const locked = await client.query(
         `SELECT id, email, phone, password, oauth_provider, oauth_id, apple_refresh_token, is_banned, banned_at, email_verified, verified_email, apple_refresh_client_id
            FROM users WHERE id = $1 FOR UPDATE`,
         [req.user.id]
       );
-      // A missing row means it went away underneath us; the guarded DELETE below
-      // is what turns that into a 404, so nothing is decided here.
+      // If the row is gone, the DELETE below answers 404.
       const banState = locked.rows[0] || account;
       wasBanned = Boolean(banState.is_banned);
       if (wasBanned) {
         tombstoned = await recordBannedIdentity(client, banState);
       }
 
-      // Cleared under the account row's lock, so a report filed during the deletion is kept too. The
-      // reports were locked first, the order a moderator's action takes them in, so the two cannot
-      // deadlock.
+      // Under the account's lock, so a report filed meanwhile is kept. Reports first, then the
+      // account, as a moderator's action does.
       await client.query(DEATTRIBUTE_REPORTS_SQL, [req.user.id]);
       await client.query('UPDATE moderation_actions SET target_user_id = NULL WHERE target_user_id = $1', [req.user.id]);
 
-      // Same rule as the messages for a venue owner's replies to reviews, run under the
-      // lock above and not before it.
       await client.query(
         `UPDATE venue_reviews
             SET venue_reply = NULL, venue_replied_at = NULL, venue_reply_user_id = NULL
@@ -2332,8 +2079,7 @@ async function deleteAccount(req, res) {
             ? 'Your Flock Pro web and Roost subscriptions were cancelled, but the account could not be deleted just now. Please try again in a minute.'
             : stripeClosed
               ? 'Your Flock Pro web subscription was cancelled, but the account could not be deleted just now. Please try again in a minute.'
-              // "Nothing was changed" was said here after a Roost plan had
-              // been cancelled above.
+              // Not "nothing was changed" once a Roost plan has been cancelled.
               : roostCancelled
                 ? 'Your Roost subscription was cancelled, but the account could not be deleted just now. Please try again in a minute.'
                 : "We couldn't finish deleting your account just now. Nothing was changed. Please try again in a minute.",
@@ -2342,25 +2088,20 @@ async function deleteAccount(req, res) {
       });
     } finally {
       client.release();
-      // The transaction has ended one way or the other, so a checkout queued
-      // behind this deletion may run: it finds the account, or finds it gone.
+      // A checkout waiting on this may run now.
       releaseCheckouts();
       releaseCheckouts = null;
     }
 
-    // The row is gone, so REST calls get a 401, but a socket signs in once at the handshake and
-    // would stay subscribed to `user:{id}` until the next session check. After the COMMIT, so a
-    // deletion that rolled back disconnects nobody. A missing io does nothing.
+    // A socket signs in once and would stay subscribed. After the commit, so a rollback disconnects
+    // nobody.
     const io = req.app.get('io');
     revokeUserSessions(io, req.user.id);
 
-    // The token went with the row just committed, unrevoked. Not awaited: an
-    // alert that is slow or fails must not hold or fail a finished deletion.
+    // Not awaited: an alert must not hold or fail a finished deletion.
     if (appleNotRevoked) alertAppleTokenNotRevoked();
 
-    // The first week without free-tier limits is once per identity (migration
-    // 076). After the COMMIT and never able to fail the deletion: see
-    // recordGraceSpentIdentity.
+    // After the commit, and it can never fail the deletion.
     await recordGraceSpentIdentity(account);
 
     if (handedOn.size > 0) cancelledFlocks = cancelledFlocks.filter((f) => !handedOn.has(f.id));
@@ -2396,17 +2137,14 @@ async function deleteAccount(req, res) {
       }
     }
 
-    // Says what actually happened: recordBannedIdentity can decline to write
-    // (no usable identifier), and an audit line that claims a tombstone exists
-    // when none does is worse than no line at all.
+    // recordBannedIdentity can decline to write, so say what happened.
     console.log(`Account deleted: user ${req.user.id}${wasBanned ? (tombstoned ? ' (banned, tombstoned)' : ' (banned, NOT tombstoned)') : ''} at ${new Date().toISOString()}`);
 
     if (wasBanned) maybePurgeExpired();
 
     res.json({ message: 'Account deleted' });
 
-    // The push half. Post-response and in its own try/catch, like every push in
-    // routes/flocks.js, and only for plans that have not already happened.
+    // Only for plans that have not happened yet, and it cannot fail the deletion.
     if (isPushConfigured()) {
       const upcoming = cancelledFlocks.filter((f) => f.upcoming);
       if (upcoming.length > 0) {
@@ -2425,44 +2163,29 @@ async function deleteAccount(req, res) {
     }
   } catch (err) {
     console.error('Delete account error:', err);
-    // headersSent, because work now continues AFTER the 200: the cancellation
-    // push below res.json. Without the guard a throw out there would try to
-    // send a 500 on a response that already said "Account deleted", which
-    // Express answers with ERR_HTTP_HEADERS_SENT and an unhandled error, not
-    // with a second body. Same guard, same reason, as routes/flocks.js.
+    // Work continues after the 200, and a throw there must not answer twice.
     if (!res.headersSent) res.status(500).json({ error: 'Failed to delete account' });
   } finally {
-    // Every refusal between taking the checkout queues and the transaction
-    // returns from inside the try, and none of them may leave a checkout
-    // waiting on this account for ever.
+    // Every way out releases the checkout queues.
     if (releaseCheckouts) releaseCheckouts();
   }
 }
 
 module.exports = router;
 
-// HANDOFF (routes/auth.js owner): every account-creation path needs the
-// tombstone lookup. One line per path, after validation and after the existing
-// duplicate-email check:
-//
-// There is no require cycle: routes/users.js does not require routes/auth.js.
-// The keyed digest, for the address a web plan was started from (routes/guest.js).
+// For routes/guest.js, which stores the digest of the address a web plan was started from.
 module.exports.identityDigest = identityDigest;
 module.exports.isIdentityBanned = isIdentityBanned;
 module.exports.rejectIfBannedIdentity = rejectIfBannedIdentity;
 module.exports.purgeExpiredBannedIdentities = purgeExpiredBannedIdentities;
-// The first-week-once rule (migration 076). routes/auth.js calls
-// forfeitGraceIfReturning after each of its three account-creation INSERTs.
+// routes/auth.js calls this after each account it creates.
 module.exports.forfeitGraceIfReturning = forfeitGraceIfReturning;
 module.exports.recordGraceSpentIdentity = recordGraceSpentIdentity;
 module.exports.purgeExpiredGraceIdentities = purgeExpiredGraceIdentities;
 module.exports.__testing = {
   cardProbeBudget,
-  // The budget above is process-wide in-memory state, so a suite needs a way to start
-  // each case from a clean allowance.
+  // Tests reset these.
   resetCardProbeBudget: () => cardProbeBudget.reset(),
-  // Same seam, same reason: the search budget is process-wide in-memory
-  // state, so a suite needs a clean allowance per case.
   searchProbeBudget,
   resetSearchProbeBudget: () => searchProbeBudget.reset(),
   detectImageFormat,
@@ -2493,8 +2216,6 @@ module.exports.__testing = {
   BAN_TOMBSTONE_RETENTION_DAYS,
   BANNED_IDENTITY_MESSAGE,
   ACCOUNT_FLOCK_LOCKS_SQL,
-  // So the same file can tell where a second deletion waits: on the reports,
-  // in id order, before it has touched any of them.
   ACCOUNT_REPORT_LOCKS_SQL,
   DEATTRIBUTE_REPORTS_SQL,
   // So a scripted harness can answer it by identity rather than by pattern.
