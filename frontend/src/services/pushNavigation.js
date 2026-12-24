@@ -497,6 +497,3 @@ export function startPushNavigation() {
       .catch(() => {});
   }
 }
-
-const pushNavigation = { onPushNavigate, startPushNavigation, peekPendingNavigation };
-export default pushNavigation;
