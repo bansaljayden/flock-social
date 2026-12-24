@@ -29,6 +29,7 @@ const NestChip = require('../components/nest/NestChip').default;
 const NestRows = require('../components/nest/NestRows').default;
 const { planChip } = require('../lib/nestHero');
 const FlockDetail = require('../screens/FlockDetail').default;
+const { flockDetailProps } = require('./helpers/screenProps.cjs');
 
 const SRC = path.join(__dirname, '..');
 const FRONTEND = path.join(SRC, '..');
@@ -130,15 +131,6 @@ const pulseProps = (over = {}) => ({
 });
 const segment = (root, label) => root.querySelector(`button[aria-label="Tonight: ${label}"]`);
 
-// The plan screen, from its own parameter list, the way
-// planScreenFactsOnce.test.js renders it.
-const DETAIL_SRC = read('screens', 'FlockDetail.js');
-const PARAMS = (() => {
-  const from = DETAIL_SRC.indexOf('export default function FlockDetail({');
-  const to = DETAIL_SRC.indexOf('}) {', from);
-  return DETAIL_SRC.slice(from, to).split('\n').slice(1).map((l) => l.replace(/\/\/.*$/, '').trim())
-    .filter(Boolean).flatMap((l) => l.split(',')).map((w) => w.trim()).filter(Boolean);
-})();
 const AT = new Date(2026, 10, 7, 20, 0, 0);
 const plan = (extra = {}) => ({
   id: 41,
@@ -161,39 +153,11 @@ const plan = (extra = {}) => ({
   votes: [],
   ...extra,
 });
-const detailProps = (flock) => {
-  const p = {};
-  for (const name of PARAMS) p[name] = jest.fn();
-  return Object.assign(p, {
-    DialogBehavior: () => null,
-    MissingFlockPanel: () => null,
-    authUser: { id: 9 },
-    checkinSaving: false,
-    colors: {},
-    confirmingPlan: false,
-    crowdPredictions: {},
-    feedbackState: { crowdLevel: null, priceWorth: null, rating: null },
-    feedbackSubmitting: false,
-    getSelectedFlock: () => flock,
-    recapSharing: false,
-    rerunningFlockId: null,
-    resolveEventTime: () => new Date(AT),
-    rosterError: null,
-    savingEventTime: false,
-    showTimeEditor: false,
-    slideFillRef: { current: null },
-    slidePctRef: { current: 0 },
-    slideRef: { current: null },
-    slideStage: 'idle',
-    slideThumbRef: { current: null },
-    slidingRef: { current: false },
-    styles: { card: {} },
-    submittedFeedback: new Set(),
-    timeEditDay: 'Tonight',
-    timeEditHour: '9 PM',
-    voteTotal: (v) => (v.voters || []).length,
-  });
-};
+const detailProps = (flock) => flockDetailProps(flock, {
+  authUser: { id: 9 },
+  resolveEventTime: () => new Date(AT),
+  voteTotal: (v) => (v.voters || []).length,
+});
 const badge = (root, word) => [...root.querySelectorAll('span')].find((s) => s.textContent.trim() === word);
 
 describe('the tokens', () => {
