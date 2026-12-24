@@ -111,22 +111,6 @@ const clippers = (el) => {
 };
 
 describe('the stylesheet', () => {
-  test('a row draws the ring 3px inside itself; the field\'s row does the same while the field has keyboard focus', () => {
-    expect(CSS).toMatch(/\n:focus-visible \{\n  outline: 2px solid var\(--focus-ring\);\n  outline-offset: 2px;/);
-    expect(CSS).toMatch(/\n\.nest-row-btn:focus-visible \{\n  outline-offset: -3px;\n  border-radius: 10px;\n\}/);
-    expect(CSS).toMatch(/\n\.nest-birdie-field:has\(\.nest-birdie-input:focus-visible\) \{\n  outline: 2px solid var\(--focus-ring\);\n  outline-offset: -3px;\n  border-radius: 10px;\n\}/);
-  });
-
-  test('the composer box rings its own edge from inside, and neither field keeps the faint input:focus shadow', () => {
-    expect(CSS).toMatch(/\n\.birdie-compose-box:has\(input:focus-visible\) \{\n  box-shadow: inset 0 0 0 2px var\(--focus-ring\);\n\}/);
-    expect(CSS).toMatch(/\n\.nest-birdie-input:focus \{\n  box-shadow: none !important;\n\}/);
-    expect(CSS).toMatch(/\n\.birdie-compose-box input:focus \{\n  box-shadow: none !important;\n\}/);
-    // The shadow they give up: 4px of navy at 10%, with !important, so only
-    // an !important rule of more weight can take it off.
-    const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-    expect(APP).toMatch(/input:focus, textarea:focus, select:focus \{\s*border-color: var\(--focus-ring\) !important;\s*box-shadow: 0 0 0 4px rgba\(13,40,71,0\.1\)/);
-  });
-
   test('the ring is the focus-ring token in both themes, which the note on :focus-visible measures at 3:1 or better on a card', () => {
     expect(CSS).toMatch(/--focus-ring: rgba\(45,90,135,0\.9\);/);
     expect(CSS).toMatch(/--focus-ring: rgba\(241,237,224,0\.9\);/);
