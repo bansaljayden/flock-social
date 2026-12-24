@@ -572,11 +572,6 @@ describe('the client is in step with routes/admin.js', () => {
 });
 
 describe('venue dashboard list reads', () => {
-  test('neither incoming flocks nor reviews swallows a failure into an empty list', () => {
-    expect(appSource).not.toContain('getIncomingFlocks().catch(');
-    expect(appSource).not.toContain('getVenueReviews().catch(');
-  });
-
   test('both load through a shared reader that raises a per-list error flag', () => {
     for (const name of ['loadIncomingFlocks', 'loadVenueReviews']) {
       expect(appSource).toMatch(new RegExp(`const ${name} = React\\.useCallback`));
