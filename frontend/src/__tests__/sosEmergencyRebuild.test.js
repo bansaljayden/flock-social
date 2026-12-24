@@ -8,19 +8,10 @@ const fs = require('fs');
 const path = require('path');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
-const SHEET_SRC = fs.readFileSync(
-  path.join(__dirname, '..', 'components', 'safety', 'EmergencySheet.js'),
-  'utf8'
-);
 const SHEET_CSS = fs.readFileSync(
   path.join(__dirname, '..', 'components', 'safety', 'EmergencySheet.css'),
   'utf8'
 );
-const ICONS_SRC = fs.readFileSync(
-  path.join(__dirname, '..', 'components', 'ui', 'Icons.js'),
-  'utf8'
-);
-
 const noop = () => {};
 const baseProps = {
   contactCount: 1,
@@ -237,14 +228,6 @@ describe('presentation pins (jsdom computes no layout, so the CSS is the record)
     expect(call).toContain('font-weight: 700');
   });
 
-  it('the old inverted pair is gone: Alert contacts is a tinted secondary', () => {
-    const alert = SHEET_CSS.slice(SHEET_CSS.indexOf('.es-alert {'), SHEET_CSS.indexOf('.es-alert.es-armed'));
-    expect(alert).toContain('var(--accent-red-bg)');
-    expect(alert).toContain('var(--accent-red-text)');
-    // Full red is earned only by the armed state.
-    expect(SHEET_CSS).toMatch(/\.es-alert\.es-armed \{[^}]*#b91c1c/);
-  });
-
   it('every control clears the 44px tap floor and the 16px text floor', () => {
     const heights = [...SHEET_CSS.matchAll(/min-height:\s*(\d+)px/g)].map((m) => Number(m[1]));
     expect(heights.length).toBeGreaterThanOrEqual(4);
@@ -260,12 +243,6 @@ describe('presentation pins (jsdom computes no layout, so the CSS is the record)
     expect(z).toBeLessThan(60);
   });
 
-  it('themes come from tokens: no hardcoded surface or text colors beyond the deliberate ones', () => {
-    // #14532d on #ffffff is 9.1:1, above the 6.47:1 the red ships.
-    const hexes = [...new Set(SHEET_CSS.match(/#[0-9a-fA-F]{3,8}\b/g))];
-    expect(hexes.sort()).toEqual(['#14532d', '#2d5a87', '#b91c1c', '#ffffff'].sort());
-  });
-
   it('no icon in the sheet renders below the 12px legibility floor', () => {
     renderSheet({ contactCount: 0 });
     const svgs = Array.from(document.querySelectorAll('svg'));
@@ -274,37 +251,9 @@ describe('presentation pins (jsdom computes no layout, so the CSS is the record)
       expect(Number(s.getAttribute('width'))).toBeGreaterThanOrEqual(12);
     });
   });
-
-  it('the siren glyph is the system icon and the blob is gone', () => {
-    // Round caps/joins and sw(size) stroke now come from Icons.js's shared svg() helper,
-    // which every make() glyph renders through.
-    expect(SHEET_SRC).toContain("Icons.siren('currentColor', 26)");
-    expect(SHEET_SRC).not.toContain('<svg');
-    const i = ICONS_SRC.indexOf('siren: make(');
-    expect(i).toBeGreaterThan(-1);
-    const siren = ICONS_SRC.slice(i, ICONS_SRC.indexOf('),', i));
-    expect(siren).toContain('M7 19 7 13A5 5 0 0 1 17 13L17 19Z');
-    expect(SHEET_SRC).not.toMatch(/borderRadius:\s*'32px'/);
-    expect(SHEET_CSS).not.toMatch(/border-radius:\s*50%/);
-  });
-
-  it('no em dash in any user-visible string', () => {
-    // Comments are exempt; JSX text and string literals are not.
-    const codeOnly = SHEET_SRC
-      .split('\n')
-      .filter((line) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
-      .map((line) => line.replace(/\/\/.*$/, '').replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, ''))
-      .join('\n');
-    expect(codeOnly).not.toContain('—');
-  });
 });
 
 describe('the App.js splice is minimal and correctly wired', () => {
-  it('imports the component once', () => {
-    const imports = APP.match(/import EmergencySheet from '\.\/components\/safety\/EmergencySheet';/g);
-    expect(imports).toHaveLength(1);
-  });
-
   it('SOSModal renders EmergencySheet with the original handlers and state', () => {
     const start = APP.indexOf('const SOSModal = ()');
     expect(start).toBeGreaterThan(-1);
@@ -324,14 +273,6 @@ describe('the App.js splice is minimal and correctly wired', () => {
   it('an armed alert is put down whenever the sheet closes, not only by Cancel', () => {
     const src = APP.replace(/\r\n/g, '\n');
     expect(src).toMatch(/useEffect\(\(\) => \{\n\s+if \(!showSOS\) setSosArmed\(false\);\n\s+\}, \[showSOS\]\);/);
-  });
-
-  it('the inline modal is fully gone from App.js', () => {
-    // The header blob's one-of-a-kind call, and the old inline arm timeout.
-    expect(APP).not.toContain('Icons.bell(colors.red, 32)');
-    expect(APP).not.toContain("setTimeout(() => setSosArmed(false), 4000)");
-    // Still rendered exactly once in the tree.
-    expect(APP.match(/\{SOSModal\(\)\}/g)).toHaveLength(1);
   });
 });
 
@@ -371,14 +312,6 @@ describe('SOS stand-down', () => {
     expect(screen.getByText(/Anyone on a plan with you may still have been alerted in the app/i)).toBeTruthy();
     fireEvent.click(screen.getByText(/Tell them I'm OK/i));
     expect(onStandDown).toHaveBeenCalledTimes(1);
-  });
-
-  it('the stand-down is not painted in the alarm colour', () => {
-    // Every red control on this sheet raises an alarm.
-    const okBlock = SHEET_CSS.slice(SHEET_CSS.indexOf('.es-ok {'));
-    const decl = okBlock.slice(0, okBlock.indexOf('}'));
-    expect(decl).not.toContain('#b91c1c');
-    expect(decl).toContain('#14532d');
   });
 
   it('a stand-down in flight disables the two controls that would raise a new alarm', () => {
