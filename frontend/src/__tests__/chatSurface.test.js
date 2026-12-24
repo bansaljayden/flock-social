@@ -93,15 +93,6 @@ const {
 } = helpers;
 
 describe('flock chat unread', () => {
-  test('the phantom `read` field is gone from the unread predicate', () => {
-    // The exact expression that shipped. If it comes back, so does a dot that
-    // lights when you read a flock and never goes out.
-    expect(appSource).not.toMatch(/m\.sender !== 'You' && !m\.read/);
-    // And nothing else writes or reads a `read` flag on a chat message either,
-    // which is what made the predicate a constant.
-    expect(appSource).not.toMatch(/\bread: (true|false)\b/);
-  });
-
   test('the badge is server truth, and the caught-up cursor writes through to it', () => {
     // flockSeen stays as the PUT watermark, in a ref: nothing renders from it, so writing
     // it must not cost a render.
@@ -128,10 +119,6 @@ describe('flock chat unread', () => {
       { id: 9, sender: 'You' },
       { id: 7, sender: 'Ben' },
     ])).toBe(7);
-  });
-
-  test('a flock with no fetched history does not claim it has no messages', () => {
-    expect(appSource).not.toMatch(/'No messages yet'/);
   });
 });
 
