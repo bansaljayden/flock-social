@@ -14,6 +14,8 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const SHEET_SRC = read('components', 'overlays', 'VenueDetailSheet.js');
 const APP_SRC = read('App.js');
 const BIRDIE_SRC = read('components', 'birdie', 'BirdiePanel.js');
+const MAP_SRC = read('components', 'map', 'MapLibreMapView.js');
+
 const PLACE = 'ChIJcopperFinch01';
 const colors = {
   navy: '#0d2847', navyBg: '#0d2847', steel: '#2d5a87', amber: '#F59E0B', amberText: '#b45309',
@@ -351,6 +353,47 @@ describe('one forecast, wired once', () => {
 });
 
 describe('the sheet keeps its own read, and the map card keeps its own', () => {
+  // After: one of each, and the read stays up.
+  const effect = APP_SRC.slice(APP_SRC.indexOf('// Fetch crowd data when activeVenue changes (map pin tapped)'), APP_SRC.indexOf('// Sensor: fetch + subscribe when active venue changes'));
+  const open = APP_SRC.slice(APP_SRC.indexOf('const openVenueDetail = useCallback'), APP_SRC.indexOf('const handleVenueQueryChange'));
+
+  test('the sheet takes no part of the map card\'s crowd state', () => {
+    for (const name of ['crowdData', 'crowdLoading', 'crowdFetchFailed']) expect(PARAMS).not.toContain(name);
+    expect(PARAMS).toContain('venueDetailCrowd');
+  });
+
+  test('openVenueDetail writes only the sheet\'s read, and asks for no "less crowded" list the sheet does not draw', () => {
+    expect(open).toContain('setVenueDetailCrowd({ placeId, read: null, loading: true, failed: false });');
+    expect(open).not.toMatch(/setCrowd(Data|Loading|FetchFailed|Alternatives)\(/);
+    expect(open).not.toContain('getCrowdAlternatives(');
+  });
+
+  test('the card\'s effect uses a fresh read of the same place before it asks again, the sheet\'s included', () => {
+    const check = 'const inHand = freshCrowdReadFor(pid, [crowdDataRef.current, venueDetailCrowdRef.current && venueDetailCrowdRef.current.read], CROWD_FRESH_MS);';
+    expect(effect).toContain(check);
+    expect(effect.indexOf(check)).toBeLessThan(effect.indexOf('getCrowdPrediction(pid)'));
+    const branch = effect.slice(effect.indexOf('if (inHand) {'), effect.indexOf('setCrowdLoading(true);'));
+    // Nothing in it clears a read or says one is on the way.
+    expect(branch).not.toContain('setCrowdData(null)');
+    expect(branch).toContain('setCrowdLoading(false);');
+    expect(branch).toContain('setCrowdData({ ...inHand, forPlaceId: pid });');
+    expect(branch).toContain('return () => { cancelled = true; };');
+    // The refs it reads are the live state, assigned on every render.
+    expect(APP_SRC).toContain('crowdDataRef.current = crowdData;');
+    expect(APP_SRC).toContain('venueDetailCrowdRef.current = venueDetailCrowd;');
+  });
+
+  test('the pan does not reopen a sheet that is already open on the place', () => {
+    expect(open).toMatch(/window\.__flockPanToVenue\(\{ place_id: placeId, [^\n]*sheetOpen: true \}\);/);
+    expect(MAP_SRC).toContain('if (placeId && !target?.sheetOpen) openVenueDetail(placeId,');
+  });
+
+  test('the five-minute refresh writes the sheet\'s read, never the card\'s', () => {
+    const refresh = APP_SRC.slice(APP_SRC.indexOf('const venueDetailPlaceId = venueDetailModal?.place_id;'), APP_SRC.indexOf('}, [venueDetailPlaceId]);'));
+    expect(refresh).toContain('setVenueDetailCrowd(prev =>');
+    expect(refresh).not.toContain('setCrowdData(');
+  });
+
   test('the read the sheet draws is the read the sheet holds, whatever the card holds', () => {
     const { rerender } = render(<VenueDetailSheet {...sheetProps()} />);
     expect(screen.getByText('Not Busy')).toBeTruthy();
@@ -468,5 +511,10 @@ describe('a plan for another day', () => {
     render(<VenueDetailSheet {...sheetProps()} />);
     expect(screen.getByText(/Expected crowd by hour/)).toBeTruthy();
     expect(document.querySelector('[data-usual-night]')).toBeNull();
+  });
+
+  test('openVenueDetail keeps the plan day through the swap to Place Details', () => {
+    const open = APP_SRC.slice(APP_SRC.indexOf('const openVenueDetail = useCallback'), APP_SRC.indexOf('const handleVenueQueryChange'));
+    expect(open).toContain('...(fallbackData && fallbackData.planDay ? { planDay: fallbackData.planDay } : {}),');
   });
 });

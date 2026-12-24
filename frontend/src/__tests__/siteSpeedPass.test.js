@@ -174,3 +174,17 @@ describe('the research summary thumbnail is served near the size it paints', () 
     }
   });
 });
+
+describe('the demo map waits for the scroll to pause', () => {
+  const demo = read('src/website/LiveDemo.js');
+
+  test('initMap awaits whenScrollSettles before constructing the map', () => {
+    const init = demo.slice(demo.indexOf('const initMap = useCallback'), demo.indexOf('new ml.Map('));
+    expect(init).toContain('await whenScrollSettles();');
+  });
+
+  test('the wait is capped, so a visitor who never stops scrolling still gets a map', () => {
+    expect(demo).toMatch(/function whenScrollSettles\(quietMs = \d+, maxMs = \d+\)/);
+    expect(demo).toMatch(/const cap = setTimeout\(finish, maxMs\);/);
+  });
+});

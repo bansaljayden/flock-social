@@ -11,6 +11,7 @@ const path = require('path');
 
 const SRC = path.resolve(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
+const VIEW = read('components', 'map', 'MapLibreMapView.js');
 const STYLE = read('components', 'map', 'flockStyle', 'buildFlockStyle.js');
 const API = read('services', 'api.js');
 
@@ -94,6 +95,31 @@ describe('asking the map', () => {
 });
 
 describe('the map wires it', () => {
+  const click = VIEW.slice(VIEW.indexOf("map.on('click', (e) => {"), VIEW.indexOf('setActiveVenue(null);', VIEW.indexOf("map.on('click', (e) => {")));
+
+  test('a tap asks for a place before it clears the active venue, and pins keep their own taps', () => {
+    expect(click).toMatch(/closest\?\.\('\.mlb-venue-marker'\)\) return;/);
+    expect(click).toMatch(/poi = poiUnderTap\(map, e\.point\)/);
+    expect(click).toMatch(/if \(poi && openPoiRef\.current\) \{\s*openPoiRef\.current\(poi\);\s*return;/);
+  });
+
+  test('the opener looks the place up and opens the venue sheet, one lookup at a time', () => {
+    const opener = VIEW.slice(VIEW.indexOf('openPoiRef.current = (poi) => {'), VIEW.indexOf('// ---------- render ----------'));
+    expect(opener).toMatch(/if \(poiBusyRef\.current\) return;/);
+    expect(opener).toMatch(/resolveMapPlace\(poi\)/);
+    expect(opener).toMatch(/openVenueDetail\(placeId, \{ name: poi\.name,/);
+    expect(opener).toMatch(/finally\(\(\) => \{ poiBusyRef\.current = false; \}\)/);
+  });
+
+  test('why a place did not open is the server\'s sentence or plain copy, never an error\'s own text', () => {
+    // It printed err.message, so a TypeError from opening the sheet read as
+    // "undefined is not an object" on the map.
+    const opener = VIEW.slice(VIEW.indexOf('openPoiRef.current = (poi) => {'), VIEW.indexOf('// ---------- render ----------'));
+    expect(opener).toMatch(/setPoiNotice\(userMessage\(err, "That place didn't open\. Try tapping it again\."\)\);/);
+    expect(opener).not.toMatch(/err\.message/);
+    expect(VIEW).toMatch(/import \{ resolveMapPlace, userMessage \} from '\.\.\/\.\.\/services\/api';/);
+  });
+
   test('the lookup is never retried automatically, because an uncached one spends a unit', () => {
     expect(API).toMatch(/export async function resolveMapPlace\(\{ name, lat, lng \}\) \{[\s\S]*?request\(`\/api\/venues\/resolve-poi\?\$\{qs\}`, \{ retry: false \}\)/);
   });
