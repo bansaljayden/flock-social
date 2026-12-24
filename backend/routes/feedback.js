@@ -12,9 +12,6 @@ router.use(authenticate);
 
 const clock = { now: () => Date.now() };
 
-// flock_id lands in an INTEGER (int4) column.
-const INT4_MAX = 2147483647;
-
 // Advisory-lock namespace for this route.
 const FEEDBACK_LOCK_NAMESPACE = 81422;
 
@@ -24,7 +21,7 @@ const MAX_REPORTS_PER_HOUR = 10;
 class Rollback extends Error {}
 
 // Scalar guard — runs BEFORE the express-validator chain.
-const { requireScalarBody: requireScalarFields, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, requireScalarBody: requireScalarFields, rejectInvalid } = require('../validators/shape');
 
 // Buckets on the venue's own clock: routes/crowd.js looks these up with the venue's hour and
 // weekday.

@@ -6,7 +6,7 @@ const { rejectIfProfaneVenue } = require('../utils/moderation');
 const { getInvisibleUserIds } = require('../utils/blocks');
 const { pushIfOffline, isPushConfigured } = require('../services/pushHelper');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // The venue page's own rules.
 const { activeDealsForViewers, leadDeals } = require('../utils/venueDeals');
 const { guestVotesFull } = require('../utils/guestRsvp');
@@ -16,8 +16,6 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// Ids are INT4: a larger one would be a 500.
-const INT4_MAX = 2147483647;
 const flockIdParam = () => param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID');
 
 // Counts stay honest; a blocked person's name is never listed, either way round.

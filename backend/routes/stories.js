@@ -4,7 +4,7 @@ const { body, param, query } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const pool = require('../config/database');
 // Shape before content — see validators/shape.js.
-const { freeText, scalarOnly, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, freeText, scalarOnly, rejectInvalid } = require('../validators/shape');
 // What each argument decides is in utils/relationships.js.
 const { storyVisibilitySql } = require('../utils/relationships');
 // Called through the module object rather than destructured on purpose.
@@ -16,9 +16,6 @@ const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const router = express.Router();
 
 router.use(authenticate);
-
-// Ids are int4: a larger one would be a 500.
-const INT4_MAX = 2147483647;
 
 // If stories ever move to hosted URLs, this can go back up.
 const DEFAULT_FEED_LIMIT = 30;

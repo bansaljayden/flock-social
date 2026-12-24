@@ -3,7 +3,7 @@ const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { invalidateBlockCache } = require('../utils/blocks');
-const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
+const { INT4_MAX, scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // The story feed's visibility rule, defined once.
 const { storyVisibilitySql } = require('../utils/relationships');
 const { createUserBudget } = require('../utils/probeBudget');
@@ -11,8 +11,6 @@ const { listedNightNamed } = require('../services/listedNights');
 
 const router = express.Router();
 router.use(authenticate);
-
-const INT4_MAX = 2147483647;
 
 // The table has a CHECK with the same list, so a new type needs a migration (safetyFlow.test.js).
 const VALID_CONTENT_TYPES = ['flock_message', 'dm', 'profile', 'story', 'venue_review', 'venue_promotion', 'guest_rsvp', 'venue_event', 'venue_reply'];
