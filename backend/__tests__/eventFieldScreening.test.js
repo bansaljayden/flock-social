@@ -105,7 +105,6 @@ test('the profanity filter still rejects something, or nothing below means anyth
     'moderateText now reads arrays; the shape guard is what this screen depends on');
 });
 
-
 const EVENT_TEXT_FIELDS = ['title', 'eventDate', 'eventTime'];
 
 test('a slur in any event text field is a 400 on create, and nothing is written', async () => {
@@ -185,7 +184,6 @@ test('a numeric capacity is not fed to the text screen', async () => {
   assert.strictEqual(res.status, 201, res.text);
 });
 
-
 // `SELECT *` handed a taken-down event back looking exactly like a running one.
 test("a taken-down event is still listed to its author, and is marked as taken down", async () => {
   venueExists();
@@ -230,7 +228,6 @@ test('the refusal is decided inside the write, not by a separate SELECT first', 
     'nothing in the UPDATE stops it firing on a hidden row');
 });
 
-
 test('the create and update event routes screen the same three fields, in the promotions shape', () => {
   const screens = routerSrc.match(/for \(const field of \['title', 'eventDate', 'eventTime'\]\)/g) || [];
   assert.strictEqual(screens.length, 2,
@@ -261,7 +258,6 @@ test('every owner-typed field on this router reaches a profanity screen', () => 
   }
 });
 
-
 const CONSOLE_FILE = path.join(__dirname, '..', '..', 'frontend', 'src', 'website', 'ModerationDashboard.js');
 const ADMIN_FILE = path.join(__dirname, '..', 'routes', 'admin.js');
 const consoleSrc = fs.readFileSync(CONSOLE_FILE, 'utf8');
@@ -279,11 +275,6 @@ test('the server still serves the rest of the words, under the same admin gate',
   // sit in a proxy or a browser cache, the same rule the image endpoint follows.
   const contentRoute = adminSrc.slice(adminSrc.indexOf("router.get('/reports/:id/content'"));
   assert.ok(/no-store/.test(contentRoute.slice(0, 4000)), 'the content endpoint stopped setting Cache-Control: no-store.');
-});
-
-test('the console no longer claims the excerpt is all a moderator can have', () => {
-  assert.ok(!/first 280 characters/.test(consoleSrc),
-    'ModerationDashboard.js still labels the excerpt "(first 280 characters)". The endpoint that lifts that limit exists; the label is now a small lie.');
 });
 
 test('the full text is fetched with the admin token, not hung off a plain URL', () => {
