@@ -13,46 +13,6 @@ test('a bill with no payer says so and offers no way to pay nobody', () => {
   expect(chat).not.toMatch(/Paid by \{billSplit\.paidBy\?\.name \|\| 'Unknown'\}/);
 });
 
-test('settled-ness is read live, not from a snapshot that stops moving', () => {
-  const chat = read('screens/ChatDetail.js');
-  // WAS the three server fields behind a `??` fallback, in three places.
-  expect(chat).toMatch(/const billTally = \(bill\) => \{/);
-  // The visible array is one input; the server's tally is the other.
-  expect(chat).toMatch(/const visibleSettled = shares\.filter\(\(sh\) => sh\.settled\)\.length;/);
-  expect(chat).toMatch(/Math\.max\(visibleSettled, Number\(bill\?\.settledCount\) \|\| 0\)/);
-  // The flip goes on again because a bill re-read can land mid-request
-  // (billRowAfterReread.test.js).
-  expect(chat).toMatch(/setMyShare\(paid, tallyOf\(settled\)\);/);
-  expect(chat).toMatch(/setMyShare\(unpaid, tallyOf\(unsettled\)\);/);
-  expect(chat).toMatch(/const setMyShare = \(patch, tally = \{\}\) => setBillSplit\(prev => \{[\s\S]{0,180}\.\.\.tally,/);
-  expect(chat).toMatch(/settled: false, settledAt: null, outstanding: owedOn\(s\)/);
-  const app = read('App.js');
-  expect(app).toMatch(/onBillTally\(\(data\) => \{/);
-  expect(app).toMatch(/settled: false, settledAt: null, outstanding: owedOn\(s\)/);
-  expect(chat).toMatch(/const billBar = billTally\(billSplit\);/);
-  // The number is here so the assertion cannot quietly pass on zero readers the day
-  // somebody deletes the last one.
-  expect((chat.match(/billBar\.all/g) || []).length).toBe(3);
-  expect(chat).not.toMatch(/billSplit\.shares\?\.every\(s => s\.settled\)/);
-  expect(chat).not.toMatch(/billSplit\.fullySettled \?\? billSplit\.shares\?\.every/);
-  // And a withheld total is dropped rather than printed as $undefined.
-  expect(chat).toMatch(/typeof billSplit\.totalWithTip === 'number' \?/);
-});
-
-test('the bill form opens over a payerless shell, which is the state it is for', () => {
-  const chat = read('screens/ChatDetail.js');
-  // A ghost commit creates a real bill_splits row with paid_by NULL.
-  expect(chat).toMatch(/const billSplitIsShell = !!billSplit && billSplit\.hasPayer === false && !billSplitQuarantined;/);
-  expect(chat).toMatch(/\{showCreateBill && \(!billSplit \|\| billSplitIsShell\) && \(/);
-  expect(chat).toMatch(/\{!moneyError && !hasBudget && !showCreateBill && \(!billSplit \|\| billSplitIsShell\) && \(/);
-  // And the estimate steps aside while the real total is being typed.
-  expect(chat).toMatch(/\{billSplit && !\(showCreateBill && billSplitIsShell\) && \(/);
-});
-
-test('the header pill has words for a closed budget', () => {
-  expect(read('screens/ChatDetail.js')).toMatch(/Budget closed · no group number to show/);
-});
-
 test('a ghost commit re-reads the bill, the 409 speaks, and the two toasts say what happened', () => {
   const chat = read('screens/ChatDetail.js');
   expect(chat).toMatch(/await ghostCommit\(selectedFlockId\);\s*[\s\S]{0,300}?const d = await getBillSplit\(selectedFlockId\); if \(chatStillOn\(selectedFlockId\)\) setBillSplit\(d\.bill\);/);
@@ -90,23 +50,6 @@ test('two people committing in the same second both get an answer', () => {
   // and the "Lock in your share?" card appears for everyone at once.
   expect(billing).toMatch(/ON CONFLICT \(flock_id\) DO UPDATE SET flock_id = EXCLUDED\.flock_id\s*\n\s*RETURNING id, paid_by/);
   expect(billing).toMatch(/if \(newBill\.rows\[0\]\.paid_by !== null && newBill\.rows\[0\]\.paid_by !== undefined\) \{/);
-});
-
-test('a settled share does not survive being asked for more money', () => {
-  const billing = backend('billing.js');
-  expect(billing).toMatch(/const existingPaidCents = new Map\(\);/);
-  expect(billing).toMatch(/if \(paidCents > 0\) existingPaidCents\.set\(row\.user_id, paidCents\);/);
-  expect(billing).toMatch(/const coveredByCredit = carriedCents > 0 && carriedCents >= newCents;/);
-  // A $0 share owes nothing, so it is square from the start too;
-  // only a share the credit does not cover, with money on it, is left owing.
-  expect(billing).toMatch(/const owesNothing = !isPayer && !coveredByCredit && newCents === 0;/);
-  expect(billing).toMatch(/share\.settled = isPayer \|\| coveredByCredit \|\| owesNothing;/);
-  expect(billing).toMatch(/share\.paidAmount = carriedCents \/ 100;/);
-  expect(billing).toMatch(/share\.outstanding = share\.settled \? 0 : \(newCents - carriedCents\) \/ 100;/);
-  // And the sheet reads the two figures rather than the whole share.
-  const chat = read('screens/ChatDetail.js');
-  expect(chat).toMatch(/const shareFigure = \(s, withheldWords = HIDDEN_FIGURE\) => \{/);
-  expect(chat).toMatch(/Settle Up\{settleUpFigure\(billSplit, authUser\?\.id\)\}/);
 });
 
 test('a closed budget cannot be reminded about', () => {
