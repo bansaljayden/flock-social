@@ -218,53 +218,6 @@ function makeRefusal({ id, reason, whatWouldUnlock }) {
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
-// Questions Roost never answers, each with the reason it gives.
-const HARD_REFUSALS = {
-  // Nothing an owner reads explains why a prediction moved.
-  causalWhy: () => makeRefusal({
-    id: 'refuse_causal_why',
-    reason: 'We do not explain why a number moved. Any cause we named would be a guess dressed as analysis, and our own measurements say the model cannot support one.',
-    whatWouldUnlock: 'A season of your own slider readings and user reports at your venue. Those observe your room directly, which the model does not.',
-  }),
-  competitorComparison: () => makeRefusal({
-    id: 'refuse_competitor_comparison',
-    reason: 'We do not compare you to named venues or explain their nights.',
-    whatWouldUnlock: 'Live readings from enough nearby venues that a comparison would measure the street instead of guessing at it. That data does not exist yet.',
-  }),
-  // The budget-privacy invariant has no venue-side exception.
-  flockBudgets: () => makeRefusal({
-    id: 'refuse_flock_budgets',
-    reason: 'What groups submit as budgets is private to them. We never show it to a venue, alone or in an aggregate.',
-    whatWouldUnlock: 'Nothing. This stays closed by design.',
-  }),
-  // Also enforced structurally in makeFact; this is the intent-level answer.
-  ownerBeliefAsMeasurement: () => makeRefusal({
-    id: 'refuse_owner_belief_as_measurement',
-    reason: 'What you told us stays labeled as what you told us. We do not restate your own answers as measurements.',
-    whatWouldUnlock: 'Nothing. The labeling is the point.',
-  }),
-};
-
-function stripOrderingFact(you, competitor, now = new Date()) {
-  const hedge = require('../routes/venueDashboard').__test || {};
-  const { stripOrderingClaim, STRIP_ORDERING_MIN_GAP } = hedge;
-  const claim = typeof stripOrderingClaim === 'function' ? stripOrderingClaim(you, competitor) : null;
-  if (!claim) {
-    return makeRefusal({
-      id: 'refuse_strip_ordering',
-      reason: 'Too close to call. We only state an order between two venues when the gap is wide enough that our measured error cannot flip it, and only when both sides were model scored.',
-      whatWouldUnlock: 'A wider gap between the two forecasts, or model scores on both sides. Inside the gap there is no honest ordering to state.',
-    });
-  }
-  return makeFact({
-    id: 'strip_ordering',
-    value: { claim, minGap: STRIP_ORDERING_MIN_GAP },
-    source: 'model_holdout',
-    asOf: now.toISOString(),
-    gate: 'corpus_status=baselines',
-  });
-}
-
 // ─── Corpus gating ───────────────────────────────────────────────────────────
 
 /** Null when model-backed facts may be built, otherwise the refusal to show in their place. */
@@ -1607,8 +1560,6 @@ module.exports = {
   makeFact,
   makeRefusal,
   isRefusal,
-  HARD_REFUSALS,
-  stripOrderingFact,
   corpusGate,
   // context + cards
   getVenueContext,

@@ -732,46 +732,6 @@ test('the read-back prints weekday names capitalised and keeps them lower case i
   });
 });
 
-// ── 3. The hard refusal classes ──────────────────────────────────────────────
-
-test('causal whys, competitor comparisons, flock budgets and belief-as-measurement all refuse', () => {
-  for (const name of ['causalWhy', 'competitorComparison', 'flockBudgets', 'ownerBeliefAsMeasurement']) {
-    const refusal = advisorFacts.HARD_REFUSALS[name]();
-    assert.strictEqual(refusal.status, 'refused', name);
-    assert.ok(refusal.reason.length > 0, name);
-    assert.ok(refusal.whatWouldUnlock.length > 0, name);
-    // FTC rule: refusals never carry an upsell.
-    assert.ok(!/upgrade|plan|tier|subscribe/i.test(refusal.reason + ' ' + refusal.whatWouldUnlock),
-      `${name} refusal must not pitch an upgrade`);
-  }
-});
-
-test('strip orderings inside the minimum gap refuse; a clear gap yields a fact', () => {
-  // The hedge is defined ONCE, on the dashboard router (a parallel change).
-  const hedge = require('../routes/venueDashboard').__test || {};
-  const you = { name: 'Mine', peakScore: 60, method: 'ml' };
-  const ruled = { name: 'Theirs', peakScore: 99, method: 'rule_engine' };
-  assert.ok(advisorFacts.isRefusal(advisorFacts.stripOrderingFact(you, ruled)),
-    'rule-engine side: refuse whatever the gap');
-
-  if (typeof hedge.stripOrderingClaim !== 'function') {
-    const far = { name: 'Theirs', peakScore: 99, method: 'ml' };
-    assert.ok(advisorFacts.isRefusal(advisorFacts.stripOrderingFact(you, far)),
-      'no hedge in this build: every ordering refuses, whatever the gap');
-    return;
-  }
-
-  const { STRIP_ORDERING_MIN_GAP } = hedge;
-  const close = { name: 'Theirs', peakScore: 60 + STRIP_ORDERING_MIN_GAP - 1, method: 'ml' };
-  const far = { name: 'Theirs', peakScore: 60 + STRIP_ORDERING_MIN_GAP, method: 'ml' };
-  assert.ok(advisorFacts.isRefusal(advisorFacts.stripOrderingFact(you, close)), 'inside the gap: refuse');
-  const fact = advisorFacts.stripOrderingFact(you, far);
-  assert.ok(!advisorFacts.isRefusal(fact));
-  assert.strictEqual(fact.value.claim, 'busier');
-  assert.strictEqual(fact.value.minGap, STRIP_ORDERING_MIN_GAP);
-  assert.strictEqual(fact.source, 'model_holdout');
-});
-
 // ── 4. The four cards compose, in the route's exact shape ────────────────────
 
 test('GET /cards leads with the verdict, then the four MVP cards, in the pinned shape', async () => {
