@@ -9,21 +9,16 @@ const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
 const { suggestableToSql } = require('../utils/invitesAndSuggestions');
 const SUGGESTABLE_SQL = suggestableToSql('u', '$1');
 const { createUserBudget } = require('../utils/probeBudget');
-// One canonical form for a phone number, and a keyed digest to match it by.
 const { normalizePhoneList, discoveryDigest } = require('../utils/phone');
-// Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { rejectIfProfane } = require('../utils/moderation');
 // The one message a request can carry (migration 142).
 const { holdFirstMessage, deliverFirstMessage, sendAsFriend, PAIR_CAN_TALK, FIRST_MESSAGE_MAX, FIRST_MESSAGE_TOO_LONG } = require('../utils/firstMessage');
-// The sender's own photo for the live "wants to be friends" row. req.user
-// never carries it; see utils/ownAvatar.js.
+// req.user never carries it.
 const { ownAvatar } = require('../utils/ownAvatar');
-// The host a friend code's link is minted on, the same one a plan's invite
-// link uses.
+// As a plan's invite link.
 const { inviteBase } = require('../utils/inviteBase');
-// Reads a friend code out of a link, the old QR JSON, a pasted sentence or a
-// code typed any which way. See utils/friendCode.js.
+// From a link, the old QR JSON, a pasted sentence or a code typed any way.
 const { createFriendCodeReader } = require('../utils/friendCode');
 // Says when a spent contact allowance lifts. See utils/retryAfter.js.
 const { refusalBody, waitPhrase } = require('../utils/retryAfter');
@@ -31,12 +26,10 @@ const { refusalBody, waitPhrase } = require('../utils/retryAfter');
 const router = express.Router();
 router.use(authenticate);
 
-// /request and /add-by-code both say whether somebody is behind an id, and push to them,
-// so the two share one budget.
+// Both say whether somebody is behind an id, so they share one budget.
 const friendProbeBudget = createUserBudget({ name: 'friend-probe', hourly: 20, daily: 60 });
 
-// A friend's link opens a sheet that shows who it belongs to before anything is sent (GET
-// /by-code/:code), and only the tap on Send request adds them.
+// A friend's link shows who it belongs to first; only the tap on Send request adds them.
 const PREVIEW_PASS_MS = 10 * 60 * 1000;
 const PREVIEW_PASS_MAX = 20000;
 const previewPasses = new Map(); // `${viewerId}:${targetId}` -> expiry (ms)
@@ -51,8 +44,6 @@ function grantPreviewPass(viewerId, targetId) {
     for (const [k, expires] of previewPasses) {
       if (expires <= now) previewPasses.delete(k);
     }
-    // Dropping a live pass costs its holder one probe on their next add,
-    // nothing more, so oldest-first is enough here.
     while (previewPasses.size > PREVIEW_PASS_MAX) {
       previewPasses.delete(previewPasses.keys().next().value);
     }
@@ -67,27 +58,20 @@ function takePreviewPass(viewerId, targetId) {
   return expires > Date.now();
 }
 
-// The app's own name for a send, by the rule the four send paths use
-// (sockets/handlers.js readClientId). Required when it is needed, because that
-// module pulls in most of the app.
+// Required when needed, because that module pulls in most of the app.
 const readClientId = (value) => require('../sockets/handlers').readClientId(value);
 
-// Postgres INTEGER ceiling. An id past this reaches the query as an out-of-range
-// value and comes back a 500 (which is itself a signal); it is a malformed id,
-// so it is rejected as one.
+// Ids are INT4: a larger one would be a 500.
 const MAX_USER_ID = 2147483647;
 
-// Scalars only: isInt passes `{"user_id": [5]}` and the value stays an array, which would reach the
-// INTEGER columns as a 500. The same guard on all three routes.
+// isInt accepts `[5]`, which would reach the column as an array.
 const scalarUserId = () =>
   scalarOnly(body('user_id'), 'user_id').isInt({ min: 1, max: MAX_USER_ID }).withMessage('user_id is required');
 
-// Asks again after a declined or withdrawn request. The UPDATE repeats the status it was read with,
-// because the other person can be acting on the same row between our read and this write.
+// The UPDATE repeats the status it was read with, because the other person can act on the row in
+// between.
 async function reRequestDeclined(rowId, requesterId, addresseeId, viaCode = false, first = null) {
   try {
-    // Naive column, so the window is read the way every other naive window in the
-    // codebase is.
     const r = await pool.query(
       `UPDATE friendships SET status = 'pending', requester_id = $1, addressee_id = $2, created_at = NOW(), asked_at = NULL, via_code = $4,
               first_message = CASE WHEN requester_id = $1 AND status = 'declined' AND first_message IS NOT NULL THEN first_message ELSE $5::text END,
@@ -175,8 +159,7 @@ async function acceptDeclined(rowId, requesterId) {
   return r.rows.length > 0;
 }
 
-// The request the other person made, still answerable: pending, or declined
-// by the caller (see acceptDeclined). Either way a request back is a yes.
+// Pending, or declined by the caller: either way a request back is a yes.
 function theirRequest(row, otherId) {
   return !!row && Number(row.requester_id) === Number(otherId)
     && (row.status === 'pending' || row.status === 'declined');
@@ -186,9 +169,8 @@ function acceptTheirRequest(row) {
   return row.status === 'pending' ? acceptPending(row.id) : acceptDeclined(row.id, row.requester_id);
 }
 
-// So the write is verified AFTER it lands: re-ask the block table, and if a
-// block turned up while the write was in flight, undo the relationship the same
-// way routes/moderation.js does — delete the pair's rows — and tell the caller.
+// Asked again after the write: a block that landed meanwhile undoes the friendship, as in
+// routes/moderation.js.
 async function severedByFreshBlock(a, b) {
   if (!await isBlockedBetween(a, b)) return false;
   try {
@@ -203,9 +185,8 @@ async function severedByFreshBlock(a, b) {
   return true;
 }
 
-// A banned account is left out of every list. A request, a code or an accept aimed at one gets the
-// answer a missing account and a blocked pair get, because "that account is banned" would tell a
-// stranger that the id exists and what a moderator decided.
+// A banned account gets the answer a missing one does, so nobody learns the id exists or what a
+// moderator decided.
 const NOT_BANNED_SQL = 'COALESCE(u.is_banned, FALSE) = FALSE';
 
 // A crossed pair is an orphan that no screen can clear.
@@ -257,7 +238,6 @@ async function currentState(a, b) {
   return { message: 'Friend request could not be sent. Try again.', status };
 }
 
-// POST /api/friends/request - Send a friend request
 router.post('/request',
   scalarUserId(),
   freeText(body('message').optional({ values: 'null' }), 'message').isLength({ max: FIRST_MESSAGE_MAX }).withMessage(FIRST_MESSAGE_TOO_LONG),
@@ -271,8 +251,7 @@ router.post('/request',
         return res.status(400).json({ error: 'Cannot send friend request to yourself' });
       }
 
-      // Screened before anything is looked up, by the words alone, so a refusal says
-      // nothing about who is behind the id.
+      // By the words alone, so a refusal says nothing about the id.
       const firstMessage = typeof req.body.message === 'string' ? req.body.message : '';
       if (firstMessage && rejectIfProfane(res, firstMessage)) return;
       const clientId = readClientId(req.body.client_id);
@@ -280,14 +259,13 @@ router.post('/request',
       // The single response for "nothing here".
       const miss = () => res.status(404).json({ error: 'User not found' });
 
-      // There can be two rows: the unique constraint is on the ordered pair, so a crossed request
-      // leaves (A,B) and (B,A). Strongest state first, so one accepted row answers for the pair.
+      // A crossed request leaves two rows. Strongest first, so one accepted row answers for the
+      // pair.
       const existing = await pool.query(PAIR_LOOKUP_SQL, [req.user.id, user_id]);
 
       // Charged on every probe at a stranger, hit or miss.
       const untouched = existing.rows.length > 0 && !existing.rows.some((r) => r.status === 'declined' || r.status === 'withdrawn');
-      // Short-circuited, so a pass is spent only by a tap that would otherwise have been
-      // charged.
+      // So a pass is spent only by a tap that would have been charged.
       const mine = ownOpenRequest(existing.rows[0], req.user.id);
       const renewing = mine && await askedOverADayAgo(existing.rows[0].id)
         && (takePreviewPass(req.user.id, user_id) || friendProbeBudget.allow(req.user.id));
@@ -297,22 +275,19 @@ router.post('/request',
         || takePreviewPass(req.user.id, user_id)
         || friendProbeBudget.allow(req.user.id);
 
-      // Deliberately queried even when the budget is spent, so the exhausted path does
-      // the same work as a genuine miss and cannot be separated from it by response time.
+      // Asked even with the budget spent, so response time gives nothing away.
       const userCheck = await pool.query('SELECT id, name, is_banned FROM users WHERE id = $1', [user_id]);
       if (!withinBudget || userCheck.rows.length === 0 || userCheck.rows[0].is_banned) {
         return miss();
       }
 
-      // Mutual block — can't friend someone you (or they) blocked.
       if (await isBlockedBetween(req.user.id, user_id)) {
         return miss();
       }
 
       const io = req.app.get('io');
 
-      // The other person is told when the request is new to them (`isNew`), or when a
-      // request their list already shows has just gained its message.
+      // `isNew`: the request is new to them, or it has just gained its message.
       const first = firstMessage ? { text: firstMessage, clientId } : null;
       const answerPending = async (sentence, rowId, { isNew = false } = {}) => {
         if (!firstMessage) return res.json({ message: sentence, status: 'pending' });
@@ -331,8 +306,7 @@ router.post('/request',
         if (row.status === 'accepted') {
           return res.json({ message: 'Already friends', status: 'accepted' });
         }
-        // If the OTHER person sent us a request, auto-accept, whether it is still waiting
-        // or the caller declined it (acceptDeclined).
+        // Waiting, or declined by the caller (acceptDeclined).
         if (theirRequest(row, user_id)) {
           if (!await acceptTheirRequest(row)) {
             return res.json(await currentState(req.user.id, user_id));
@@ -342,12 +316,9 @@ router.post('/request',
           }
           await collapseToOneFriendship(req.user.id, user_id, io);
           await sendAsFriend(io, req.user, user_id, firstMessage, clientId);
-          // Notify both sides
           if (io) {
             io.to(`user:${user_id}`).emit('friend_request_responded', { fromUserId: req.user.id, fromUserName: req.user.name, action: 'accepted' });
           }
-          // A mutual request that accepted itself told the other side over the
-          // socket only; an explicit accept also pushes. Same words, same type.
           pushIfOffline(io, user_id, 'You are now friends', `${req.user.name} accepted your friend request.`, { type: 'friend_accepted', fromUserId: String(req.user.id) })
             .catch((e) => console.error('Friend accepted push error:', e.message));
           return res.json({ message: `You and ${userCheck.rows[0].name} are now friends.`, status: 'accepted' });
@@ -358,13 +329,11 @@ router.post('/request',
         if (row.status === 'pending') {
           return await answerPending('Friend request already sent', row.id, { isNew: await renewPending(row.id, first) });
         }
-        // A request the caller cancelled and is sending again is a new one to
-        // them, declined before that or not, so it answers as a new one.
+        // To them it is a new request, so it answers as one.
         const sentence = row.status === 'withdrawn' && Number(row.requester_id) === req.user.id
           ? `Friend request sent to ${userCheck.rows[0].name}`
           : 'Friend request already sent';
-        // If declined, allow re-request — but only over a row that is STILL
-        // declined. See reRequestDeclined() for what the unguarded version did.
+        // Only over a row that is still declined.
         const revived = await reRequestDeclined(row.id, req.user.id, user_id, false, first);
         if (!revived) {
           const now = await currentState(req.user.id, user_id);
@@ -376,14 +345,11 @@ router.post('/request',
           pushIfOffline(io, user_id, 'New friend request', `${req.user.name} wants to be friends`, { type: 'friend_request', fromUserId: String(req.user.id) })
             .catch((e) => console.error('Friend request push error:', e.message));
         }
-        // The same sentence a pending row gets: "sent to <name>" here and
-        // "already sent" there told the requester which one they were.
+        // The words a pending row gets, so the requester cannot tell which it was.
         return await answerPending(sentence, row.id, { isNew: true });
       }
 
-      // ON CONFLICT DO NOTHING, because the read above and this write are not one operation: two
-      // taps, or a retry after a lost connection, both read "no relationship" and both insert. The
-      // second one answers as already sent, which is true, and not with a 500.
+      // Two taps can both read "no relationship". The second answers as already sent.
       const inserted = await pool.query(
         `INSERT INTO friendships (requester_id, addressee_id, status, first_message, first_message_client_id, first_message_at)
          VALUES ($1, $2, 'pending', $3::text, $4, CASE WHEN $3::text IS NOT NULL THEN NOW() END)
@@ -396,8 +362,7 @@ router.post('/request',
         return await answerPending('Friend request already sent', null);
       }
 
-      // Verify the write against a block that may have landed while it was in
-      // flight — see severedByFreshBlock.
+      // A block may have landed meanwhile.
       if (await severedByFreshBlock(req.user.id, user_id)) {
         return res.status(403).json({ error: 'You can no longer connect with this user.' });
       }
@@ -416,8 +381,6 @@ router.post('/request',
           if (io) {
             io.to(`user:${user_id}`).emit('friend_request_responded', { fromUserId: req.user.id, fromUserName: req.user.name, action: 'accepted' });
           }
-          // A mutual request that accepted itself told the other side over the
-          // socket only; an explicit accept also pushes. Same words, same type.
           pushIfOffline(io, user_id, 'You are now friends', `${req.user.name} accepted your friend request.`, { type: 'friend_accepted', fromUserId: String(req.user.id) })
             .catch((e) => console.error('Friend accepted push error:', e.message));
           return res.json({ message: `You and ${userCheck.rows[0].name} are now friends.`, status: 'accepted' });
@@ -425,9 +388,7 @@ router.post('/request',
         return res.json(await currentState(req.user.id, user_id));
       }
 
-      // Every place this event leaves from sends the same three fields, the
-      // socket relay in sockets/handlers.js included. With a first message it
-      // leaves from answerPending instead, once the message is on the request.
+      // The same three fields everywhere. With a first message, answerPending sends it.
       if (io && !firstMessage) io.to(`user:${user_id}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
 
       // // fire and forget, on purpose.
@@ -445,7 +406,6 @@ router.post('/request',
   }
 );
 
-// POST /api/friends/accept - Accept a friend request
 router.post('/accept',
   scalarUserId(),
   async (req, res) => {
@@ -465,9 +425,7 @@ router.post('/accept',
         return res.status(404).json({ error: 'No pending request from this user' });
       }
 
-      // The requester may have been banned since they asked, and accepting would make a friendship
-      // with a removed account. Refused in the UPDATE itself, so it gets the same answer as a
-      // missing row or a blocked pair (NOT_BANNED_SQL).
+      // Refused in the UPDATE, so a requester banned since gets a missing row's answer.
       const result = await pool.query(
         `UPDATE friendships SET status = 'accepted'
          WHERE requester_id = $1 AND addressee_id = $2 AND status IN ('pending', 'declined')
@@ -477,20 +435,17 @@ router.post('/accept',
       );
 
       if (result.rows.length === 0) {
-        // The two people ARE friends — telling this caller "no pending request from this
-        // user" about the friend they just made is the race leaking into the UI.
+        // They are friends, so this must not say there is no request.
         const state = await currentState(req.user.id, user_id);
         if (state.status === 'accepted') {
-          // Also the second tap after an accept that was cut short: whatever it
-          // did not finish moving is moved now.
+          // Also a second tap after an accept that was cut short.
           await deliverFirstMessage(req.app.get('io'), req.user.id, user_id);
           return res.json({ message: 'Friend request accepted' });
         }
         return res.status(404).json({ error: 'No pending request from this user' });
       }
 
-      // The blocked-early path above answers the same 404, so the two are
-      // indistinguishable to the caller — and either way no friendship remains.
+      // The same 404 as above, and no friendship remains.
       if (await severedByFreshBlock(req.user.id, user_id)) {
         return res.status(404).json({ error: 'No pending request from this user' });
       }
@@ -498,7 +453,6 @@ router.post('/accept',
       const io = req.app.get('io');
       await collapseToOneFriendship(req.user.id, user_id, io);
 
-      // Notify the requester
       if (io) {
         io.to(`user:${user_id}`).emit('friend_request_responded', { fromUserId: req.user.id, fromUserName: req.user.name, action: 'accepted' });
       }
@@ -517,14 +471,12 @@ router.post('/accept',
       }
     } catch (err) {
       console.error('Accept friend error:', err);
-      // headersSent: the push above runs post-response, so a failure that
-      // reaches here must not attempt a second write to a finished response.
+      // The push runs after the response, so a failure must not answer twice.
       if (!res.headersSent) res.status(500).json({ error: 'Failed to accept friend request' });
     }
   }
 );
 
-// GET /api/friends - List all accepted friends
 router.get('/', async (req, res) => {
   try {
     const result = await pool.query(
@@ -545,7 +497,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/friends/pending - List pending friend requests received
 router.get('/pending', async (req, res) => {
   try {
     const result = await pool.query(
@@ -566,7 +517,6 @@ router.get('/pending', async (req, res) => {
   }
 });
 
-// POST /api/friends/decline - Decline a friend request
 router.post('/decline',
   scalarUserId(),
   async (req, res) => {
@@ -595,12 +545,10 @@ router.post('/decline',
   }
 );
 
-// DELETE /api/friends/:userId - Remove a friend or cancel outgoing request
 router.delete('/:userId', async (req, res) => {
   try {
     const userId = parseInt(req.params.userId, 10);
-    // Bounded to INT4: an id past MAX_USER_ID reaches the DELETE as an
-    // out-of-range value and 500s instead of returning a clean 400.
+    // Past INT4 it would be a 500.
     if (!Number.isInteger(userId) || userId < 1 || userId > MAX_USER_ID) {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
@@ -637,7 +585,6 @@ router.delete('/:userId', async (req, res) => {
   }
 });
 
-// GET /api/friends/outgoing - List pending friend requests sent by current user
 router.get('/outgoing', async (req, res) => {
   try {
     const result = await pool.query(
@@ -651,7 +598,6 @@ router.get('/outgoing', async (req, res) => {
        ORDER BY COALESCE(f.asked_at, f.created_at) DESC`,
       [req.user.id]
     );
-    // Same reason as /pending above.
     const invisible = new Set(await getInvisibleUserIds(req.user.id));
     res.json({ requests: result.rows.filter((r) => !invisible.has(r.id)) });
   } catch (err) {
@@ -704,11 +650,8 @@ router.delete('/request/:userId', async (req, res) => {
   }
 });
 
-// The photo is capped the way every other list here caps it: a stored avatar
-// can be a data URL of hundreds of kilobytes (routes/users.js), this list is
-// read on every visit to Add Friends, and twenty uncapped faces were megabytes
-// on a bar's signal. Over 12,000 characters reads as null, which every client
-// draws as the letter.
+// Photos over 12,000 characters read as null, which clients draw as the letter: a stored avatar can
+// be hundreds of kilobytes.
 router.get('/suggestions', async (req, res) => {
   try {
     const result = await pool.query(
@@ -785,14 +728,12 @@ const FRIEND_CODE_LENGTH = 8;
 
 function newFriendCode() {
   let body = '';
-  // randomInt, not a byte modulo 31: 256 is not a multiple of 31, and the
-  // remainder would make the first eight letters likelier than the rest.
+  // 256 is not a multiple of 31, so a byte modulo 31 would favour some letters.
   for (let i = 0; i < FRIEND_CODE_LENGTH; i++) body += FRIEND_CODE_ALPHABET[crypto.randomInt(FRIEND_CODE_ALPHABET.length)];
   return 'FLOCK-' + body;
 }
 
-// Nothing unreadable is guessed at: it comes back as '', which the format check at each
-// door refuses.
+// Unreadable comes back as '', which each route refuses.
 const friendCodeFrom = createFriendCodeReader({ alphabet: FRIEND_CODE_ALPHABET, length: FRIEND_CODE_LENGTH });
 const readFriendCode = (text) => friendCodeFrom(text, { origins: [inviteBase()] }) || '';
 
@@ -812,8 +753,7 @@ router.get('/my-code', async (req, res) => {
   try {
     const held = await pool.query('SELECT friend_code FROM users WHERE id = $1', [req.user.id]);
     let code = held.rows[0]?.friend_code || null;
-    // COALESCE keeps a code another request issued between the read and the write, so two
-    // tabs opening Add Friends at once agree on one code.
+    // So two tabs opened at once agree on one code.
     for (let attempt = 0; !code && attempt < 5; attempt++) {
       try {
         const issued = await pool.query(
@@ -836,10 +776,8 @@ router.get('/my-code', async (req, res) => {
   }
 });
 
-// GET /api/friends/by-code/:code: who a friend code belongs to, before anything is sent.
-// /add/<code> shows the person and the one thing a tap would do. Only that tap reaches POST
-// /add-by-code, which accepts a pending request, so opening a link never makes two people friends
-// by itself.
+// Who a code belongs to, before anything is sent. POST /add-by-code accepts a pending request, so
+// opening a link must not reach it.
 router.get('/by-code/:code', async (req, res) => {
   try {
     // The same 512-character bound add-by-code puts on its body.
@@ -851,8 +789,7 @@ router.get('/by-code/:code', async (req, res) => {
     // Byte for byte add-by-code's miss, so the two doors cannot be compared.
     const miss = () => res.status(404).json({ error: 'No user found with this code' });
 
-    // users.friend_code is the only way from a code to a person (migration 079), so the
-    // directory read comes first, as it does in add-by-code.
+    // The only way from a code to a person (migration 079).
     const found = await pool.query(
       `SELECT id, name, is_banned,
               CASE WHEN LENGTH(profile_image_url) > 12000 THEN NULL ELSE profile_image_url END AS profile_image_url
@@ -865,8 +802,7 @@ router.get('/by-code/:code', async (req, res) => {
       return res.json({ user: who, status: 'self' });
     }
 
-    // Asked even when the code names nobody (no account has id 0), so a code
-    // nobody holds runs the same statements as a real one the budget refuses.
+    // Asked even when nobody has the code, so both cases run the same statements.
     const existing = await pool.query(PAIR_LOOKUP_SQL, [req.user.id, target ? target.id : 0]);
     // A request the caller cancelled reads as no row, and costs what no row does.
     const charged = maskedStatus(existing.rows[0], req.user.id) === 'none';
@@ -886,22 +822,19 @@ router.get('/by-code/:code', async (req, res) => {
   }
 });
 
-// POST /api/friends/add-by-code - Add friend by their friend code
 router.post('/add-by-code',
   scalarOnly(body('code'), 'friend code').trim().isLength({ min: 1, max: 512 }).withMessage('Friend code is required'),
   async (req, res) => {
     try {
       if (rejectInvalid(req, res)) return;
 
-      // Any shape people paste: without FLOCK-, with a space or a full stop, a whole invite,
-      // the QR's link or its old JSON. The format check has the last word.
+      // However people paste it. The format check has the last word.
       const code = readFriendCode(req.body.code);
       if (!/^FLOCK-[A-Z0-9]+$/.test(code)) {
         return res.status(400).json({ error: "That isn't a Flock code." });
       }
 
-      // The single "no such code" response. Budget exhaustion answers with this
-      // too — see the note on POST /request.
+      // A spent budget answers with this too.
       const miss = () => res.status(404).json({ error: 'No user found with this code' });
 
       const userCheck = await pool.query('SELECT id, name, is_banned FROM users WHERE friend_code = $1', [code]);
@@ -926,24 +859,17 @@ router.post('/add-by-code',
         || (target !== null && takePreviewPass(req.user.id, targetUserId))
         || friendProbeBudget.allow(req.user.id);
 
-      // Same single miss for no code, a banned account and a spent budget. See
-      // NOT_BANNED_SQL.
+      // One miss for no code, a banned account and a spent budget.
       if (!withinBudget || !target || target.is_banned) {
         return miss();
       }
 
-      // Mutual block — can't friend someone you (or they) blocked.
-      // Same as /request above: a block reads as a miss.
+      // A block reads as a miss.
       if (await isBlockedBetween(req.user.id, targetUserId)) {
         return miss();
       }
 
-      // The other account, as every success below describes it: an id and a
-      // name. The directory row also carries is_banned, which the miss above
-      // needed and nobody on the other end of a friend code does. It went out
-      // verbatim on every one of these responses, a moderation field about
-      // another person, always false by this point and still not the
-      // caller's to read. The app reads `user.id` alone.
+      // The row also has is_banned, which is not the caller's to read.
       const who = { id: target.id, name: target.name };
 
       const io = req.app.get('io');
@@ -990,8 +916,6 @@ router.post('/add-by-code',
         return res.json({ message: sentence, status: 'pending', user: who });
       }
 
-      // Conflict-tolerant insert, post-write block verify, and the crossed-pair
-      // convergence re-read — same three steps, same reasons, as POST /request.
       const inserted = await pool.query(
         `INSERT INTO friendships (requester_id, addressee_id, status, via_code)
          VALUES ($1, $2, 'pending', TRUE)
@@ -1040,13 +964,11 @@ router.post('/add-by-code',
   }
 );
 
-// A user is findable by number only while users.phone_discoverable is TRUE (migration
-// 051).
+// Findable only while users.phone_discoverable is TRUE (migration 051).
 const MAX_SYNC_PHONES = 200;
 const contactSyncBudget = createUserBudget({ name: 'contact-sync', hourly: 3, daily: 10 });
 const phoneLookupBudget = createUserBudget({ name: 'phone-lookup', hourly: 20, daily: 60 });
 
-// POST /api/friends/find-by-phone - resolve phone numbers to Flock accounts
 router.post('/find-by-phone',
   body('phones').isArray({ min: 1 }).withMessage('Phone numbers array required'),
   async (req, res) => {
@@ -1054,8 +976,7 @@ router.post('/find-by-phone',
       if (rejectInvalid(req, res)) return;
 
       const { phones } = req.body;
-      // Bounded before anything else: the list is walked, normalised and hashed, so an
-      // unbounded array is CPU on the only thread.
+      // Bounded first: each number is normalised and hashed on the only thread.
       if (!Array.isArray(phones) || phones.length > MAX_SYNC_PHONES) {
         return res.status(400).json({ error: `Sync up to ${MAX_SYNC_PHONES} contacts at a time` });
       }
@@ -1065,16 +986,14 @@ router.post('/find-by-phone',
 
       const budget = numbers.length === 1 ? phoneLookupBudget : contactSyncBudget;
       if (!budget.allow(req.user.id)) {
-        // This says nothing about anybody: it is the caller's own allowance, the same
-        // whatever numbers they sent.
+        // The caller's own allowance, whatever they sent.
         const wait = budget.retryAfterMs(req.user.id);
         return res.status(429).json(refusalBody(res, wait, numbers.length === 1
           ? `You have looked up several numbers already. Try again ${waitPhrase(wait)}.`
           : `You have synced your contacts a few times already. Try again ${waitPhrase(wait)}.`));
       }
 
-      // A null digest means the server holds no key at all, which disables the
-      // feature rather than degrading it to something reversible.
+      // The server holds no key, which turns the feature off rather than making it reversible.
       const digests = numbers.map((n) => discoveryDigest(n)).filter(Boolean);
       if (digests.length === 0) {
         console.error('Find by phone: no discovery key configured (CONTACT_DISCOVERY_SECRET / JWT_SECRET)');
@@ -1098,7 +1017,6 @@ router.post('/find-by-phone',
         [req.user.id, digests]
       );
 
-      // Get friendship statuses
       const userIds = result.rows.map(u => u.id);
       let friendshipMap = {};
       if (userIds.length > 0) {
@@ -1135,15 +1053,13 @@ router.post('/find-by-phone',
   }
 );
 
-// GET /api/friends/status/:userId - Check friendship status with a specific user
 router.get('/status/:userId', async (req, res) => {
   try {
     const userId = parseInt(req.params.userId, 10);
     if (!Number.isInteger(userId) || userId <= 0 || userId > MAX_USER_ID) {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
-    // A block either way is no relationship at all, and so is a ban: the same { status:
-    // 'none' } an id with no row gets, with no requester_id beside it.
+    // The answer an id with no row gets.
     if (await isBlockedBetween(req.user.id, userId)) {
       return res.json({ status: 'none' });
     }
@@ -1169,8 +1085,7 @@ router.get('/status/:userId', async (req, res) => {
 
 module.exports = router;
 
-// The budgets above are process-wide in-memory state, so a test suite needs a way to
-// start each case from a clean allowance.
+// Tests reset the process-wide budgets.
 module.exports.__resetBudgets = () => {
   friendProbeBudget.reset();
   contactSyncBudget.reset();

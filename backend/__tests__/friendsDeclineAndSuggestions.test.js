@@ -8,7 +8,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'friends.js'), 
 
 test('reviving a declined request never pushes; the decliner asking back after a withdrawal does, as a first request', () => {
   const request = src.slice(src.indexOf("router.post('/request'"), src.indexOf("router.post('/accept'"));
-  const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('ON CONFLICT DO NOTHING, because'));
+  const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('const inserted = await pool.query('));
   assert.match(revive, /announceRequest\(io, req\.user, /);
   // A requester asking again never rings the person who said no.
   assert.strictEqual((revive.match(/pushIfOffline\(/g) || []).length, 1);
