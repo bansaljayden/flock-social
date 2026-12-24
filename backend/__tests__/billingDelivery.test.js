@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -89,7 +88,6 @@ function scriptBillCreate({ members = THREE, acceptedAtEmit = members } = {}) {
   ];
 }
 
-
 test('bill_created goes to each member personally, never to the flock room', async () => {
   scriptBillCreate();
 
@@ -177,7 +175,6 @@ test('the fully-settled check counts a NULL settled flag as unsettled', async ()
     'a NULL flag is an open row, so the bill is not announced as closed');
 });
 
-
 test('a push notification that throws cannot turn a created bill into a 500', async () => {
   scriptBillCreate();
   pushBehaviour = async () => { throw new Error('FCM unreachable'); };
@@ -226,7 +223,6 @@ test('the created bill reports money as numbers, like the GET route does', async
   assert.strictEqual(typeof res.body.bill.totalWithTip, 'number');
   assert.strictEqual(res.body.bill.totalWithTip, 99);
 });
-
 
 test('a custom split always sums to the bill, to the cent', async () => {
   scriptBillCreate();
@@ -330,7 +326,6 @@ test('customShares has a maximum length', async () => {
   assert.ok(!log.some((q) => /INSERT INTO bill_split/.test(q.sql)));
 });
 
-
 function scriptPaymentLinks(payer) {
   handlers = [
     // /settle takes the same flock-row lock /create holds, so a settle cannot
@@ -386,7 +381,6 @@ test('the same rule covers every method on /payment-links', async () => {
   assert.strictEqual(res.body.methods.find((m) => m.method === 'venmo').handle, '@ben&amount=500');
 });
 
-
 test('one venue is one row even when members voted for it with different place ids', async () => {
   handlers = [
     // /settle takes the same flock-row lock /create holds, so a settle cannot
@@ -415,7 +409,6 @@ test('one venue is one row even when members voted for it with different place i
   assert.strictEqual(res.body.votes[0].vote_count, 4);
   assert.strictEqual(res.body.votes[0].guest_count, 2);
 });
-
 
 test('a check-in whose insert fails can be retried immediately', async () => {
   let attempt = 0;

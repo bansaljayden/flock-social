@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -164,7 +163,6 @@ async function ceilingEachMemberReads() {
 }
 
 const distinctNumbers = (values) => [...new Set(values.filter((v) => v !== null && v !== undefined))];
-
 
 test('the fourth submission is below the minimum and NO member receives a changed ceiling', async () => {
   const seenOnSocket = [];

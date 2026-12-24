@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -394,7 +393,6 @@ const assertQueriesUnderstood = () =>
 
 const pairRows = (a, b) => friendships.filter(pairMatch(a, b));
 
-
 test('budget: submit response carries the aggregate keys and nothing else, ceiling withheld below 3', async () => {
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false }); // the victim's MIN
   budgets.set(4, { amount: null, skipped: true });
@@ -654,7 +652,6 @@ test('budget: banding did not move the threshold or change what a skip means', a
   assertQueriesUnderstood();
 });
 
-
 test('budget: concurrent double-submit from one user counts once and crosses the threshold once', async () => {
   budgets.set(1, { amount: 40, skipped: false });
   budgets.set(2, { amount: VICTIM_AMOUNT, skipped: false });
@@ -699,7 +696,6 @@ test('budget: a plain submit runs 10 statements, with the redundant others-count
     'the redundant per-submit others-count is back');
   assertQueriesUnderstood();
 });
-
 
 test('friends: crossed simultaneous requests converge to ONE accepted row, no 500', async () => {
   // Alice asks Bob while Bob asks Alice.
@@ -764,7 +760,6 @@ test('friends: two identical requests racing produce one row, one notification, 
   assertQueriesUnderstood();
 });
 
-
 test('friends: a block landing between the request check and the insert leaves no row behind', async () => {
   // The pre-insert isBlockedBetween answers "not blocked"; the block commits immediately
   // after.
@@ -793,7 +788,6 @@ test('friends: a block landing between the accept check and the write leaves no 
     "the accepter's name was pushed into the blocked party's client");
   assertQueriesUnderstood();
 });
-
 
 test('friends: re-requesting over a legacy crossed-declined pair reports state instead of 500ing', async () => {
   friendships.push({ id: 5, requester_id: 2, addressee_id: 1, status: 'declined' });
@@ -825,7 +819,6 @@ test('friends: duplicate and already-friends taps get clear answers, never const
   assert.match(res.body.message, /accepted/i);
   assertQueriesUnderstood();
 });
-
 
 test('friends: contact sync asks for N friendship statuses with ONE query, not N', async () => {
   phones.set(2, '2025550101');
