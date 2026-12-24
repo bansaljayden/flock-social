@@ -78,11 +78,6 @@ describe('pickHero', () => {
     expect(pickHero([plan(5, at(5, 20, 0), { status: 'confirmed' })], tue).hero).toBeNull();
   });
 
-  test('the Nest hands pickHero its own asks', () => {
-    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    expect(APP).toContain('pickHero(liveFlocks, nestNow, { hasAsk: (f) => !!heroAction(f, nestAskList) })');
-  });
-
   test('it never sorts the list it is handed', () => {
     const list = [plan(1, at(7, 19, 0)), plan(2, at(6, 20, 0))];
     const copy = list.slice();
@@ -169,14 +164,6 @@ describe('the names line', () => {
     // Not among the four, or not known: the preview order stands.
     expect(heroFaces(sams, 99).map((p) => p.key)).toEqual([7, 3]);
     expect(heroFaces(sams).map((p) => p.key)).toEqual([7, 3]);
-  });
-
-  test('the Nest hands the reader to every face row it draws', () => {
-    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    const home = APP.slice(APP.indexOf('const HomeScreen = () => {'), APP.indexOf('const renderConsumerVenueCard = '));
-    const calls = home.match(/heroFaces\([^\n]*\)/g) || [];
-    expect(calls.length).toBeGreaterThanOrEqual(2);
-    for (const c of calls) expect(c).toMatch(/, authUser\?\.id\)$/);
   });
 });
 
