@@ -3,26 +3,18 @@ const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate, requireVerified } = require('../middleware/auth');
 const { requireVenueTier } = require('../services/venueEntitlements');
-// The owner's live 0-100 reading: liveness, expiry and precedence rules all
-// live in ONE service (routes/crowd.js applies them to every published
-// number). This router only owns the write path.
+// The rules for the owner's live reading are in that service. This router only writes.
 const ownerReports = require('../services/ownerReports');
 const venueLabel = require('../utils/venueLabel');
 const ownerReportContext = require('../services/ownerReportContext');
 const { rejectIfProfane } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
-// Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
-// ONE definition of "is that a place id" — routes/checkin.js, routes/flocks.js,
-// routes/feedback.js and sockets/handlers.js all validate against this, and so
-// does routes/venueProfile.js as of the 2026-08-14 audit.
 const { isPlaceIdShaped } = require('../utils/places');
 const { venueEventIsOver21, viewerKnownOver21 } = require('../utils/over21');
-// Which of a venue's deals a person sees: one decision for the venue page, a
-// flock's vote and Birdie (utils/venueDeals.js).
+// One decision for the venue page, a flock's vote and Birdie.
 const { activeDealsForVenues } = require('../utils/venueDeals');
-// When a venue event is on and whether it has passed: only a real calendar date
-// can be shown to anyone (utils/venueEventDate.js says why).
+// Only a real calendar date is ever shown to anyone.
 const { eventDay, isUpcoming, dayOfEvent, eventDayProblem } = require('../utils/venueEventDate');
 const { listedNightsFor } = require('../services/listedNights');
 const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
@@ -30,17 +22,13 @@ const { upcomingVenueEvents } = require('../services/upcomingVenueEvents');
 const router = express.Router();
 router.use(authenticate);
 
-// Every :id here is a SERIAL, i.e. int4. `isInt()` with no ceiling let
-// /promotions/99999999999999999999 satisfy the chain and reach Postgres, which
-// answers 22003 "value out of range for type integer" — a 500 for what is
-// plainly a 404. Same bound the other routers use (routes/messages.js et al).
+// Ids are int4: an unbounded isInt() turns a long number into a 500 instead of a 404.
 const INT4_MAX = 2147483647;
 
-// Roost is everything Flock can tell an owner about their own room: /intelligence, /strip,
-// /this-week and the advisor (routes/advisor.js). 'pro' is its stored name.
+// /intelligence, /strip, /this-week and the advisor (routes/advisor.js). 'pro' is Roost's stored
+// name.
 const requirePro = requireVenueTier('pro');
 
-// Helper: get venue profile for current user
 async function getVenueCtx(userId) {
   const { rows } = await pool.query(
     'SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles WHERE user_id = $1',
@@ -49,8 +37,7 @@ async function getVenueCtx(userId) {
   return rows[0] || null;
 }
 
-// The words users actually see on this venue's own reading (the category label from
-// utils/venueLabel.js), resolved down a CHAIN rather than read off one column.
+// The words users see on this venue's own reading.
 async function attributionCategory(ctx) {
   const own = venueLabel.normalizeCategory(ctx?.category);
   if (own) return own;
@@ -75,7 +62,6 @@ async function ownerAttributionFor(ctx) {
 
 // ─── PROMOTIONS ──────────────────────────────────────────────────────────────
 
-// GET /api/venue-dashboard/promotions
 router.get('/promotions', async (req, res) => {
   try {
     const venue = await getVenueCtx(req.user.id);
@@ -94,9 +80,7 @@ router.get('/promotions', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/promotions. Every field is public (/public-promotions), so each goes
-// through freeText: scalar first, then the markup stripped, then the length measured on what is
-// left.
+// Every field is public, so each goes through freeText and is measured after the strip.
 router.post('/promotions', [
   freeText(body('title'), 'title').isLength({ min: 1, max: 80 }).withMessage('Title is required (max 80 characters)'),
   freeText(body('description').optional({ nullable: true }), 'description').isLength({ max: 300 }).withMessage('Description is too long (max 300 characters)'),
@@ -105,12 +89,7 @@ router.post('/promotions', [
 ], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
-    // All FOUR fields, not two. /public-promotions serves time_slot
-    // and days to every user who opens the venue card, exactly as it serves
-    // title and description, and neither was screened — so "Fri <slur>" in the
-    // days field was published unscreened while the same string in the title
-    // was refused. Screening runs on the STRIPPED value (freeText's sanitizer
-    // has already fired), which also closes `f<b>u</b>ck`.
+    // All four are public. Screened after freeText, which also catches `f<b>u</b>ck`.
     for (const field of ['title', 'description', 'timeSlot', 'days']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
@@ -131,13 +110,7 @@ router.post('/promotions', [
   }
 });
 
-// PUT /api/venue-dashboard/promotions/:id
-// Same four public fields, same guard. `optional({ nullable: true })` rather
-// than `optional()` throughout: express-validator 7 skips only `undefined`, and
-// the handler below already reads a null as "leave this one alone" (`title ||
-// null` feeding a COALESCE), so a client that spells "no change" as an explicit
-// null was being answered 400 by the chain for a request the route knows how to
-// serve.
+// nullable, because a null means "leave this one alone".
 router.put('/promotions/:id', [
   param('id').isInt({ min: 1, max: INT4_MAX }),
   freeText(body('title').optional({ nullable: true }), 'title').isLength({ min: 1, max: 80 }).withMessage('Title too long (max 80 characters)'),
@@ -147,18 +120,13 @@ router.put('/promotions/:id', [
 ], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
-    // Edits are the same public UGC surface as creation, across the
-    // same four fields the create route screens.
+    // As public as a new one.
     for (const field of ['title', 'description', 'timeSlot', 'days']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
 
-    // One statement, not a SELECT-then-UPDATE: `target` names the row, the
-    // UPDATE simply does not fire when it is hidden, and the outer SELECT still
-    // returns a row whenever the promotion exists — so "not yours / gone" (0
-    // rows) stays distinguishable from "taken down" (a row whose UPDATE half is
-    // missing) with no window between the check and the write. Same shape as the
-    // verify route in routes/admin.js.
+    // One statement, so "not yours" (no row) stays apart from "taken down" (a row the UPDATE
+    // skipped), with no gap to race.
     const { title, description, timeSlot, days } = req.body;
     const { rows } = await pool.query(
       `WITH target AS (
@@ -178,14 +146,12 @@ router.put('/promotions/:id', [
        )
        SELECT t.is_hidden AS target_hidden, u.*
        FROM target t LEFT JOIN upd u ON true`,
-      // freeText has already made a present description a trimmed string, so
-      // this is null (leave it) or text, and '' (clear it) survives the bind.
+      // Null leaves it, '' clears it.
       [title || null, description ?? null, timeSlot || null, days || null, req.params.id, req.user.id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Promotion not found' });
     const row = rows[0];
-    // The refusal is read off the UPDATE, never off `target_hidden` alone: the
-    // missing updated row IS the refusal, and nothing else can stop the write.
+    // The missing updated row is the refusal.
     if (row.id == null) {
       return res.status(409).json({
         // Delete and re-create both work on a hidden row today, so that is what it says.
@@ -201,9 +167,7 @@ router.put('/promotions/:id', [
   }
 });
 
-// DELETE /api/venue-dashboard/promotions/:id. The same rule as a story's, clause for clause
-// (routes/stories.js; adminAuditTrail.test.js pins the two lists of statuses together): a promotion
-// with an open report is retired and not deleted.
+// One with an open report is retired, not deleted, as in routes/stories.js.
 router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -224,8 +188,7 @@ router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), a
     );
     if (del.rows.some((row) => row.id === promotionId)) return res.json({ success: true });
 
-    // `owner_deleted_at IS NULL` keeps a second delete of a retired row a 404, which is
-    // what a genuinely deleted row would answer.
+    // So a second delete of a retired row is a 404, as for a deleted one.
     const retired = await pool.query(
       `UPDATE venue_promotions
           SET owner_deleted_at = NOW(), active = false
@@ -242,7 +205,6 @@ router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), a
 });
 
 
-// Can people see this event?
 function eventPublicStatus(e, venue, now = new Date()) {
   if (!e) return null;
   if (e.is_hidden === true) return 'hidden';
@@ -254,7 +216,6 @@ function eventPublicStatus(e, venue, now = new Date()) {
   return 'shown';
 }
 
-// GET /api/venue-dashboard/events
 router.get('/events', async (req, res) => {
   try {
     const venue = await getVenueCtx(req.user.id);
@@ -265,8 +226,7 @@ router.get('/events', async (req, res) => {
       'SELECT * FROM venue_events WHERE venue_user_id = $1 AND owner_deleted_at IS NULL ORDER BY created_at DESC LIMIT 200',
       [req.user.id]
     );
-    // `public_status` answers the other question an owner has about an event they typed
-    // in, whether people can see it (eventPublicStatus above).
+    // `public_status` says whether people can see it (eventPublicStatus).
     const now = new Date();
     const events = rows.map((e) => ({ ...e, hidden_by_moderation: e.is_hidden === true, public_status: eventPublicStatus(e, venue, now), next_date: dayOfEvent(e, now) }));
     res.json({ events });
@@ -276,10 +236,7 @@ router.get('/events', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/events
-// Event titles are the same story as promotion titles: owner-typed, read back
-// on the dashboard and shown on the venue card (GET /public-events), screened
-// by rejectIfProfane and by nothing else. An array skipped even that.
+// Titles are shown on the venue card (GET /public-events), so they are screened.
 router.post('/events', [
   freeText(body('title'), 'title').isLength({ min: 1, max: 120 }).withMessage('Title is required (max 120 characters)'),
   freeText(body('eventDate').optional({ nullable: true }), 'event date').isLength({ max: 40 }).withMessage('Event date is too long (max 40 characters)'),
@@ -289,16 +246,14 @@ router.post('/events', [
 ], async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
-    // All THREE owner-typed strings, not just the title — same list, same shape and same
-    // placement as the promotions routes above.
+    // All three are typed by the owner.
     for (const field of ['title', 'eventDate', 'eventTime']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
     const { title, eventDate, eventTime, capacity } = req.body;
     const repeatsWeekly = req.body.repeatsWeekly === true;
-    // A date from the picker has to be a real day within the next year. Free
-    // text from an older app is not judged (utils/venueEventDate.js), except that
-    // a weekly event is on its first date's day of the week and so needs one.
+    // A picker date must be a real day within the next year. Free text from an older app is not
+    // judged, except that a weekly event needs a first date.
     const dateProblem = eventDayProblem(eventDate)
       || (repeatsWeekly && !eventDay(eventDate) ? 'Pick its first date on the calendar.' : null);
     if (dateProblem) return res.status(400).json({ error: dateProblem });
@@ -312,8 +267,7 @@ router.post('/events', [
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [req.user.id, venue.google_place_id, title, eventDate || null, eventTime || null, capacity == null ? null : capacity, repeatsWeekly]
     );
-    // The same answer GET /events gives, so the owner's list can say at once
-    // whether people can see what was just saved.
+    // So the list can say at once whether people can see it.
     res.status(201).json({ ...rows[0], public_status: eventPublicStatus(rows[0], venue), next_date: dayOfEvent(rows[0]) });
   } catch (err) {
     console.error('Create event error:', err);
@@ -321,10 +275,7 @@ router.post('/events', [
   }
 });
 
-// PUT /api/venue-dashboard/events/:id
-// An edit is the same surface as a creation, across the same three text fields — the promotions PUT
-// has screened its full set, and an unscreened edit route makes a screened create
-// route decorative: post a clean event, then rename the date to a slur.
+// Screened as on create, or somebody could post a clean event and rename it.
 router.put('/events/:id', [
   param('id').isInt({ min: 1, max: INT4_MAX }),
   freeText(body('title').optional({ nullable: true }), 'title').isLength({ min: 1, max: 120 }).withMessage('Title too long (max 120 characters)'),
@@ -338,16 +289,11 @@ router.put('/events/:id', [
     for (const field of ['title', 'eventDate', 'eventTime']) {
       if (req.body[field] && rejectIfProfane(res, req.body[field])) return;
     }
-    // Same date rule as the POST: a picker date must be a real day within the
-    // next year, and free text from an older app is not judged.
     const dateProblem = eventDayProblem(req.body.eventDate);
     if (dateProblem) return res.status(400).json({ error: dateProblem });
 
-    // An endpoint that reports success for work the product declines to honour is worse
-    // than one that says no.
     const { title, eventDate, eventTime, capacity, repeatsWeekly } = req.body;
-    // The title stays COALESCE: it cannot be empty. An app from before weekly events sends no
-    // repeatsWeekly, which leaves it as it was.
+    // The title cannot be empty. An older app sends no repeatsWeekly, which leaves it alone.
     const sent = (k) => Object.prototype.hasOwnProperty.call(req.body, k);
     const { rows } = await pool.query(
       `WITH target AS (
@@ -373,8 +319,7 @@ router.put('/events/:id', [
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Event not found' });
     const row = rows[0];
-    // Read off the UPDATE, never off `target_hidden` alone: the missing updated
-    // row IS the refusal, and nothing else can stop the write.
+    // The missing updated row is the refusal.
     if (row.id == null) {
       return res.status(409).json({
         // Nothing in this codebase emails a content author about a takedown.
@@ -383,8 +328,7 @@ router.put('/events/:id', [
       });
     }
     const { target_hidden: _targetHidden, ...event } = row;
-    // The same answer GET /events gives (see the POST above). A failed read of
-    // the venue costs the status line, never the edit that already saved.
+    // A failed read of the venue costs the status line, never the saved edit.
     let venue = null;
     try {
       venue = await getVenueCtx(req.user.id);
@@ -398,11 +342,9 @@ router.put('/events/:id', [
   }
 });
 
-// DELETE /api/venue-dashboard/events/:id
 router.delete('/events/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res) => {
   try {
-    // Same unenforced validator as the promotions DELETE: read it so a
-    // non-numeric id is a 404 rather than a Postgres 500.
+    // So an id that is not a number is a 404, not a 500.
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(404).json({ error: 'Event not found' });
     const eventId = parseInt(req.params.id, 10);
@@ -438,23 +380,20 @@ router.delete('/events/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async
 
 // ─── INCOMING FLOCKS ─────────────────────────────────────────────────────────
 
-// The tail of the check-in window (routes/checkin.js: 3 hours before the plan to 12 hours after),
-// so a group leaves this feed when it can no longer check in. Cutting at NOW() would drop the party
-// while it is in the building.
+// The end of the check-in window (routes/checkin.js), so a group stays listed while it is in the
+// building.
 const {
   INCOMING_PAST_HOURS, INCOMING_AHEAD_HOURS, listIncomingFlocks, partyOf,
 } = require('../services/incomingFlocks');
 
-// GET /api/venue-dashboard/incoming-flocks — flocks coming to this venue, or
-// still deciding with it in the running (the rule above). Free on every plan,
-// inside the 12-hour / 7-day window above; only verification gates it (below).
+// Coming to this venue, or still deciding with it in the running. Free on every plan; only
+// verification gates it.
 router.get('/incoming-flocks', async (req, res) => {
   try {
     const venue = await getVenueCtx(req.user.id);
     if (!venue || !venue.google_place_id) return res.json({ flocks: [] });
     if (!venue.verified) return res.json({ flocks: [], unverified: true });
 
-    // Group names are not neutral strings.
     const rows = await listIncomingFlocks(venue.google_place_id);
 
     res.json({
@@ -463,8 +402,7 @@ router.get('/incoming-flocks', async (req, res) => {
         const n = partyOf(f);
         return { ...f, title: n > 0 ? `Party of ${n}` : 'A group' };
       }),
-      // The window is published because the list alone cannot distinguish "no group is
-      // coming" from "the feed only looks a day ahead".
+      // So "no group is coming" can be told from "only looks this far ahead".
       window: { pastHours: INCOMING_PAST_HOURS, aheadHours: INCOMING_AHEAD_HOURS },
       unattributed: await countUnattributedVotes(venue),
     });
@@ -474,12 +412,8 @@ router.get('/incoming-flocks', async (req, res) => {
   }
 });
 
-// `venue_votes.venue_id` is the Google place id and it is NULLABLE and
-// best-effort. sockets/handlers.js writes it with
-// `COALESCE(EXCLUDED.venue_id, venue_votes.venue_id)` precisely because the
-// client re-sends its current pick without an id whenever the tally moves, so
-// rows arrive carrying `venue_name` and nothing else. The feed above joins on
-// the id, so those votes are invisible to the owner they belong to.
+// venue_votes.venue_id is nullable: a client re-sends its pick without one, so some votes carry
+// only a name and the feed above cannot see them.
 async function countUnattributedVotes(venue) {
   const unknown = { count: null, basis: 'venue_name_only', reason: 'lookup_failed' };
   try {
@@ -534,8 +468,7 @@ function reviewCursor(raw) {
   if (!Number.isInteger(id) || id < 1) return null;
   return { at, id };
 }
-// The page's own time, at the precision the cursor compares in. Selected by
-// both review lists and taken off every row before the response.
+// Taken off every row before the response.
 const REVIEW_CURSOR_AT = `to_char(vr.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor`;
 function reviewPage(page, limit) {
   const hasMore = page.length > limit;
@@ -549,9 +482,8 @@ function reviewPage(page, limit) {
   };
 }
 
-// An owner's own review of their venue does not count towards its rating or show as a customer's. A
-// constant with no request data in it, so it is interpolated; it correlates on vr, so every query
-// that uses it must alias venue_reviews as vr.
+// An owner's own review never counts. A constant that correlates on vr, so every query using it
+// aliases venue_reviews as vr.
 const { hideDemoReviews } = require('../utils/demoAccounts');
 const { prepared } = require('../db/prepared');
 const crypto = require('crypto');
@@ -577,7 +509,6 @@ function ownReplyOnly(row, venue, userId) {
   return { ...rest, venue_reply: null, venue_replied_at: null, reply_needs_review: false, reply_hidden_by_moderation: false };
 }
 
-// GET /api/venue-dashboard/reviews — get Flock reviews for this venue
 router.get('/reviews', async (req, res) => {
   try {
     const venue = await getVenueCtx(req.user.id);
@@ -587,8 +518,7 @@ router.get('/reviews', async (req, res) => {
 
     // Aggregates in SQL over the full set.
     const statsResult = await pool.query(
-      // Same JOIN as the list below, so the two can never disagree about which rows count
-      // (venue_reviews.user_id is nullable; the join is the rule).
+      // The same JOIN as the list below, so both count the same rows.
       `SELECT COUNT(*)::int AS total,
               AVG(vr.rating)::float AS average,
               COUNT(*) FILTER (WHERE vr.rating = 1)::int AS r1,
@@ -612,8 +542,7 @@ router.get('/reviews', async (req, res) => {
       ? [venue.google_place_id, cursor.at, cursor.id, limit + 1]
       : [venue.google_place_id, limit + 1];
     const { rows: page } = await pool.query(
-      // Same visibility predicate as the stats above, for the same reason the JOIN is
-      // duplicated: the two must never disagree about which rows count.
+      // The same visibility rule as the stats above.
       `SELECT vr.id, vr.rating, vr.text, vr.venue_reply, vr.venue_replied_at,
               vr.created_at, vr.user_id, vr.venue_reply_user_id, u.name,
               (vr.venue_reply IS NOT NULL AND vr.venue_replied_at IS NULL) AS reply_needs_review,
@@ -637,14 +566,11 @@ router.get('/reviews', async (req, res) => {
     res.json({
       reviews: rows.map((row) => ownReplyOnly(row, venue, req.user.id)),
       stats: {
-        // Rounded the same way the old .toFixed(1) rounded, so the displayed
-        // number does not move for venues that already had fewer than 50.
         average: total > 0 ? parseFloat(Number(s.average).toFixed(1)) : 0,
         total,
         distribution: [s.r1 || 0, s.r2 || 0, s.r3 || 0, s.r4 || 0, s.r5 || 0],
       },
-      // The list is a page; `total` above is the real count, and `hasMore` says whether
-      // rows lie below this page.
+      // `total` is the real count; the list is a page.
       hasMore,
       nextBefore,
     });
@@ -654,8 +580,7 @@ router.get('/reviews', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/reviews/:id/reply: the venue owner's answer. It shows on the public
-// venue card with the verified badge, so it is checked for shape, stripped of HTML and screened.
+// Shown on the public card with the verified badge.
 router.post('/reviews/:id/reply', [
   param('id').isInt({ min: 1, max: INT4_MAX }),
   freeText(body('reply'), 'reply').isLength({ min: 1, max: 1000 }).withMessage('Reply is required (max 1000 characters)'),
@@ -663,8 +588,7 @@ router.post('/reviews/:id/reply', [
   try {
     if (rejectInvalid(req, res)) return;
 
-    // An unverified claim on the same place id must never write a reply that later rides
-    // the legitimate owner's verified badge.
+    // Or an unverified claim could write a reply that later carries the real owner's badge.
     const venue = await getVenueCtx(req.user.id);
     if (!venue) return res.status(403).json({ error: 'Not a venue owner' });
     if (!venue.verified) return res.status(403).json({ error: 'You can reply to reviews once your venue is verified.' });
@@ -690,17 +614,10 @@ router.post('/reviews/:id/reply', [
 
 // ─── PUBLIC: User submits a review (no venue-owner auth needed) ──────────────
 
-// POST /api/venue-dashboard/submit-review: any verified user can review a venue.
-// requireVerified is for the NFC branch below. A tag's URL never changes, so a leaked one would let
-// any unconfirmed account post.
+// requireVerified is for the NFC branch: a tag's URL never changes, so a leaked one would let any
+// unconfirmed account post.
 router.post('/submit-review', requireVerified, [
-  // Shape, not only width. This id is STORED (venue_reviews
-  // .google_place_id) and it is the key the public venue card aggregates on, so
-  // an unshaped one mints a review row for a "venue" that no flock can name
-  // (routes/flocks.js validates flocks.venue_id with this same predicate) and
-  // that utils/places.isKnownVenue will never recognise. Same rule
-  // routes/feedback.js already enforces on venue_place_id, which is the file
-  // this route's presence check is kept in step with.
+  // Stored, and the public card groups by it, so it must be a place id a flock could name.
   scalarOnly(body('googlePlaceId'), 'place id').trim().isLength({ min: 1, max: 200 }).withMessage('Place ID is required').bail()
     .custom(isPlaceIdShaped).withMessage('Place ID is not a valid place id'),
   scalarOnly(body('rating'), 'rating').isInt({ min: 1, max: 5 }).withMessage('Rating 1-5 required'),
@@ -713,11 +630,8 @@ router.post('/submit-review', requireVerified, [
     // Reviews are UGC — same text screen as every other user-writable field.
     if (text && rejectIfProfane(res, text)) return;
 
-    // The presence rule venue_feedback.verified uses (routes/feedback.js VERIFIED_PRESENCE_SQL): a
-    // signed NFC tap, or accepted membership in a flock that met here. Keep the two in step;
-    // __tests__/presenceParity.test.js compares them.
-    // Different on purpose: a review is often written the next morning, so both signals count for
-    // 30 days here, and the third EXISTS has no counterpart there.
+    // The rule in routes/feedback.js VERIFIED_PRESENCE_SQL, compared by presenceParity.test.js.
+    // Both signals count for 30 days here, because reviews come the next morning.
     const presence = await pool.query(
       `SELECT
          EXISTS (
@@ -758,9 +672,7 @@ router.post('/submit-review', requireVerified, [
          ) AS owns_venue`,
       [req.user.id, googlePlaceId]
     );
-    // Refused for ANY claim on this place id held by this account, verified or not,
-    // because an unverified claim is still this account asserting that it IS the
-    // business.
+    // Any claim on this place refuses, verified or not: it still says this account is the business.
     if (presence.rows[0]?.owns_venue === true) {
       return res.status(403).json({
         error: 'You cannot review a venue you have claimed as its owner.',
@@ -804,21 +716,18 @@ router.post('/submit-review', requireVerified, [
   }
 });
 
-// Shaped, not only bounded. Nothing real is refused: every venue a user can be at came through a
-// flock, and routes/flocks.js checks venue_id with the same predicate.
+// Every real venue comes through a flock, which checks the same shape.
 const placeIdParam = param('placeId').isString().isLength({ min: 1, max: 255 })
   .withMessage('placeId required').bail()
   .custom(isPlaceIdShaped).withMessage('placeId is not a valid place id');
 
-// GET /api/venue-dashboard/public-reviews/:placeId — get reviews for any venue (for user-facing venue cards)
 router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
 
     const limit = reviewPageSize(req.query.limit);
 
-    // Aggregate over every visible row, with the SAME visibility rules as the list below
-    // so the two cannot disagree.
+    // The same visibility rules as the list below.
     const demoClause = hideDemoReviews(req.user.id);
     const statsRead = pool.query(
       prepared(`public-reviews-stats-${crypto.createHash('sha1').update(demoClause).digest('hex').slice(0, 12)}`,
@@ -837,8 +746,7 @@ router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
       [req.params.placeId, req.user.id]
     );
 
-    // venue_reply comes from whoever claimed the place, so expose it publicly only when
-    // that claim is verified.
+    // Whoever claimed the place wrote it, so it is public only once that claim is verified.
     const cursor = reviewCursor(req.query.before);
     const listParams = cursor
       ? [req.params.placeId, req.user.id, cursor.at, cursor.id, limit + 1]
@@ -885,8 +793,7 @@ router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
   }
 });
 
-// The owner's own views do not count. The UPDATE says so (`venue_user_id <> $2`) and not an early
-// return, so it holds for every promotion in the batch.
+// The owner's own views do not count; the UPDATE says so, so it holds for the whole batch.
 const VIEW_DEDUPE_MS = 30 * 60 * 1000;
 const VIEW_DEDUPE_MAX = 20000;
 // `${userId}:${promotionId}` -> last counted at.
@@ -914,13 +821,10 @@ function claimPromotionViews(userId, ids) {
   return countable;
 }
 
-// GET /api/venue-dashboard/public-promotions/:placeId — get active promotions for a venue (user-facing)
 router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
 
-    // Which deals this person sees is decided in utils/venueDeals.js, which a flock's
-    // vote and Birdie read too, so the three cannot drift.
     const deals = await activeDealsForVenues([req.params.placeId], { userId: req.user.id });
     const served = deals.get(req.params.placeId) || [];
     // Count the view — see the two rules above claimPromotionViews.
@@ -944,17 +848,15 @@ router.get('/public-promotions/:placeId', placeIdParam, async (req, res) => {
   }
 });
 
-// GET /api/venue-dashboard/public-events/:placeId: a venue's upcoming events, for the venue card's
-// "Happening here", or what is listed for a place nobody runs on Flock. Signed-in users
-// only. One about drinks shows only when we know the viewer is 21 (utils/over21.js).
+// For the card's "Happening here". A drinks event shows only to somebody known to be 21
+// (utils/over21.js).
 router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
 
     let served = await upcomingVenueEvents(req.params.placeId, { viewerId: req.user.id });
     if (served.length === 0) served = await listedNightsFor(req.params.placeId);
-    // Same rule and the same economy as the promotions read: the birthday is
-    // read only when a drink event is in the set.
+    // The birthday is read only when a drinks event is in the set.
     if (served.some(venueEventIsOver21) && !(await viewerKnownOver21(pool, req.user.id))) {
       served = served.filter((e) => !venueEventIsOver21(e));
     }
@@ -969,8 +871,7 @@ router.get('/public-events/:placeId', placeIdParam, async (req, res) => {
 
 const { getWeather } = require('../services/weatherService');
 const mlPredictor = require('../services/mlPredictor');
-// The night Roost's week uses: the venue's curve, and the small hours that
-// carry an evening on (/intelligence's week).
+// The same nights Roost's week uses.
 const advisorFacts = require('../services/advisorFacts');
 // A forecast strip's hour label ("1 AM") as an hour of the day, or null.
 function hourOfLabel(label) {
@@ -978,13 +879,10 @@ function hourOfLabel(label) {
   if (!m) return null;
   return (Number(m[1]) % 12) + (m[2].toUpperCase() === 'PM' ? 12 : 0);
 }
-// The owner dashboard scored on Railway's UTC clock. venueLocalNow +
-// weekdayOffset move scoring onto the venue's wall clock, same as routes/crowd.js.
+// Scored on the venue's wall clock, not the server's.
 const crowdEngine = require('../services/crowdEngine');
-// The venue's IANA zone off a Places payload (utils/venueZone.js).
 const { placeTimeZone } = require('../utils/venueZone');
-// These Places fetches bypassed the shared paid-call budget that
-// venueSearch and crowd.js are both charged against.
+// The shared paid-call budget.
 const {
   allowPlacesSearch, placesRetryAfter, PER_USER_HOURLY,
 } = require('../utils/placesBudget');
@@ -1016,36 +914,26 @@ const cacheGet = (k) => {
   intelCache.delete(k);
   return null;
 };
-// `clock`, for an owner's forecast, is the venue's own clock as its lookup
-// gave it ({ utcOffsetMinutes, timeZone }), read back by dayTurned below. `spot` is where
-// that lookup put the venue ({ latitude, longitude }), read back by cachedPosition.
+// `clock` and `spot` are the venue's time zone and position as its lookup gave them (dayTurned,
+// cachedPosition).
 const cacheSet = (k, data, clock = null, spot = null) => {
   intelCache.set(k, { ts: Date.now(), data, ...(clock ? { clock } : {}), ...(spot ? { spot } : {}) });
-  // Unbounded before — one entry per place id the owner can relink to.
   if (intelCache.size > INTEL_MAX) {
     const now = Date.now();
     for (const [key, v] of intelCache) {
       if (now - v.ts > INTEL_TTL) intelCache.delete(key);
     }
-    // Fresh-but-oversized: evict oldest first (same pattern as crowd.js).
     while (intelCache.size > INTEL_MAX) intelCache.delete(intelCache.keys().next().value);
   }
 };
 
-// The server's hour, not the venue's, for exactly the reason routes/crowd.js
-// gives at its own cache key: the venue's clock arrives as utcOffsetMinutes from
-// the paid lookup this cache exists to avoid, so it cannot be read before the
-// key is built. On a whole-hour offset the two roll together; where they do not,
-// the entry is keyed on a number that does not describe the venue. Nothing in
-// the key is chosen by the caller, which is the other half of why crowd.js
-// keys this way.
+// The server's hour: the venue's clock comes from the paid lookup this cache exists to avoid.
 const cacheClock = () => {
   const d = new Date();
   return `${d.getHours()}:${d.getDay()}`;
 };
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-// True when the venue's own day has turned since the forecast under `k` was
-// built: its today is not the venue's today any more.
+// The venue's midnight has passed since this forecast was built.
 function dayTurned(k) {
   const hit = intelCache.get(k);
   if (!hit || !hit.clock || !hit.data || !hit.data.today) return false;
@@ -1053,8 +941,7 @@ function dayTurned(k) {
   return Boolean(local) && SHORT_WEEKDAYS[local.day] !== hit.data.today.weekday;
 }
 
-// A read, never a lookup: Roost reads the days of a venue outside the corpus on it
-// (services/advisorFacts.js venueTimeZone).
+// Never a lookup. For a venue outside the corpus (services/advisorFacts.js).
 function cachedTimeZone(placeId) {
   if (typeof placeId !== 'string' || !placeId) return null;
   const prefix = `intel:${placeId}:`;
@@ -1066,8 +953,7 @@ function cachedTimeZone(placeId) {
   return null;
 }
 
-// The same for where the listing puts the venue: Roost looks around a venue outside the
-// corpus from it (services/advisorFacts.js venuePosition).
+// Never a lookup. For a venue outside the corpus (services/advisorFacts.js).
 function cachedPosition(placeId) {
   if (typeof placeId !== 'string' || !placeId) return null;
   const prefix = `intel:${placeId}:`;
@@ -1077,17 +963,14 @@ function cachedPosition(placeId) {
   return null;
 }
 
-// Returned instead of a venue when the shared Places budget is spent, so the
-// route can answer 429 rather than pretend Google was unreachable.
+// So the route answers 429 rather than saying Google was unreachable.
 const BUDGET_EXCEEDED = Symbol('places_budget_exceeded');
 
 async function fetchVenueBasics(placeId, userId) {
   if (!GOOGLE_KEY) return null;
   // Charge the shared budget before every paid upstream call.
   if (!allowPlacesSearch(userId)) return BUDGET_EXCEEDED;
-  // ENCODED, same reason as routes/crowd.js fetchVenueFromGoogle: a `/../` or a
-  // `?` in this id re-points the call at a different Google endpoint carrying
-  // our API key.
+  // Encoded: a `/../` or `?` in the id would point the call, and our key, somewhere else.
   const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
     headers: {
       'X-Goog-Api-Key': GOOGLE_KEY,
@@ -1103,19 +986,15 @@ async function fetchVenueBasics(placeId, userId) {
     name: p.displayName?.text || '',
     rating: p.rating || null,
     user_ratings_total: p.userRatingCount || 0,
-    // We paid for this field on every call and then threw it away.
     price_level: priceLevelToNum(p.priceLevel),
     types: p.types || [],
-    // Google's one word for what the place is ('cafe', 'brewery'), or null
-    // when the listing does not carry one.
+    // 'cafe', 'brewery', or null when the listing has none.
     primary_type: typeof p.primaryType === 'string' && p.primaryType ? p.primaryType : null,
     location: p.location || null,
     isOpen: p.currentOpeningHours?.openNow ?? null,
-    // The listing's opening hours for the days ahead, one window list per weekday
-    // (crowdEngine.buildHoursByDay), or null when it lists none.
+    // One list of windows per weekday, or null when none are listed.
     hoursByDay: crowdEngine.buildHoursByDay(p.currentOpeningHours?.periods),
-    // Nullable: Google omits it for some places, and callers fall back to the
-    // server clock when it is null.
+    // Google omits it for some places.
     utcOffsetMinutes: p.utcOffsetMinutes != null ? p.utcOffsetMinutes : null,
     // The venue's IANA zone, or null; preferred over the offset wherever set.
     timeZone: placeTimeZone(p),
@@ -1125,8 +1004,7 @@ async function fetchVenueBasics(placeId, userId) {
 // One definition, shared with routes/advisor.js (utils/verificationCopy.js).
 const { unverifiedReason, liveNumberRefusal } = require('../utils/verificationCopy');
 
-// Read through venueIntelligence below, which checks the venue first and shares a build
-// already under way.
+// Called through venueIntelligence, which checks the venue and shares a build under way.
 async function buildIntelligence(placeId, userId, clockKey) {
   const venue = await fetchVenueBasics(placeId, userId);
   if (venue === BUDGET_EXCEEDED) return BUDGET_EXCEEDED;
@@ -1137,12 +1015,8 @@ async function buildIntelligence(placeId, userId, clockKey) {
   const weather = (lat && lng) ? await getWeather(lat, lng).catch(() => null) : null;
 
   const now = new Date();
-  // Score on the VENUE's wall clock, not Railway's UTC. Same contract as
-  // routes/crowd.js: venueLocalNow turns Google's utcOffsetMinutes into the
-  // hour/day the doors actually run on, and weekdayOffset lands the base date
-  // on the venue's own weekday (nearest match) so the holiday / special-night
-  // features and the 6-day outlook walk the venue's calendar, not the
-  // server's. Falls back to the server clock when Google gives us no offset.
+  // The venue's wall clock and weekday, as in routes/crowd.js. The server's clock when Google gives
+  // no offset.
   const venueClock = crowdEngine.venueLocalNow(venue.utcOffsetMinutes, now, venue.timeZone);
   const localHour = venueClock ? venueClock.hour : now.getHours();
   const localDay = venueClock ? venueClock.day : now.getDay();
@@ -1151,8 +1025,7 @@ async function buildIntelligence(placeId, userId, clockKey) {
   const scoreTime = new Date(venueBase);
   scoreTime.setHours(localHour, 0, 0, 0);
 
-  // Together, because neither reads the other, and the hourly forecast alone is eighteen
-  // predictions.
+  // Together: neither reads the other, and the forecast is eighteen predictions.
   const [scored, todayHourly] = await Promise.all([
     mlPredictor.predictBusyness(venue, weather, scoreTime),
     // Full day today, 6 AM start.
@@ -1160,8 +1033,7 @@ async function buildIntelligence(placeId, userId, clockKey) {
   ]);
   const current = await mlPredictor.agreeWithStrip(scored, todayHourly, venue, weather, scoreTime);
 
-  // The days are six disjoint date windows, so the event prefetch buys the same six
-  // lookups either way, and weatherService coalesces its forecast by key.
+  // Six separate dates, so running them together buys no extra event lookups.
   const days = [];
   for (let d = 1; d <= 6; d++) {
     const day = new Date(venueBase);
@@ -1178,8 +1050,7 @@ async function buildIntelligence(placeId, userId, clockKey) {
     })));
     nightTail = (weekday) => advisorFacts.nightTailHours(openByDay, (weekday + 1) % 7);
   } catch { /* the evening alone */ }
-  // The hours each day is read on, fit to the venue: its listed hours, else
-  // the window for its kind (dayScanHours below).
+  // Its listed hours, else the window for its kind (dayScanHours).
   const fit = { listed: listedOpenHours(venue.hoursByDay), kind: weekAheadKind(venue), curveTail: nightTail };
   const scans = days.map((day) => dayScanHours(day.getDay(), fit));
   const runs = await Promise.all(days.map((day, i) => {
@@ -1188,32 +1059,27 @@ async function buildIntelligence(placeId, userId, clockKey) {
     const { start, count } = scanRun(scans[i]);
     return mlPredictor.predictHourlyForecast(venue, weather, start, count, day);
   }));
-  // Mapped over `days` rather than pushed from the resolved order, so the week
-  // the owner reads stays in date order whatever order the six settled in.
+  // Over `days`, so the week stays in date order.
   const week = days.map((day, i) => {
     const date = day.toISOString().slice(0, 10);
     const weekday = day.toLocaleDateString('en-US', { weekday: 'short' });
     // Closed all day by the venue's own listed hours: no peak to draw.
     if (!scans[i].length) return { date, weekday, peakScore: null, peakHour: null, method: null, closed: true };
     const read = scanEntries(runs[i], scans[i]);
-    // How busy that hour is stays the model's number, read at the hour just named, so the
-    // pair the owner reads describes one hour rather than two.
+    // Read at the hour just named, so the pair describes one hour.
     const peak = peakOf(read);
     return {
       date,
       weekday,
       peakScore: peak ? (peak.bar.score ?? null) : null,
       peakHour: peak ? (peak.bar.hour ?? null) : null,
-      // What made the peak's number, the way `now` carries its method: 'ml', or a
-      // rule_engine* category prior for a venue with no curve of its own.
+      // 'ml', or a rule_engine* prior for a venue with no curve of its own.
       method: peak ? (peak.bar.predictionMethod || null) : null,
-      // A peak in the small hours belongs to this evening's night, and the
-      // tile says so ("at 1 AM that night"), never the next day's.
+      // The tile says "at 1 AM that night", never the next day's.
       ...(peak && peak.next ? { afterMidnight: true } : {}),
     };
   });
-  // Today's own evening. Roost's same-day answer for a venue with no crowd history reads this same
-  // entry (advisorFacts.buildTodayProjection).
+  // Roost's same-day answer reads this too (advisorFacts.buildTodayProjection).
   const todayScan = dayScanHours(localDay, fit);
   const todayAt = new Date(venueBase);
   todayAt.setHours(17, 0, 0, 0);
@@ -1231,19 +1097,14 @@ async function buildIntelligence(placeId, userId, clockKey) {
       window: scanWindow(own.length ? own : todayScan),
     };
   }
-  // At 1 AM on a Sunday a bar listed until 2 AM on Saturday nights is open, and today
-  // here is Sunday, which its listing may have shut.
+  // At 1 AM on Sunday a bar open until 2 on Saturdays is open, though Sunday may be listed as shut.
   if (fit.listed && advisorFacts.nightTailHours(fit.listed, localDay).includes(localHour)) {
     today = { ...today, nightInProgress: true };
   }
-  // The small hours, midnight to 5 AM on the venue's clock. Roost reads this so "tomorrow" asked then
-  // may be the coming daytime, when the calendar's tomorrow is a day the venue is shut on
-  // (routes/advisor.js shutDayAnswer). The tile does not read it. A half-hour
-  // offset can hold it up to thirty minutes past 5 AM, the life of this
-  // hour's entry (the clock in the key above cacheClock).
+  // Midnight to 5 AM at the venue, when "tomorrow" may mean the coming daytime (shutDayAnswer in
+  // routes/advisor.js).
   if (localHour < 5) today = { ...today, smallHours: true };
-  // The words the card and the Biggest tile use: 'evening' when every day
-  // ahead is read on evening hours, 'day' when any is not.
+  // 'evening' only when every day ahead is read on evening hours.
   const scanned = scans.filter((s) => s.length);
   const peakWindow = scanned.length
     ? (scanned.every((s) => scanWindow(s) === 'evening') ? 'evening' : 'day')
@@ -1253,26 +1114,17 @@ async function buildIntelligence(placeId, userId, clockKey) {
     available: true,
     venue: { name: venue.name, placeId: venue.place_id },
     now: { score: current.score, label: current.label, method: current.predictionMethod || (current.dataSourcesUsed?.includes('ml_model') ? 'ml' : 'rule_engine') },
-    // `baselineScore` is a SERVE-PATH field, dropped here exactly as
-    // routes/crowd.js drops it from the consumer card: it is the number
-    // orderingAxis ranks on, and publishing it invites a client to re-derive
-    // an ordering of its own beside the one the server already decided. The
-    // published level per hour is the model's, which is what these bars are.
+    // A client given baselineScore could rank the hours its own way.
     todayHourly: todayHourly.map(({ baselineScore, ...bar }) => bar),
     week,
     // Today's peak on today's hours, for "Tonight's Peak" (or "Today's").
     today,
-    // 'evening' when every day ahead was read on evening hours, else 'day',
-    // so the card and the Biggest tile say "evening" and "night" only then.
     peakWindow,
-    // Roost answers a venue with no crowd history from this week and from `today` only
-    // for the first two (advisorFacts.projectionFacts).
+    // Roost answers from these only for 'hours' and 'kind' (advisorFacts.projectionFacts).
     scanFrom: fit.listed ? 'hours' : (fit.kind ? 'kind' : 'default'),
-    // The dashboard prints it under every bar of the strip as "Flock crowd model v...",
-    // and the current hour's qualifiers describe that hour's arithmetic, not the strip's.
+    // Printed under the strip as "Flock crowd model v...".
     model: current.modelVersion ? String(current.modelVersion).split('+')[0] : null,
-    // Which arithmetic made the dial's number when a serving switch changed it
-    // (crowdEngine.describeServedArithmetic).
+    // Which arithmetic made the number when a serving switch changed it.
     ...(crowdEngine.describePublishedArithmetic(current)
       ? { numberSource: crowdEngine.describePublishedArithmetic(current) }
       : {}),
@@ -1283,24 +1135,19 @@ async function buildIntelligence(placeId, userId, clockKey) {
   return result;
 }
 
-// `ctx` is the venue_profiles row (google_place_id, verified). Answers the
-// published result, BUDGET_EXCEEDED when the shared Places budget refused the
-// lookup, or null when the venue is not linked and verified or the listing
-// could not be read.
+// `ctx` is the venue_profiles row. BUDGET_EXCEEDED, or null when the venue is not linked and
+// verified or could not be read.
 async function venueIntelligence(ctx, userId) {
-  // The cache is keyed by place id, so a check after cacheGet would hand an unverified
-  // claimant the verified owner's forecast (the gate note above unverifiedReason).
+  // Before the cache, which is keyed by place id: an unverified claimant must not get the owner's
+  // forecast.
   if (!ctx?.google_place_id || !ctx.verified) return null;
   const placeId = ctx.google_place_id;
-  // The hour is in the key because `now` below is an hour-granular score:
-  // see "The clock in the key" above cacheClock.
+  // `now` below is an hour's score, so the hour is in the key.
   const clockKey = cacheClock();
   const cached = cacheGet(`intel:${placeId}:${clockKey}`);
-  // A forecast built before the venue's own midnight is yesterday's
-  // (dayTurned above): it is built again, under the same key.
+  // Built before the venue's midnight, so it is yesterday's.
   if (cached && !dayTurned(`intel:${placeId}:${clockKey}`)) return cached;
-  // A finished result, or a build already under way for this venue and hour: One build
-  // for the three that ask at once.
+  // Shares a build already under way.
   const key = `intel:${placeId}:${clockKey}`;
   const building = buildIntelligence(placeId, userId, clockKey);
   cacheSet(key, building);
@@ -1311,27 +1158,23 @@ async function venueIntelligence(ctx, userId) {
     intelCache.delete(key);
     throw err;
   }
-  // Only a result is kept: a refused or failed lookup is asked again next
-  // time, as it always was.
+  // A failed lookup is asked again next time.
   if (!result || result === BUDGET_EXCEEDED) intelCache.delete(key);
   return result;
 }
 
-// GET /api/venue-dashboard/intelligence — the owner's own forecast
 router.get('/intelligence', requirePro, async (req, res) => {
   try {
     const ctx = await getVenueCtx(req.user.id);
     if (!ctx?.google_place_id) {
-      // No control on the venue side writes google_place_id (onboarding requires one, so
-      // this is an API-made or legacy row), and "Edit Profile" is a consumer screen.
+      // Nothing on the venue side sets google_place_id after onboarding.
       return res.json({ available: false, reason: 'No Google listing is linked to this venue yet, so forecasts are off. Write to social@flockcorp.com to link one.' });
     }
     if (!ctx.verified) return res.json({ available: false, unverified: true, reason: unverifiedReason(ctx) });
 
     const result = await venueIntelligence(ctx, req.user.id);
     if (result === BUDGET_EXCEEDED) return budgetRefusal(res, req.user.id);
-    // The two above it (no listing, unverified) are settled, and a retry button under a
-    // settled fact is a button that lies.
+    // Only this one is worth a retry button.
     if (!result) return res.json({ available: false, code: 'lookup_failed', reason: 'Could not reach your Google listing right now' });
     res.json(result);
   } catch (err) {
@@ -1340,11 +1183,8 @@ router.get('/intelligence', requirePro, async (req, res) => {
   }
 });
 
-// Bars, clubs and restaurants compare against whichever of those three the listing
-// carries, as they always have.
 const STRIP_NIGHTLIFE_TYPES = ['bar', 'night_club', 'restaurant'];
-// Nearly every listing carries some of them, they say nothing about what a place competes
-// as, and searchNearby does not take them as a filter.
+// On nearly every listing, and searchNearby does not take them as a filter.
 const GENERIC_PLACE_TYPES = new Set([
   'establishment', 'point_of_interest', 'food', 'store', 'health', 'finance',
   'place_of_worship', 'general_contractor', 'political', 'geocode', 'premise',
@@ -1373,16 +1213,14 @@ function stripPeakWindow(includedTypes) {
   return types.some((t) => STRIP_NIGHTLIFE_TYPES.includes(t)) ? 'evening' : 'day';
 }
 
-// Each day is now read on hours the venue keeps: * its own opening hours, when its Google
-// listing has them.
+// Read on daytime hours when the listing has none.
 const DAYTIME_TYPES = new Set([
   'cafe', 'coffee_shop', 'coffee_stand', 'coffee_roastery', 'tea_house', 'juice_shop', 'acai_shop',
   'bakery', 'bagel_shop', 'donut_shop', 'breakfast_restaurant', 'brunch_restaurant',
   'cafeteria', 'deli', 'sandwich_shop', 'cat_cafe', 'dog_cafe',
 ]);
 const EVENING_FIRST_HOUR = 17;
-// The day, for a daytime kind with no hours listed: 6 AM to 5 PM, the hours
-// before the evening this card read for everyone.
+// 6 AM to 5 PM, for a daytime kind with no hours listed.
 const DAY_WINDOW = Object.freeze({ firstHour: 6, lastHour: 16 });
 
 // 'evening' (a bar, a club or a restaurant), 'day' (a kind that trades by day), or null.
@@ -1407,10 +1245,7 @@ function listedOpenHours(hoursByDay) {
 
 const hoursBetween = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => ({ h: first + i, next: false }));
 
-/**
- * The hours one weekday is read on, in clock order: [{ h, next }], `next` for the small
- * hours after midnight that carry its night on.
- */
+// In clock order. `next` marks the small hours that carry the night on.
 function dayScanHours(weekday, { listed, kind, curveTail }) {
   if (listed) {
     // The day's own small hours that are last night's go to last night.
@@ -1435,8 +1270,7 @@ function dayScanHours(weekday, { listed, kind, curveTail }) {
 // 'evening' when every hour read is in the evening or the night after it.
 const scanWindow = (hours) => (hours.every((x) => x.next || x.h >= EVENING_FIRST_HOUR) ? 'evening' : 'day');
 
-// The one forecast run that covers a day's hours: from its first hour to its
-// last, a split day's gap included (scanEntries leaves the gap out).
+// From the first hour to the last, a split day's gap included.
 function scanRun(hours) {
   const first = hours[0];
   const last = hours[hours.length - 1];
@@ -1460,8 +1294,7 @@ function scanEntries(bars, hours) {
   return out;
 }
 
-// The peak of those bars on the one ordering axis (crowdEngine.orderingAxis),
-// the first of equals, or null.
+// The first of equals, or null.
 function peakOf(entries) {
   if (!entries.length) return null;
   const rank = crowdEngine.orderingAxis(entries.map((e) => e.bar)).valueOf;
@@ -1470,9 +1303,7 @@ function peakOf(entries) {
   return entries[at];
 }
 
-// GET /api/venue-dashboard/strip — you vs the venues around you, tonight for
-// bars, clubs and restaurants and over the whole day for any other kind of
-// place (stripPeakWindow).
+// Tonight for bars, clubs and restaurants; the whole day for anything else (stripPeakWindow).
 router.get('/strip', requirePro, async (req, res) => {
   try {
     const ctx = await getVenueCtx(req.user.id);
@@ -1480,8 +1311,7 @@ router.get('/strip', requirePro, async (req, res) => {
       return res.json({ available: false, reason: 'No Google listing is linked to this venue yet, so the strip view is off. Write to social@flockcorp.com to link one.' });
     }
     if (!ctx.verified) return res.json({ available: false, unverified: true, reason: unverifiedReason(ctx) });
-    // The hour is in the key because `you` and every competitor row below carry a
-    // current-hour score: see "The clock in the key" above cacheClock.
+    // Every row carries a current-hour score, so the hour is in the key.
     const clockKey = cacheClock();
     const cached = cacheGet(`strip:${ctx.google_place_id}:${clockKey}`);
     if (cached) return res.json(cached);
@@ -1491,8 +1321,7 @@ router.get('/strip', requirePro, async (req, res) => {
     if (me === BUDGET_EXCEEDED) return budgetRefusal(res, req.user.id);
     if (!me?.location) return res.json({ available: false, reason: 'Could not reach your Google listing right now' });
 
-    // Same-category venues within walking distance. Decided before the search
-    // is charged, so a listing with no kind to compare buys no search.
+    // Before the charge, so a listing with no kind to compare buys no search.
     const includedTypes = stripComparisonTypes(me);
     if (!includedTypes) {
       return res.json({
@@ -1507,8 +1336,7 @@ router.get('/strip', requirePro, async (req, res) => {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': GOOGLE_KEY,
-        // places.timeZone: Nearby Search Pro, the tier of utcOffsetMinutes, so free on
-        // this Enterprise mask; same reason as the owner's own lookup.
+        // Costs nothing extra on this mask.
         'X-Goog-FieldMask': 'places.id,places.displayName,places.types,places.location,places.priceLevel,places.rating,places.userRatingCount,places.currentOpeningHours,places.utcOffsetMinutes,places.timeZone',
       },
       body: JSON.stringify({
@@ -1524,8 +1352,6 @@ router.get('/strip', requirePro, async (req, res) => {
     let nearby = null;
     try { nearby = await nearbyRes.json(); } catch { /* not JSON: handled below */ }
 
-    // (Same rule routes/publicCrowd.js already follows for its two searches, and
-    // the same one fetchVenueBasics above follows for the owner's own listing.)
     if (!nearby || nearby.error || nearbyRes.status >= 400) {
       console.error('[VenueStrip] Places searchNearby failed:',
         nearby?.error?.message || nearby?.error?.status || `HTTP ${nearbyRes.status}`);
@@ -1544,12 +1370,7 @@ router.get('/strip', requirePro, async (req, res) => {
     const { startHour: peakStart, count: peakHours } = STRIP_PEAK_WINDOWS[peakWindow];
 
     const scoreOne = async (v) => {
-      // Each venue is scored on ITS OWN wall clock (same contract as
-      // routes/crowd.js), not Railway's UTC. Competitors sit beside `me` so
-      // they share a zone in practice, but reading the offset per venue keeps
-      // this correct regardless, and lets trueEventInstant land the event
-      // window on the real instant. Server clock is the fallback when Google
-      // gave us no offset. The zone first, when Google sent one.
+      // Each venue on its own clock, zone first. The server's when Google gave neither.
       const clock = crowdEngine.venueLocalNow(v.utcOffsetMinutes, now, v.timeZone);
       const localHour = clock ? clock.hour : now.getHours();
       const localDay = clock ? clock.day : now.getDay();
@@ -1561,8 +1382,7 @@ router.get('/strip', requirePro, async (req, res) => {
         mlPredictor.predictBusyness(v, weather, scoreTime),
         mlPredictor.predictHourlyForecast(v, weather, peakStart, peakHours, base),
       ]);
-      // Same rule as the dial on /intelligence: the row's number and its peak agree on
-      // whether the venue has a curve (mlPredictor.agreeWithStrip).
+      // The number and its peak agree on whether the venue has a curve.
       const current = await mlPredictor.agreeWithStrip(scored, hours, v, weather, scoreTime);
       const peak = hours.reduce((a, b) => (b.score > a.score ? b : a), { score: -1 });
       return {
@@ -1571,8 +1391,8 @@ router.get('/strip', requirePro, async (req, res) => {
         label: current.label,
         peakScore: peak.score ?? null,
         peakHour: peak.hour ?? null,
-        // A rule-engine row is a CATEGORY PRIOR — the same figure for every same-category
-        // venue — and dressing one as a model reading is exactly how the strip lies.
+        // A rule-engine row is the same figure for every venue of its kind, so the row says which
+        // it is.
         method: current.predictionMethod || null,
         // What made the peak this row draws, while a serving switch is on.
         ...(typeof peak.liveReadings === 'boolean' ? {
@@ -1606,14 +1426,11 @@ router.get('/strip', requirePro, async (req, res) => {
     const result = {
       available: true,
       you,
-      // Rows below the gap still show their numbers — the numbers are honest — they just
-      // carry no ranking sentence.
+      // Below the gap a row keeps its number and gets no ranking sentence.
       competitors: scored.map((c) => ({ ...c, orderingClaim: stripOrderingClaim(you, c) })),
-      // Published so the dashboard can say WHY two venues are not ranked
-      // instead of leaving a gap the owner reads as a bug.
+      // So the dashboard can say why two venues are not ranked.
       orderingMinGap: STRIP_ORDERING_MIN_GAP,
-      // 'evening' or 'day': the hours every peak above was read from, so the
-      // dashboard's words ("tonight", "today") match the numbers.
+      // So the dashboard's "tonight" or "today" matches the numbers.
       peakWindow,
       generatedAt: new Date().toISOString(),
     };
@@ -1625,7 +1442,6 @@ router.get('/strip', requirePro, async (req, res) => {
   }
 });
 
-// ─── the strip hedge ─────────────────────────────────────────────────────────
 const STRIP_ORDERING_MIN_GAP = 25;
 
 // 'busier' / 'quieter' = the competitor relative to you.
@@ -1636,8 +1452,7 @@ function stripPeakMethod(row) {
 function stripOrderingClaim(you, competitor) {
   if (!you || !competitor) return null;
   if (stripPeakMethod(you) !== 'ml' || stripPeakMethod(competitor) !== 'ml') return null;
-  // == null before Number(): Number(null) is 0, and "no peak" scored as
-  // "empty" would claim 'quieter' about a venue nothing was measured for.
+  // Number(null) is 0, which would claim 'quieter' about a venue with no reading.
   if (you.peakScore == null || competitor.peakScore == null) return null;
   const mine = Number(you.peakScore);
   const theirs = Number(competitor.peakScore);
@@ -1647,8 +1462,7 @@ function stripOrderingClaim(you, competitor) {
   return gap > 0 ? 'busier' : 'quieter';
 }
 
-// None of these three routes may ever take requireVenueTier (pinned as source text by
-// __tests__/ownerBusyReports .test.js).
+// None of these three may take requireVenueTier (ownerBusyReports.test.js).
 const OWNER_REPORT_DAILY_CAP = 48;
 
 // The one-a-minute refusal, with the wait in it.
@@ -1670,7 +1484,6 @@ async function ownerBusyState(placeId) {
   return { live, suppressed: strikes >= ownerReports.OWNER_DIVERGENCE_STRIKES };
 }
 
-// GET /api/venue-dashboard/busy-now — what users currently see from you.
 router.get('/busy-now', async (req, res) => {
   try {
     const ctx = await getVenueCtx(req.user.id);
@@ -1693,7 +1506,6 @@ router.get('/busy-now', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/busy-now { percent }
 router.post('/busy-now', [
   scalarOnly(body('percent'), 'percent').isInt({ min: 0, max: 100 }).withMessage('percent must be a whole number from 0 to 100'),
 ], async (req, res) => {
@@ -1707,13 +1519,7 @@ router.post('/busy-now', [
       return res.status(403).json({ error: liveNumberRefusal(ctx) });
     }
 
-    // Same shape routes/safety.js and routes/feedback.js use
-    // for the same bug, down to the one-argument hashtext('domain:id') lock
-    // form: a serialised read-then-write per user, with a distinct namespace
-    // string so it collides with nothing else. A CTE would NOT have fixed this
-    // — under READ COMMITTED both transactions still read a snapshot taken
-    // before either insert, and there is no counter row here to take a row
-    // lock on, because the table is an append-only log.
+    // Serialised per person: two at once would each read a snapshot from before the other's insert.
     const client = await pool.connect();
     let inserted;
     let refusal = null;
@@ -1721,8 +1527,7 @@ router.post('/busy-now', [
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtext('owner_busy:' || $1::text))", [String(req.user.id)]);
 
-      // wait_seconds: how long until the newest reading is a minute old, which is when
-      // the next one is allowed.
+      // Until the newest reading is a minute old.
       const { rows: [recent] } = await client.query(
         `SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '60 seconds')::int AS last_minute,
                 COUNT(*)::int AS last_day,
@@ -1745,7 +1550,6 @@ router.post('/busy-now', [
         inserted = result.rows[0];
       }
 
-      // The rollback path below is for real failures.
       await client.query('COMMIT');
     } catch (txErr) {
       await client.query('ROLLBACK').catch(() => {});
@@ -1756,16 +1560,14 @@ router.post('/busy-now', [
 
     if (refusal) return res.status(refusal.status).json(refusal.body);
 
-    // The capture never blocks and never fails this response — a missing source stores
-    // NULLs.
+    // Never blocks or fails this response: a missing source stores NULLs.
     if (inserted?.id != null) {
       ownerReportContext
         .captureOwnerReportContext(inserted.id, { placeId: ctx.google_place_id, userId: req.user.id })
         .catch(() => { /* capture never rejects; belt and braces */ });
     }
     const state = await ownerBusyState(ctx.google_place_id);
-    // Same shape as the GET, attribution included: the dashboard replaces its
-    // whole busy-now state with this response.
+    // The dashboard replaces its whole busy-now state with this.
     res.status(201).json({
       available: true,
       ttlMinutes: ownerReports.OWNER_REPORT_TTL_MINUTES,
@@ -1813,14 +1615,11 @@ router.get('/this-week', requirePro, async (req, res) => {
     if (!ctx.verified) return res.json({ available: false, unverified: true, reason: unverifiedReason(ctx) });
     const placeId = ctx.google_place_id;
 
-    // Cached on the same 60-minute clock as /intelligence and /strip, through the same
-    // two helpers, keyed the same way.
     const weekKey = `week:${placeId}:${req.user.id}`;
     const cached = cacheGet(weekKey);
     if (cached) return res.json(cached);
 
-    // Four aggregates, one venue, fourteen days. Week-over-week comes from one
-    // scan per table with FILTER rather than two round trips.
+    // One scan per table, both weeks at once.
     const [votes, feedback, reviews, readings] = await Promise.all([
       pool.query(
         `SELECT COUNT(DISTINCT flock_id) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS this_week,
@@ -1850,8 +1649,6 @@ router.get('/this-week', requirePro, async (req, res) => {
         [placeId]
       ),
       pool.query(
-        // The other four apply this constant and its own comment says it exists so the
-        // rule is "one constant and not four hand-copied clauses".
         `SELECT COUNT(*)::int AS this_week,
                 ROUND(AVG(rating)::numeric, 1) AS avg_rating
            FROM venue_reviews vr
@@ -1865,8 +1662,7 @@ router.get('/this-week', requirePro, async (req, res) => {
         [placeId]
       ),
       pool.query(
-        // "Your own live numbers": the readings THIS account posted, and only while it is
-        // the place's verified, unbanned owner.
+        // Only this account's readings, and only while it is the verified, unbanned owner.
         `SELECT COUNT(*)::int AS this_week,
                 ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY r.busy_percent))::int AS median_percent
            FROM venue_owner_reports r
@@ -1881,8 +1677,7 @@ router.get('/this-week', requirePro, async (req, res) => {
       ),
     ]);
 
-    // This is the one field on this panel that is an average of what IDENTIFIABLE PEOPLE
-    // said, published to a party who can put names to them.
+    // An average of what a few identifiable people said, so it has a floor.
     const reporters = feedback.rows[0]?.reporters ?? 0;
     const avgLevelShown = reporters >= crowdEngine.MIN_CALIBRATION_REPORTERS;
     const avgLevelValue = (avgLevelShown && feedback.rows[0]?.avg_level != null)
@@ -1892,8 +1687,7 @@ router.get('/this-week', requirePro, async (req, res) => {
     const result = {
       available: true,
       windowDays: 7,
-      // A count of FLOCKS, not of votes: five friends voting in one group is
-      // one group considering you.
+      // Flocks, not votes: five friends voting is one group.
       groupsConsidering: {
         thisWeek: votes.rows[0]?.this_week ?? 0,
         lastWeek: votes.rows[0]?.last_week ?? 0,
@@ -1906,8 +1700,7 @@ router.get('/this-week', requirePro, async (req, res) => {
         // Published so the dashboard can say "about 2.5" rather than "2.5" and mean it.
         avgLevelPrecision: LEVEL_GRID,
         minReporters: crowdEngine.MIN_CALIBRATION_REPORTERS,
-        // Never the reporter COUNT itself — that is the number the floor is hiding
-        // behind, and "2 of 3 reporters" re-identifies just as well as the average does.
+        // Never the count itself: "2 of 3 reporters" identifies as well as the average does.
         avgLevelWithheld: !avgLevelShown,
         avgLevelReason: avgLevelShown
           ? null
@@ -1943,25 +1736,16 @@ module.exports.hourOfLabel = hourOfLabel;
 module.exports.cachedTimeZone = cachedTimeZone;
 module.exports.cachedPosition = cachedPosition;
 
-// The view window is process-wide state, so a test that cannot reset it or see its bound
-// is a test that can only assert the happy path.
 module.exports.__test = {
   recentPromotionViews,
   claimPromotionViews,
   VIEW_DEDUPE_MS,
   VIEW_DEDUPE_MAX,
-  // The strip hedge (__tests__/stripHedge.test.js): the claim rule and its
-  // threshold, so the test asserts the shipped arithmetic, not a copy.
   stripOrderingClaim,
   STRIP_ORDERING_MIN_GAP,
-  // The live number's one-a-minute wording (__tests__/ownerSurfaceHardening.test.js).
   oneAMinuteRefusal,
-  // What the strip compares a venue against, and over which hours
-  // (__tests__/stripComparisonSet.test.js).
   stripComparisonTypes,
   stripPeakWindow,
   STRIP_PEAK_WINDOWS,
-  // The owner's forecast cache, so a test can hold an entry's clock
-  // (__tests__/lastNightVerdict.test.js).
   intelCache,
 };
