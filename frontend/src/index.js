@@ -318,52 +318,45 @@ function keepNothingHere() {
   });
 }
 
-// This file reads the URL once and mounts exactly one of three things: a marketing/legal
-// page, the guest invite page, or the app.
+// The URL is read once and mounts one of three things: a website page, the guest invite page, or
+// the app.
 
-// iOS serves the app from capacitor://localhost, but ANDROID serves it from
-// https://localhost, so the protocol check alone never identified the Android
-// shell: it rode entirely on window.Capacitor answering isNativePlatform().
+// Android serves the app from https://localhost, so the protocol alone never identifies it.
 const isNativeShell = detectNativeShell();
 
 const rawPath = typeof window !== 'undefined' ? window.location.pathname : '/';
 const rawSearch = typeof window !== 'undefined' ? window.location.search : '';
 
-// Never hand this to a page: /i/<token> tokens and Google place ids in /checkin/<id> are
-// case sensitive, and the pages read the raw pathname themselves.
+// Never hand this to a page: tokens and Google place ids are case sensitive.
 const path = (() => {
   const lowered = String(rawPath || '/').toLowerCase().replace(/\/{2,}/g, '/');
   const trimmed = lowered.length > 1 ? lowered.replace(/\/+$/, '') : lowered;
   return trimmed || '/';
 })();
 
-// A query string that only the app can answer means the app boots, root or not.
+// Only the app can answer these, on any path.
 const APP_INTENT_PARAMS = ['flock', 'dm', 'tab', 'admin', 'venue', 'email_verified'];
 const appIntentQuery = new URLSearchParams(rawSearch);
 const hasAppIntent = APP_INTENT_PARAMS.some((k) => appIntentQuery.has(k));
 
-// Paths the app owns. Anything that matches neither these nor a page below is
-// a genuinely wrong URL and gets a 404 instead of a silent app boot.
+// Anything that matches neither these nor a page below gets a 404.
 const APP_PATHS = [
   /^\/app(\/|$)/,                 // canonical web entry (backend/server.js)
   /^\/signup$/,                   // App.js picks the signup screen off this
   /^\/checkin\/.+/,               // NFC tag tap (App.js matches the id loosely too)
   /^\/(?:f|flock)\/\d+$/,         // deep links, services/pushNavigation.js
   /^\/dm\/\d+$/,
-  // The password reset email points here (backend/services/emailService.js).
+  // The password reset email points here.
   /^\/reset-password$/,
 ];
 
-// Worse, the provider now loads inside the lazy App chunk, so "after the effect" can be a
-// second or more on a cold phone.
 const readStore = (key) => {
-  // Safari private mode and "block all cookies" make localStorage itself
-  // throw. Uncaught here that is a white screen before React ever mounts.
+  // Safari private mode and "block all cookies" make localStorage throw.
   try { return window.localStorage.getItem(key); } catch { return null; }
 };
 
 const isNightTime = () => {
-  // Production never sets the flag.
+  // Production never sets this.
   if (process.env.REACT_APP_REVIEW_FORCE_LIGHT === 'true') return false;
   const hour = new Date().getHours();
   return hour >= 20 || hour < 6;
@@ -376,7 +369,7 @@ function applyStoredTheme() {
   document.documentElement.setAttribute('data-theme', theme);
 }
 
-// Landing hero is navy from the very top (.lp-hero), so cream would flash.
+// The landing hero is navy, so cream would flash.
 function LandingLoading() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#0f172a' }}>
@@ -385,8 +378,6 @@ function LandingLoading() {
   );
 }
 
-// Legal and info pages (.pp) are cream on light, navy on dark, chosen by the
-// system setting rather than the app's own theme.
 function PaperLoading() {
   return (
     <div className="paper-loading">
@@ -401,8 +392,7 @@ function PaperLoading() {
   );
 }
 
-// /tap is navy edge to edge from the very first pixel (TapPage.css paints the element,
-// not the photograph), so cream would flash.
+// /tap is navy from the first pixel (TapPage.css).
 function TapLoading() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#0f172a' }}>
@@ -411,7 +401,7 @@ function TapLoading() {
   );
 }
 
-// Moderation dashboard paints its own near-black page.
+// The moderation dashboard paints its own near-black page.
 function DarkLoading() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#0e0e11' }}>
@@ -420,7 +410,7 @@ function DarkLoading() {
   );
 }
 
-// The screen App.js draws next: the signed-in person's own, or the sign-in this address opens.
+// The screen App.js draws next.
 function AppLoading() {
   if (readStore('flockToken')) {
     return <SessionBootSkeleton pathname={path} search={rawSearch} savedMode={readStore('flockUserMode')} />;
@@ -429,8 +419,7 @@ function AppLoading() {
   return <AuthOpening screen={isNativeShell && first === 'login' ? 'app' : first} />;
 }
 
-// Self-contained styles on purpose: GuestInvite.css ships inside the chunk
-// that has not arrived yet. Values mirror src/website/GuestInvite.css.
+// GuestInvite.css is in the chunk that has not arrived yet. Values mirror it.
 const GUEST_LOADING_CSS = `
 .gil {
   --gil-paper: #f1ede0;
@@ -530,7 +519,7 @@ function pageErrorFallback({ error, eventId, reload }) {
           <button type="button" onClick={reload}>Reload the page</button>
           <a href="/">Go to flockcorp.com</a>
         </div>
-        {/* The error's own text stays in the console and Sentry, off the page. */}
+        {/* The error's own text stays in the console and Sentry. */}
         {eventId && <p className="page-error-detail">Reference {eventId}</p>}
       </div>
     </div>
@@ -641,7 +630,6 @@ function NotFound() {
     <main className="page-error">
       <style>{PAGE_ERROR_CSS}</style>
       <div className="page-error-card">
-        {/* Two birds on the one page that has nothing else on it. */}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', margin: '0 0 12px' }}>
           <BirdieStill bird={BIRDIE} size={72} eager />
           <BirdieStill bird={WARM_BIRD} size={56} eager />
@@ -654,12 +642,8 @@ function NotFound() {
           <a href="/">Flock home</a>
           <a href="/support">Support</a>
         </div>
-        {/* Scrubbed for the same reason every other outbound copy of the path is: a guest
-            invite token must not end up quoted on screen, in a screenshot, or in a
-            support email. */}
+        {/* Scrubbed: a guest invite token must not end up in a screenshot or a support email. */}
         <p className="page-error-detail">Asked for {scrubUrlTokens(rawPath)}</p>
-        {/* The one page with nothing else on it already gets two birds.
-            This makes one of them flyable. Collapsed until asked for. */}
         <FloppyBird />
       </div>
     </main>
@@ -670,11 +654,9 @@ const PAGES = [
   {
     id: 'privacy',
     test: (p) => p === '/privacy',
-    // A build that does not sell on the web (REACT_APP_PURCHASES off, or iap,
-    // the App Store one) carries no copy of the policy, which names where each
-    // plan is bought, and points at the published text instead
-    // (website/LegalOnTheWeb.js has why). The literal test keeps the full
-    // page's chunk out of those builds.
+    // A build that does not sell on the web points at the published text, because the policy names
+    // where each plan is bought (website/LegalOnTheWeb.js). The literal test keeps the page's chunk
+    // out of it.
     load: (process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap')
       ? () => import('./website/LegalOnTheWeb').then((m) => ({ default: () => <m.default doc="privacy" /> }))
       : () => import('./website/PrivacyPolicy'),
@@ -689,8 +671,7 @@ const PAGES = [
   {
     id: 'terms',
     test: (p) => p === '/terms',
-    // Same as /privacy: the Terms price Roost and set out how Flock Pro is
-    // sold on the web, so the off and iap builds point at the published text.
+    // As /privacy: the Terms price Roost and Flock Pro.
     load: (process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap')
       ? () => import('./website/LegalOnTheWeb').then((m) => ({ default: () => <m.default doc="terms" /> }))
       : () => import('./website/TermsOfService'),
@@ -705,42 +686,32 @@ const PAGES = [
   {
     id: 'about',
     test: (p) => p === '/about',
-    // Same as /terms: the About page sets out Roost and Flock Pro and asks
-    // venues to write in for early access, so the off and iap builds point at
-    // the published page and leave this one's chunk out.
+    // As /terms: the About page sets out Roost and Flock Pro.
     load: (process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap')
       ? () => import('./website/LegalOnTheWeb').then((m) => ({ default: () => <m.default doc="about" /> }))
       : () => import('./website/AboutPage'),
     Loading: PaperLoading,
   },
   {
-    // What the research found, in plain words, and the paper. Linked from the
-    // landing page's menu only.
     id: 'research',
     test: (p) => p === '/research',
     load: () => import('./website/ResearchPage'),
     Loading: PaperLoading,
   },
   {
-    // Owl's paper on a page of its own: the title, the author, the abstract
-    // and the PDF, with the tags Google Scholar indexes a paper by
-    // (website/owlPaper.js says why it is not a section of /research). Linked
-    // from /research.
+    // On a page of its own, with the tags Google Scholar indexes a paper by (website/owlPaper.js).
     id: 'owl-paper',
     test: (p) => p === '/papers/owl',
     load: () => import('./website/OwlPaperPage'),
     Loading: PaperLoading,
   },
-  // One plan from the first invite to the bill, the venue side, the four AIs and the
-  // pitch video.
   ...((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? [] : [{
     id: 'how-it-works',
     test: (p) => p === '/how-it-works' && !isNativeShell,
     load: () => import(/* webpackChunkName: "howitworks" */ './website/HowItWorksPage'),
     Loading: PaperLoading,
   }]),
-  // Web only, like How it works: /ai describes Roost, and nothing inside the app links to
-  // either.
+  // Web only: it links to /ai, which describes Roost.
   ...((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? [] : [{
     id: 'flux',
     test: (p) => p === '/flux' && !isNativeShell,
@@ -752,8 +723,7 @@ const PAGES = [
     load: () => import(/* webpackChunkName: "aipage" */ './website/AiPage'),
     Loading: PaperLoading,
   }]),
-  // Flock Pro on the web. WEB ONLY: inside the native shell this route does
-  // not match, so the WebView falls through to the app like any other path.
+  // Web only: the native shell falls through to the app.
   ...((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? [] : [{
     id: 'pro',
     test: (p) => p === '/pro' && !isNativeShell,
@@ -761,8 +731,7 @@ const PAGES = [
     Loading: PaperLoading,
   }]),
   {
-    // A chip holds exactly one URL, so the page is the thing that changes, never the
-    // tags.
+    // A chip holds exactly one URL, so the page is what changes, never the tags.
     id: 'tap',
     test: (p) => p === '/tap',
     load: () => import('./website/TapPage'),
@@ -781,56 +750,46 @@ const PAGES = [
     Loading: GuestInviteLoading,
   },
   {
-    // The link of a plan started on the website, /w/<token>: the same page, on a path the
-    // iPhone app does not claim. Never in the native shell, like /plan/.
+    // A plan started on the website, /w/<token>: a path the iPhone app does not claim.
     id: 'guest-invite',
     test: (p) => p.startsWith('/w/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "guestinvite" */ './website/GuestInvite'),
     Loading: GuestInviteLoading,
   },
   {
-    // The same link with its token cut off.
     id: 'guest-invite',
     test: (p) => p === '/w' && !isNativeShell,
     load: () => import(/* webpackChunkName: "guestinvite" */ './website/GuestInvite'),
     Loading: GuestInviteLoading,
   },
   {
-    // A friend's code, /add/FLOCK-XXXXXXXX: what the QR and the share sheet
-    // carry. The page offers the App Store and the web app and keeps the code
-    // through the sign-in (website/FriendLink.js). The native shell never
-    // sits on this path, and must never render a website page if it did.
+    // /add/FLOCK-XXXXXXXX, from the QR and the share sheet (website/FriendLink.js).
     id: 'friend-link',
     test: (p) => p.startsWith('/add/') && !isNativeShell,
     load: () => import('./website/FriendLink'),
     Loading: PaperLoading,
   },
   {
-    // A venue's link, /plan/<place id>: the page keeps the place through the sign-in
-    // (website/PlanLink.js). Never in the native shell, like /add/.
+    // /plan/<place id> (website/PlanLink.js).
     id: 'plan-link',
     test: (p) => p.startsWith('/plan/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "planlink" */ './website/PlanLink'),
     Loading: PaperLoading,
   },
   {
-    // The same link with its place cut off.
     id: 'plan-link',
     test: (p) => p === '/plan' && !isNativeShell,
     load: () => import(/* webpackChunkName: "planlink" */ './website/PlanLink'),
     Loading: PaperLoading,
   },
   {
-    // A plan started with no account (website/StartPlan.js). Never in the native shell, like
-    // /plan/.
+    // A plan started with no account (website/StartPlan.js).
     id: 'start-plan',
     test: (p) => p === '/start' && !isNativeShell,
     load: () => import(/* webpackChunkName: "startplan" */ './website/StartPlan'),
     Loading: PaperLoading,
   },
   {
-    // The weekly nights out near a town: the areas, then /tonight/<area> (website/Tonight.js).
-    // Never in the native shell, like /start, which every night on it opens.
     id: 'tonight',
     test: (p) => p === '/tonight' && !isNativeShell,
     load: () => import(/* webpackChunkName: "tonight" */ './website/Tonight'),
@@ -843,7 +802,7 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
-    // Places to go with friends near a town, on the same pattern (website/ThingsToDo.js).
+    // Places to go with friends near a town (website/ThingsToDo.js).
     id: 'things-to-do',
     test: (p) => p === '/things-to-do' && !isNativeShell,
     load: () => import(/* webpackChunkName: "thingstodo" */ './website/ThingsToDo'),
@@ -856,7 +815,7 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
-    // New Year's Eve out near a town, on the same pattern (website/NewYearsEve.js).
+    // New Year's Eve out near a town (website/NewYearsEve.js).
     id: 'new-years-eve',
     test: (p) => p === '/new-years-eve' && !isNativeShell,
     load: () => import(/* webpackChunkName: "newyearseve" */ './website/NewYearsEve'),
@@ -869,8 +828,7 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
-    // A venue's own link, /claim#<token> (components/auth/ClaimVenuePage.js). Never in the native
-    // shell, like /plan/.
+    // /claim#<token> (components/auth/ClaimVenuePage.js).
     id: 'claim-venue',
     test: (p) => p === '/claim' && !isNativeShell,
     load: () => import(/* webpackChunkName: "claimvenue" */ './components/auth/ClaimVenuePage'),
@@ -884,9 +842,7 @@ const PAGES = [
   },
 ];
 
-// The marketing page sells Flock Pro on the web, with its prices, and the
-// native shell never shows it (isMarketingRoot below), so a build made for the
-// iPhone app, REACT_APP_PURCHASES off or iap, does not carry it
+// It sells Flock Pro with its prices, so a build made for the iPhone app does not carry it
 // (lib/purchasesBuild.js).
 const LANDING_PAGE = (process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? null : {
   id: 'landing',
@@ -894,23 +850,19 @@ const LANDING_PAGE = (process.env.REACT_APP_PURCHASES === 'off' || process.env.R
   Loading: LandingLoading,
 };
 
-// "/" is the marketing site on the web and the app inside the native shell.
 const isMarketingRoot = !!LANDING_PAGE && !isNativeShell && !hasAppIntent
   && (path === '/' || path === '/landing' || path === '/index.html');
 
 const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
 
-// The page-view question would sit over the link a plan's host came to send and over the answer
-// a guest came to give, so the bar starts held back for the browser that started the plan and
-// for one that has not answered. A path with no token has no plan to answer. The page keeps it
-// in step from there, and lets it go when the link turns out to take no answers.
+// Held back over the link a plan's host came to send and the answer a guest came to give. The page
+// keeps it in step from there.
 if (page && page.id === 'guest-invite') {
   const { token } = guestLinkAt(rawPath);
   if (token && (startedPlanHere(token) || !answeredHere(token))) holdConsentBar(true);
 }
 
-// The native shell must never 404 and never render a marketing page: whatever path the
-// WebView happens to be sitting on, the app is the only correct answer inside it.
+// The native shell never shows a 404 or a marketing page, whatever path the WebView is on.
 const wantsApp = !page && (
   isNativeShell
   || hasAppIntent
@@ -918,19 +870,14 @@ const wantsApp = !page && (
   || APP_PATHS.some((re) => re.test(path))
 );
 
-// Reloading starts the tab over as whoever is signed in now.
+// Starts the tab over as whoever is signed in now.
 window.addEventListener('flock-account-switched', () => { window.location.reload(); });
 
-// The app itself is what mounts below when no page claimed the path and it is neither of
-// the two standalone auth pages, which match APP_PATHS but render on their own.
+// No page claimed the path, and it is neither of the two standalone auth pages.
 const appMounted = wantsApp && !page && path !== '/reset-password' && path !== '/verify-email';
 
-// Every other route: the website's bar, as before. A returning visitor who
-// already said yes starts once the page they came for has loaded. That used
-// to be a bare call at module scope, hundreds of lines above root.render(),
-// which put import('posthog-js') (~70 KB gzipped), the init and a cold DNS +
-// TLS handshake to PostHog AHEAD of the route chunk the person was waiting
-// for; afterLoad (a hoisted declaration at the foot of this file) defers it.
+// The website's bar. A visitor who already said yes starts PostHog once the page has loaded, not
+// ahead of its chunk.
 if (appMounted) {
   followAccountForAnalytics({
     enabled: analyticsEnabled,
@@ -947,11 +894,10 @@ followOtherTabs();
 const rootEl = document.getElementById('root');
 const root = ReactDOM.createRoot(rootEl);
 
-// The Pages build writes the marketing routes as real HTML, and what the link pages draw first
-// (scripts/build-cloudflare.js prerender, OPENINGS), and marks #root data-prerendered.
+// The Pages build writes some routes as real HTML (scripts/build-cloudflare.js).
 const prerendered = !!page && !!rootEl && rootEl.hasAttribute('data-prerendered');
 
-// The hash scroll comes after the page, so its effect finds the page's sections.
+// After the page, so its effect finds the page's sections.
 const pageThenHash = (Page) => (
   <>
     <Page />
@@ -966,27 +912,20 @@ function renderPage(content) {
       <ErrorBoundary label={page.id} fallback={pageErrorFallback}>
         <React.Suspense fallback={<Loading />}>{content}</React.Suspense>
       </ErrorBoundary>
-      {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. After the page in the
-          document, though it is drawn on top of it: first, it put two Tab
-          stops ahead of every page's "Skip to the main content" link. Nothing
-          is counted before an answer, so nothing is lost by asking second.
-          Not on /start or /claim, where it would sit over the form. */}
+      {/* After the page in the document, or it puts two Tab stops ahead of "Skip to the main
+          content". Not on /start or /claim, where it would sit over the form. */}
       {page.id !== 'start-plan' && page.id !== 'claim-venue' && <ConsentBanner onAnswer={onBarAnswer} />}
     </React.StrictMode>
   );
 }
 
 if (page && prerendered) {
-  // A chunk that will not load falls back to the lazy path, whose error
-  // boundary shows the page's own failure state.
+  // A chunk that will not load falls back to the lazy path and its error boundary.
   page.load().then((m) => renderPage(pageThenHash(m.default)), () => renderPage(pageThenHash(React.lazy(page.load))));
 } else if (page) {
   const { Loading } = page;
   renderPage(<WhenLoaded load={page.load} fallback={<Loading />}>{pageThenHash}</WhenLoaded>);
 } else if (path === '/reset-password') {
-  // PasswordResetPage is self-contained (no props, navigates by URL) and its own file
-  // spells out this branch.
   const PasswordResetPage = React.lazy(() => import('./components/auth/PasswordReset')
     .then((m) => ({ default: m.PasswordResetPage })));
   root.render(
@@ -997,8 +936,7 @@ if (page && prerendered) {
     </React.StrictMode>
   );
 } else if (path === '/verify-email') {
-  // Where the signup confirmation link lands (backend/services/emailService.js
-  // verificationLink).
+  // Where the signup confirmation link lands.
   const VerifyEmailPage = React.lazy(() => import('./components/auth/VerifyEmailPage'));
   root.render(
     <React.StrictMode>
@@ -1008,14 +946,10 @@ if (page && prerendered) {
     </React.StrictMode>
   );
 } else if (appMounted) {
-  // On <html> and here, before the first render, for the theme's reasons: it
-  // holds for the boot skeleton and for every overlay drawn outside the app's
-  // root. Only this branch adds it, so the website, the paper, the legal pages
-  // and the invite page keep ordinary selection. A throw costs nothing worse
-  // than selectable labels.
+  // On <html>, so it holds for overlays drawn outside the app's root too. Only the app turns
+  // selection off.
   try { document.documentElement.classList.add('flock-app'); } catch { /* selection stays on */ }
-  // Nothing about the theme is worth a white screen: everything below this
-  // point still renders if the attribute never gets written.
+  // Nothing about the theme is worth a white screen.
   try { applyStoredTheme(); } catch { /* index.css defaults to the light tokens */ }
 
   const loadAppRoot = () => Promise.all([
@@ -1037,7 +971,6 @@ if (page && prerendered) {
 
   root.render(
     <React.StrictMode>
-      {/* No analytics bar in the app, on the web or in the iOS shell. */}
       <ErrorBoundary label="app-root">
         <React.Suspense fallback={<AppLoading />}>
           <WhenLoaded load={loadAppRoot} fallback={<AppLoading />}>{(AppRoot) => <AppRoot />}</WhenLoaded>
@@ -1046,12 +979,9 @@ if (page && prerendered) {
     </React.StrictMode>
   );
 } else {
-  // Boundaried like every other route, so "no route matched" can never become
-  // "no route matched AND the page that says so threw".
+  // Boundaried, so the page that says "no route matched" can fail safely.
   root.render(
     <React.StrictMode>
-      {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. */}
       <ConsentBanner onAnswer={onBarAnswer} />
       <ErrorBoundary label="not-found" fallback={pageErrorFallback}>
         <NotFound />
@@ -1060,7 +990,6 @@ if (page && prerendered) {
   );
 }
 
-// Three callers now, and one of them is above this line.
 function afterLoad(fn) {
   if (typeof window === 'undefined') return;
   if (document.readyState === 'complete') { setTimeout(fn, 0); return; }
@@ -1071,8 +1000,7 @@ function afterLoad(fn) {
 if (analyticsEnabled && (appMounted || (page && page.id === 'guest-invite'))) {
   afterLoad(() => {
     import('./services/api').then((api) => {
-      // In the app, services/api.js holds this until the signed-in account's
-      // setting is known, and drops it when nobody is signed in.
+      // In the app, services/api.js holds this until the account's setting is known.
       if (page && page.id === 'guest-invite') api.trackInviteLinkOpened(path !== '/i' && path !== '/w');
       else if (appMounted) api.trackAppOpened(isNativeShell ? 'native' : 'web');
     }).catch(() => { /* see above */ });
