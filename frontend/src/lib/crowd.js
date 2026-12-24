@@ -1,4 +1,4 @@
-// The crowd ladder's words. getLabel in backend/services/crowdEngine.js is the canonical copy.
+// getLabel in backend/services/crowdEngine.js is the canonical copy.
 
 export const crowdLabelFor = (score) => {
   if (!Number.isFinite(score)) return null;
@@ -9,10 +9,7 @@ export const crowdLabelFor = (score) => {
   return 'Packed';
 };
 
-/**
- * The colour of the crowd dial's arc, read off the word above so the two always change together:
- * Quiet and Not Busy are green, Steady and Busy amber, Packed red.
- */
+/** The crowd dial's arc, read off the word above so the two always change together. */
 export const crowdArcFor = (score) => {
   const word = crowdLabelFor(score);
   if (!word) return null;
@@ -21,27 +18,19 @@ export const crowdArcFor = (score) => {
   return '#4ADE80';
 };
 
-/** A crowd percentage's chip: its ground and its ink, readable in both themes. */
 export const crowdChipFor = (score) => {
   const hue = score > 84 ? 'red' : score > 39 ? 'amber' : 'green';
   return { backgroundColor: `var(--accent-${hue}-bg)`, color: `var(--accent-${hue}-text)` };
 };
 
-/**
- * An hour as the forecast's bar labels print it: "10 PM" is "10p", "12 AM" is "12a",
- * "9:30 PM" is "9:30p".
- */
+/** "10 PM" is "10p", "9:30 PM" is "9:30p". */
 export const compactHourLabel = (hour) => {
   const m = typeof hour === 'string' ? hour.trim().match(/^(\d{1,2}(?::\d{2})?)\s*([AaPp])\.?\s*[Mm]\.?$/) : null;
   return m ? `${m[1]}${m[2].toLowerCase()}` : hour;
 };
 
-/**
- * What made a crowd number, in words, when the server says a serving switch changed the arithmetic.
- * predictionMethod stays 'ml' for every number the model path answered, so those carry
- * `numberSource` (`number_source` on the public demo; backend/services/crowdEngine.js
- * describePublishedArithmetic). Every other response has no such key, and this returns null.
- */
+/** What made a crowd number, when the server says a serving switch changed it (crowdEngine.js
+ *  describePublishedArithmetic). Every other response has no such key, and this returns null. */
 const NUMBER_SOURCE_PHRASES = {
   venue_pattern_live: "this venue's usual pattern and its readings from the last four weeks",
   venue_pattern: "this venue's usual pattern",
@@ -49,24 +38,18 @@ const NUMBER_SOURCE_PHRASES = {
   model_alone: 'the Flock crowd model alone',
   category_typical: 'what is typical for this kind of place at this hour of the week',
 };
-// The same sources once visitor reports adjusted the number. "Alone" goes:
-// the model's number is not alone any more.
+// "Alone" goes once visitor reports adjusted the number.
 const ADJUSTED_BASE_PHRASES = {
   ...NUMBER_SOURCE_PHRASES,
   model_alone: 'the Flock crowd model',
 };
 const ADJUSTED_SUFFIX = '_adjusted';
-// What the adjustment is, and no more. The blend
-// (crowdEngine.buildCalibrationAdjustment) reads verified reports filed for
-// the same hour of the week, give or take an hour, from the last 28 days
-// (routes/crowd.js feedbackWindow and its SELECT). Three "busy" reports from
-// last Friday move tonight's number, and nothing requires any reporter to be
-// in the room now, so the words say when the reports are from and never that
-// people who are there made the number.
+// The blend (crowdEngine.buildCalibrationAdjustment) reads verified reports for the same hour of
+// the week from the last 28 days. Nothing requires a reporter to be in the room now, so the words
+// never say people who are there made the number.
 const REPORTS_ADJUSTED_WORDS = 'adjusted by visitor reports from this time of week over the last four weeks';
 
-// 'live_reading_1h', 'live_reading_2h', ...: the number IS the venue's live reading from
-// that many hours ago, carried forward at full weight.
+// The number IS the venue's live reading from that many hours ago, carried forward.
 const LIVE_READING_SOURCE = /^live_reading_([1-9]|1[0-2])h$/;
 const liveReadingHours = (source) => {
   const m = typeof source === 'string' ? LIVE_READING_SOURCE.exec(source) : null;
@@ -74,7 +57,6 @@ const liveReadingHours = (source) => {
 };
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
-// { base, adjusted } for a source the server can name, or null.
 const parseSource = (source) => {
   if (typeof source !== 'string') return null;
   const adjusted = source.endsWith(ADJUSTED_SUFFIX);
@@ -101,18 +83,16 @@ const isCategoryTypicalSource = (source) => {
   return Boolean(parsed && parsed.base === 'category_typical');
 };
 
-// What each source is made of: the base it starts from (null when a carried
-// reading replaced it) and whether a live reading reached the number.
+// The base it starts from (null when a carried reading replaced it), and whether a live reading
+// reached the number.
 const SOURCE_PARTS = {
   venue_pattern_live: { base: 'pattern', live: true },
   venue_pattern: { base: 'pattern', live: false },
   model_live: { base: 'model', live: true },
   model_alone: { base: 'model', live: false },
-  // Not measured at this venue at all, like a rule-engine bar.
   category_typical: { base: 'category', live: false },
 };
-// The chart's words when every bar drawn is typical for this kind of place and
-// at least one is the category table's: true of every bar, whatever the reader.
+// True of every bar when all are typical for this kind of place.
 const CATEGORY_HOURS_WORDS = 'what is typical for this kind of place at each hour of the week';
 const BASE_PHRASES = {
   pattern: "this venue's usual pattern",
@@ -120,11 +100,9 @@ const BASE_PHRASES = {
   both: "the Flock crowd model or this venue's usual pattern",
 };
 const RULE_HOURS_WORDS = 'and in hours not measured here yet, what is typical for a venue like yours';
-// The same words for a reader who is not the venue (the public demo): "like
-// yours" would address a visitor as the owner.
+// For a reader who is not the venue: "like yours" would address a visitor as the owner.
 const RULE_HOURS_WORDS_VISITOR = 'and in hours not measured there yet, what is typical for a venue like this one';
 
-/** The words for an hourly chart, from the bars actually drawn. */
 export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
   const ruleWords = reader === 'visitor' ? RULE_HOURS_WORDS_VISITOR : RULE_HOURS_WORDS;
   if (!Array.isArray(bars)) return null;
@@ -159,7 +137,7 @@ export const hourlySourcePhrase = (bars, { reader = 'owner' } = {}) => {
   return withRule(base);
 };
 
-/** For the chart's title: null for the venue's own estimates, else what is typical for its category. */
+/** Null for the venue's own estimates. */
 export const hourlyTypicalWords = (bars, modelVersion) => {
   const phrase = hourlySourcePhrase(bars);
   if (phrase === null) return modelVersion ? null : 'typical for your category';
@@ -167,7 +145,6 @@ export const hourlyTypicalWords = (bars, modelVersion) => {
   return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
 };
 
-/** The note under the public demo's chart, without its "updated" tail. */
 const DEMO_RULE_ENGINE_NOTE = 'An estimate from typical patterns for this kind of place';
 const MODEL_BASES = ['model_holdout', 'model_unverified_axis'];
 export const demoNoteLead = (crowdBars, card) => {
@@ -176,25 +153,21 @@ export const demoNoteLead = (crowdBars, card) => {
   const madeFrom = bars.length
     ? hourlySourcePhrase(bars, { reader: 'visitor' })
     : numberSourcePhrase(card?.number_source);
-  // What made each number the note describes: the bars, else the headline, whose
-  // provenance the demo sends as confidence_basis.
+  // The bars, else the headline, whose provenance the demo sends as confidence_basis.
   const parts = bars.length
     ? bars.map((b) => ({ model: b.predictionMethod === 'ml' }))
     : [{
-      // A number that is what is typical for this kind of place (the no-curve
-      // fallback) carries a source too, and it is no model's and no reading's.
+      // The no-curve fallback carries a source too, and it is no model's.
       model: Boolean(card) && !isCategoryTypicalSource(card.number_source)
         && (parseSource(card.number_source) !== null || MODEL_BASES.includes(card.confidence_basis)),
     }];
   if (madeFrom) return { text: `From ${madeFrom}` };
   if (parts.every((p) => !p.model)) return { text: DEMO_RULE_ENGINE_NOTE };
-  // Both switches off: the model's own hours, with the rule engine's named
-  // beside them the way the captions above name them.
+  // The model's own hours, with the rule engine's named beside them.
   const ruleHours = parts.some((p) => !p.model);
   return { text: ruleHours ? `From the model inside Flock, ${RULE_HOURS_WORDS_VISITOR}` : 'From the model inside Flock' };
 };
 
-/** What made the number a strip row draws, for its "typical for its category" label. */
 export const stripRowMethod = (row) => {
   if (!row) return null;
   if (typeof row.peakLiveReadings === 'boolean') return row.peakMethod || null;
