@@ -715,53 +715,6 @@ router.post('/',
   }
 );
 
-// GET /api/flocks/activity - Recent activity from user's flocks
-router.get('/activity', async (req, res) => {
-  try {
-    const result = await pool.query(
-      `(
-        SELECT 'created' AS action, f.creator_id AS user_id, u.name AS user_name,
-               f.name AS flock_name, f.id AS flock_id, f.created_at AS happened_at
-        FROM flocks f
-        JOIN users u ON u.id = f.creator_id
-        JOIN flock_members fm ON fm.flock_id = f.id AND fm.user_id = $1 AND fm.status = 'accepted'
-        WHERE f.created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'
-          AND NOT EXISTS (
-            SELECT 1 FROM user_blocks b
-            WHERE (b.blocker_id = $1 AND b.blocked_id = f.creator_id)
-               OR (b.blocker_id = f.creator_id AND b.blocked_id = $1)
-          )
-      )
-      UNION ALL
-      (
-        SELECT
-          CASE WHEN fm2.status = 'accepted' THEN 'joined' ELSE 'declined' END AS action,
-          fm2.user_id, u2.name AS user_name,
-          f2.name AS flock_name, f2.id AS flock_id, fm2.joined_at AS happened_at
-        FROM flock_members fm2
-        JOIN users u2 ON u2.id = fm2.user_id
-        JOIN flocks f2 ON f2.id = fm2.flock_id
-        JOIN flock_members my ON my.flock_id = f2.id AND my.user_id = $1 AND my.status = 'accepted'
-        WHERE fm2.user_id != $1
-          AND fm2.joined_at > NOW() - INTERVAL '7 days'
-          AND fm2.status IN ('accepted', 'declined')
-          AND NOT EXISTS (
-            SELECT 1 FROM user_blocks b
-            WHERE (b.blocker_id = $1 AND b.blocked_id = fm2.user_id)
-               OR (b.blocker_id = fm2.user_id AND b.blocked_id = $1)
-          )
-      )
-      ORDER BY happened_at DESC
-      LIMIT 20`,
-      [req.user.id]
-    );
-    res.json({ activity: result.rows });
-  } catch (err) {
-    console.error('Get activity error:', err);
-    res.status(500).json({ error: 'Failed to get activity' });
-  }
-});
-
 // GET /api/flocks/history: the finished flocks (completed or cancelled) the caller was an accepted
 // member of, newest event first, at most 50. Each is { id, name, status, event_time, venue_name,
 // venue_address, venue_place_id, members: [{ id, name, profile_image_url }] }; venue_place_id is
@@ -791,8 +744,7 @@ router.get('/history', async (req, res) => {
       [req.user.id]
     );
 
-    // Same block rule as GET /:id/members: the names and faces of blocked
-    // users are withheld from the caller's copy of the roster.
+    // Same block rule as GET /:id: blocked people's names and faces are withheld.
     const invisible = new Set(await getInvisibleUserIds(req.user.id));
     const flocks = result.rows.map((f) => ({
       ...f,
@@ -2549,54 +2501,6 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
   } catch (err) {
     console.error('Leave flock error:', err);
     if (!res.headersSent) res.status(500).json({ error: 'Failed to leave flock' });
-  }
-});
-
-// GET /api/flocks/:id/members - Get members of a flock
-router.get('/:id/members', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
-  try {
-    if (rejectInvalid(req, res)) return;
-    const flockId = req.params.id;
-
-    // Email dropped from the payload entirely — flockmates don't need each other's
-    // addresses.
-    const membership = await pool.query(
-      "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-      [flockId, req.user.id]
-    );
-    if (membership.rows.length === 0) {
-      return res.status(404).json({ error: 'Flock not found' });
-    }
-
-    const result = await pool.query(
-      `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url, fm.status, fm.joined_at
-       FROM flock_members fm
-       JOIN users u ON u.id = fm.user_id
-       WHERE fm.flock_id = $1
-       ORDER BY fm.joined_at ASC`,
-      [flockId]
-    );
-
-    // Same roster, same omission: guests were missing here too. Separate array,
-    // so a caller that only wants accounts is unaffected.
-    const guestsResult = await pool.query(GUEST_RSVP_SELECT, [flockId]);
-    const guests = guestsResult.rows.map(toGuestEntry);
-
-    // Blocks, same rule as GET /:id: the names and avatars of blocked users are
-    // withheld, the head count is not. going_count is still computed from the
-    // full roster so this route, GET /:id and the flock list all answer with the
-    // same number of people.
-    const invisible = new Set(await getInvisibleUserIds(req.user.id));
-
-    res.json({
-      members: result.rows.filter((m) => !invisible.has(m.id)),
-      guests,
-      going_count: result.rows.filter(m => m.status === 'accepted').length
-        + guests.filter(g => g.status === 'accepted').length,
-    });
-  } catch (err) {
-    console.error('Get members error:', err);
-    res.status(500).json({ error: 'Failed to get members' });
   }
 });
 

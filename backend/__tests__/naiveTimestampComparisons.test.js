@@ -39,7 +39,6 @@ test('the six windows found on 2026-09-04 read as naive UTC', () => {
 });
 
 test('the created_at windows on naive tables read as naive UTC too, and the timestamptz ones are left alone', () => {
-  assert.match(read('routes/flocks.js'), /WHERE f\.created_at > \(NOW\(\) AT TIME ZONE 'UTC'\) - INTERVAL '7 days'/);
   const safety = read('routes/safety.js');
   assert.strictEqual((safety.match(/created_at > \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\$2::int \|\| ' milliseconds'\)::interval/g) || []).length, 3);
   assert.strictEqual((safety.match(/created_at > NOW\(\) - \(\$2::int \|\| ' milliseconds'\)::interval/g) || []).length, 0);

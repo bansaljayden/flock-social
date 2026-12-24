@@ -296,14 +296,6 @@ test('an accepted member still gets the full flock (the gate did not overshoot)'
   assert.strictEqual(body.members.length, 2);
 });
 
-test('the roster is closed to outsiders and to invitees who have not accepted', async () => {
-  for (const who of ['mallory', 'bob']) {
-    const res = await call('GET', '/api/flocks/10/members', who);
-    assert.strictEqual(res.status, 404, `${who} reached the roster`);
-  }
-  assertQueriesUnderstood();
-});
-
 // ── Flocks: the shipped IDOR ────────────────────────────────────────────────
 
 test('an uninvited user cannot join a flock by id, and learns nothing by trying', async () => {
@@ -355,11 +347,8 @@ test('an outsider cannot invite anyone into a flock', async () => {
 });
 
 test('a non-numeric flock id is a 400, not a database error', async () => {
-  for (const path of ['/api/flocks/abc/join', '/api/flocks/abc/members', '/api/flocks/abc/leave', '/api/flocks/abc/invite-link']) {
-    const res = await call('POST', path, 'mallory');
-    // GET-only route reached with POST would 404 at the router, so check both.
-    const method = path.endsWith('/members') ? 'GET' : 'POST';
-    const r = method === 'GET' ? await call('GET', path, 'mallory') : res;
+  for (const path of ['/api/flocks/abc/join', '/api/flocks/abc/leave', '/api/flocks/abc/invite-link']) {
+    const r = await call('POST', path, 'mallory');
     assert.strictEqual(r.status, 400, `${path} did not reject a non-numeric id`);
   }
   assertQueriesUnderstood();

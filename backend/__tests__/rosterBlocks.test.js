@@ -158,21 +158,6 @@ test('the roster query carries no block predicate — that is the decision, not 
   assert.ok(log.some((q) => INVISIBLE_IDS.test(q.sql)), 'the roster is filtered against the block set on every read');
 });
 
-test('the members list answers with the same roster and the same head count', async () => {
-  on(/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, () => ({ rows: [{ id: 1 }] }));
-  // Matches the SHAPE, not the spelling.
-  on(/SELECT u\.id, u\.name,[\s\S]*?profile_image_url[\s\S]*?fm\.status/, () => ({ rows: ROSTER }));
-  on(/FROM guest_rsvps/, () => ({ rows: GUESTS }));
-  on(INVISIBLE_IDS, () => ({ rows: [{ id: 3 }] }));
-
-  const res = await call('GET', '/api/flocks/9/members');
-
-  assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(res.body.members.map((m) => m.id), [1, 2, 4]);
-  assert.ok(!res.text.includes('Mallory'));
-  assert.strictEqual(res.body.going_count, 4, 'the same 4 the detail route reports');
-});
-
 test('the flock list counts heads the same way, so the two screens cannot disagree', async () => {
   on(/FROM flocks f/, () => ({ rows: [{
     id: 9, name: 'Dinner', member_status: 'accepted', creator_name: 'Ava',
