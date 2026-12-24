@@ -343,10 +343,10 @@ test('the full-text button carries every state it can be in', () => {
 });
 
 test('a malformed queue response is an error, never an empty queue', () => {
-  const fn = regionBetween(consoleSrc, 'const load = useCallback(', 'useEffect(() => { load(); }', 'load');
+  const fn = regionBetween(consoleSrc, 'const readQueue = useCallback(', 'const loadLog = useCallback(', 'readQueue');
   assert.ok(/Array\.isArray\(r\.reports\)/.test(fn),
     'the reports list is trusted to be a list again; a malformed 200 renders as "Queue is clear."');
-  const logFn = regionBetween(consoleSrc, 'const loadLog = useCallback(', 'const load = useCallback(', 'loadLog');
+  const logFn = regionBetween(consoleSrc, 'const loadLog = useCallback(', 'const loadVenues = useCallback(', 'loadLog');
   assert.ok(/Array\.isArray\(a\.actions\)/.test(logFn),
     'the audit log is trusted to be a list again; a malformed 200 renders as "No actions yet."');
   assert.ok(!/setReports\(r\.reports \|\| \[\]\)/.test(fn), 'the `|| []` swallow is back on the reports list');

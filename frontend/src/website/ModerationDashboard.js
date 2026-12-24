@@ -207,16 +207,17 @@ export default function ModerationDashboard() {
   const [webPlanErrors, setWebPlanErrors] = useState({});
   const [webPlanNote, setWebPlanNote] = useState('');
 
-  // Shared by load and loadMore, so both reads free the same way.
-  const pruneEvidence = useCallback((reports) => {
-    const live = new Set(reports.map((row) => String(row.id)));
-    const prune = (prev) => {
-      const keys = Object.keys(prev).filter((k) => !live.has(k));
-      if (keys.length === 0) return prev;
-      const next = { ...prev };
-      for (const k of keys) delete next[k];
-      return next;
-    };
+  // One read of the queue, for the first load, every refresh and Load more. Throws on a failure.
+  const readQueue = useCallback(async (limit) => {
+    const r = await adminFetch(`/api/admin/reports?limit=${limit}`);
+    // `|| []` here would turn a malformed 200 into "Queue is clear."
+    if (!Array.isArray(r.reports) || !Array.isArray(r.counts)) {
+      throw new Error('The queue came back in a shape this console does not understand. Reload the page.');
+    }
+    // A server from before pagination sends no hasMore.
+    const hasMore = typeof r.hasMore === 'boolean' ? r.hasMore : r.reports.length >= limit;
+    setQueue({ reports: r.reports, counts: r.counts, hasMore, error: '' });
+    const prune = keepListed(r.reports);
     setImages(prune);
     setTexts(prune);
     setReasons(prune);
@@ -243,16 +244,8 @@ export default function ModerationDashboard() {
       setVenues({ list: v.venues, error: '' });
       // Typed-but-unsent reasons and stale refusals belong to claims that are still on
       // the screen.
-      const live = new Set(v.venues.map((row) => String(row.id)));
-      const prune = (prev) => {
-        const keys = Object.keys(prev).filter((k) => !live.has(k));
-        if (keys.length === 0) return prev;
-        const next = { ...prev };
-        for (const k of keys) delete next[k];
-        return next;
-      };
-      setVenueReasons(prune);
-      setVenueErrors(prune);
+      setVenueReasons(keepListed(v.venues));
+      setVenueErrors(keepListed(v.venues));
     } catch (e) {
       setVenues((p) => ({ ...p, error: e.message || 'The venue verification queue could not be loaded.' }));
     }
@@ -275,22 +268,8 @@ export default function ModerationDashboard() {
   const load = useCallback(async ({ background = false } = {}) => {
     if (background) setRefreshing(true); else setLoading(true);
     try {
-      // `|| []` on its own turned a malformed 200 into "Queue is clear." A
-      // proxy, a gzip failure or a redirect to an HTML error page all arrive as
-      // a 200 whose body adminFetch reduces to {}, and the most reassuring
-      // sentence on a moderation console is the one it must never say by
-      // accident. Same rule the strip view in routes/venueDashboard.js was
-      // fixed for: an upstream failure is not an empty result set.
       try {
-        const limit = windowRef.current;
-        const r = await adminFetch(`/api/admin/reports?limit=${limit}`);
-        if (!Array.isArray(r.reports) || !Array.isArray(r.counts)) {
-          throw new Error('The queue came back in a shape this console does not understand. Reload the page.');
-        }
-        // A server from before pagination sends no hasMore.
-        const hasMore = typeof r.hasMore === 'boolean' ? r.hasMore : r.reports.length >= limit;
-        setQueue({ reports: r.reports, counts: r.counts, hasMore, error: '' });
-        pruneEvidence(r.reports);
+        await readQueue(windowRef.current);
         // The rows and counts are deliberately NOT cleared on a failure: a moderator half
         // way through a queue should not lose it to one dropped request.
       } catch (e) { setQueue((p) => ({ ...p, error: e.message || 'The queue could not be loaded.' })); }
@@ -302,7 +281,7 @@ export default function ModerationDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadLog, loadVenues, loadWebPlans, pruneEvidence]);
+  }, [loadLog, loadVenues, loadWebPlans, readQueue]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -330,16 +309,10 @@ export default function ModerationDashboard() {
     setMore({ busy: true, error: '' });
     try {
       const limit = Math.min(windowRef.current + LIST_LIMIT, WINDOW_MAX);
-      const r = await adminFetch(`/api/admin/reports?limit=${limit}`);
-      if (!Array.isArray(r.reports) || !Array.isArray(r.counts)) {
-        throw new Error('The queue came back in a shape this console does not understand. Reload the page.');
-      }
+      await readQueue(limit);
       // The window only grows once the read it asked for has succeeded, so a
       // failed Load more leaves the next refresh asking for what is on screen.
       windowRef.current = limit;
-      const hasMore = typeof r.hasMore === 'boolean' ? r.hasMore : r.reports.length >= limit;
-      setQueue({ reports: r.reports, counts: r.counts, hasMore, error: '' });
-      pruneEvidence(r.reports);
       setMore({ busy: false, error: '' });
     } catch (e) {
       // This failure is about the NEXT rows, not the ones on screen, so it
