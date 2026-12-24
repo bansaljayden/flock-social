@@ -9,23 +9,11 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { Pool } = require('pg');
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const { realDb } = require('./helpers/toRealDb');
 
 // This suite boots its own embedded Postgres, so its port must be distinct from
 // e2e-local.js's 59595 and from every sibling suite that does the same.
-const PG_PORT = pickEmbeddedPgPort('mlExportContracts');
-const DB_NAME = 'flock_export_test';
-const CONN = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-
-// scripts/ml/* call dotenv.config() on backend/.env, which points at the LIVE Railway
-// database.
-process.env.DATABASE_URL = CONN;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('mlExportContracts');
 
 const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const EXPORT_JS_PATH = path.join(TRAIN_DIR, 'export_training_data.js');
@@ -184,15 +172,12 @@ test('a partial export can never be left where prepare_features.py will read it'
     'passes and the retrain runs on a silently shortened corpus');
 });
 
-
 const PHILLY_PLACE = 'ChIJexportPhilly1';   // train city
 const MIAMI_PLACE = 'ChIJexportMiami1';     // holdout city
 const NOBASE_PLACE = 'ChIJexportNoBase1';   // realtime rows, no weekly coverage
 
-let pg;
 let pool;        // writable — fixtures and buildBaselines
 let roPool;      // what the export actually runs on
-let dataDir;
 let outDir;
 const venueIds = {};
 
@@ -237,15 +222,8 @@ const dbAvailable = { ok: false, reason: '' };
 
 test.before(async () => {
   outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-export-out-'));
-  dataDir = path.join(os.tmpdir(), 'flock-export-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'mlExportContracts', port: PG_PORT, databaseDir: dataDir,
-  });
-  // Not pg.start(): the wrapper turns embedded-postgres's bare reject() into an
-  // error that names the suite, the port, and whether an orphan is holding it.
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-  pool = new Pool({ connectionString: CONN });
+  await db.open();
+  pool = new Pool({ connectionString: db.url });
 
   const { migrate } = require('../db/migrate');
   await migrate(pool);
@@ -337,7 +315,7 @@ test.before(async () => {
   assert.equal(refresh.ok, true, 'the fixture corpus must be baseline-buildable');
 
   roPool = new Pool({
-    connectionString: CONN,
+    connectionString: db.url,
     options: '-c default_transaction_read_only=on',
   });
   dbAvailable.ok = true;
@@ -345,9 +323,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (roPool) await roPool.end();
-  if (pool) await pool.end();
-  if (pg) await pg.stop();
-  removeTempDir(dataDir, 'mlExportContracts');
+  await db.stop(pool);
   // The export's output directory is scratch too: never let its cleanup be
   // the thing that fails a test run.
   try {
