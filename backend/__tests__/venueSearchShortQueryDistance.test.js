@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'venue-search-short-query-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -30,7 +30,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const venueSearchRouter = require('../routes/venueSearch');
 
@@ -38,15 +37,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { get } = serve(app);
 
 test.beforeEach(() => {
   __resetPlacesBudget();
@@ -54,14 +45,6 @@ test.beforeEach(() => {
   googleCalls = [];
   googleAnswer = null;
 });
-
-async function get(pathname) {
-  const res = await realFetch(`${base}${pathname}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, text };
-}
 
 const HERE = '40.6259,-75.3705';
 const search = (q, loc = HERE) => get(`/api/venues/search?query=${encodeURIComponent(q)}${loc ? `&location=${loc}` : ''}`);

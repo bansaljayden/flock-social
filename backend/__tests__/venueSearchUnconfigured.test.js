@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
+const { serve } = require('./helpers/toServe');
 delete process.env.GOOGLE_PLACES_API_KEY;
 process.env.JWT_SECRET = 'venue-search-unconfigured-test-secret';
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
 
 // Nothing here reaches Postgres: every case returns before the photo store or
@@ -25,7 +25,6 @@ global.fetch = (url, opts) => {
   }
   return realFetch(url, opts);
 };
-test.after(() => { global.fetch = realFetch; });
 
 const venueSearchRouter = require('../routes/venueSearch');
 
@@ -33,23 +32,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
-
-async function get(pathname) {
-  const res = await realFetch(`${base}${pathname}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, text };
-}
+const { get } = serve(app);
 
 // The words that must never appear in a body, in one list, because the point is
 // the class and not any one string.
