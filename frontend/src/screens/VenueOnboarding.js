@@ -150,7 +150,7 @@ export default function VenueOnboarding({
           <img src="/flock-logo.png" alt="Flock" style={{ width: '120px', height: '120px', borderRadius: '50%', objectFit: 'cover', marginBottom: '24px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)' }} />
           <h1 style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: '#f0ead8', margin: '0 0 8px' }}>Welcome to Flock for Venues</h1>
           {/* This says what the next twelve steps actually are. */}
-          <p style={{ fontSize: 'var(--t-body)', color: 'rgba(148,163,184,0.85)', lineHeight: 1.5, maxWidth: '300px' }}>A few questions about your venue. The first five set up your listing. The rest are details about the room that only you know, and you can skip any of them.</p>
+          <p style={{ fontSize: 'var(--t-body)', color: 'rgba(148,163,184,0.85)', lineHeight: 1.5, maxWidth: '300px' }}>A few questions about your venue. The first few set up your listing. The rest are details about the room that only you know, and you can skip any of them.</p>
         </div>
       ),
       // Step 1: pick the venue out of Google Places.
@@ -163,7 +163,7 @@ export default function VenueOnboarding({
               <div style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: '#f0ead8' }}>{venueOnboardingData.businessName}</div>
               <div style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', marginTop: '2px' }}>{venueOnboardingData.location}</div>
               <button className="hit44" type="button" onClick={() => {
-                setVenueOnboardingData(d => ({ ...d, googlePlaceId: '' }));
+                setVenueOnboardingData(d => ({ ...d, googlePlaceId: '', location: '' }));
                 setVenueSearchQuery('');
                 setVenueSearchResults([]);
                 setVenueSearchState('idle');
@@ -459,11 +459,15 @@ export default function VenueOnboarding({
       return true;
     };
 
-    const handleNext = async () => {
+    // The pick brought the address with it, so that step is only for a listing without one.
+    const ADDRESS_STEP = 3;
+    const stepFrom = (s, by) => (s + by === ADDRESS_STEP && venueOnboardingData.location.trim() ? s + 2 * by : s + by);
+
+    const handleNext = async (finish = false) => {
       // A stale rejection must not follow the owner around the flow.
       if (venueOnboardingError) setVenueOnboardingError('');
-      if (venueOnboardingStep < steps.length - 1) {
-        setVenueOnboardingStep(s => s + 1);
+      if (!finish && venueOnboardingStep < steps.length - 1) {
+        setVenueOnboardingStep(s => stepFrom(s, 1));
       } else {
         // Complete onboarding — save to backend.
         if (launchingRef.current) return;
@@ -482,7 +486,7 @@ export default function VenueOnboarding({
           // Refused, so the button is the owner's again.
           launchingRef.current = false;
           setLaunching(false);
-          return; // stay on the last step with every answer still filled in
+          return; // stay on this step with every answer still filled in
         }
         setVenueOnboardingError('');
         // The claim is already saved on the server by this line.
@@ -515,7 +519,7 @@ export default function VenueOnboarding({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             {venueOnboardingStep > 0 ? (
-              <button className="hit44" onClick={() => setVenueOnboardingStep(s => s - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Back</button>
+              <button className="hit44" onClick={() => setVenueOnboardingStep(s => stepFrom(s, -1))} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Back</button>
             ) : (
               <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
             )}
@@ -523,9 +527,9 @@ export default function VenueOnboarding({
             {skippableSteps.has(venueOnboardingStep) && venueOnboardingStep < steps.length - 1 && (
               <div style={{ display: 'flex', gap: '20px' }}>
                 {venueOnboardingStep < steps.length - 2 && (
-                  <button className="hit44" onClick={() => setVenueOnboardingStep(steps.length - 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip the rest</button>
+                  <button className="hit44" onClick={() => handleNext(true)} disabled={launching} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip the rest</button>
                 )}
-                <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
+                <button className="hit44" onClick={() => setVenueOnboardingStep(s => s + 1)} disabled={launching} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.85)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Skip</button>
               </div>
             )}
           </div>
@@ -540,7 +544,7 @@ export default function VenueOnboarding({
           {venueOnboardingError && (
             <p role="alert" style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: '#fca5a5', margin: '0 0 10px', lineHeight: 1.5 }}>{venueOnboardingError}</p>
           )}
-          <button className="hit44" onClick={handleNext} disabled={!canAdvance() || launching} aria-busy={launching || undefined} style={{
+          <button className="hit44" onClick={() => handleNext()} disabled={!canAdvance() || launching} aria-busy={launching || undefined} style={{
             width: '100%', padding: '14px', borderRadius: 'var(--r-md)', border: 'none',
             background: canAdvance() ? '#f0ead8' : 'rgba(148,163,184,0.1)',
             color: canAdvance() ? '#1a2744' : 'rgba(148,163,184,0.3)',
@@ -549,7 +553,7 @@ export default function VenueOnboarding({
             opacity: launching ? 0.7 : 1,
             transition: 'all 0.2s', letterSpacing: '0.3px',
           }}>
-            {venueOnboardingStep === steps.length - 1 ? (launching ? 'Launching…' : 'Launch Dashboard') : venueOnboardingStep === 0 ? "Let's Go" : 'Continue'}
+            {launching ? 'Launching…' : venueOnboardingStep === steps.length - 1 ? 'Launch Dashboard' : venueOnboardingStep === 0 ? "Let's Go" : 'Continue'}
           </button>
         </div>
       </div>
