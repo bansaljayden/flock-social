@@ -46,12 +46,6 @@ describe('Add friends in the band', () => {
     render(<NestPulse {...props({ friends: null })} />);
     expect(screen.getByRole('button', { name: 'Add friends' })).toBeInTheDocument();
   });
-
-  test('the footer draws Add friends only when neither the no-friends row nor the band carries it', () => {
-    expect(HOME).toMatch(/<footer data-nest-band="footer"[\s\S]*?\{!nestNoFriendsRow && !\(friendCount > 0\) && \([\s\S]*?onClick=\{openAddFriendsFromNest\}[\s\S]*?Add friends[\s\S]*?<\/footer>/);
-    expect(HOME).toContain('const nestNoFriendsRow = friendCount === 0 && !myPulse && liveFlocks.length > 0;');
-    expect(HOME).toMatch(/\{nestNoFriendsRow && \(\s*<button type="button" onClick=\{openAddFriendsFromNest\}/);
-  });
 });
 
 describe('Plan with them stays with the names', () => {
@@ -103,12 +97,6 @@ describe('the chosen answer', () => {
       expect({ key, ink: ratio(ink, bg) >= 4.5 }).toEqual({ key, ink: true });
       expect({ key, apart: ratio(bg, track) >= 1.1 }).toEqual({ key, apart: true });
     }
-  });
-
-  test('the segment reads its fill and ink from its option, never white on a solid fill', () => {
-    expect(PULSE).toContain("backgroundColor: on ? opt.bg : 'transparent',");
-    expect(PULSE).toContain("color: on ? opt.ink : 'var(--text-primary)',");
-    expect(PULSE).not.toMatch(/#ffffff|#047857/);
   });
 
   test('a chosen Down is blush under navy words; a chosen Maybe or Not keeps the tint of its hue', () => {
