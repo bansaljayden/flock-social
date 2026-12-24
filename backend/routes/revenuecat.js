@@ -407,9 +407,6 @@ function syncFresh(userId) {
   if (before) queue.waiting = read;
   return read;
 }
-// Exported so the other callers of syncPremiumFromRevenueCat can share this
-// queue rather than keep their own: a webhook delivery and an in-app sync for
-// the same account would then share one read.
 module.exports.syncFresh = syncFresh;
 
 // One view of "configured", shared rather than duplicated.
