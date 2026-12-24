@@ -154,6 +154,26 @@ test('an unchecked claim gets the same answer as no venue at all', async () => {
   assert.strictEqual(nothing.cache, 'no-store');
 });
 
+test('a place on the public nights pages goes by its name there until its account is checked', async () => {
+  const { listedPlaces, listedNightsAt } = require('../services/listedNights');
+  const { venueEventIsOver21 } = require('../utils/over21');
+  const shownAt = (id) => listedNightsAt(id).filter((e) => !venueEventIsOver21(e));
+  const listed = listedPlaces().find(({ id }) => shownAt(id).length > 0);
+  world.profiles[0] = { ...world.profiles[0], google_place_id: listed.id, business_name: 'What the claimant typed', verified: false };
+  const before = await get(`/api/venues/public-name/${listed.id}`);
+  assert.strictEqual(before.status, 200);
+  assert.strictEqual(before.cache, 'no-store');
+  assert.deepStrictEqual(before.body, {
+    name: listed.name, events: shownAt(listed.id).slice(0, 5).map(({ id, ...shown }) => shown),
+  });
+  assert.deepStrictEqual(eventReads, []);
+
+  // Checked, it is the owner's own name and events.
+  world.profiles[0].verified = true;
+  assert.deepStrictEqual((await get(`/api/venues/public-name/${listed.id}`)).body, { name: 'What the claimant typed' });
+  assert.strictEqual(eventReads.length, 1);
+});
+
 test('a banned owner\'s venue is not named', async () => {
   world.profiles[0].user_id = 8;
   assert.strictEqual((await get(`/api/venues/public-name/${PLACE}`)).status, 404);

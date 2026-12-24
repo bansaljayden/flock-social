@@ -209,7 +209,7 @@ async function decideVenueClaim({ verified, profileId, moderatorId, reason, revi
            -- The place the admin checked (reviewedPlaceId above), read against the row being
            -- written, so a switch that commits while this waits still stops the grant.
            AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)${selfGrant ? SELF_GRANT_SQL : ''}
-         RETURNING id, business_name, verified
+         RETURNING id, business_name, verified, location
        ),
        audit AS (
          INSERT INTO moderation_actions (moderator_id, target_user_id, action, content_type, content_id, reason)
@@ -239,7 +239,7 @@ async function decideVenueClaim({ verified, profileId, moderatorId, reason, revi
             AND (vs.google_place_id IS NULL OR vs.google_place_id = $5::varchar)
          RETURNING vss.stripe_subscription_id
        )
-       SELECT u.id, u.business_name, u.verified,
+       SELECT u.id, u.business_name, u.verified, u.location,
               t.google_place_id,
               -- The owner, so the decision can be told to the person it is about. In this
               -- statement, because the route is one query on purpose (venueTierGate tests).
@@ -414,11 +414,12 @@ async function tellOperatorVerifiedItself(claim, domain) {
     : "the owner opened the link we mailed to the address on the venue's own website";
   console.log(
     `[venue-verification] profile #${claim.id} (${name}) was verified automatically. `
-    + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, ${domain ? `listing website ${domain}` : 'by its own link'}.`
+    + `Place ${claim.google_place_id}, owner ${emailService.maskAddress(claim.owner_email)}, ${domain ? `listing website ${domain}` : 'by its own link'}. `
+    + `Undo: PUT /api/admin/venues/${claim.id}/verify with the body {"verified": false}.`
   );
 
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
-  const next = `Nothing is needed from you. The decision is in the audit log on ${board}. If this account does not run the listing, un-verify it: PUT /api/admin/venues/${claim.id}/verify with the body {"verified": false}, as the admin account. That undoes it, and from then on only a person can verify this claim.`;
+  const next = `Flock sends this by itself. Nothing is needed from you. The decision is in the audit log on ${board}.`;
 
   const result = await sendClaimNotice(claim, name, {
     subject: `Venue verified automatically: ${name}`,
@@ -434,6 +435,19 @@ async function tellOperatorVerifiedItself(claim, domain) {
       + 'the only record that this claim verified itself.'
     );
   }
+}
+
+// Closes the request's email for the operator.
+async function tellOperatorApproved(claim) {
+  const name = ownerWords(claim.business_name, 200) || 'A venue';
+  const board = `${emailService.baseWebUrl()}/admin/moderation`;
+  await sendClaimNotice(claim, name, {
+    subject: `Venue approved: ${name}`,
+    lead: `${name} was checked by a person and is verified on Flock.`,
+    board,
+    link: 'Open the audit log',
+    next: `Flock sends this by itself. Nothing is needed from you. The decision is in the audit log on ${board}.`,
+  });
 }
 
 // Tells both people a claim that verified itself concerns: the owner, in the email a person's
@@ -486,7 +500,7 @@ async function notifyVerificationRequested(profile, lead = 'asked to be verified
 
   // The page with the Verify button, so the decision is one tap from a phone.
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
-  const next = `Check that this account runs the listing, then verify it on ${board}, signed in to the app as the admin account. By hand it is PUT /api/admin/venues/${profile.id}/verify with the body {"verified": true, "googlePlaceId": ${JSON.stringify(profile.google_place_id ?? null)}}. If the claim has moved to another listing since this email, that decision is refused. The queue is GET /api/admin/venues/unverified, requested claims first.`;
+  const next = `Flock sends this by itself when it cannot check a venue on its own. The venue waits until a person has checked that this account runs the listing, on ${board}.`;
 
   const result = await sendClaimNotice(profile, name, {
     subject: `Venue verification requested: ${name}`,
@@ -579,7 +593,7 @@ async function grantApprovedClaims() {
       if (!row || row.id == null) continue;
       verified += 1;
       console.log(`[venue-verification] profile #${profileId} was verified: the operator approved it.`);
-      await notifyVerificationDecided(row);
+      await Promise.all([notifyVerificationDecided(row), tellOperatorApproved(row)]);
     } catch (err) {
       console.error(`[venue-verification] profile #${profileId}: the approved claim was not verified (${err?.message}).`);
     }

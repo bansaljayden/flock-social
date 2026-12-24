@@ -5,7 +5,7 @@ const path = require('path');
 test('the reset page exits to the app, not the marketing site', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'PasswordReset.js'), 'utf8');
   expect(src).toMatch(/const goHome = \(arg\) => \{/);
-  expect((src.match(/window\.location\.assign\('\/app'\)/g) || []).length).toBe(2);
+  expect(src.match(/window\.location\.assign\([^)]*\)/g)).toEqual(["window.location.assign(venue ? '/app?venue=true' : '/app')", "window.location.assign('/app')"]);
   expect(src).not.toMatch(/window\.location\.assign\('\/'\)/);
   // A successful reset also has to survive the navigation.
   expect(src).toMatch(/if \(arg && arg\.updated\) \{/);

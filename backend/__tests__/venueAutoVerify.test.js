@@ -388,8 +388,7 @@ test('the owner gets the email the moderation console sends, and the operator is
     assert.ok(body.includes(BOARD), 'the moderation board');
   }
   assert.ok(toOperator.text.includes('Profile id: 7'));
-  assert.ok(toOperator.text.includes('PUT /api/admin/venues/7/verify with the body {"verified": false}'),
-    'the request that undoes it');
+  assert.ok(!/PUT |GET |\{/.test(toOperator.text), 'no command in the email');
   assert.ok(toOperator.html.includes(`<a href="${BOARD}">`), 'the board is a link');
   assert.ok(!/[—–!]/.test(toOperator.subject + toOperator.text), 'no dash or exclamation mark in the copy');
 
@@ -756,12 +755,11 @@ test('the sweep hands each waiting claim to the same check, and tells the owner 
   const toOperator = sent.find((m) => m.subject === 'Venue verified automatically: Venue 11');
   assert.match(toOperator.text, /^Venue 11 was verified automatically on Flock, because the owner's confirmed address is on the listing's own website \(venue11\.com\)\./);
   assert.ok(toOperator.text.includes(`Google place id: ${placeOf(11)}`) && toOperator.text.includes('Owner account: owner@venue11.com'));
-  assert.ok(toOperator.text.includes('PUT /api/admin/venues/11/verify with the body {"verified": false}'));
 
   assert.deepStrictEqual(run.error, []);
   assert.deepStrictEqual(run.log, [
-    `[venue-verification] profile #11 (Venue 11) was verified automatically. Place ${placeOf(11)}, owner o*****@venue11.com, listing website venue11.com.`,
-    `[venue-verification] profile #12 (Venue 12) was verified automatically. Place ${placeOf(12)}, owner o*****@venue12.com, listing website venue12.com.`,
+    `[venue-verification] profile #11 (Venue 11) was verified automatically. Place ${placeOf(11)}, owner o*****@venue11.com, listing website venue11.com. Undo: PUT /api/admin/venues/11/verify with the body {"verified": false}.`,
+    `[venue-verification] profile #12 (Venue 12) was verified automatically. Place ${placeOf(12)}, owner o*****@venue12.com, listing website venue12.com. Undo: PUT /api/admin/venues/12/verify with the body {"verified": false}.`,
   ], 'one line for each claim it verified');
   // The owner's whole address goes to the operator's inbox and never to the log.
   for (const id of [11, 12]) {

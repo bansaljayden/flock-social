@@ -6,11 +6,12 @@ import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
 import AuthShell, {
-  ageFromDob, AUTH, AuthError, AuthLabelRow, AuthRule, formatDob, GoogleG, MIN_AGE, PasswordEye,
-  returnGoesOn,
+  ageFromDob, AUTH, AuthError, AuthFieldError, AuthLabelRow, AuthNotice, AuthRule, formatDob, GoogleG, MIN_AGE,
+  PasswordEye, returnGoesOn, useFormError,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
 import useConfirmWait from './useConfirmWait';
+import useAfterReset from './useAfterReset';
 import { ForgotPasswordScreen } from './PasswordReset';
 import Icons from '../ui/Icons';
 import { asksForAge } from '../../lib/nativeShell';
@@ -26,11 +27,14 @@ const GUIDELINES_URL = 'https://www.flockcorp.com/guidelines';
 // The signup half of this form names no minimum age and enforces none, for the reasons
 // written out at length in SignupScreen.js.
 
-const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister }) => {
+// `invited` is the venue whose own link this is drawn for (ClaimVenuePage.js): its name and town, a
+// line about its account, and the way back to its form.
+const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister, initialEmail = '', invited = null }) => {
   // Only the REQUEST half hangs off this screen.
   const [view, setView] = useState('form');
   const [isSignup, setIsSignup] = useState(() => startOnRegister === true);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
+  const afterReset = useAfterReset(setEmail);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   // Signing in still asks for the full date, and that asymmetry is the whole point.
@@ -48,7 +52,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   // Where the date read-back sits, seen from the provider buttons.
   const dobCheckWhere = providersFirst ? 'below' : 'above';
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const { error, setError, fail, problemAt, onChange: onFormChange } = useFormError();
   const [loading, setLoading] = useState(false);
   // Google's round trip, kept apart from the form's, so its "Signing in…" is
   // drawn on the Google button and not on the form's button.
@@ -182,11 +186,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     setBusy: setGoogleBusy,
   });
 
-  const fail = (fieldId, message) => {
-    setError(message);
-    document.getElementById(fieldId)?.focus();
-  };
-
   const venueDobAge = ageFromDob(dob);
   // Gated on the FULL-DATE field being the one on screen.
   const dobNeedsCheck = !isSignup && !askYearOnly && needsDob
@@ -201,7 +200,11 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     if (isSignup && !name.trim()) return fail('venue-name', 'Add your name.');
     if (isSignup && askAge && !birthYear) return fail(yearFieldId, 'Add the year you were born.');
     if (isSignup && askAge && !dob) return fail(yearFieldId, 'Write the year in full, like 2004.');
-    if (dobNeedsCheck) return fail('venue-dob-check', 'Check the date of birth below before you continue.');
+    if (dobNeedsCheck) {
+      setError('Check the date of birth below before you continue.');
+      document.getElementById('venue-dob-check')?.focus();
+      return undefined;
+    }
     if (!email.trim()) return fail('venue-email', 'Add your email address.');
     if (!password) return fail('venue-password', isSignup ? 'Choose a password.' : 'Add your password.');
 
@@ -275,7 +278,8 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
   const hero = (
     <>
       <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
-      <h1 className="auth-h1">{isSignup ? 'Register your venue' : 'Venue portal'}</h1>
+      <h1 className="auth-h1">{invited ? 'Your venue on Flock' : isSignup ? 'Register your venue' : 'Venue portal'}</h1>
+      {invited && <p className="auth-sub" style={{ maxWidth: 'none' }}>{invited.place}</p>}
     </>
   );
 
@@ -283,6 +287,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     return (
       <ForgotPasswordScreen
         initialEmail={email}
+        onSent={rememberVenueIntent}
         onBack={() => setView('form')}
       />
     );
@@ -365,9 +370,12 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
       <form
         id="venue-form"
         onSubmit={handleSubmit}
+        onChange={onFormChange}
         onKeyDown={(e) => returnGoesOn(e, ['venue-name', 'venue-dob', 'venue-email', 'venue-password'])}
         noValidate
       >
+        <AuthNotice>{!isSignup && !error && afterReset}</AuthNotice>
+        {invited?.note && !isSignup && <p className="auth-step-line">{invited.note}</p>}
         <AuthError>{error}</AuthError>
 
         {isSignup && (
@@ -382,8 +390,11 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
               placeholder="Who we should ask for"
               autoComplete="name"
               enterKeyHint="next"
+              aria-invalid={problemAt('venue-name') ? true : undefined}
+              aria-describedby={problemAt('venue-name') ? 'venue-name-problem' : undefined}
               required
             />
+            <AuthFieldError id="venue-name-problem">{problemAt('venue-name')}</AuthFieldError>
           </div>
         )}
 
@@ -397,6 +408,7 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
               value={birthYear}
               onChange={setBirthYear}
               hint="Yours, not the venue's. We use it to check your age."
+              problem={problemAt('venue-dob')}
             />
           ) : (
           <div className="auth-field-row">
@@ -469,8 +481,11 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
             enterKeyHint="next"
             autoCapitalize="none"
             spellCheck="false"
+            aria-invalid={problemAt('venue-email') ? true : undefined}
+            aria-describedby={problemAt('venue-email') ? 'venue-email-problem' : undefined}
             required
           />
+          <AuthFieldError id="venue-email-problem">{problemAt('venue-email')}</AuthFieldError>
         </div>
 
         <div className="auth-field-row">
@@ -501,11 +516,13 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
               autoComplete={isSignup ? 'new-password' : 'current-password'}
               enterKeyHint="go"
               minLength={isSignup ? 8 : undefined}
-              aria-describedby={isSignup ? 'venue-pw-rules' : undefined}
+              aria-invalid={problemAt('venue-password') ? true : undefined}
+              aria-describedby={[problemAt('venue-password') && 'venue-password-problem', isSignup && 'venue-pw-rules'].filter(Boolean).join(' ') || undefined}
               required
             />
             <PasswordEye shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
           </div>
+          <AuthFieldError id="venue-password-problem">{problemAt('venue-password')}</AuthFieldError>
           {isSignup && (
             <p className="sr-only" id="venue-pw-rules">
               Password must be at least 8 characters, with one uppercase letter and one number.
@@ -754,9 +771,13 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
 
       {!(providersFirst && !stepOpen) && switchLine('auth-foot')}
 
-      <button type="button" className="auth-venue" onClick={onSwitchToUserLogin}>
-        Not a venue? <span>Back to user login</span>
-      </button>
+      {invited ? invited.back && (
+        <button type="button" className="auth-venue" onClick={invited.onBack}><span>{invited.back}</span></button>
+      ) : (
+        <button type="button" className="auth-venue" onClick={onSwitchToUserLogin}>
+          Not a venue? <span>Back to user login</span>
+        </button>
+      )}
     </AuthShell>
   );
 };

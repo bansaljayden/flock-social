@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import request, { clearLocalSession, RESET_DONE_KEY, RESET_EMAIL_KEY, userMessage } from '../../services/api';
+import { hasVenueIntent, keepVenueClaim, rememberVenueIntent, venueClaim } from '../../services/venueIntent';
 import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
@@ -36,7 +37,7 @@ const heroOf = (title, sub) => (
 
 /* ── Screen 1: ask for the link ─────────────────────────────────── */
 
-export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
+export const ForgotPasswordScreen = ({ onBack, onSent, initialEmail = '' }) => {
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -59,6 +60,7 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
         body: JSON.stringify({ email }),
       });
       setSent(true);
+      onSent?.();
     } catch (err) {
       setError(userMessage(err, 'Could not start a reset. Try again in a moment.'));
     } finally {
@@ -375,10 +377,15 @@ export const PasswordResetPage = () => {
   // reset dropped the person on landing copy with no sign-in form.
   const goHome = (arg) => {
     if (arg && arg.updated) {
+      // An owner who asked for the reset on the way to a venue is still on the way.
+      const venue = hasVenueIntent();
+      const claim = venueClaim();
       try { clearLocalSession(); } catch { /* private mode */ }
+      if (venue) rememberVenueIntent();
+      if (claim) keepVenueClaim(claim);
       try { sessionStorage.setItem(RESET_DONE_KEY, '1'); } catch { /* private mode */ }
       if (arg.email) { try { sessionStorage.setItem(RESET_EMAIL_KEY, arg.email); } catch { /* private mode */ } }
-      window.location.assign('/app');
+      window.location.assign(venue ? '/app?venue=true' : '/app');
       return;
     }
     window.location.assign('/app');

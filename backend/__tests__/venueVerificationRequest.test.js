@@ -210,12 +210,12 @@ test('the first request mails an operator with what it takes to decide the claim
   for (const fact of [PLACE, 'ava@example.com', '12 Dock St']) {
     assert.ok(mail.text.includes(fact), `the mail body names ${fact}`);
   }
-  // And where to act on it: the page with the Verify button, then the route behind it.
+  // And where to act on it: the page with the Verify button. The route behind it is in the log line.
   const board = `${emailService.baseWebUrl()}/admin/moderation`;
   assert.ok(mail.text.includes(board), 'the mail names the page that decides it');
   assert.ok(mail.html.includes(`<a href="${board}">`), 'and links to it');
-  assert.match(mail.text, /PUT \/api\/admin\/venues\/7\/verify/);
-  assert.ok(mail.text.includes(`"googlePlaceId": "${PLACE}"`), 'the decision to copy names the place that was requested');
+  assert.ok(mail.text.includes('Flock sends this by itself'), 'the mail says it is automatic');
+  assert.ok(!/PUT |GET |\{/.test(mail.text), 'no command in the email');
   assert.strictEqual(sent.calls.length, 1, 'one claim is one notification');
 });
 

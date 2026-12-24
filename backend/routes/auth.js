@@ -21,7 +21,7 @@ function linkWaitlistConversion(email, userId) {
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const {
   authenticate, authenticateAllowExpired, revokeUserSessions,
-  TOKEN_ALGORITHMS, issuedTokenVersion, currentTokenVersion,
+  TOKEN_ALGORITHMS, UNVERIFIED_MESSAGE, issuedTokenVersion, currentTokenVersion,
 } = require('../middleware/auth');
 const { issueSession, exchangeRefreshToken, revokeRefreshFamily } = require('../services/refreshTokens');
 const {
@@ -1412,6 +1412,31 @@ async function acceptInvite(user, invite, ip) {
     return { user: { email_verified: true }, verified: false };
   }
 }
+
+// POST /api/auth/accept-venue-invite: { token }, from somebody signed in: the link's venue for an
+// account that did not sign up through it. The link confirms the address it was mailed to. An
+// account at any other address has to be confirmed already, and its claim waits for a person.
+router.post('/accept-venue-invite', authenticate, async (req, res) => {
+  try {
+    const invite = readInvite(req.body?.token);
+    if (!invite) return res.status(410).json({ error: INVITE_OVER_MSG });
+    const holder = await placeHolder(invite.placeId);
+    if (holder && holder !== req.user.id) return res.status(409).json({ error: INVITED_PLACE_TAKEN_MSG });
+    const mailedToThem = canonicalEmail(invite.email) === canonicalEmail(req.user.email);
+    if (req.user.email_verified !== true && !mailedToThem) {
+      return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
+    }
+    if (req.user.email_verified !== true) {
+      const confirmed = await consumeVerification(await issueVerification(req.user, req.ip));
+      if (!confirmed.ok) return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
+    }
+    const { verified, opened } = await openInvitedVenue(req.user, mailedToThem ? invite : { ...invite, published: false });
+    res.json({ verified, opened });
+  } catch (err) {
+    console.error('Accept venue invite error:', err);
+    res.status(500).json({ error: 'Your venue could not be added just now.' });
+  }
+});
 
 // POST /api/auth/signup
 router.post('/signup', signupValidation, async (req, res) => {

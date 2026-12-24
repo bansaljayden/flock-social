@@ -234,6 +234,96 @@ test('a link used once opens on the sign-in, and signs nobody up again', async (
   assert.equal((await account(invite.email)).length, 1);
 });
 
+// An account made the ordinary way, before its link was opened.
+const signUp = async (email, confirmed = true) => {
+  const made = await post('/api/auth/signup', { name: 'Lou', email, password: 'Password1', date_of_birth: '1980-12-31', venue: true });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  if (confirmed) {
+    await pool.query('UPDATE users SET email_verified = TRUE, verified_email = email WHERE id = $1', [made.body.user.id]);
+    await pool.query('UPDATE email_verifications SET used_at = NOW() WHERE user_id = $1', [made.body.user.id]);
+  }
+  sent = [];
+  return { id: made.body.user.id, session: made.body.token };
+};
+const accept = (token, session) => post('/api/auth/accept-venue-invite', { token }, session);
+
+test('an account that was there first gets the venue by signing in, once', async () => {
+  const { token, invite } = link({ placeId: 'ChIJinviteThereFirst01' });
+  const { id, session } = await signUp(invite.email);
+  const res = await accept(token, session);
+  assert.deepEqual([res.status, res.body], [200, { verified: true, opened: true }]);
+  const [row] = await account(invite.email);
+  assert.deepEqual([row.role, row.business_name, row.google_place_id, row.verified], ['venue_owner', invite.name, invite.placeId, true]);
+  await settled();
+  assert.deepEqual(sent.filter((m) => m.to === invite.email).map((m) => m.subject), [`${invite.name} is verified on Flock`]);
+
+  // Opened again it changes nothing and mails nobody.
+  sent = [];
+  assert.deepEqual((await accept(token, session)).body, { verified: true, opened: true });
+  await settled();
+  assert.deepEqual(sent, []);
+  const { rows } = await pool.query("SELECT count(*)::int AS n FROM moderation_actions WHERE target_user_id = $1 AND action = 'venue_verified'", [id]);
+  assert.equal(rows[0].n, 1);
+});
+
+test('the link confirms the address it was mailed to, for an account still waiting on its email', async () => {
+  const { token, invite } = link();
+  const { session } = await signUp(invite.email, false);
+  assert.deepEqual((await accept(token, session)).body, { verified: true, opened: true });
+  const [row] = await account(invite.email);
+  assert.deepEqual([row.email_verified, row.verified_email, row.verified], [true, invite.email, true]);
+});
+
+test('an account at another address waits for a person, and one not confirmed gets nothing', async () => {
+  const { token, invite } = link();
+  const own = `lou${seq}@example.com`;
+  const waiting = await signUp(own, false);
+  const refused = await accept(token, waiting.session);
+  assert.deepEqual([refused.status, refused.body.emailVerificationRequired], [403, true]);
+  assert.equal((await account(own))[0].business_name, null);
+
+  await pool.query('UPDATE users SET email_verified = TRUE, verified_email = email WHERE id = $1', [waiting.id]);
+  await pool.query('UPDATE email_verifications SET used_at = NOW() WHERE user_id = $1', [waiting.id]);
+  assert.deepEqual((await accept(token, waiting.session)).body, { verified: false, opened: true });
+  const [row] = await account(own);
+  assert.deepEqual([row.role, row.business_name, row.verified, Boolean(row.verification_requested_at)], ['venue_owner', invite.name, false, true]);
+  await settled();
+  assert.deepEqual(sent.map((m) => m.subject), [`Venue verification requested: ${invite.name}`]);
+
+  // The person who decides hears of it once.
+  sent = [];
+  assert.deepEqual((await accept(token, waiting.session)).body, { verified: false, opened: true });
+  await settled();
+  assert.deepEqual(sent, []);
+});
+
+test('a venue set up by hand is verified by its link, and an account with another venue keeps that one', async () => {
+  const { token, invite } = link();
+  const byHand = await signUp(invite.email);
+  await pool.query("INSERT INTO venue_profiles (user_id, business_name, category, google_place_id) VALUES ($1, 'Lanes, our own words', 'Activity / Games', $2)", [byHand.id, invite.placeId]);
+  assert.deepEqual((await accept(token, byHand.session)).body, { verified: true, opened: true });
+  assert.deepEqual([(await account(invite.email))[0].business_name, (await account(invite.email))[0].verified], ['Lanes, our own words', true]);
+
+  const second = link();
+  const elsewhere = await signUp(second.invite.email);
+  await pool.query("INSERT INTO venue_profiles (user_id, business_name, category, google_place_id) VALUES ($1, 'Another place', 'Cafe / Coffee', 'ChIJanotherPlace00001')", [elsewhere.id]);
+  assert.deepEqual((await accept(second.token, elsewhere.session)).body, { verified: false, opened: false });
+  const [row] = await account(second.invite.email);
+  assert.deepEqual([row.business_name, row.verified, row.role], ['Another place', false, 'user']);
+});
+
+test('nobody signed out, with a link that is over or with a taken venue is given one', async () => {
+  const { token, invite, form } = link();
+  assert.equal((await accept(token, undefined)).status, 401);
+  assert.equal((await post('/api/auth/signup', form)).status, 201);
+  const second = link({ placeId: invite.placeId });
+  const { session } = await signUp(second.invite.email);
+  assert.equal((await accept(second.token, session)).status, 409);
+  const over = link({ until: '2026-01-01' });
+  assert.equal((await accept(over.token, session)).status, 410);
+  assert.equal((await account(second.invite.email))[0].business_name, null);
+});
+
 test('a place another account holds is not opened twice', async () => {
   const first = link();
   assert.equal((await post('/api/auth/signup', first.form)).status, 201);

@@ -72,27 +72,41 @@ async function placeHolder(placeId) {
 }
 
 /**
- * The venue of a new account that came in by its link and has its address confirmed: the profile
- * the set-up would have made, the owner's role, and the claim decided. An address the venue's own
- * website prints verifies at once; any other waits for a person. Resolves to { verified }.
+ * The venue of an account that came in by its link and has its address confirmed: the profile the
+ * set-up would have made, the owner's role, and the claim decided. An address the venue's own
+ * website prints verifies at once; any other waits for a person. An account that set this venue up
+ * by hand keeps that profile, and one that runs another venue is left as it is. Resolves to
+ * { verified, opened }: opened is whether this venue is the account's.
  */
 async function openInvitedVenue(user, invite) {
   const { rows } = await pool.query(
-    `WITH owner AS (
-       UPDATE users SET role = 'venue_owner' WHERE id = $1 AND role NOT IN ('admin', 'venue_owner')
+    `WITH claim AS (
+       INSERT INTO venue_profiles (user_id, business_name, category, location, google_place_id, verification_requested_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
+       ON CONFLICT (user_id) DO UPDATE
+         SET verification_requested_at = COALESCE(venue_profiles.verification_requested_at, NOW())
+       WHERE venue_profiles.google_place_id = EXCLUDED.google_place_id AND venue_profiles.verified IS NOT TRUE
+       RETURNING id, user_id, business_name, location, google_place_id, verification_requested_at = NOW() AS asked_now
+     ),
+     owner AS (
+       UPDATE users SET role = 'venue_owner'
+        WHERE id IN (SELECT user_id FROM claim) AND role NOT IN ('admin', 'venue_owner')
      )
-     INSERT INTO venue_profiles (user_id, business_name, category, location, google_place_id, verification_requested_at)
-     VALUES ($1, $2, $3, $4, $5, NOW())
-     RETURNING id, user_id, business_name, location, google_place_id`,
+     SELECT * FROM claim`,
     [user.id, invite.name, invite.category, invite.town, invite.placeId]
   );
-  const claim = { ...rows[0], owner_email: user.email };
+  if (rows.length === 0) {
+    const theirs = await placeHolder(invite.placeId) === user.id;
+    return { verified: theirs, opened: theirs };
+  }
+  const { asked_now: askedNow, ...profile } = rows[0];
+  const claim = { ...profile, owner_email: user.email };
   const verified = invite.published === true && await verifyInvitedClaim(claim);
-  if (!verified) {
+  if (!verified && askedNow) {
     notifyVerificationRequested(claim, 'was set up from the link we mailed it and is waiting to be verified.')
       .catch((err) => console.error('[venue-invite] operator notification failed:', err?.message));
   }
-  return { verified };
+  return { verified, opened: true };
 }
 
 module.exports = { sealInvite, readInvite, placeHolder, openInvitedVenue };

@@ -50,6 +50,7 @@ import { withSupportAddress } from '../components/ui/SupportAddress';
 import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
+import { publicVenue } from '../lib/publicVenue';
 import { venueClosingAsks, venueTimesReadable, readHoursRows, VENUE_TIME_HINT } from '../lib/venueTime';
 import { venueWords, venueGoalLabel, venueSeatingAsks } from '../lib/venueWords';
 import { qrCardFile, saveQrFile } from '../lib/qrImage';
@@ -540,6 +541,7 @@ export default function VenueDashboard({
 
     // The venue's link for planning a night there (lib/planLink.js), '' with no place id.
     const flockLink = planLinkFor(venueProfile?.google_place_id || ownerVenuePlaceId || '');
+    const [linkUnnamed, setLinkUnnamed] = React.useState(false);
     const flockLinkRef = React.useRef(null);
     const flockQrRef = React.useRef(null);
     const copyFlockLink = async () => {
@@ -559,7 +561,8 @@ export default function VenueDashboard({
       const svg = flockQrRef.current && flockQrRef.current.querySelector('svg');
       if (!svg) return;
       try {
-        await saveQrFile(await qrCardFile(svg, { venueName: venueProfile?.business_name, category: venueProfile?.category, name: 'flock-qr.png' }));
+        const how = await saveQrFile(await qrCardFile(svg, { venueName: venueProfile?.business_name, category: venueProfile?.category, name: 'flock-qr.png' }));
+        if (how === 'saved') showToast('Saved to your downloads');
       } catch (err) {
         // Closing the share sheet is not an error.
         if (err?.name !== 'AbortError') showToast("Couldn't save the QR code. Try again.", 'error');
@@ -772,6 +775,14 @@ export default function VenueDashboard({
     // blank would save the blanks.
     const profileReady = venueProfile != null;
     const venueNotVerified = profileReady && !venueIsVerified;
+    // Until it is, only a place on Flock's own lists has a name on that page.
+    const waitingPlace = venueNotVerified && venueTab === 'promotions' ? venueProfile?.google_place_id : null;
+    React.useEffect(() => {
+      if (!waitingPlace) { setLinkUnnamed(false); return undefined; }
+      const leaving = new AbortController();
+      publicVenue(waitingPlace, leaving.signal).then((v) => { if (!leaving.signal.aborted) setLinkUnnamed(!v); });
+      return () => leaving.abort();
+    }, [waitingPlace]);
     // With no profile the lists went unread too, so one tap asks for all of it.
     const retryRead = (load) => () => (profileReady ? load() : retryVenueProfile());
 
@@ -1646,13 +1657,14 @@ export default function VenueDashboard({
                       Copy
                     </button>
                   </div>
+                  {linkUnnamed && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '8px 0 0', lineHeight: 1.5 }}>The page shows your name once your venue is verified.</p>}
                   <div ref={flockQrRef} style={{ width: `${QR_SIZE}px`, height: `${QR_SIZE}px`, margin: '12px auto 0', overflow: 'hidden', borderRadius: 'var(--r-lg)', backgroundColor: QR_PAPER, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
                     <React.Suspense fallback={<SkeletonBlock width={QR_SIZE} height={QR_SIZE} radius={0} />}>
                       <QRCodeSVG value={flockLink} size={QR_SIZE} level="M" marginSize={4} bgColor={QR_PAPER} fgColor={QR_INK} title="QR code for your plan-a-visit link" style={{ display: 'block' }} />
                     </React.Suspense>
                   </div>
                   <button className="hit44" onClick={saveFlockQr} style={{ display: 'block', margin: '10px auto 0', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>
-                    Save QR code
+                    Save QR code to print
                   </button>
                 </div>
               )}
@@ -1661,15 +1673,10 @@ export default function VenueDashboard({
           )}
 
           {/* Free on every plan, the incoming-flocks feed included, so it has no lock. */}
-          {venueTab === 'events' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* Create Event Button */}
-              <button className="hit44 glass-btn glass-navy" onClick={() => openEventModal()} style={{ width: '100%', padding: '14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                {Icons.plus('white', 18)} Create event
-              </button>
-
-              {/* Flocks with you in their vote (GET /incoming-flocks) */}
-              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+          {venueTab === 'events' && (() => {
+              // Flocks with you in their vote (GET /incoming-flocks)
+              const flocksCard = (
+              <div key="flocks" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.users(colors.steel, 14)} Flocks with you in their vote</h3>
                 {/* Banner above the list, never instead of it — same rule as
                     the promotions and events tabs. */}
@@ -1733,9 +1740,10 @@ export default function VenueDashboard({
                   )
                 )}
               </div>
+              );
 
-              {/* Your Events */}
-              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+              const eventsCard = (
+              <div key="events" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: venueNotVerified ? '0 0 4px' : '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
                 {/* An unverified venue is told what it is waiting on, once above the
                     list: its rows carry no status line of their own (EVENT_STATUS_LINE
@@ -1797,9 +1805,18 @@ export default function VenueDashboard({
                   );
                 })}
               </div>
+              );
 
+            return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <button className="hit44 glass-btn glass-navy" onClick={() => openEventModal()} style={{ width: '100%', padding: '14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                {Icons.plus('white', 18)} Create event
+              </button>
+              {/* The list with something in it comes first; with both, the flocks. */}
+              {venueEventsList.length > 0 && incomingFlocks.length === 0 ? [eventsCard, flocksCard] : [flocksCard, eventsCard]}
             </div>
-          )}
+            );
+          })()}
 
           {/* REVIEWS TAB */}
           {venueTab === 'reviews' && (

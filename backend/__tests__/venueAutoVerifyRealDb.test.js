@@ -886,7 +886,13 @@ test('a claim the settings approve is verified once, and only as it was checked'
   try {
     assert.strictEqual(await grantApprovedClaims(), 1);
     assert.deepStrictEqual(await verifiedOf(good, moved, other, unproved, unnamed), [true, false, false, false, false]);
-    assert.deepStrictEqual(told(), [`${good.who.email}: Approved Room is verified on Flock`]);
+    assert.deepStrictEqual(told(), [
+      `${good.who.email}: Approved Room is verified on Flock`,
+      'social@flockcorp.com: Venue approved: Approved Room',
+    ]);
+    const closing = sent.find((m) => m.subject === 'Venue approved: Approved Room');
+    assert.match(closing.text, /^Approved Room was checked by a person and is verified on Flock\./);
+    assert.ok(closing.text.includes(`Owner account: ${good.who.email}`) && closing.text.includes('Nothing is needed from you.'));
     assert.deepStrictEqual((await audits(good.id)).map((a) => [a.moderator_id, a.action, a.reason]),
       [[null, 'venue_verified', 'Approved by the operator in the deployment settings.']]);
 

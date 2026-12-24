@@ -20,10 +20,10 @@ const OVER21 = read('backend', 'utils', 'over21.js');
 const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847' };
 
 test('the sentences, word for word, with no em dash', () => {
-  expect(DRINK_DEAL_LINE).toBe('Drink deals are shown only to people we know are 21 or older.');
-  expect(DRINK_DEAL_LINE_PROMO).toBe('Drink deals, and anything set in Happy Hour, are shown only to people we know are 21 or older.');
+  expect(DRINK_DEAL_LINE).toBe('Alcohol deals are shown only to people we know are 21 or older.');
+  expect(DRINK_DEAL_LINE_PROMO).toBe('Alcohol deals, and anything set in Happy Hour, are shown only to people we know are 21 or older.');
   // The event form's own: an event is not a deal.
-  expect(DRINK_EVENT_LINE).toBe('Events about drinks are shown only to people we know are 21 or older.');
+  expect(DRINK_EVENT_LINE).toBe('Events about alcohol are shown only to people we know are 21 or older.');
   expect(`${DRINK_DEAL_LINE}${DRINK_DEAL_LINE_PROMO}${DRINK_EVENT_LINE}`).not.toMatch(/—/);
 });
 
