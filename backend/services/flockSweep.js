@@ -7,6 +7,7 @@ const pool = require('../config/database');
 const { recordJobRun } = require('../utils/serverFault');
 const { reportedPlanContentInsert } = require('../utils/reportEvidence');
 const { nextWeeklyTime, MOVE_AFTER_HOURS, QUIET_DAYS } = require('../utils/webPlanWeekly');
+const { unlockPlace, toOtherWeek } = require('../utils/webPlanChange');
 
 // Every half hour. The grace period is measured in hours, so the only cost of
 // being a few minutes late is a few minutes.
@@ -115,11 +116,11 @@ const HOLD_WEEKLY_PLAN_SQL = `SELECT web_weekly_zone AS zone, (event_time AT TIM
                     AND ((g.status <> 'none' AND g.is_host IS NOT TRUE)
                          OR g.updated_at > NOW() - make_interval(days => $3::int))) AS alive
     FROM flocks
-   WHERE id = $1 AND creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status = 'planning'
+   WHERE id = $1 AND creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status IN ('planning', 'confirmed')
      AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $2::int)
    FOR UPDATE SKIP LOCKED`;
 
-/** One weekly web plan to its next date, its answers and votes cleared. Resolves to whether it moved. */
+/** One weekly web plan to its next date. Resolves to whether it moved. */
 async function moveWeeklyPlan(client, flockId) {
   try {
     await client.query('BEGIN');
@@ -131,41 +132,9 @@ async function moveWeeklyPlan(client, flockId) {
       await client.query('COMMIT');
       return false;
     }
-    await client.query(
-      `UPDATE flocks SET event_time = $2,
-              updated_at = NOW()
-        WHERE id = $1`,
-      [flockId, next.toISOString()]
-    );
-    await client.query(
-      `UPDATE flock_invite_links SET expires_at = GREATEST(expires_at, $2::timestamptz + INTERVAL '7 days')
-        WHERE flock_id = $1 AND revoked = false`,
-      [flockId, next.toISOString()]
-    );
-    await client.query('DELETE FROM guest_votes WHERE flock_id = $1', [flockId]);
-    // The host's own places are what the group votes between every week.
-    await client.query(
-      `DELETE FROM flock_venue_options o USING guest_rsvps g
-        WHERE o.flock_id = $1 AND o.added_by IS NULL AND g.id = o.added_by_guest AND g.is_host IS NOT TRUE`,
-      [flockId]
-    );
-    // Gone quiet, so off the list and out of the guest cap. A hidden row stays, because it is what
-    // keeps a removed name off the plan, and so does one an open report points at.
-    await client.query(
-      `DELETE FROM guest_rsvps g
-        WHERE g.flock_id = $1 AND g.is_host IS NOT TRUE AND COALESCE(g.is_hidden, false) = false
-          AND g.status = 'none' AND g.updated_at < NOW() - make_interval(days => $2::int)
-          AND NOT EXISTS (SELECT 1 FROM content_reports r
-                           WHERE r.content_type = 'guest_rsvp' AND r.content_id = g.id
-                             AND r.status IN ('open', 'under_review'))`,
-      [flockId, QUIET_DAYS]
-    );
-    // updated_at stays: it is when they last answered. The host is in unless they said they are out.
-    await client.query(
-      `UPDATE guest_rsvps SET status = CASE WHEN is_host AND status = 'in' THEN 'in' ELSE 'none' END, reconfirmed_at = NULL
-        WHERE flock_id = $1 AND COALESCE(is_hidden, false) = false`,
-      [flockId]
-    );
+    const run = (q, p) => client.query(q, p);
+    await unlockPlace(run, flockId);
+    await toOtherWeek(run, flockId, next);
     await client.query('COMMIT');
     return true;
   } catch (err) {
@@ -182,7 +151,7 @@ async function moveWeeklyPlans() {
   try {
     const due = await client.query(
       `SELECT id FROM flocks
-        WHERE creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status = 'planning'
+        WHERE creator_id IS NULL AND web_weekly_zone IS NOT NULL AND status IN ('planning', 'confirmed')
           AND event_time < (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)
         ORDER BY event_time
         LIMIT $2::int`,

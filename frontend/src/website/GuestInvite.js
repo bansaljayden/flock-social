@@ -10,6 +10,7 @@ import { choiceOfClock } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
+import PlanChanges from './PlanChanges';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -24,6 +25,9 @@ const TOKEN_MAX = 64;
 
 // An event is treated as over six hours past its start time.
 const OVER_AFTER_MS = 6 * 60 * 60 * 1000;
+// A weekly plan's answer is for one date, and one this far away is another week's (OTHER_WEEK_MS
+// in backend/utils/webPlanWeekly.js). Nearer than that the host moved the same week's plan.
+const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
 
 const JOIN_NAME_MAX = 18;
 
@@ -377,6 +381,11 @@ export default function GuestInvite() {
   const [joinedAs, setJoinedAs] = useState(() => joinedEntry(storageKey));
   const [joinedInApp, setJoinedInApp] = useState(!!joinedAs);
   const appNoteRef = useRef(null);
+  // The host's form for the plan itself: whether it is open, and what focus goes back to.
+  const [changing, setChanging] = useState(false);
+  const changeRef = useRef(null);
+  const closedRef = useRef(null);
+  const cancelling = useRef(false);
   const budgetRef = useRef(null);
   // The identity POST /:token/me was last asked about, so the question is
   // put once per identity and not once per render or once per refresh.
@@ -510,6 +519,10 @@ export default function GuestInvite() {
     ? ['completed', 'cancelled'].includes(flock.status) || (!!eventDate && Date.now() - eventDate.getTime() > OVER_AFTER_MS)
     : false;
   const closed = calledOff || finished;
+  // The host who cancels loses the form they did it from, so focus moves to the line that says it is off.
+  useEffect(() => {
+    if (closed && cancelling.current && closedRef.current) closedRef.current.focus();
+  }, [closed]);
 
   // flocks.venue_name is NOT proof the group decided anything: a host can set a venue at
   // creation time, before a single vote exists.
@@ -594,13 +607,15 @@ export default function GuestInvite() {
   const reconfirmDeadline = useMemo(() => parseWhen(reconfirm && reconfirm.deadline), [reconfirm]);
 
   // The time this guest answered to, kept with the answer, against the plan's time now.
-  const timeMoved = !!guest && !!flock && guest.when !== undefined
-    && (parseWhen(guest.when) || 0).valueOf() !== (eventDate || 0).valueOf();
+  const movedBy = guest && flock && guest.when !== undefined
+    ? Math.abs((parseWhen(guest.when) || 0).valueOf() - (eventDate || 0).valueOf()) : 0;
+  const timeMoved = movedBy > 0;
+  const otherWeek = !!weekly && movedBy >= OTHER_WEEK_MS;
 
   const topVotes = venues.reduce((m, v) => Math.max(m, v.votes), 0);
   const answered = !!(guest && guest.guestToken);
   // An answer on a plan that is on every week is for one date. Once that has gone by they are asked again.
-  const askedAgain = answered && (!guest.status || (timeMoved && !!weekly));
+  const askedAgain = answered && (!guest.status || otherWeek);
   const rsvpStatus = pendingRsvp || (!askedAgain && guest && guest.status) || null;
   const myVote = pendingVote || (!askedAgain && guest && guest.vote) || null;
   const said = answered && rsvpStatus !== null;
@@ -711,8 +726,9 @@ export default function GuestInvite() {
     if (body.status === 'none') delete next.status;
     // Last week's vote went with last week's answer.
     if (body.status === 'none' || askedAgain) delete next.vote;
-    // The server's word is about the date the plan is on now.
-    if (weekly || body.status === 'none') next.when = (flock && flock.when) || null;
+    // The server's word is about the date the plan is on now. A guest whose plan was moved a little
+    // keeps the time they answered to, and is told the new one.
+    if (body.isHost === true || otherWeek || body.status === 'none') next.when = (flock && flock.when) || null;
     if (typeof body.reconfirmed === 'boolean') next.reconfirmed = body.reconfirmed;
     if (me) {
       if (me.userSubmitted === true) {
@@ -1242,6 +1258,80 @@ export default function GuestInvite() {
     load({ quiet: true });
   };
 
+  // The host changes the plan itself. `where` is the line that says what went wrong. Resolves to
+  // the plan as it now stands, or null when nothing was saved.
+  const changePlan = async (change, where) => {
+    if (busy || !answered) return null;
+    setBusy({ kind: 'plan', key: 'plan' });
+    hush(where);
+
+    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestToken: guest.guestToken, ...change }),
+    });
+
+    setBusy(null);
+
+    if (r.status === 404 || r.status === 409 || r.status === 403) {
+      complain(where, (r.status !== 404 && r.body.error) || 'That did not save. Try again.');
+      // A link that has closed says so on its own screen.
+      load(r.status === 404 ? { back: true } : { quiet: true });
+      return null;
+    }
+    if (r.status < 200 || r.status >= 300 || r.torn || !r.body.flock) {
+      complain(where, failureText(r, 'That did not save. Try again.'));
+      return null;
+    }
+
+    claim();
+    const plan = r.body.flock;
+    const from = eventDate ? eventDate.getTime() : 0;
+    const to = (parseWhen(plan.when) || 0).valueOf();
+    // Their own answer goes with the plan, and to another week as the server took it there.
+    const next = { ...guest, when: plan.when || null };
+    if (to !== from) delete next.reconfirmed;
+    if (weekly && Math.abs(to - from) >= OTHER_WEEK_MS) {
+      delete next.vote;
+      if (next.status === 'out') delete next.status;
+    }
+    setGuest(next);
+    writeStore(storageKey, next);
+    setData((d) => (d && d.flock ? {
+      ...d,
+      flock: { ...d.flock, when: plan.when, chosenVenue: plan.chosenVenue, status: plan.status, weekly: weeklyOf(plan) },
+    } : d));
+    load({ quiet: true });
+    return plan;
+  };
+
+  const closeChanges = () => {
+    setChanging(false);
+    if (changeRef.current) changeRef.current.focus();
+  };
+  const saveChanges = async (change) => {
+    if (Object.keys(change).length === 0) { closeChanges(); return; }
+    if (await changePlan(change, 'change')) {
+      closeChanges();
+      say('host', 'Saved. Send the link again so your group sees it.');
+    }
+  };
+  const skipWeek = async () => {
+    const plan = await changePlan({ change: 'skip' }, 'change');
+    if (!plan) return;
+    closeChanges();
+    say('host', `The next one is ${dayLabel(parseWhen(plan.when))}. Everybody answers again.`);
+  };
+  const cancelPlan = async () => {
+    cancelling.current = true;
+    if (!await changePlan({ change: 'off' }, 'change')) cancelling.current = false;
+  };
+  const lockIn = async (place) => {
+    if (await changePlan({ place }, 'vote')) {
+      say('vote', place ? 'Locked in. Send the link again so your group sees it.' : 'The vote is open again.');
+    }
+  };
+
   // The host's switch between once and every week, in the zone this browser is on.
   const submitWeekly = async () => {
     if (busy || !answered) return;
@@ -1379,13 +1469,19 @@ export default function GuestInvite() {
   // Started on the website and not yet kept by an account: only its host can move it into the
   // app, so nobody else is offered the join.
   const unclaimed = !!(data && data.unclaimed === true);
-  const hosting = unclaimed && isHost && !closed;
+  const theirPlan = unclaimed && isHost;
+  const hosting = theirPlan && !closed;
   // A server from before the weekly plan sends no such field, and has no route for either.
   const hasWeekly = !!eventDate && flock.weekly !== undefined;
   const repeats = busy && busy.kind === 'weekly' ? busy.key === 'on' : !!weekly;
   const showRepeat = hosting && answered && hasWeekly && (!!weekly || browserZone() !== null);
   const showCalendar = hasWeekly && !closed && (hosting || rsvpStatus === 'in')
     && (!!weekly || eventDate.getTime() > Date.now()) && !inAppBrowser();
+  const canChange = hosting && answered && !!eventDate;
+  // What the host is offered to lock in: the place in the lead, their own vote first among equals.
+  // While nobody has voted, only a place that is up alone.
+  const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
+  const toLock = inTheLead.find((v) => v.venue_name === myVote) || inTheLead.find(isThePick) || inTheLead[0];
   // The same plan for its next such day, filled in on /start.
   const again = finished && !calledOff && !inApp && eventDate ? `/start?${new URLSearchParams({
     plan: flockName,
@@ -1427,16 +1523,29 @@ export default function GuestInvite() {
   return (
     <Shell>
       <header className="gi-header">
-        <p className="gi-eyebrow">{hosting || kept ? 'Your plan' : host ? `${host} invited you to` : 'You are invited to'}</p>
+        <p className="gi-eyebrow">{theirPlan || kept ? 'Your plan' : host ? `${host} invited you to` : 'You are invited to'}</p>
         <h1>{flockName || 'A plan with friends'}</h1>
 
         <div className="gi-facts">
           <Fact glyph="calendar" label="When">
             {when ? `${when}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}
-            {showCalendar && (
-              <a className="gi-fact-link hit44" href={`${API}/api/guest/${encodeURIComponent(token)}/calendar`}>
-                Add to calendar
-              </a>
+            {(showCalendar || canChange) && (
+              <span className="gi-fact-links">
+                {showCalendar && (
+                  <a className="gi-fact-link hit44" href={`${API}/api/guest/${encodeURIComponent(token)}/calendar`}>
+                    Add to calendar
+                  </a>
+                )}
+                {canChange && (
+                  <button
+                    type="button" ref={changeRef} className="gi-fact-link hit44"
+                    aria-expanded={changing} aria-controls="gi-change"
+                    onClick={() => { hush('change'); setChanging(!changing); }}
+                  >
+                    {changing ? 'Close' : 'Change'}
+                  </button>
+                )}
+              </span>
             )}
           </Fact>
           <Fact glyph="mapPin" label="Where">
@@ -1453,6 +1562,22 @@ export default function GuestInvite() {
                     : 'Not decided yet'}
           </Fact>
         </div>
+        {canChange && changing && (
+          <PlanChanges
+            id="gi-change"
+            eventDate={eventDate}
+            places={venues.map((v) => v.venue_name)}
+            pick={(settled && (venues.find(isThePick) || {}).venue_name) || ''}
+            weekly={!!weekly}
+            busy={busy !== null}
+            onSave={saveChanges}
+            onSkip={skipWeek}
+            onCancel={cancelPlan}
+            onProblem={(text) => complain('change', text)}
+          >
+            <Feedback where="change" feedback={feedback} />
+          </PlanChanges>
+        )}
       </header>
 
       {/* ---------------------------------------------------- the host's band */}
@@ -1507,7 +1632,7 @@ export default function GuestInvite() {
 
       {closed && (
         <div className="gi-notice">
-          <p><strong>{calledOff ? 'This plan was called off.' : settled ? 'This one already happened.' : 'This plan is over.'}</strong></p>
+          <p ref={closedRef} tabIndex={-1}><strong>{calledOff ? 'This plan was called off.' : settled ? 'This one already happened.' : 'This plan is over.'}</strong></p>
         </div>
       )}
 
@@ -1965,6 +2090,16 @@ export default function GuestInvite() {
             <div className="gi-google-mark">
               <GoogleMapsMark />
             </div>
+            {canChange && (settled || toLock) && (
+              <p className="gi-row gi-lock">
+                <button
+                  type="button" className="gi-btn" aria-disabled={busy !== null}
+                  onClick={() => lockIn(settled ? null : toLock.venue_name)}
+                >
+                  {settled ? 'Open the vote again' : `Lock in ${toLock.venue_name}`}
+                </button>
+              </p>
+            )}
           </>
         )}
 

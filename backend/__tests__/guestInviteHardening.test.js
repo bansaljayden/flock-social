@@ -179,8 +179,8 @@ test('a new token fits the widened column and the route validators', () => {
   // POST /:token/join joined the file and reads the same token off the same URL, so it
   // has to be measured by the same bound.
   const uses = guestSrc.match(/isLength\(\{ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX \}\)/g) || [];
-  assert.strictEqual(uses.length, 9,
-    'all nine routes (preview, rsvp, vote, join, budget, me, reconfirm, weekly, calendar) must share the one token bound');
+  assert.strictEqual(uses.length, 10,
+    'all ten routes (preview, rsvp, vote, join, budget, me, reconfirm, weekly, plan, calendar) must share the one token bound');
 });
 
 test('legacy 12-char tokens still resolve, and both formats pass validation', async () => {
@@ -225,6 +225,7 @@ test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every ro
     await call('POST', `/api/guest/${LEGACY_TOKEN}/me`, { guestToken: GUEST_TOKEN }),
     await call('POST', `/api/guest/${LEGACY_TOKEN}/reconfirm`, { guestToken: GUEST_TOKEN }),
     await call('POST', `/api/guest/${LEGACY_TOKEN}/weekly`, { guestToken: GUEST_TOKEN, weekly: false }),
+    await call('POST', `/api/guest/${LEGACY_TOKEN}/plan`, { guestToken: GUEST_TOKEN, change: 'off' }),
   ];
   for (const res of responses) {
     assert.strictEqual(res.status, 404);
@@ -237,7 +238,7 @@ test('unknown, revoked, and deleted-flock tokens are one uniform 404 on every ro
   assert.strictEqual(await calendar.text(), 'This invite link is no longer active');
 
   const deadTokenAnswers = guestSrc.match(/error: 'This invite link is no longer active'/g) || [];
-  assert.strictEqual(deadTokenAnswers.length, 9,
+  assert.strictEqual(deadTokenAnswers.length, 10,
     'every route that answers in JSON gives a dead token the same sentence');
 });
 

@@ -1366,6 +1366,247 @@ test('the plan goes in a calendar: a file, or Google\'s own page on Android', as
   assert.strictEqual((await get('nosuchlinkhere', IPHONE)).status, 404);
 });
 
+// ── What the host changes from the link ─────────────────────────────────
+
+const change = (plan, body) => call('POST', `/api/guest/${plan.token}/plan`, { body: { guestToken: plan.guestToken, ...body } });
+const voteAs = (plan, guestToken, body) => call('POST', `/api/guest/${plan.token}/vote`, { body: { guestToken, ...body } });
+const flockOf = async (plan) => (await call('GET', `/api/guest/${plan.token}`)).body.flock;
+
+test('the host moves the time, and the answers and votes stay', async () => {
+  const plan = await started();
+  const riley = await answerAs(plan, 'Riley');
+  await answerAs(plan, 'Sam', { status: 'out' });
+  assert.strictEqual((await voteAs(plan, riley.body.guestToken, { venueName: VENUE.name })).status, 201);
+
+  const later = inDays(40);
+  const res = await change(plan, { eventTime: later });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.deepStrictEqual(res.body, { flock: { when: later, chosenVenue: VENUE.name, status: 'planning', weekly: null } });
+  assert.strictEqual((await timeOf(plan.flockId)).toISOString(), later);
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'in', Sam: 'out' });
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: VENUE.name, votes: 1 }]);
+  // Moved past the two weeks a link starts with, so the link lasts past the new time.
+  const link = await one('SELECT expires_at FROM flock_invite_links WHERE token = $1', [plan.token]);
+  assert.ok(link.expires_at.getTime() >= new Date(later).getTime() + 7 * 24 * 60 * 60 * 1000 - 1000);
+
+  for (const eventTime of [inDays(-1), inDays(61), 'soon', null, [later], 5]) {
+    assert.strictEqual((await change(plan, { eventTime })).status, 400, JSON.stringify(eventTime));
+  }
+  for (const body of [{}, { change: 'explode' }, { change: ['off'] }, { place: ['x'] }, { place: '' }]) {
+    assert.strictEqual((await change(plan, body)).status, 400, JSON.stringify(body));
+  }
+  assert.strictEqual((await timeOf(plan.flockId)).toISOString(), later);
+});
+
+test('nobody but the host changes the plan', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  const riley = await answerAs(plan, 'Riley');
+  const before = await planRow(plan.flockId);
+  for (const guestToken of [riley.body.guestToken, crypto.randomUUID()]) {
+    for (const body of [{ eventTime: inDays(9) }, { place: KOME.name }, { place: null }, { change: 'skip' }, { change: 'off' }]) {
+      const res = await change({ ...plan, guestToken }, body);
+      assert.strictEqual(res.status, 403, JSON.stringify(body));
+      assert.strictEqual(res.body.code, 'NOT_HOST');
+    }
+  }
+  assert.strictEqual((await change({ ...plan, guestToken: undefined }, { change: 'off' })).status, 400);
+  assert.deepStrictEqual(await planRow(plan.flockId), before);
+
+  // Kept by an account, it is changed in the app.
+  const keeper = await mkUser('Maya Keeper');
+  assert.strictEqual((await join(keeper, plan.token, plan.guestToken)).body.claimed, true);
+  assert.strictEqual((await change(plan, { change: 'off' })).status, 403);
+  // A host row a moderator took down changes nothing either.
+  const down = await started();
+  await pool.query('UPDATE guest_rsvps SET is_hidden = TRUE WHERE guest_token = $1', [down.guestToken]);
+  assert.strictEqual((await change(down, { change: 'off' })).status, 403);
+  assert.strictEqual((await change({ ...plan, token: 'nosuchlinkhere' }, { change: 'off' })).status, 404);
+});
+
+test('the host locks a place in, which closes the vote, and can open it again', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { venueName: KOME.name })).status, 201);
+  assert.strictEqual((await flockOf(plan)).chosenVenue, null);
+
+  assert.strictEqual((await change(plan, { place: 'Somewhere Else' })).status, 400);
+  assert.strictEqual((await planRow(plan.flockId)).status, 'planning');
+
+  const locked = await change(plan, { place: VENUE.name });
+  assert.strictEqual(locked.status, 200, JSON.stringify(locked.body));
+  assert.strictEqual(locked.body.flock.status, 'confirmed');
+  assert.strictEqual(locked.body.flock.chosenVenue, VENUE.name);
+  let row = await planRow(plan.flockId);
+  assert.strictEqual(row.venue_id, VENUE.placeId);
+  assert.ok(row.confirmed_at);
+  assert.strictEqual((await voteAs(plan, riley, { venueName: VENUE.name })).body.code, 'LOCKED');
+
+  // Another place, in one step.
+  assert.strictEqual((await change(plan, { place: KOME.name })).body.flock.chosenVenue, KOME.name);
+  row = await planRow(plan.flockId);
+  assert.deepStrictEqual([row.venue_name, row.venue_id], [KOME.name, null]);
+
+  const open = await change(plan, { place: null });
+  assert.deepStrictEqual([open.body.flock.status, open.body.flock.chosenVenue], ['planning', null]);
+  assert.deepStrictEqual(await pageVenues(plan), [{ venue_name: KOME.name, votes: 1 }, { venue_name: VENUE.name, votes: 0 }]);
+  assert.strictEqual((await voteAs(plan, riley, { venueName: VENUE.name })).status, 201);
+  // Open already, so there is nothing to open.
+  assert.strictEqual((await change(plan, { place: null })).body.flock.status, 'planning');
+});
+
+test('a plan started at one place keeps it when a friend\'s place is locked in and let go', async () => {
+  const plan = await started();
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { place: 'The Tap Room' })).status, 201);
+
+  const locked = await change(plan, { place: 'The Tap Room' });
+  assert.strictEqual(locked.body.flock.chosenVenue, 'The Tap Room');
+  let row = await planRow(plan.flockId);
+  assert.deepStrictEqual([row.venue_id, row.venue_address], [null, null], 'nothing of the first place under the second one\'s name');
+  assert.deepStrictEqual(names(await pageVenues(plan)).sort(), [VENUE.name, 'The Tap Room'].sort());
+
+  assert.strictEqual((await change(plan, { place: null })).body.flock.chosenVenue, VENUE.name);
+  row = await planRow(plan.flockId);
+  assert.strictEqual(row.venue_id, VENUE.placeId);
+  assert.strictEqual(row.status, 'planning');
+
+  // Locked in at its own place, it keeps the address it came with.
+  const other = await started();
+  assert.strictEqual((await change(other, { place: VENUE.name })).body.flock.status, 'confirmed');
+  assert.strictEqual((await planRow(other.flockId)).venue_address, VENUE.address);
+});
+
+test('a time and a place change together, and a place that is not up changes neither', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  const was = (await timeOf(plan.flockId)).toISOString();
+  assert.strictEqual((await change(plan, { place: 'Nowhere', eventTime: inDays(5) })).status, 400);
+  assert.strictEqual((await timeOf(plan.flockId)).toISOString(), was);
+  const at = inDays(5);
+  const both = (await change(plan, { place: KOME.name, eventTime: at })).body.flock;
+  assert.deepStrictEqual([both.when, both.status, both.chosenVenue], [at, 'confirmed', KOME.name]);
+});
+
+test('the host calls the plan off, and that is the end of it', async () => {
+  const plan = await started();
+  await weekly(plan);
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  const off = await change(plan, { change: 'off' });
+  assert.strictEqual(off.status, 200, JSON.stringify(off.body));
+  assert.deepStrictEqual([off.body.flock.status, off.body.flock.weekly], ['cancelled', null]);
+  assert.strictEqual((await flockOf(plan)).status, 'cancelled', 'the link still opens and says so');
+  assert.strictEqual((await answerAs(plan, 'Sam')).status, 409);
+  assert.strictEqual((await voteAs(plan, riley, { venueName: VENUE.name })).status, 409);
+  for (const body of [{ change: 'off' }, { eventTime: inDays(4) }, { place: VENUE.name }]) {
+    assert.strictEqual((await change(plan, body)).status, 409, JSON.stringify(body));
+  }
+});
+
+test('the host skips a week, and everybody is asked about the next one', async () => {
+  const plan = await started({ venue: BOLETE, otherPlaces: [KOME] });
+  assert.strictEqual((await change(plan, { change: 'skip' })).status, 409, 'on once');
+  assert.strictEqual((await weekly(plan)).status, 200);
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { venueName: KOME.name })).status, 201);
+  const at = await timeOf(plan.flockId);
+  const clock = (await flockOf(plan)).weekly;
+
+  const skipped = await change(plan, { change: 'skip' });
+  assert.strictEqual(skipped.status, 200, JSON.stringify(skipped.body));
+  const days = (new Date(skipped.body.flock.when) - at) / (24 * 60 * 60 * 1000);
+  assert.ok(days > 6.9 && days < 7.1, `${days} days on`);
+  assert.deepStrictEqual(skipped.body.flock.weekly, clock);
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'none' });
+  assert.deepStrictEqual((await pageVenues(plan)).map((v) => v.votes), [0, 0]);
+
+  // Sixty days on is as far as a plan goes, skipped there or not.
+  let last = skipped;
+  for (let i = 0; i < 9 && last.status === 200; i += 1) last = await change(plan, { change: 'skip' });
+  assert.strictEqual(last.status, 400);
+  assert.ok(await timeOf(plan.flockId) <= new Date(inDays(60)));
+});
+
+test('a weekly plan moved by a day keeps its answers, and moved to another week asks again', async () => {
+  const at = (days) => { const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000); d.setUTCHours(23, 0, 0, 0); return d.toISOString(); };
+  const plan = await started({ venue: BOLETE, otherPlaces: [KOME], eventTime: at(3) });
+  await weekly(plan);
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  assert.strictEqual((await voteAs(plan, riley, { place: 'The Tap Room' })).status, 201);
+  const was = (await flockOf(plan)).weekly.day;
+
+  const dayLater = (await change(plan, { eventTime: at(4) })).body.flock;
+  assert.strictEqual(dayLater.weekly.day, (was + 1) % 7, 'on that day every week from now on');
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'in' });
+  assert.strictEqual((await pageVenues(plan))[0].votes, 1);
+
+  // A place locked in with the new date is still locked in there.
+  const weekLater = (await change(plan, { eventTime: at(11), place: 'The Tap Room' })).body.flock;
+  assert.deepStrictEqual([weekLater.when, weekLater.status, weekLater.chosenVenue], [at(11), 'confirmed', 'The Tap Room']);
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'none' });
+  assert.deepStrictEqual((await pageVenues(plan)).map((v) => v.votes).filter(Boolean), []);
+
+  // With the date alone, the vote is open again.
+  const again = (await change(plan, { eventTime: at(18) })).body.flock;
+  assert.deepStrictEqual([again.status, again.chosenVenue], ['planning', null]);
+  assert.deepStrictEqual(names(await pageVenues(plan)), [BOLETE.name, KOME.name]);
+});
+
+test('a weekly plan with a place locked in votes again for its next date', async () => {
+  const plan = await weeklyPlanLastNight({ venue: BOLETE, otherPlaces: [KOME] });
+  await answerAs(plan, 'Riley');
+  assert.strictEqual((await change(plan, { place: KOME.name })).body.flock.status, 'confirmed');
+  await pool.query('UPDATE flocks SET reconfirm_opened_at = NOW() WHERE id = $1', [plan.flockId]);
+
+  await sweep.runFlockCompletionSweep();
+
+  assert.strictEqual((await timeOf(plan.flockId)).getTime(), plan.next);
+  const row = await planRow(plan.flockId);
+  assert.deepStrictEqual([row.status, row.venue_name, row.reconfirm_opened_at], ['planning', null, null]);
+  assert.deepStrictEqual(names(await pageVenues(plan)), [BOLETE.name, KOME.name]);
+  assert.deepStrictEqual(await rosterOf(plan), { Maya: 'in', Riley: 'none' });
+
+  // One place every week stays the place.
+  const usual = await weeklyPlanLastNight();
+  assert.strictEqual((await change(usual, { place: VENUE.name })).body.flock.status, 'confirmed');
+  await sweep.runFlockCompletionSweep();
+  const next = await planRow(usual.flockId);
+  assert.deepStrictEqual([next.status, next.venue_name, next.venue_id], ['planning', VENUE.name, VENUE.placeId]);
+});
+
+test('a plan locked in from the link is asked who is still in, and is done after its night', async () => {
+  const { runReconfirmSweep } = require('../services/reconfirmSweep');
+  const plan = await started();
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  await change(plan, { place: VENUE.name });
+  await pool.query(
+    "UPDATE flocks SET event_time = (NOW() AT TIME ZONE 'UTC') + INTERVAL '2 hours', updated_at = (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day' WHERE id = $1",
+    [plan.flockId]
+  );
+  await runReconfirmSweep(null);
+  assert.deepStrictEqual((({ count, total }) => ({ count, total }))((await call('GET', `/api/guest/${plan.token}`)).body.reconfirm), { count: 0, total: 2 });
+  assert.strictEqual((await call('POST', `/api/guest/${plan.token}/reconfirm`, { body: { guestToken: riley } })).body.count, 1);
+
+  // Another time is another question.
+  assert.strictEqual((await change(plan, { eventTime: inDays(2) })).status, 200);
+  assert.strictEqual((await call('GET', `/api/guest/${plan.token}`)).body.reconfirm, null);
+  assert.strictEqual((await one('SELECT reconfirmed_at FROM guest_rsvps WHERE guest_token = $1', [riley])).reconfirmed_at, null);
+
+  await setTime(plan.flockId, hoursAgo(13));
+  await sweep.runFlockCompletionSweep();
+  assert.strictEqual((await planRow(plan.flockId)).status, 'completed');
+});
+
+test('a vote and a lock-in at the same moment leave the plan locked', async () => {
+  const plan = await started({ otherPlaces: [KOME] });
+  const riley = (await answerAs(plan, 'Riley')).body.guestToken;
+  const [vote, lock] = await Promise.all([
+    voteAs(plan, riley, { venueName: KOME.name }),
+    change(plan, { place: VENUE.name }),
+  ]);
+  assert.strictEqual(lock.status, 200, JSON.stringify(lock.body));
+  assert.ok([201, 409].includes(vote.status), JSON.stringify(vote.body));
+  assert.deepStrictEqual([(await flockOf(plan)).status, (await flockOf(plan)).chosenVenue], ['confirmed', VENUE.name]);
+});
+
 test('migration 150 replays and holds', async () => {
   const { migrate } = require('../db/migrate');
   await pool.query("DELETE FROM schema_migrations WHERE name = '150_web_plan_weekly.sql'");

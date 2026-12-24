@@ -8,6 +8,9 @@ const { civilTime, civilWeekday, instantForWallClock } = require('./venueZone');
 const MOVE_AFTER_HOURS = 5;
 // A repeat nobody has answered for this long ends.
 const QUIET_DAYS = 28;
+// An answer is for one date. A weekly plan its host moves this far is on another week's, which is
+// a new question (OTHER_WEEK_MS in frontend/src/website/GuestInvite.js).
+const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
 
 const two = (n) => String(n).padStart(2, '0');
 
@@ -35,4 +38,4 @@ function nextWeeklyTime(eventTime, zone, nowMs = Date.now()) {
   return null;
 }
 
-module.exports = { weeklyClock, nextWeeklyTime, MOVE_AFTER_HOURS, QUIET_DAYS };
+module.exports = { weeklyClock, nextWeeklyTime, MOVE_AFTER_HOURS, QUIET_DAYS, OTHER_WEEK_MS };
