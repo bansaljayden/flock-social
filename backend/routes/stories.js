@@ -1,22 +1,15 @@
-// Stories from friends and flock mates. image_url may only be a data: URL: a remote one could
-// change after we screened it.
+// image_url may only be a data: URL: a remote one could change after screening.
 const express = require('express');
 const { body, param, query } = require('express-validator');
 const { authenticate } = require('../middleware/auth');
 const pool = require('../config/database');
 // Shape before content — see validators/shape.js.
 const { freeText, scalarOnly, rejectInvalid } = require('../validators/shape');
-// The story visibility predicate. See the GET handler for why it is not written
-// out here, and utils/relationships.js for what each argument decides.
+// What each argument decides is in utils/relationships.js.
 const { storyVisibilitySql } = require('../utils/relationships');
 // Called through the module object rather than destructured on purpose.
 const moderation = require('../utils/moderation');
-// The stored data: URL's MIME is re-typed from the sniffed bytes before the
-// INSERT — the declared prefix is a client claim, and the format regex below
-// only ever reads that claim. The same call also removes the EXIF/XMP/IPTC
-// blocks, which on a phone photo carry a GPS fix. One byte-typer and one
-// stripper, defined in sockets/handlers.js and shared with both chat
-// transports; never re-implement either here.
+// Re-types the photo from its own bytes and strips its EXIF, which on a phone photo is a GPS fix.
 const { sanitizeStoredImage } = require('../sockets/handlers');
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 
@@ -24,8 +17,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// stories.id and users.id are int4 columns. Anything outside the range names no
-// row, and letting it reach Postgres turns a bad request into a 500.
+// Ids are int4: a larger one would be a 500.
 const INT4_MAX = 2147483647;
 
 // If stories ever move to hosted URLs, this can go back up.
@@ -34,28 +26,21 @@ const MAX_FEED_LIMIT = 50;
 
 const MAX_CAPTION_LENGTH = 300;
 
-// Matches the avatar ceiling in routes/users.js, for the same reason: a stored
-// data URL is re-sent in full on every feed read. express.json caps the whole
-// body at 1mb, so this also keeps a legitimate post from dying as a bare 413.
+// As for avatars: a stored data URL is sent in full on every read.
 const MAX_IMAGE_DATA_URL_BYTES = 700 * 1024;
 
-// The limit is on the base64 data URL, and the person picks a photo, which base64 makes a third
-// bigger. So the message quotes the photo size that fits (about 500 KB) and not the limit itself.
-// routes/users.js does the same for avatars.
+// base64 makes a photo a third bigger, so the message quotes the photo size that fits.
 const DATA_URL_PREFIX_BYTES = 'data:image/jpeg;base64,'.length; // the longest we accept
 const ADVERTISED_PHOTO_KB =
   Math.floor(Math.floor((MAX_IMAGE_DATA_URL_BYTES - DATA_URL_PREFIX_BYTES) / 4) * 3 / 1024 / 50) * 50;
 const IMAGE_TOO_LARGE_MESSAGE =
   `That photo is too large to post. Please pick a smaller one (under about ${ADVERTISED_PHOTO_KB} KB).`;
 
-// Enforced in SQL, not in a Map: an in-memory counter resets on every deploy and does not
-// exist on the other instance.
+// In SQL, because a counter in memory resets on every deploy.
 const STORIES_PER_HOUR = 5;
 const MAX_ACTIVE_STORIES = 10;
 
-// created_at and expires_at are TIMESTAMP without a zone, and node-postgres reads those digits as
-// this process's own clock. Keep both casts to timestamptz (__tests__/storiesEndToEnd.test.js
-// checks).
+// Both are TIMESTAMP without a zone, so keep both casts to timestamptz.
 const STORY_LIMIT_STATE_SQL = `
   SELECT
     COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS last_hour,
@@ -75,8 +60,7 @@ const STORY_LIMIT_STATE_SQL = `
 
 function storyLimitRefusal(res, row, overHour, overActive) {
   const at = (value) => (value ? new Date(value).getTime() - Date.now() : 0);
-  // When both hold, the wait is the later of the two: clearing one leaves the
-  // other still refusing.
+  // The later of the two waits.
   if (overActive && overHour) {
     const ms = Math.max(at(row.active_frees_at), at(row.hour_frees_at));
     return refusalBody(res, ms,
@@ -95,11 +79,9 @@ function storyLimitRefusal(res, row, overHour, overActive) {
 // Anchored at both ends: a looser pattern would accept anything after the payload, markup included.
 const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-// A story with an open report is not purged: deleting it would erase the only copy of what a
-// moderator is asked to judge. Once the report is closed the row purges like any other, so this
-// table is not the one-year record 18 U.S.C. 2258A(h) asks for behind a CyberTipline report. That
-// evidence is exported before the report is resolved or the account touched (MODERATION-LEGAL.md
-// step 2).
+// A story with an open report is kept: it is the only copy of what a moderator has to judge. It
+// purges once the report closes, so 18 U.S.C. 2258A(h) evidence is exported before then
+// (MODERATION-LEGAL.md step 2).
 const PURGE_BATCH = 500;
 const MAX_PURGE_GRACE_HOURS = 30 * 24;
 const PURGE_GRACE_HOURS = (() => {
@@ -130,8 +112,7 @@ async function purgeExpiredStories(batch = PURGE_BATCH) {
   return result.rowCount || 0;
 }
 
-// Expired stories are deleted on a timer, because the app never reads the feed and a read only
-// hides them. At most once an hour, and never on a request's time.
+// The app never reads the feed, and a read only hides them.
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 let lastPurgeAt = Date.now();
 
@@ -144,7 +125,6 @@ function maybePurgeStories(now = Date.now()) {
   return true;
 }
 
-// GET /api/stories — live stories from friends and flock mates only
 router.get('/',
   [
     // `checkFalsy`, not the bare `.optional()`.
@@ -163,8 +143,7 @@ router.get('/',
       const limit = parseInt(req.query.limit, 10) || DEFAULT_FEED_LIMIT;
       const offset = parseInt(req.query.offset, 10) || 0;
 
-      // "Can this account see that story?" is answered in utils/relationships.js, shared with
-      // the report gate in routes/moderation.js.
+      // Shared with the report gate in routes/moderation.js.
       const result = await pool.query(
         `SELECT s.id, s.user_id, s.image_url, s.caption,
                 s.created_at::timestamptz AS created_at,
@@ -198,12 +177,7 @@ router.get('/',
         });
       }
 
-      // routes/admin.js already sets exactly this on GET /reports/:id/image,
-      // which serves the same bytes to one moderator. The feed hands them to
-      // everyone the author is friends with, and did not. The launch client is
-      // a Capacitor web view, so "the cache" is NSURLCache writing an
-      // authenticated JSON body into the app container, where it outlives the
-      // expiry the feed itself enforces in SQL.
+      // The app's cache would outlive the story's expiry.
       res.set('Cache-Control', 'no-store, private');
       res.json({ story_groups: [...byUser.values()] });
 
@@ -218,15 +192,12 @@ router.get('/',
   }
 );
 
-// POST /api/stories — post a story
 router.post('/',
   [
     body('image_url')
       .isString().withMessage('A photo is required')
       .bail()
       .matches(IMAGE_DATA_URL).withMessage('That photo could not be posted. Stories take JPEG, PNG or WebP images.'),
-    // image_url above is safe already: .isString() is itself a shape check and rejects an
-    // array outright.
     freeText(body('caption').optional({ checkFalsy: true }), 'caption')
       .isLength({ max: MAX_CAPTION_LENGTH })
       .withMessage(`Captions are limited to ${MAX_CAPTION_LENGTH} characters`),
@@ -238,8 +209,7 @@ router.post('/',
       const { image_url } = req.body;
       const caption = req.body.caption || null;
 
-      // Length is checked against the ENCODED string because that is what gets
-      // stored and re-sent on every feed read.
+      // The encoded length, because that is what is stored and sent.
       if (Buffer.byteLength(image_url, 'utf8') > MAX_IMAGE_DATA_URL_BYTES) {
         return res.status(400).json({ error: IMAGE_TOO_LARGE_MESSAGE });
       }
@@ -247,8 +217,7 @@ router.post('/',
       // Text screen (Apple 1.2) before anything is stored.
       if (moderation.rejectIfProfane(res, caption)) return;
 
-      // The authoritative check is the guarded INSERT below; this one only spares the
-      // expensive call.
+      // The guarded INSERT decides; this only spares the paid call.
       const recent = await pool.query(STORY_LIMIT_STATE_SQL, [req.user.id, STORIES_PER_HOUR]);
       const overHour = recent.rows[0].last_hour >= STORIES_PER_HOUR;
       const overActive = recent.rows[0].active >= MAX_ACTIVE_STORIES;
@@ -271,8 +240,7 @@ router.post('/',
         });
       }
 
-      // A story hidden by a moderator still counts against the active cap: a takedown
-      // must not hand the poster a free slot.
+      // A hidden story still counts, or a takedown would free a slot.
       const result = await pool.query(
         `INSERT INTO stories (user_id, image_url, caption, expires_at)
          SELECT $1::int, $2::text, $3::text, NOW() + INTERVAL '24 hours'
@@ -284,16 +252,12 @@ router.post('/',
                    created_at::timestamptz AS created_at,
                    expires_at::timestamptz AS expires_at`,
         [req.user.id,
-          // Re-typed from the sniffed bytes and stripped of metadata
-          // (sanitizeStoredImage): the stored payload is the screened one with its EXIF,
-          // XMP and IPTC segments removed.
           sanitizeStoredImage(image_url),
           caption, STORIES_PER_HOUR, MAX_ACTIVE_STORIES]
       );
 
       if (result.rows.length === 0) {
-        // The guarded INSERT is the authoritative check and it answers with a row count,
-        // not with a reason, so re-read which of the two ceilings holds.
+        // The INSERT gives no reason, so read which ceiling holds.
         const state = await pool.query(STORY_LIMIT_STATE_SQL, [req.user.id, STORIES_PER_HOUR]);
         const row = state.rows[0] || {};
         return res.status(429).json(storyLimitRefusal(
@@ -313,7 +277,6 @@ router.post('/',
   }
 );
 
-// DELETE /api/stories/:id — remove your own story
 router.delete('/:id',
   [param('id').isInt({ min: 1, max: INT4_MAX })],
   async (req, res) => {
@@ -321,8 +284,7 @@ router.delete('/:id',
       if (rejectInvalid(req, res, 'Invalid story id')) return;
       const storyId = parseInt(req.params.id, 10);
 
-      // The report check is a predicate INSIDE the delete rather than a separate SELECT
-      // before it.
+      // Inside the delete, so nothing can land in between.
       const deleted = await pool.query(
         `DELETE FROM stories
           WHERE id = $1 AND user_id = $2
@@ -340,8 +302,7 @@ router.delete('/:id',
         return;
       }
 
-      // The delete matched nothing, which means one of: no such story, not the caller's,
-      // or the evidence guard held.
+      // No such story, not the caller's, or an open report.
       const retired = await pool.query(
         `UPDATE stories
             SET expires_at = CASE WHEN expires_at > NOW() THEN NOW() ELSE expires_at END
@@ -370,8 +331,6 @@ module.exports = router;
 // A REAL export, not a test hook.
 module.exports.purgeExpiredStories = purgeExpiredStories;
 
-// Exposed for __tests__/storiesFlow.test.js. A property on the router changes
-// nothing about the mount in server.js (same pattern as routes/moderation.js).
 module.exports.__test = {
   purgeExpiredStories,
   maybePurgeStories,
