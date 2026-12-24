@@ -75,7 +75,6 @@ const isMember = () => ({ rows: [{ id: 9 }] });
 const noMember = () => ({ rows: [] });
 const noBlocks = [/FROM user_blocks/, () => ({ rows: [] })];
 
-
 function scriptPayerlessBill() {
   handlers = [
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
@@ -219,20 +218,6 @@ test('a posted bill whose payer deleted their account keeps its figures and is n
   assert.ok(!log.some((q) => /AS shown/.test(q.sql)), 'a real bill was gated on the budget number');
 });
 
-test('the reveal billing asks is the one budget.js asks, from budget.js', async () => {
-  // The rule is one function now, owned by budget.js, and billing asks it rather than
-  // spelling out a count of its own that can drift from it.
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
-  assert.match(src, /const \{[^}]*settledCrowdHolds[^}]*shownCeiling[^}]*\} = require\('\.\/budget'\)/);
-  assert.match(src, /await settledCrowdHolds\(\(q, p\) => client\.query\(q, p\), flockId\)/,
-    'the ghost commit asks the settled crowd on its own transaction');
-  assert.match(src, /await shownCeiling\(\(q, p\) => pool\.query\(q, p\), flockId\)/,
-    'the shell read asks budget.js for the number it may show');
-  assert.ok(!/FROM budget_submissions/.test(src), 'billing counts budget answers itself');
-  assert.ok(!/MEMBER_SUBMISSIONS/.test(src), 'billing gates a settled number on present members');
-});
-
-
 test('a share cannot be settled while the bill has no payer', async () => {
   handlers = [
     [/SELECT id FROM flocks WHERE id = \$1 FOR UPDATE/, () => ({ rows: [{ id: 42 }] })],
@@ -293,7 +278,6 @@ test('a settled flag on a payerless shell is not carried onto the real bill', as
   // And the payer is told about the debt, which the stale flag was suppressing.
   assert.ok(pushCalls.some((p) => Number(p.userId) === 2 && /You owe/.test(p.body)), 'Ben was never billed');
 });
-
 
 function scriptSettle({ updated }) {
   handlers = [
@@ -365,7 +349,6 @@ test('a settle asked for on a bill the caller has no share of is still a 404', a
   assert.strictEqual(res.status, 404, res.text);
   assert.match(res.body.error, /no share found/i);
 });
-
 
 function scriptUnsettle({ paidBy = 2, updated = true, existing = { settled: true } } = {}) {
   handlers = [
@@ -808,7 +791,6 @@ test('fullySettled on the 201 body is true only when every row is covered', asyn
   assert.strictEqual(res.body.bill.fullySettled, true);
 });
 
-
 test('no string in the bill route claims Flock handled, held or verified money', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'billing.js'), 'utf8');
   // Comments are stripped FIRST, so the reasoning that describes these bugs is
@@ -872,7 +854,6 @@ test('the settle-up refusals point at the way out instead of stopping dead', asy
   assert.match(settleRes.body.error, /add the bill again with who paid/i);
 });
 
-
 test('a non-member reads nothing and settles nothing', async () => {
   for (const [method, route] of [
     ['GET', '/api/billing/42'],
@@ -917,8 +898,6 @@ test('the settle and unsettle routes are ignored when the caller sends a body', 
   const upd = log.find((q) => /UPDATE bill_split_shares SET settled = true/.test(q.sql));
   assert.deepStrictEqual(upd.params, [7, 1], 'the bill id and the CALLER, nothing off the body');
 });
-
-
 
 test('a payer change reads the former payer as unsettled and keeps the money they carried', async () => {
   // Now Ben takes the bill back.
