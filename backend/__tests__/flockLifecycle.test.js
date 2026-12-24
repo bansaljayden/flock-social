@@ -2,31 +2,16 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const { listen } = require('./helpers/testServer');
 
-const EP = require('embedded-postgres');
-const EmbeddedPostgres = EP.default || EP;
-const {
-  pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
-} = require('./helpers/embeddedPgPort');
-const { removeTempDir } = require('./helpers/removeTempDir');
+const realDb = require('./helpers/realDb');
 
-// Synchronous, and set BEFORE config/database is required anywhere, because that module
-// builds its Pool from DATABASE_URL at require time.
-const PG_PORT = pickEmbeddedPgPort('flockLifecycle');
-const DB_NAME = 'flock_lifecycle_test';
-process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
-process.env.PGSSLMODE = 'disable';
+const db = realDb('flockLifecycle');
 process.env.JWT_SECRET = 'test-secret-for-flock-lifecycle-walk';
-process.env.NODE_ENV = 'test';
 
-let pg;
 let pool;
-let dataDir;
 let server;
 let base;
 let alice;
@@ -63,16 +48,7 @@ function call(method, url, { token, body } = {}) {
 const flockRow = async () => (await pool.query('SELECT * FROM flocks WHERE id = $1', [flockId])).rows[0];
 
 test.before(async () => {
-  dataDir = path.join(os.tmpdir(), 'flock-lifecycle-pg-' + Date.now());
-  pg = createEmbeddedPostgres(EmbeddedPostgres, {
-    suite: 'flockLifecycle', port: PG_PORT, databaseDir: dataDir,
-  });
-  await startEmbeddedPostgres(pg);
-  await pg.createDatabase(DB_NAME);
-
-  pool = require('../config/database');
-  const { migrate } = require('../db/migrate');
-  await migrate(pool);
+  pool = await db.start();
 
   const { signUserToken } = require('../middleware/auth');
   const mkUser = async (email, name) => {
@@ -116,12 +92,7 @@ test.before(async () => {
   ({ runFlockCompletionSweep } = require('../services/flockSweep'));
 });
 
-test.after(async () => {
-  await new Promise((r) => (server ? server.close(r) : r()));
-  await pool?.end().catch(() => {});
-  await pg?.stop().catch(() => {});
-  removeTempDir(dataDir, 'flockLifecycle');
-});
+test.after(() => db.stop(server));
 
 
 test('a flock with a venue is still only "planning", and history is empty', async () => {
