@@ -2,6 +2,7 @@
 // between them (NewYearsEve.js, ThingsToDo.js).
 import React, { useEffect, useMemo, useState } from 'react';
 import { holdConsentBar } from '../lib/consentBarHold';
+import { sameSpot } from './tonightList';
 import './Tonight.css';
 import './PlanPicks.css';
 
@@ -69,7 +70,10 @@ export default function PlanPicks({ kinds, groups, keyOf, leadOf, wordsOf, hrefO
     return () => holdConsentBar(false);
   }, [picking]);
 
-  const toggle = (place) => setPicks(picks.includes(place) ? picks.filter((p) => p !== place) : [...picks, place].slice(0, PICKS_MAX));
+  // A plan names places, so another thing on at a place already picked goes in instead of the first.
+  const has = (place) => picks.some(sameSpot(place));
+  const toggle = (place) => setPicks(picks.includes(place) ? picks.filter((p) => p !== place)
+    : [...picks.filter((p) => !sameSpot(place)(p)), place].slice(0, PICKS_MAX));
 
   return (
     <>
@@ -90,7 +94,7 @@ export default function PlanPicks({ kinds, groups, keyOf, leadOf, wordsOf, hrefO
                 words={wordsOf(place)}
                 href={hrefOf([place])}
                 added={picks.includes(place)}
-                full={picks.length >= PICKS_MAX}
+                full={picks.length >= PICKS_MAX && !has(place)}
                 onToggle={toggle}
               />
             ))}

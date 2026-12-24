@@ -210,6 +210,26 @@ describe('/new-years-eve/<area>', () => {
     expect(bar()).toBeNull();
   });
 
+  test('another party at a place already in the plan goes in instead of the first', () => {
+    const twoAt = (area) => {
+      const rows = groupsOf(area).flatMap((g) => g.places);
+      const second = rows.findIndex((p, i) => rows.findIndex((q) => q.n === p.n && q.t === p.t) < i);
+      return second < 0 ? null : { rows, second, first: rows.findIndex((q) => q.n === rows[second].n && q.t === rows[second].t) };
+    };
+    const area = DATA.areas.find(twoAt);
+    const { rows, first, second } = twoAt(area);
+    open(`/new-years-eve/${area.id}`);
+    const buttons = () => screen.getAllByRole('button', { name: /^Add/ });
+    const elsewhere = rows.map((p, i) => i).filter((i) => rows[i].n !== rows[first].n).filter((i, at, all) => all.findIndex((j) => rows[j].n === rows[i].n) === at).slice(0, 3);
+    for (const i of [first, ...elsewhere]) fireEvent.click(buttons()[i]);
+    expect(within(bar()).getByRole('link').textContent).toBe('Put 4 places to a vote');
+    expect(buttons()[second].getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(buttons()[second]);
+    expect([buttons()[first], buttons()[second]].map((b) => b.textContent)).toEqual(['Add to plan', 'Added']);
+    const go = within(bar()).getByRole('link');
+    expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 4 places to a vote', planHref(area, [...elsewhere, second].map((i) => rows[i]))]);
+  });
+
   test('Space presses it too, and the picks are there after Back from the start form', () => {
     const { unmount } = open('/new-years-eve/lehigh-valley');
     const button = screen.getAllByRole('button', { name: /^Add to plan/ })[0];
