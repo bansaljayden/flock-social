@@ -149,6 +149,14 @@ const keepListed = (rows) => {
   };
 };
 
+// Drops one row's entry from such a map.
+const without = (id) => (prev) => {
+  if (own(prev, id) === undefined) return prev;
+  const next = { ...prev };
+  delete next[id];
+  return next;
+};
+
 // How long a request has been sitting, in whole days, from the timestamp the server sent.
 const reportAge = (t) => {
   const d = daysWaiting(t);
@@ -375,11 +383,7 @@ export default function ModerationDashboard() {
     if (cur && cur.status === 'ready') {
       // Nothing is cached to fall back on — unlike an image url, the full text is never
       // carried by the list — so there is no 'collapsed' state to keep.
-      setTexts((p) => {
-        const next = { ...p };
-        delete next[report.id];
-        return next;
-      });
+      setTexts(without(report.id));
       return;
     }
     setTexts((p) => ({ ...p, [report.id]: { status: 'loading' } }));
@@ -450,12 +454,7 @@ export default function ModerationDashboard() {
         : did);
       // Sent and recorded; a stale draft must not attach itself to the NEXT
       // action on this card.
-      setReasons((p) => {
-        if (!Object.prototype.hasOwnProperty.call(p, String(report.id))) return p;
-        const next = { ...p };
-        delete next[report.id];
-        return next;
-      });
+      setReasons(without(report.id));
       await load({ background: true });
     } catch (e) {
       setNote('');
@@ -473,12 +472,7 @@ export default function ModerationDashboard() {
       : `Decline the verification request from ${name}?`;
     if (!window.confirm(question)) return;
     setVenueBusyId(venue.id);
-    setVenueErrors((p) => {
-      if (!Object.prototype.hasOwnProperty.call(p, String(venue.id))) return p;
-      const next = { ...p };
-      delete next[venue.id];
-      return next;
-    });
+    setVenueErrors(without(venue.id));
     try {
       const reason = (own(venueReasons, venue.id) || '').trim();
       // The place this card showed, which is the place the admin checked.
@@ -504,12 +498,7 @@ export default function ModerationDashboard() {
   const takeDownWebPlan = async (plan) => {
     if (!window.confirm(`Take down ${plan.title || 'this plan'}? Its link will stop working.`)) return;
     setWebPlanBusyId(plan.id);
-    setWebPlanErrors((p) => {
-      if (!Object.prototype.hasOwnProperty.call(p, String(plan.id))) return p;
-      const next = { ...p };
-      delete next[plan.id];
-      return next;
-    });
+    setWebPlanErrors(without(plan.id));
     try {
       const reason = (own(webPlanReasons, plan.id) || '').trim();
       await adminFetch(`/api/admin/web-plans/${encodeURIComponent(plan.id)}/takedown`, {

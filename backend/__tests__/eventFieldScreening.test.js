@@ -327,7 +327,7 @@ test('the text control mirrors the image control rather than inventing a second 
   assert.ok(/returned no text for this report/.test(fn),
     'a 200 carrying no text is treated as success again');
   // The control has to be reversible.
-  assert.ok(/delete next\[report\.id\]/.test(fn),
+  assert.ok(/setTexts\(without\(report\.id\)\)/.test(fn),
     'expanding the full text is now one-way; there is no way to collapse it again');
 });
 
