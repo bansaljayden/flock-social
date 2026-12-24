@@ -12,13 +12,10 @@ const SERVER_PATH = path.resolve(__dirname, '../../../backend/server.js');
 
 const readSource = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
-// Appended for the same reason the panel is: the slices walk forward from a marker, and
-// only App.js may be first.
 const appSource = readSource(APP_PATH) + readSource(BIRDIE_PANEL_PATH) + readSource(CARD_PATH);
 const demoSource = readSource(DEMO_PATH);
 const aiRouteSource = readSource(AI_ROUTE_PATH);
 const serverSource = readSource(SERVER_PATH);
-
 
 /**
  * Walk `source` from `i`, returning the index just past any string, template literal or
@@ -544,8 +541,6 @@ describe('sendAiMessage wiring', () => {
   });
 
   test('the length refusal is handled the way UPGRADE_REQUIRED already was', () => {
-    // Same catch, same `err.code` switch, same "put a Birdie-voiced line in the
-    // transcript" shape. Neither leaves the user with a spinner or a stack.
     expect(appSource).toContain("if (err?.code === 'UPGRADE_REQUIRED') {");
     const catchBlock = sendAiMessageSource.slice(sendAiMessageSource.indexOf('} catch (err) {\n      if (err?.code'));
     expect(catchBlock).toContain("role: 'assistant'");
@@ -569,8 +564,6 @@ describe('sendAiMessage wiring', () => {
 
 // The reply that spends the last free chirp.
 describe('a reply that spends the last chirp arms the unlock timer', () => {
-  // Lifted per test rather than at load, so on a tree without the helper only
-  // these tests fail and the rest of the file still runs.
   const lift = () => evaluate([extractDeclaration(appSource, 'aiResetsAtFromReply')], ['aiResetsAtFromReply']).aiResetsAtFromReply;
 
   test('remaining 0 with a reset time hands that time on', () => {
@@ -687,8 +680,6 @@ describe('the input box has one source of truth', () => {
 
   test('the controls that prefill the box go through one helper', () => {
     expect(appSource).toContain('const fillAiInput = useCallback((text, { send = false } = {}) => {');
-    // The action row used to write the state and the DOM but not the ref, so
-    // the box looked empty, the button stayed lit, and pressing it did nothing.
     expect(appSource).not.toContain('aiInputValueRef.current = action.prefix;');
     expect(appSource).not.toContain('aiInputValueRef.current = q.text;');
     expect(appSource).toContain('onClick={() => fillAiInput(q.text, { send: true })}');
@@ -854,8 +845,6 @@ describe('the locked-forecast copy', () => {
   });
 
   test('the whole demo file is still clear of em dashes in user-visible strings', () => {
-    // The rule is about copy, so JS comments are excluded the way the audit
-    // itself excludes them. Every quoted string in the file is checked.
     const withoutComments = demoSource
       .replace(/^\s*\/\/.*$/gm, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -918,8 +907,6 @@ describe('the venue sheet under the same paywall', () => {
   });
 
   test('it says the figure is in Flock Pro, as the best-time line above it does, and invents no hour', () => {
-    // It blurred a made-up "9 PM", the same on every venue, closed ones
-    // included, which read as a real figure behind glass.
     const tile = peakTile();
     expect(tile).toContain('Part of Flock Pro');
     expect(tile).not.toMatch(/\d\s?(AM|PM)/);
