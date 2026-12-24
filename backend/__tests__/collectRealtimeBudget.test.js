@@ -60,6 +60,13 @@ test('the live call gives up at twenty seconds; the forecast call keeps thirty',
   assert.match(fc, /\b30000\b/);
 });
 
+test('a row\'s date and holidays are read at the hour it was observed, not when the sweep began', () => {
+  assert.ok(collect.includes("['observed_date', obs."));
+  assert.ok(collect.includes("['is_holiday', isHoliday(obs.dateStr)]"));
+  assert.match(collect, /const obsSpecial = specialNightFor\(cityKey, obs\.dateStr\);/);
+  assert.match(collect, /const obsHolidayEve = isHolidayEve\(cityKey, obs\.dateStr\);/);
+});
+
 test('a faster pace is a flag with a floor, refused rather than clamped below 500 ms', () => {
   // 2026-10-29: the Railway start command may pass --start-interval-ms; 250 ms
   // (240 a minute) drew a 503 wall and a key block on 2026-09-01.
