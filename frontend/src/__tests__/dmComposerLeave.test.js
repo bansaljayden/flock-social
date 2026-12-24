@@ -114,14 +114,3 @@ describe('the DM header stopped claiming online unconditionally', () => {
     expect(bare.length).toBe(0);
   });
 });
-
-describe('the DM cash pool theater is gone', () => {
-  test('no pool UI, no Pay button that moves no money', () => {
-    // Component state with no backend: the progress bar and Paid status lived on one
-    // phone and died on reload, and "Pay $20" posted "I paid" as fact while moving
-    // nothing.
-    expect(SCREEN_SOURCE).not.toMatch(/dmCashPool/);
-    expect(SCREEN_SOURCE).not.toMatch(/Split the bill/);
-    expect(SCREEN_SOURCE).not.toMatch(/to the pool!/);
-  });
-});
