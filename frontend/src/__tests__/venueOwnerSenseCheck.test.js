@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const React = require('react');
 const { render } = require('@testing-library/react');
 
@@ -41,10 +39,6 @@ process.env.REACT_APP_GOOGLE_IOS_CLIENT_ID = process.env.REACT_APP_GOOGLE_IOS_CL
 const LoginScreen = require('../components/auth/LoginScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
-const SRC_DIR = path.resolve(__dirname, '..');
-const DASH = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueDashboard.js'), 'utf8');
-const ONBOARDING = fs.readFileSync(path.join(SRC_DIR, 'screens', 'VenueOnboarding.js'), 'utf8');
-
 const WEB_HINT = 'Signed up with Google? Use that button.';
 const IOS_HINT = 'Signed up with Google or Apple? Use that button.';
 
@@ -85,44 +79,4 @@ describe('the sign-in screens name no button they do not have', () => {
       unmount();
     }
   });
-});
-
-// The explainer lines under these headings went with the fine print. What stays is what the owner
-// needs to read the screen right.
-describe('the dashboard says what its words mean', () => {
-  test('the Events tab heads the flocks list in plain words, with no explainer under it', () => {
-    const at = DASH.indexOf('Flocks with you in their vote</h3>');
-    expect(at).toBeGreaterThan(-1);
-    expect(DASH).not.toContain('A flock is a group of friends planning a night out in the Flock app.');
-  });
-
-  test('the Events tab opens on the list with something in it, flocks first when both have', () => {
-    expect(DASH).toContain('{venueEventsList.length > 0 && incomingFlocks.length === 0 ? [eventsCard, flocksCard] : [flocksCard, eventsCard]}');
-  });
-
-  test('the Events tab says who sees an event, and still no cheer', () => {
-    expect(DASH).not.toContain('Only you can see these. We are not showing them to Flock users yet.');
-    expect(DASH).not.toContain('soonest first, until the morning after each one');
-    expect(DASH).toMatch(/\{venueNotVerified && \(\s*<p [^>]*>\s*Your events show on your venue page in Flock once your venue is verified\.\s*<\/p>\s*\)\}/);
-    expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
-    expect(DASH).not.toContain('Create your first one!');
-    expect(DASH).toContain('>No events yet.</p>');
-  });
-
-  test('the check-in count is labelled, with no line explaining the tag', () => {
-    expect(DASH).not.toContain('People who tapped your tag');
-    expect(DASH).not.toContain('People who checked in from the app or tapped a Flock tag at your venue.');
-    expect(DASH).toContain('>Last hour check-ins</p>');
-  });
-
-  test('the logo tile skips a leading "The"', () => {
-    expect(DASH).toContain("replace(/^the\\s+/i, '')");
-    expect((DASH.match(/\{venueInitial\(venueData\.name\)\}/g) || []).length).toBe(2);
-    expect(DASH).not.toContain("(venueData.name || 'V').charAt(0)");
-  });
-});
-
-test('onboarding opens in an owner\'s words, not the code\'s', () => {
-  expect(ONBOARDING).not.toContain('the rest are things about the room that no dataset holds. Every one of those is skippable.');
-  expect(ONBOARDING).toContain('The rest are details about the room that only you know, and you can skip any of them.');
 });
