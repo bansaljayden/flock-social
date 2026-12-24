@@ -1,6 +1,7 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'chat-sender-echo-and-typing-secret';
 
@@ -18,20 +19,7 @@ const relationships = require('../utils/relationships');
 let calls = [];
 let routes = [];
 
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  calls.push({ sql: flat, params });
-  for (const [re, rows] of routes) {
-    if (re.test(flat)) {
-      try {
-        return Promise.resolve({ rows: typeof rows === 'function' ? rows(params || []) : rows });
-      } catch (err) {
-        return Promise.reject(err);
-      }
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 140)}`));
-}
+const dispatch = (sql, params) => answerSql(routes, calls, sql, params);
 
 pool.query = (sql, params) => dispatch(sql, params);
 pool.connect = async () => ({ query: (sql, params) => dispatch(sql, params), release: () => {} });
