@@ -9,59 +9,8 @@ const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
 
+const { ME, call, stubPool, stubMail } = require('./helpers/toSafety');
 const pool = require('../config/database');
-
-const ME = { id: 7, email: 'me@example.com', name: 'Me', role: 'user', is_banned: false, token_version: 0 };
-
-// Shared HTTP harness — the real router behind the real authenticate middleware.
-async function call(router, method, urlPath, body) {
-  const app = express();
-  app.use(express.json());
-  app.use('/api', router);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const token = jwt.sign({ userId: ME.id, tv: 0 }, process.env.JWT_SECRET);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-}
-
-// Route statements to a handler; record everything so a test can assert on what
-// was NOT written as well as what was.
-function stubPool(handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  pool.query = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    // Every authenticated route first loads the caller's users row.
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) return { rows: [ME] };
-    const r = await handler(sql, params);
-    return r || { rows: [], rowCount: 0 };
-  };
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      calls.push({ text: sql, params });
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        return { rows: [], rowCount: 0 };
-      }
-      const r = await handler(sql, params);
-      return r || { rows: [], rowCount: 0 };
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
 
 const wrote = (calls, fragment) => calls.some((c) => c.text.includes(fragment));
 
@@ -389,59 +338,19 @@ test('alert email: the subject line cannot carry a newline', () => {
   assert.ok(S.safeSubjectText('x'.repeat(400)).length <= 120);
 });
 
-const emailService = require('../services/emailService');
-
-// Replace the one function every send in this file goes through. Returns the
-// captured messages, so a test can read the HTML a parent would actually see.
-function stubMail(result = { sent: true, id: 't' }) {
-  const real = emailService.sendEmail;
-  const mails = [];
-  emailService.sendEmail = async (msg) => {
-    mails.push(msg);
-    return typeof result === 'function' ? result(msg) : result;
-  };
-  return { mails, restore: () => { emailService.sendEmail = real; } };
-}
-
-// stubPool answers the caller's users row with ME.
-function stubPoolAs(userRow, handler) {
-  const realQuery = pool.query;
-  const realConnect = pool.connect;
-  const calls = [];
-  const route = async (text, params) => {
-    const sql = String(text);
-    calls.push({ text: sql, params });
-    if (sql.includes('FROM users WHERE id = $1') && sql.includes('token_version')) return { rows: [userRow] };
-    return (await handler(sql, params)) || { rows: [], rowCount: 0 };
-  };
-  pool.query = route;
-  pool.connect = async () => ({
-    query: async (text, params) => {
-      const sql = String(text);
-      if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql) || sql.includes('pg_advisory_xact_lock')) {
-        calls.push({ text: sql, params });
-        return { rows: [], rowCount: 0 };
-      }
-      return route(text, params);
-    },
-    release: () => {},
-  });
-  return { calls, restore: () => { pool.query = realQuery; pool.connect = realConnect; } };
-}
-
 const ONE_CONTACT = [{ id: 1, contact_name: 'Mum', contact_email: 'mum@example.com' }];
 
 test('sos: a suspended account can still raise an alert', async () => {
   // to any row with is_banned.
   const banned = { ...ME, is_banned: true };
   const mail = stubMail();
-  const { restore } = stubPoolAs(banned, async (sql) => {
+  const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
     if (sql.includes('FROM trusted_contacts')) return { rows: ONE_CONTACT };
     if (sql.includes('SELECT name FROM users')) return { rows: [{ name: 'Me' }] };
     if (sql.includes('INSERT INTO emergency_alerts')) return { rows: [{ id: 991 }] };
     return null;
-  });
+  }, banned);
   try {
     const res = await call(safetyRoutes, 'POST', '/api/alert', { latitude: 40.7, longitude: -74, includeLocation: true });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
@@ -452,7 +361,7 @@ test('sos: a suspended account can still raise an alert', async () => {
 test('sos: a suspended account is still refused the surfaces that reach a NEW address', async () => {
   // The exemption is as narrow as it can be.
   const banned = { ...ME, is_banned: true };
-  const { restore } = stubPoolAs(banned, async () => null);
+  const { restore } = stubPool(async () => null, banned);
   try {
     const add = await call(safetyRoutes, 'POST', '/api/contacts', { name: 'X', phone: '5550100', email: 'x@example.com' });
     assert.strictEqual(add.status, 403);
@@ -460,7 +369,6 @@ test('sos: a suspended account is still refused the surfaces that reach a NEW ad
     assert.strictEqual(share.status, 403);
   } finally { restore(); }
 });
-
 
 // The first bare `app.use('/api', ...)` in server.js, by index into the whole
 // file so the checkout's line endings do not matter.
@@ -523,13 +431,13 @@ test('sos: a suspended account reaches its SOS routes through the /api stack in 
 
   const banned = { ...ME, is_banned: true };
   const mail = stubMail();
-  const { restore } = stubPoolAs(banned, async (sql) => {
+  const { restore } = stubPool(async (sql) => {
     if (sql.includes('FROM emergency_alerts')) return { rows: [] };
     if (sql.includes('FROM trusted_contacts')) return { rows: ONE_CONTACT };
     if (sql.includes('SELECT name FROM users')) return { rows: [{ name: 'Me' }] };
     if (sql.includes('INSERT INTO emergency_alerts')) return { rows: [{ id: 992 }] };
     return null;
-  });
+  }, banned);
   try {
     const contacts = await send('GET', '/api/safety/contacts');
     assert.strictEqual(contacts.status, 200, JSON.stringify(contacts.body));
@@ -768,7 +676,6 @@ test('stand-down: the meter bounds it, and a refused stand-down is the cheap dir
     assert.strictEqual(refused.status, 429);
   } finally { mail.restore(); restore(); S.resetCancels(); }
 });
-
 
 function contactsFixture(rows) {
   return (sql, params) => {
@@ -1015,7 +922,6 @@ test('image moderation: the SSRF guard refuses IPv4-mapped private addresses', (
     assert.strictEqual(isPrivateAddress(ok), false, `${ok} is a public address`);
   }
 });
-
 
 test('image moderation: with no provider configured and REQUIRED set, uploads are refused', async () => {
   const keys = { v: process.env.VISION_API_KEY, g: process.env.GOOGLE_VISION_API_KEY, r: process.env.IMAGE_MODERATION_REQUIRED };
