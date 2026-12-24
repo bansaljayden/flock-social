@@ -36,7 +36,7 @@ function kmBetween(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a = Math.sin(dLat / 2) ** 2
     + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
 async function arenaSet() {
@@ -111,7 +111,7 @@ async function gameNightFor(lat, lon, now = new Date()) {
   }
 }
 
-module.exports = { gameNightFor, HOME_NEAR_KM };
+module.exports = { gameNightFor, kmBetween, HOME_NEAR_KM };
 module.exports.__test = {
   reset() {
     gamesCache = { date: null, rows: [], at: 0 };
