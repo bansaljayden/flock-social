@@ -21,6 +21,7 @@ process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
 delete process.env.VENUE_AUTO_VERIFY;
 delete process.env.VENUE_BILLING_ENABLED;
 delete process.env.MODERATION_ALERT_EMAIL;
+delete process.env.VENUE_NOTICE_COPY_EMAIL;
 
 const PG_PORT = pickEmbeddedPgPort('venueAutoVerifyRealDb');
 const DB_NAME = 'flock_venue_auto_verify_test';
@@ -808,6 +809,41 @@ test('an owner who never asked is asked for once: verified when the site matches
 
   assert.deepStrictEqual(await requestForgottenClaims(), { asked: 0, verified: 0 });
   assert.strictEqual(sent.length, 3, 'a second run told somebody again');
+});
+
+test('a second address gets every claim notice, never the owner\'s own email, and one of the two is enough', async () => {
+  await nobodyUnasked();
+  const own = await unasked('Copied One');
+  const gmail = await unasked('Copied Two', { domain: 'gmail.com' });
+  process.env.VENUE_NOTICE_COPY_EMAIL = 'desk@flockcorp.com';
+  try {
+    await requestForgottenClaims();
+    assert.deepStrictEqual(told(), [
+      ...noticesFor(own),
+      'social@flockcorp.com: Venue verification requested: Copied Two',
+      'desk@flockcorp.com: Venue verified automatically: Copied One',
+      'desk@flockcorp.com: Venue verification requested: Copied Two',
+    ].sort());
+    const pair = sent.filter((m) => /Copied Two/.test(m.subject));
+    assert.deepStrictEqual({ ...pair[0], to: null }, { ...pair[1], to: null });
+    assert.strictEqual((await state(gmail.id)).requested, true);
+
+    emailService.sendEmail = async ({ to }) => (to === 'desk@flockcorp.com' ? { sent: true } : { sent: false, error: 'down' });
+    const notice = { subject: 's', lead: 'l', board: 'b', link: 'k', next: 'n' };
+    assert.strictEqual((await venueClaimDecision.sendClaimNotice({ id: 1 }, 'X', notice)).sent, true);
+    emailService.sendEmail = async () => ({ sent: false, error: 'down' });
+    assert.strictEqual((await venueClaimDecision.sendClaimNotice({ id: 1 }, 'X', notice)).error, 'down');
+
+    const seen = [];
+    emailService.sendEmail = async ({ to }) => { seen.push(to); return { sent: true }; };
+    for (const value of ['SOCIAL@flockcorp.com', 'not an address', '']) {
+      process.env.VENUE_NOTICE_COPY_EMAIL = value;
+      await venueClaimDecision.sendClaimNotice({ id: 1 }, 'X', notice);
+    }
+    assert.deepStrictEqual(seen, Array(3).fill('social@flockcorp.com'), 'the same or a bad address sends no copy');
+  } finally {
+    delete process.env.VENUE_NOTICE_COPY_EMAIL;
+  }
 });
 
 test('nobody is asked for who is mid set-up, unconfirmed, banned, without a listing, turned down, or on a place somebody holds', async () => {

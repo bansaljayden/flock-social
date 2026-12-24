@@ -86,6 +86,14 @@ function verificationAlertRecipient() {
   return configured || VERIFICATION_ALERT_FALLBACK;
 }
 
+// Who else gets every notice about a venue claim, and nothing else: VENUE_NOTICE_COPY_EMAIL.
+function claimNoticeRecipients() {
+  const first = verificationAlertRecipient();
+  const copy = String(process.env.VENUE_NOTICE_COPY_EMAIL || '').trim();
+  const both = emailService.isMailableAddress(copy) && copy.toLowerCase() !== first.toLowerCase();
+  return both ? [first, copy] : [first];
+}
+
 // The link test templates/noDeviceEmail.js makes: a dot between a letter and a word, an IP
 // address, or a scheme.
 const READS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
@@ -116,7 +124,8 @@ function ownerAddress(email) {
 
 // The operator's email about one claim: a sentence, the claim's facts, the board, the next step.
 // `name` is the business name through ownerWords, which the subject and lead carry too.
-function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
+// Resolves to the first send that went out, else to the first one's failure.
+async function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
   const esc = emailService.escapeHtml;
   const facts = [
     ['Business', ownerWords(name, 200)],
@@ -125,8 +134,8 @@ function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
     ['Owner account', ownerAddress(profile.owner_email)],
     ['Profile id', String(profile.id)],
   ];
-  return emailService.sendEmail({
-    to: verificationAlertRecipient(),
+  const results = await Promise.all(claimNoticeRecipients().map((to) => emailService.sendEmail({
+    to,
     subject,
     html: `<p>${esc(lead)}</p>`
       + `<ul>${facts.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(String(v))}</li>`).join('')}</ul>`
@@ -134,7 +143,8 @@ function sendClaimNotice(profile, name, { subject, lead, board, link, next }) {
       + `<p>${esc(next)}</p>`,
     text: `${lead}\n\n`
       + `${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${next}`,
-  });
+  })));
+  return results.find((r) => r.sent) || results[0];
 }
 
 // The owner (alias u) is not banned and proved the address: confirmed, on an account made since

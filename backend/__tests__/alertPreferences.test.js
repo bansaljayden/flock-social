@@ -468,7 +468,7 @@ function exemptSend(file, code) {
     const two = code.match(/sendEmail\s*\(/g) || [];
     return two.length === 2
       && /subject: VERIFY_DECIDED_SUBJECT\(/.test(code)
-      && /to: verificationAlertRecipient\(\),/.test(code);
+      && /claimNoticeRecipients\(\)\.map\(\(to\) => emailService\.sendEmail\(\{\s*to,/.test(code);
   }
   if (file !== 'admin.js') return false;
   const sends = code.match(/sendEmail\s*\(/g) || [];

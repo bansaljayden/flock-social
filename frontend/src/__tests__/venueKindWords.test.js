@@ -201,7 +201,7 @@ describe('venue setup', () => {
 
   test('the name example and the walk-in question fit any venue', () => {
     const src = read('screens', 'VenueOnboarding.js');
-    expect(src).toContain('placeholder="e.g. The Blue Heron"');
+    expect(src).toContain('placeholder="e.g. The Blue Heron, Easton"');
     expect(src).not.toContain('Blue Heron Bar');
     const groups = onboarding(7, CAFE);
     expect(screen.getByText('Biggest group you will take without a booking')).toBeTruthy();
