@@ -319,7 +319,7 @@ test('a database failure inside the sweep is caught', async () => {
   }
 });
 
-test('the kill switch shared with the collection heartbeat silences it', async () => {
+test('the kill switch silences it', async () => {
   reset();
   process.env.HEARTBEAT_DISABLED = 'true';
   try {

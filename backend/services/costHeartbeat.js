@@ -13,8 +13,6 @@ const RECONCILED_STALE_DAYS = 35;
 const PHOTO_WARN_FRACTION = 0.9;
 
 function costHeartbeatEnabled() {
-  // Shares the collection heartbeat's kill switch, because a person turning
-  // off "email me about ops" means all of it.
   return String(process.env.HEARTBEAT_DISABLED || '').toLowerCase() !== 'true';
 }
 
