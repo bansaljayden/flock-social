@@ -1,12 +1,12 @@
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, param } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { rejectIfProfaneVenue } = require('../utils/moderation');
 const { getInvisibleUserIds } = require('../utils/blocks');
 const { pushIfOffline, isPushConfigured } = require('../services/pushHelper');
 // Shape before content — see validators/shape.js.
-const { scalarOnly, freeText } = require('../validators/shape');
+const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 // Which of a venue's deals a person sees, the venue page's own rules
 // (utils/venueDeals.js). See voteDealsFor below.
 const { activeDealsForViewers, leadDeals } = require('../utils/venueDeals');
@@ -326,10 +326,7 @@ router.post('/:id/vote',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       const flockId = req.params.id;
 
@@ -426,10 +423,7 @@ router.post('/:id/vote',
 
 router.delete('/:id/vote', flockIdParam(), async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const flockId = req.params.id;
 
@@ -504,10 +498,7 @@ router.delete('/:id/vote', flockIdParam(), async (req, res) => {
 // GET /api/flocks/:id/votes - Get vote counts for a flock
 router.get('/:id/votes', flockIdParam(), async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const flockId = req.params.id;
 
