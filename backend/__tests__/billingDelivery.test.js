@@ -341,23 +341,7 @@ function scriptPaymentLinks(payer) {
   ];
 }
 
-test('a payer cannot smuggle a second amount into their own Venmo link', async () => {
-  // users.js accepts any 50 characters for a handle, so this is storable today.
-  scriptPaymentLinks({ name: 'Ben', venmo_username: 'ben&amount=500' });
-
-  const res = await call('GET', '/api/billing/42/venmo-link');
-
-  assert.strictEqual(res.status, 200);
-  assert.ok(!/recipients=ben&amount=500/.test(res.body.deepLink), res.body.deepLink);
-  assert.strictEqual(
-    (res.body.deepLink.match(/[?&]amount=/g) || []).length,
-    1,
-    'exactly one amount parameter, and it is the one the server computed'
-  );
-  assert.ok(/amount=30(\D|$)/.test(res.body.deepLink), res.body.deepLink);
-});
-
-test('the same rule covers every method on /payment-links', async () => {
+test('a payer cannot smuggle a second amount into any payment link', async () => {
   scriptPaymentLinks({
     name: 'Ben',
     venmo_username: 'ben&amount=500',

@@ -104,7 +104,6 @@ const CASES = [
   ['GET',    `/api/billing/${OVERSIZED}`],
   ['POST',   `/api/billing/${OVERSIZED}/settle`],
   ['POST',   `/api/billing/${OVERSIZED}/ghost-commit`],
-  ['GET',    `/api/billing/${OVERSIZED}/venmo-link`],
   ['GET',    `/api/billing/${OVERSIZED}/payment-links`],
   // friends.js (mounted /api/friends)
   ['POST',   `/api/friends/request`, { user_id: OVERSIZED }],

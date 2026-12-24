@@ -1386,108 +1386,6 @@ router.post('/:flockId/ghost-commit',
   }
 );
 
-// GET /api/billing/:flockId/venmo-link — Generate Venmo deep-link
-router.get('/:flockId/venmo-link',
-  [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
-
-      const flockId = parseInt(req.params.flockId);
-      const userId = req.user.id;
-
-      // These routes show the payer's Venmo, Cash App and Zelle handles, so they need the
-      // membership test too: a share row outlives leaving the flock.
-      const memberCheck = await pool.query(
-        "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
-        [flockId, userId]
-      );
-      if (memberCheck.rows.length === 0) {
-        return res.status(403).json({ error: 'You are not a member of this flock' });
-      }
-
-      // Get the bill
-      const billResult = await pool.query(
-        `SELECT bs.id, bs.paid_by, bs.flock_id, f.name AS flock_name, bs.quarantined
-         FROM bill_splits bs
-         JOIN flocks f ON f.id = bs.flock_id
-         WHERE bs.flock_id = $1`,
-        [flockId]
-      );
-      if (billResult.rows.length === 0) {
-        return res.status(404).json({ error: 'No bill found for this flock' });
-      }
-      const bill = billResult.rows[0];
-      // The link carries the caller's own share, and on a quarantined bill
-      // (migration 089) that row can hold somebody else's budget answer.
-      if (isQuarantined(bill)) return res.status(409).json(QUARANTINED);
-      if (await refuseIfBlockedPayer(res, userId, bill.paid_by)) return;
-      if (noPayerRefusal(res, bill.paid_by)) return;
-
-      const shareResult = await pool.query(
-        'SELECT amount, settled, paid_amount FROM bill_split_shares WHERE bill_id = $1 AND user_id = $2',
-        [bill.id, userId]
-      );
-      if (shareResult.rows.length === 0) {
-        return res.status(404).json({ error: 'No share found for you' });
-      }
-      const shareRow = shareResult.rows[0];
-      const shareAmount = parseFloat(shareRow.amount);
-      const paidAmount = shareRow.paid_amount == null ? 0 : parseFloat(shareRow.paid_amount);
-      const amount = outstandingOn(shareRow.amount, shareRow.paid_amount, shareRow.settled);
-
-      // Get payer's venmo username
-      const payerResult = await pool.query(
-        'SELECT name, venmo_username FROM users WHERE id = $1',
-        [bill.paid_by]
-      );
-      if (payerResult.rows.length === 0) {
-        return res.status(404).json({ error: 'Payer not found' });
-      }
-
-      const payer = payerResult.rows[0];
-      if (!payer.venmo_username) {
-        return res.json({
-          deepLink: null,
-          webLink: null,
-          amount,
-          shareAmount,
-          paidAmount,
-          payTo: payer.name,
-          note: `Flock - ${bill.flock_name}`,
-          reason: 'no_venmo',
-        });
-      }
-
-      const note = encodeURIComponent(`Flock - ${bill.flock_name}`);
-      // The handle was interpolated RAW into both links. Payment
-      // handles are free text — routes/users.js validates only `max 50 chars`
-      // and strips a leading '@' — so a payer could store
-      // `me&amount=500` and every member who tapped "Pay" got a link carrying
-      // a SECOND amount parameter after the real one. Whichever the wallet app
-      // reads last wins, and the member sees Flock's own UI quoting the honest
-      // figure. Encoding the handle makes the query string un-splittable.
-      const venmoUser = encodeURIComponent(payer.venmo_username);
-
-      res.json({
-        deepLink: `venmo://paycharge?txn=pay&recipients=${venmoUser}&amount=${amount}&note=${note}`,
-        webLink: `https://venmo.com/${venmoUser}?txn=pay&amount=${amount}&note=${note}`,
-        amount,
-        shareAmount,
-        paidAmount,
-        payTo: payer.name,
-        note: `Flock - ${bill.flock_name}`,
-      });
-    } catch (err) {
-      console.error('Venmo link error:', err);
-      res.status(500).json({ error: 'Failed to generate Venmo link' });
-    }
-  }
-);
-
 // GET /api/billing/:flockId/payment-links — Generate all payment options for settle-up
 router.get('/:flockId/payment-links',
   [param('flockId').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID')],
@@ -1501,8 +1399,8 @@ router.get('/:flockId/payment-links',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // Same membership gate as /venmo-link — this response carries the payer's
-      // Venmo, Cash App and Zelle identifiers.
+      // This shows the payer's Venmo, Cash App and Zelle handles, so it needs the membership test
+      // too: a share row outlives leaving the flock.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]
@@ -1557,8 +1455,8 @@ router.get('/:flockId/payment-links',
       const encodedNote = encodeURIComponent(note);
       const methods = [];
 
-      // `handle` stays human-readable (it is rendered as text, not parsed as a URL); only
-      // the URLs are encoded.
+      // Handles are free text, so the URLs encode them: `me&amount=500` would otherwise carry a
+      // second amount.
       if (payer.venmo_username) {
         const u = payer.venmo_username;
         const uEnc = encodeURIComponent(u);

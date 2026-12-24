@@ -722,12 +722,10 @@ test('the member holding a ghost share of somebody else\'s answer does not read 
 
 test('nor in a payment link, which carries the caller\'s own share', async () => {
   const { eve, flockId } = await legacyBillWithAnnsAnswer();
-  for (const route of ['payment-links', 'venmo-link']) {
-    const r = await call('GET', `/api/billing/${flockId}/${route}`, { token: eve.token });
-    assert.ok(!r.text.includes('47.13'), `${route} carried Ann's answer: ${r.text}`);
-    assert.equal(r.status, 409, `${route}: ${r.text}`);
-    assert.equal(r.body.code, 'BILL_QUARANTINED');
-  }
+  const r = await call('GET', `/api/billing/${flockId}/payment-links`, { token: eve.token });
+  assert.ok(!r.text.includes('47.13'), r.text);
+  assert.equal(r.status, 409, r.text);
+  assert.equal(r.body.code, 'BILL_QUARANTINED');
 });
 
 test('nor in their data export, which lists the bill as withheld with no figure or flag, and the payer\'s has no total', async () => {

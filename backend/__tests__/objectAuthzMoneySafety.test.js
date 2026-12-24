@@ -446,13 +446,12 @@ test('billing: an outsider cannot read a flock bill', async () => {
 });
 
 test('billing: an outsider cannot pull the payer Venmo / Cash App / Zelle handles', async () => {
-  for (const path of ['venmo-link', 'payment-links']) {
-    reset();
-    const r = await call('GET', `/api/billing/${FLOCK_ID}/${path}`, 'mallory');
-    assert.strictEqual(r.status, 403, path);
-    leaksNothing(r, 'ALICE-SECRET-VENMO', 'ALICESECRETCASHTAG', 'alice-secret@zelle.example');
-    assertQueriesUnderstood();
-  }
+  const path = 'payment-links';
+  reset();
+  const r = await call('GET', `/api/billing/${FLOCK_ID}/${path}`, 'mallory');
+  assert.strictEqual(r.status, 403, path);
+  leaksNothing(r, 'ALICE-SECRET-VENMO', 'ALICESECRETCASHTAG', 'alice-secret@zelle.example');
+  assertQueriesUnderstood();
 });
 
 test('billing: an outsider cannot create, settle or ghost-commit on somebody else\'s flock', async () => {
@@ -471,7 +470,7 @@ test('billing: an outsider cannot create, settle or ghost-commit on somebody els
 });
 
 test('billing: every route answers the same way for a real and a fake flock (no existence oracle)', async () => {
-  for (const path of ['', '/venmo-link', '/payment-links']) {
+  for (const path of ['', '/payment-links']) {
     reset();
     const real = await call('GET', `/api/billing/${FLOCK_ID}${path}`, 'mallory');
     reset();
