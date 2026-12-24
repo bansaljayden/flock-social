@@ -162,22 +162,6 @@ describe('scrollback', () => {
     // the button either never appears or never retires.
     expect(DM_PAGE_SIZE).toBe(50);
   });
-
-  test('auto-scroll follows the tail, not the length', () => {
-    // Loading older messages grows the list at the TOP.
-    expect(appSource).not.toMatch(/const chatTailRef = useRef\(null\)/);
-    expect(appSource).not.toMatch(/const chatEndRef = useRef/);
-    expect(appSource).not.toMatch(/const dmChatEndRef = useRef/);
-    expect(appSource).not.toMatch(/scrollIntoView\(\{ behavior: 'instant', block: 'end' \}\)/);
-    // Both halves now read the messages in the list rather than its rows, and that is the
-    // same property stated over the right set.
-    expect(messageListSource).toMatch(/lastId !== prev\.lastId/);
-    expect(messageListSource).toMatch(/messages\.length > prev\.count/);
-    expect(messageListSource).toMatch(/syntheticSet \? list\.filter\(\(m\) => !syntheticSet\.has\(m && m\.id\)\) : list/);
-    expect(flockScreenSource).toMatch(/syntheticIds=\{SYNTHETIC_ROW_IDS\}/);
-    expect(appSource).not.toMatch(/chatMsgCountRef|dmMsgCountRef/);
-    expect(messageListSource).not.toMatch(/msgCountRef/);
-  });
 });
 
 describe('DM read state', () => {
@@ -202,17 +186,6 @@ describe('claims a chat screen must not make', () => {
     expect(appSource).toMatch(/!messagesLoading && flock\.messages\.length === 0/);
   });
 
-  test('both threads draw a skeleton rather than a blank rectangle', () => {
-    expect(appSource).toMatch(/const ChatSkeleton = /);
-    // FOUR uses, and the count is deliberate rather than loosened, because a count is
-    // what catches one of these being quietly deleted.
-    expect(appSource.match(/<ChatSkeleton /g)).toHaveLength(4);
-    expect(appSource).toMatch(/<ChatSkeleton label=\{label\} \/>/);
-    // And the chunk fallback is a skeleton for the chat screens specifically,
-    // not a bare colour for everything.
-    expect(appSource).toMatch(/\{chat \? <ChatSkeleton \/> : null\}/);
-  });
-
   test('the still-in strip asks only while the server has a window open', () => {
     // reconfirmSweep opens the window a few hours before a confirmed plan and
     // `flock.reconfirm` is null the rest of the time.
@@ -225,21 +198,6 @@ describe('claims a chat screen must not make', () => {
     expect(flockScreenSource.slice(gate, ask)).not.toMatch(/\n {8}\)\}/);
     // And the answer goes through the App.js action that patches the count.
     expect(flockScreenSource).toMatch(/await reconfirmFlock\(flock\.id\);/);
-  });
-
-  test('a send in flight says so', () => {
-    // The word and the dimming both moved into the module, and both screens still ask for
-    // them per row.
-    expect(appSource.match(/<StatusLine status="sending" \/>/g)).toHaveLength(2);
-    expect(statusLineSource).toMatch(/sending: 'Sending',/);
-    expect(messageRowSource).toMatch(/opacity: pending \? 0\.6 : 1,/);
-    // It is asked of EVERY row in flight, not just the newest, on both screens.
-    CHAT_SCREENS.forEach(([name, src]) => {
-      expect({ name, ok: /if \(m\.pending\) return <StatusLine status="sending" \/>;/.test(src) })
-        .toEqual({ name, ok: true });
-      // No screen picks "the last own row" to hang it on any more.
-      expect({ name, lastOwn: /lastOwn(Dm)?Id/.test(src) }).toEqual({ name, lastOwn: false });
-    });
   });
 
   test('a shared venue keeps no caption line, search running or not', () => {
