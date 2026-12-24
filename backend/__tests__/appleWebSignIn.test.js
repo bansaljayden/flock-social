@@ -1,5 +1,3 @@
-// Run: node --test __tests__/appleWebSignIn.test.js (from backend/)
-
 process.env.JWT_SECRET = 'test-secret-for-apple-web-tests';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
 process.env.PUBLIC_API_URL = 'http://localhost:5000';

@@ -1,4 +1,3 @@
-// Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -138,7 +137,6 @@ function friendshipStatements() {
     .filter((sql) => /FROM friendships/i.test(sql));
 }
 
-
 test('both queries that carry a name and a note filter blocks in BOTH directions', () => {
   const selects = friendshipStatements();
   // Three, not two, and the count is asserted rather than assumed.
@@ -177,7 +175,6 @@ test('blocking places the block and drops the friendship in ONE statement', () =
   assert.ok(!/\.catch\(\(\) => \{\}\)/.test(tail),
     'a failure between placing the block and dropping the friendship is being swallowed again');
 });
-
 
 test('rule 1: maybe and not do not buzz anybody', async () => {
   for (const status of ['maybe', 'not']) {
@@ -260,7 +257,6 @@ test('the live socket payload goes only to the ids the filtered query returned',
     'the note travels in the socket payload, which is why that query has to filter blocks');
 });
 
-
 test('a one-element array for status is a 400, not a database error', async () => {
   const res = await call('POST', '/api/availability', { status: ['down'] });
   assert.strictEqual(res.status, 400, res.text);
@@ -275,7 +271,6 @@ test('a note past the limit is refused', async () => {
   const res = await call('POST', '/api/availability', { status: 'down', note: 'x'.repeat(81) });
   assert.strictEqual(res.status, 400, res.text);
 });
-
 
 test('a client cannot park a pulse past the 36 hour cap', async () => {
   const far = new Date(Date.now() + 90 * 60 * 60 * 1000).toISOString();
