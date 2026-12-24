@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -266,7 +264,6 @@ function assertNoRawMin(res, where) {
   assert.ok(!res.text.includes(LEGACY_RAW_MIN), `${where} put the raw MIN on the wire: ${res.text}`);
 }
 
-
 test('GET /api/flocks bands a legacy raw MIN out of the home list', async () => {
   const res = await call('GET', '/api/flocks', 1);
   assert.strictEqual(res.status, 200, res.text);
@@ -304,7 +301,6 @@ test('POST /api/billing/:id/ghost-commit derives the estimated share from the BA
   assert.strictEqual(Number(bills[0].total_amount), BAND * MEMBERS.length,
     'the placeholder bill total was computed from the raw MIN');
 });
-
 
 test('all five readers answer the SAME number for the same flock in the same second', async () => {
   // Comparing the readers to each other (not just to a literal) is what makes a future
@@ -398,7 +394,6 @@ test('the rule holds across the bands, not just at $47.13', async () => {
     assert.ok(want <= Number(raw), `bandCeiling rounded UP at ${raw}`);
   }
 });
-
 
 test('flocks.js and billing.js import the ceiling rules rather than reimplementing them', () => {
   // Source-level, because the behavioural tests above would pass just as happily against

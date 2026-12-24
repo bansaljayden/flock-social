@@ -1,5 +1,4 @@
 'use strict';
-// Run: node --test __tests__/budgetBillIntegrity.test.js (from backend/)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -104,7 +103,6 @@ const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (cond) => { for (let i = 0; i < 400 && !cond(); i += 1) await sleep(5); };
 
-
 test('a payer cannot hand the bill on once somebody has paid them, and the payment stays theirs', async () => {
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');
@@ -163,7 +161,6 @@ test('with nothing paid yet, the payer can still hand the bill on, and owes the 
   assert.equal(links.body.payTo, 'Bob');
 });
 
-
 test('two members and a guest who all answer do not settle, and the member count on the wire says why', async () => {
   const ann = await mkUser('Ann');
   const ben = await mkUser('Ben');
@@ -206,7 +203,6 @@ test('two members and a guest who all answer do not settle, and the member count
   assert.equal(settling.body.budgetLocked, true);
   assert.equal(settling.body.ceiling, 35, 'a guest\'s amount binds the number');
 });
-
 
 test('a reset takes the ghost-commit shell with it, so the next estimate is the next number', async () => {
   const a = await mkUser('Ava');
@@ -266,7 +262,6 @@ test('a reset leaves a payerless bill that records a real payment', async () => 
     'a reset deleted a bill that records a payment');
 });
 
-
 test('an earlier answer can reach the room after the answer that settled the budget, with no number', async () => {
   const a = await mkUser('Ava');
   const b = await mkUser('Bea');
@@ -320,7 +315,6 @@ test('an earlier answer can reach the room after the answer that settled the bud
   assert.deepEqual([status.body.budgetLocked, status.body.ceiling], [true, 40], 'while the budget is settled at 40');
 });
 
-
 test('a viewer with a share hidden by a block gets no total, and nobody else loses theirs', async () => {
   const ann = await mkUser('Ann');
   const ben = await mkUser('Ben');
@@ -357,7 +351,6 @@ test('a viewer with a share hidden by a block gets no total, and nobody else los
   const asAnn = await call('GET', `/api/billing/${flockId}`, { token: ann.token });
   assert.equal(asAnn.body.bill.totalWithTip, 100);
 });
-
 
 test('a sharer leaving after the settle moves no reader of the number, exactly as a skipper leaving does not', async () => {
   const a = await mkUser('Ava');
@@ -523,7 +516,6 @@ test('a ghost commit cannot land on a posted bill whose payer deleted their acco
   assert.equal((await pool.query('SELECT 1 FROM bill_split_shares WHERE bill_id = $1 AND user_id = $2', [billId, dee.id])).rowCount, 0,
     'the budget number was written into a bill somebody rang up');
 });
-
 
 // Applies a migration again, the way a deploy meets rows written before it: its
 // schema_migrations row goes and the real runner runs.
@@ -943,7 +935,6 @@ test('with nothing paid on it, a bill whose payer has gone posts again as a firs
   assert.deepEqual(byUser, { [cal.id]: [30, false], [bea.id]: [30, true] });
 });
 
-
 test('the quarantine takes every bill from before the cut-off in a flock that could have had a budget, and nothing else, and a second pass moves nothing', async () => {
   const ann = await mkUser('Ann');
   const ben = await mkUser('Ben');
@@ -1136,7 +1127,6 @@ test('verify-backup fails a restored database with a bill out of quarantine, and
   }
 });
 
-
 const outboxRows = async (ids) => (await pool.query(
   'SELECT id FROM push_outbox WHERE id = ANY($1::bigint[]) ORDER BY id', [ids]
 )).rows.map((r) => Number(r.id));
@@ -1208,7 +1198,6 @@ test('a push a restore brings back for a quarantined bill is deleted by the boot
   assert.ok(sql, 'verify-backup has no invariant for queued pushes');
   assert.equal(Number((await one(sql)).n), 0);
 });
-
 
 const ACCOUNT_PASSWORD = 'delete-proof-9';
 // DELETE /api/users/me asks for the account password first.
@@ -1559,7 +1548,6 @@ test('a change is announced against the answer it replaced, read under the lock,
   assert.equal(told[0].payload.status, 'in');
 });
 
-
 // The caller's row for one flock off the real GET /api/flocks.
 async function listRow(user, flockId) {
   const r = await call('GET', '/api/flocks', { token: user.token });
@@ -1650,7 +1638,6 @@ test('an invite card carries neither flag', async () => {
   assert.equal(card.i_budget_open, undefined);
   assert.equal(card.i_owe, undefined);
 });
-
 
 // Push switched on by replacing the provider (services/pushHelper.js holds
 // firebaseService as a module object), never by reaching one.
@@ -2003,7 +1990,6 @@ test('a budget reminder that waited is not sent to somebody who answered meanwhi
   assert.equal(await pushHelper.canNotify(cam.id, data), false, 'the budget was turned off');
 });
 
-
 const ban = (user) => pool.query('UPDATE users SET is_banned = true, banned_at = NOW() WHERE id = $1', [user.id]);
 const shareHolders = async (flockId) => (await pool.query(
   `SELECT bss.user_id, bss.amount::text AS amount FROM bill_split_shares bss
@@ -2246,7 +2232,6 @@ test('the night-of count leaves a banned member out of both sides', async () => 
   assert.equal(state.open, true);
   assert.deepEqual([state.count, state.total], [1, 2], 'Alice of Alice and Bob, not 2 of 3');
 });
-
 
 test('a completed budget plan nobody answered refuses every budget answer and still takes its bill', async () => {
   const ann = await mkUser('Ann');
