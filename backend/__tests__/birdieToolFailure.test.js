@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-tool-failure-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -91,17 +92,7 @@ test.beforeEach(() => {
   firstReply = [{ functionCall: { id: 'c1', name: 'get_user_friends', args: {} } }];
 });
 
-async function chat(body) {
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const chat = (body) => jsonRequest('POST', `${base}/api/ai/chat`, body);
 
 function toolResult(name) {
   for (const c of sendCalls) {

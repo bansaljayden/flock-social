@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-grounding-route-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -132,12 +133,7 @@ const HISTORY = [
 async function followUp(text, reply, currentContext) {
   searchFirst = false;
   finalText = reply;
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: [...HISTORY, { role: 'user', text }], location: { lat: 39.95, lng: -75.17 }, currentContext }),
-  });
-  return { status: res.status, body: await res.json() };
+  return jsonRequest('POST', `${base}/api/ai/chat`, { messages: [...HISTORY, { role: 'user', text }], location: { lat: 39.95, lng: -75.17 }, currentContext });
 }
 const FOLLOW_UP = 'Thistle & Crust is a pizza place, rated 4.6. The booths in the back fit six and the wood-fired pies are the move.';
 

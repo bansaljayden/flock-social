@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-flock-plan-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -118,12 +119,7 @@ const FRIDAY = { screen: 'chatDetail', tab: 'chat', flock: { id: 412, name: 'Fri
 
 async function ask(text, currentContext = FRIDAY) {
   currentUser = { id: ++nextUserId, name: 'Alex Chen' };
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: [{ role: 'user', text }], location: { lat: 39.95, lng: -75.17 }, currentContext }),
-  });
-  return { status: res.status, body: await res.json() };
+  return jsonRequest('POST', `${base}/api/ai/chat`, { messages: [{ role: 'user', text }], location: { lat: 39.95, lng: -75.17 }, currentContext });
 }
 // chat.sendMessage({ message, config }): the first call's message is the user turn.
 const userTurn = () => String(sends[0] && sends[0].message);

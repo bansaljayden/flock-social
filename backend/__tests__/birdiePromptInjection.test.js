@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-injection-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -176,17 +177,8 @@ test.beforeEach(() => {
   CURRENT_USER = { id: ++nextUserId, name: 'Ava' };
 });
 
-async function chat(body) {
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? { messages: [{ role: 'user', text: "what's the move tonight" }] }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json };
-}
+const chat = (body) =>
+  jsonRequest('POST', `${base}/api/ai/chat`, body ?? { messages: [{ role: 'user', text: "what's the move tonight" }] });
 
 /** A model turn that calls one tool, then answers with text. */
 const oneToolCall = (name, args, finalText = 'oakwood, go now') => (_p, call) => (call === 1

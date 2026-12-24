@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-clockless-venue-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -168,17 +169,7 @@ const askingTurn = (phone) => ({ messages: MESSAGES, consentFlow: 'ask', timeZon
 // device's hour and day as every build has sent them since August.
 const installedTurn = (phone) => ({ messages: MESSAGES, ...phone });
 
-async function chat(body) {
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const chat = (body) => jsonRequest('POST', `${base}/api/ai/chat`, body);
 
 // What the crowd tool handed back to Gemini this turn.
 function crowdToolResult() {

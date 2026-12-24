@@ -8,6 +8,7 @@ const path = require('node:path');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'gemini-spend-ledger-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -126,17 +127,8 @@ test.beforeEach(() => {
   CURRENT_USER = { id: ++nextUserId, name: 'Ava' };
 });
 
-async function chat(body) {
-  const res = await fetch(`${base}/api/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? { messages: [{ role: 'user', text: "what's the move tonight" }] }),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json };
-}
+const chat = (body) =>
+  jsonRequest('POST', `${base}/api/ai/chat`, body ?? { messages: [{ role: 'user', text: "what's the move tonight" }] });
 
 const spent = (uid) => {
   const s = geminiSpendStatus(uid);

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 process.env.JWT_SECRET = 'birdie-consent-test-secret';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
@@ -104,17 +105,7 @@ test.beforeEach(() => {
   chatParams = [];
 });
 
-async function call(method, urlPath, body) {
-  const res = await fetch(`${base}${urlPath}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json };
-}
+const call = (method, urlPath, body) => jsonRequest(method, `${base}${urlPath}`, body);
 const TURN = {
   messages: [{ role: 'user', text: "what's the move tonight" }],
   location: { lat: 39.9526, lng: -75.1652 },

@@ -5,6 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
+const jsonRequest = require('./helpers/jsonRequest');
 
 const EP = require('embedded-postgres');
 const EmbeddedPostgres = EP.default || EP;
@@ -86,17 +87,7 @@ async function user() {
   return { ...u, token: signUserToken(u) };
 }
 
-async function call(method, p, who, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, p, who, body) => jsonRequest(method, base + p, body, { token: who.token });
 
 const consentRow = async (who) => (await pool.query(
   'SELECT birdie_ai_consent_at, birdie_ai_consent_copy FROM users WHERE id = $1', [who.id]
