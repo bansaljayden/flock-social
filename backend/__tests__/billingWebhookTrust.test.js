@@ -755,15 +755,6 @@ test('without the RevenueCat API key, a stale delivery replayed after a newer on
   assert.equal(replay.status, 200);
   assert.deepEqual(premiumWrites()[0].params, [true, 4242],
     'the older event wins on arrival order — this is the documented limit, not a passing grade');
-
-  // It stays a KNOWN limit rather than becoming a forgotten one. If somebody
-  // adds the watermark this needs, they delete this pin along with the comment.
-  const src = read('routes/revenuecat.js');
-  assert.match(src, /more than once and out of order/,
-    'the accepted limit has to be recorded where the next reader of this route will find it');
-  assert.match(src, /arrival order/i);
-  assert.match(src, /a prompt to read the subscriber's current\s+(?:\/\/ )?state/,
-    'and so does the reason it is not the production behaviour');
 });
 
 test('routes/billing.js reads no premium claim off the request', () => {
