@@ -300,7 +300,6 @@ describe('the flock chat draws the receipt the server can back', () => {
   });
 });
 
-
 const DM_ME = 1;
 const dmMine = (over = {}) => ({
   id: 201,
@@ -389,7 +388,6 @@ describe('the DM thread draws the receipt the row carries', () => {
   });
 
   test('the echo that replaces a pending row draws Sent in the same render', () => {
-    /* The DM twin of the flock_read case above, and the same defect. */
     const p = dmProps({ dm: { messages: [dmTheirs(), dmMine({ id: 'temp-1', pending: true })] } });
     const { rerender } = render(React.createElement(DmDetail, p));
     expect(screen.getByText('Sending')).toBeInTheDocument();

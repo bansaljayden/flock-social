@@ -1,7 +1,3 @@
-/**
- * The integration pass imports from the barrel and nowhere else, so a missing line there
- * is a component that does not exist as far as the screens are concerned.
- */
 const fs = require('fs');
 const path = require('path');
 
