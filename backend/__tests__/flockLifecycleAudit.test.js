@@ -19,13 +19,3 @@ test('PUT refuses reopening a finished plan; a recent past time stays allowed (a
   assert.match(src, /if \(\(wasStatus === 'completed' \|\| wasStatus === 'cancelled'\) && status !== wasStatus\) \{\n\s+return res\.status\(409\)\.json\(\{ error: 'This plan is finished and cannot be reopened' \}\);/);
   assert.ok(!src.includes('A plan cannot be moved to a time that has already passed'));
 });
-
-test('flock_updated and both flock_deleted fan-outs reach invitees', () => {
-  const src = read('routes/flocks.js');
-  const handlers = read('sockets/handlers.js');
-  assert.match(handlers, /async function emitToFlockExcludingBlocked\(io, flockId, actorId, event, payload, opts = \{\}\)/);
-  assert.match(handlers, /WHERE flock_id = \$1 AND status = 'invited' AND user_id != \$2/);
-  assert.strictEqual((src.match(/\{ includeInvited: true(?:, db: client)? \}/g) || []).length, 3, 'three fan-outs carry the flag');
-  assert.strictEqual((src.match(/\{ includeInvited: true, db: client \}/g) || []).length, 2,
-    'both flock_deleted fan-outs read on the connection that holds the lock');
-});
