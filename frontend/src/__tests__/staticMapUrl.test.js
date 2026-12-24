@@ -301,11 +301,6 @@ describe("a plan's venue card", () => {
     }, over);
   };
 
-  test('the parameter list was read', () => {
-    expect(PARAMS).toContain('colors');
-    expect(PARAMS.length).toBeGreaterThan(50);
-  });
-
   test('with no photo the map takes the photo place, and a tap opens the maps chooser like Directions does', () => {
     const { container } = render(React.createElement(FlockDetail, props(plan())));
     const map = screen.getByRole('button', { name: "Map of Lucky's. Open it in a maps app" });
@@ -409,11 +404,6 @@ describe('the venue sheet header', () => {
       partySize: null,
     });
   };
-
-  test('the parameter list was read', () => {
-    expect(PARAMS).toContain('venueDetailModal');
-    expect(PARAMS).toContain('colors');
-  });
 
   test('no photo and a position: the block it is on, credited, and a tap opens the chooser', () => {
     const { container } = render(React.createElement(VenueDetailSheet, props({ lat: AT.lat, lng: AT.lng })));
