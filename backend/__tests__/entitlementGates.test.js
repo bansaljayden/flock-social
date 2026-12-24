@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
 const { listen } = require('./helpers/testServer');
+const answerSql = require('./helpers/answerSql');
 
 process.env.JWT_SECRET = 'entitlement-gates-test-secret';
 delete process.env.PAYWALL_ENABLED;
@@ -30,18 +31,7 @@ const BACKEND = path.join(__dirname, '..');
 const pool = require('../config/database');
 let handlers = [];
 let log = [];
-function dispatch(sql, params) {
-  const flat = String(sql).replace(/\s+/g, ' ').trim();
-  log.push({ sql: flat, params });
-  for (const [re, fn] of handlers) {
-    if (re.test(flat)) {
-      const out = fn(params || [], flat);
-      if (out instanceof Error) return Promise.reject(out);
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${flat.slice(0, 120)}`));
-}
+const dispatch = (sql, params) => answerSql(handlers, log, sql, params);
 const realPoolQuery = pool.query.bind(pool);
 pool.query = (sql, params) => dispatch(sql, params);
 
