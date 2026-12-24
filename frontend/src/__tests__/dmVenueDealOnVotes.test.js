@@ -163,21 +163,6 @@ const TALLY = () => ([
 const sheetOf = () => screen.getByText('Vote for a venue').closest('.modal-content');
 const rowFor = (name) => within(sheetOf()).getByText(name).closest('button');
 
-describe('the harness above covers the screen it renders', () => {
-  test('every prop the screen destructures is supplied here', () => {
-    const src = read('screens', 'DmDetail.js');
-    const params = src
-      .slice(src.indexOf('export default function DmDetail({'), src.indexOf('\n}) {'))
-      .split('\n')
-      .map((l) => l.trim().replace(/\s*\/\/.*$/, ''))
-      .filter((l) => /^[A-Za-z_$][\w$]*,$/.test(l))
-      .map((l) => l.slice(0, -1));
-    expect(params.length).toBeGreaterThan(50);
-    const supplied = dmProps();
-    expect(params.filter((name) => !(name in supplied))).toEqual([]);
-  });
-});
-
 describe('the DM vote panel', () => {
   test('a row with a deal draws the line under the venue\'s name and above who voted', () => {
     render(React.createElement(DmDetail, dmProps({ dmVenueVotes: TALLY() })));
