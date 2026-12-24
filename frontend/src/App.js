@@ -183,117 +183,64 @@ const chunkFallback = (Sheet, chunkError) => {
   WithChunkError.displayName = `ChunkFallback(${Sheet.name || 'Sheet'})`;
   return WithChunkError;
 };
+const insteadOf = (what, sheet) => (err) => {
+  console.warn(`${what} chunk did not load`, err);
+  return { default: chunkFallback(sheet(), err) };
+};
 
 const loadAttendanceModal = () => import('./components/overlays/AttendanceModal')
-  .catch((err) => {
-    console.warn('Attendance sheet chunk did not load', err);
-    return { default: chunkFallback(AttendanceSheetUnavailable, err) };
-  });
+  .catch(insteadOf('Attendance sheet', () => AttendanceSheetUnavailable));
 let AttendanceModal = React.lazy(loadAttendanceModal);
-
-const rearmAttendanceModal = () => {
-  AttendanceModal = React.lazy(loadAttendanceModal);
-};
+const rearmAttendanceModal = () => { AttendanceModal = React.lazy(loadAttendanceModal); };
 
 const loadEventDetailOverlay = () => import(/* webpackChunkName: "overlays" */ './components/EventDetailOverlay')
-  .catch((err) => {
-    console.warn('Event detail chunk did not load', err);
-    return { default: chunkFallback(EventDetailUnavailable, err) };
-  });
+  .catch(insteadOf('Event detail', () => EventDetailUnavailable));
 let EventDetailOverlay = React.lazy(loadEventDetailOverlay);
-
-const rearmEventDetailOverlay = () => {
-  EventDetailOverlay = React.lazy(loadEventDetailOverlay);
-};
+const rearmEventDetailOverlay = () => { EventDetailOverlay = React.lazy(loadEventDetailOverlay); };
 
 const loadQrScanner = () => import('./components/QrScanner')
-  .catch((err) => {
-    console.warn('Scanner chunk did not load', err);
-    return { default: chunkFallback(QrScannerUnavailable, err) };
-  });
+  .catch(insteadOf('Scanner', () => QrScannerUnavailable));
 let QrScanner = React.lazy(loadQrScanner);
-
-const rearmQrScanner = () => {
-  QrScanner = React.lazy(loadQrScanner);
-};
+const rearmQrScanner = () => { QrScanner = React.lazy(loadQrScanner); };
 
 const loadPaymentSheets = () => import('./components/PaymentSheets')
-  .catch((err) => {
-    console.warn('Payment sheets chunk did not load', err);
-    return { default: chunkFallback(PaymentSheetsUnavailable, err) };
-  });
+  .catch(insteadOf('Payment sheets', () => PaymentSheetsUnavailable));
 let PaymentSheets = React.lazy(loadPaymentSheets);
-
-const rearmPaymentSheets = () => {
-  PaymentSheets = React.lazy(loadPaymentSheets);
-};
+const rearmPaymentSheets = () => { PaymentSheets = React.lazy(loadPaymentSheets); };
 
 const loadSearchResultsOverlay = () => import('./components/SearchResultsOverlay')
-  .catch((err) => {
-    console.warn('Search results chunk did not load', err);
-    return { default: chunkFallback(SearchResultsUnavailable, err) };
-  });
+  .catch(insteadOf('Search results', () => SearchResultsUnavailable));
 let SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
-
-const rearmSearchResultsOverlay = () => {
-  SearchResultsOverlay = React.lazy(loadSearchResultsOverlay);
-};
+const rearmSearchResultsOverlay = () => { SearchResultsOverlay = React.lazy(loadSearchResultsOverlay); };
 
 // Its own chunk: sharing one with a 1.5 KB overlay would make a tap on Details download all 38 KB.
 const loadVenueDetailSheet = () => import('./components/overlays/VenueDetailSheet')
-  .catch((err) => {
-    console.warn('Venue detail chunk did not load', err);
-    return { default: chunkFallback(VenueDetailUnavailable, err) };
-  });
+  .catch(insteadOf('Venue detail', () => VenueDetailUnavailable));
 let VenueDetailSheet = React.lazy(loadVenueDetailSheet);
-
-const rearmVenueDetailSheet = () => {
-  VenueDetailSheet = React.lazy(loadVenueDetailSheet);
-};
+const rearmVenueDetailSheet = () => { VenueDetailSheet = React.lazy(loadVenueDetailSheet); };
 
 const loadBirdiePanel = () => import('./components/birdie/BirdiePanel')
-  .catch((err) => {
-    console.warn('Birdie panel chunk did not load', err);
-    return { default: chunkFallback(BirdiePanelUnavailable, err) };
-  });
+  .catch(insteadOf('Birdie panel', () => BirdiePanelUnavailable));
 let BirdiePanel = React.lazy(loadBirdiePanel);
-
-const rearmBirdiePanel = () => {
-  BirdiePanel = React.lazy(loadBirdiePanel);
-};
+const rearmBirdiePanel = () => { BirdiePanel = React.lazy(loadBirdiePanel); };
 
 const loadModerationSheet = () => import('./components/ModerationSheet')
-  .catch((err) => {
-    console.warn('Report sheet chunk did not load', err);
-    return { default: chunkFallback(ModerationSheetUnavailable, err) };
-  });
+  .catch(insteadOf('Report sheet', () => ModerationSheetUnavailable));
 let ModerationSheet = React.lazy(loadModerationSheet);
-
-const rearmModerationSheet = () => {
-  ModerationSheet = React.lazy(loadModerationSheet);
-};
+const rearmModerationSheet = () => { ModerationSheet = React.lazy(loadModerationSheet); };
 
 // Dormant while PAYWALL_ENABLED is unset in production.
 const loadPaywallSheet = process.env.REACT_APP_PURCHASES === 'off'
   ? () => Promise.resolve({ default: () => null })
   : () => import('./components/PaywallSheet')
-    .catch((err) => {
-      console.warn('Paywall sheet chunk did not load', err);
-      return { default: chunkFallback(PaywallSheetUnavailable, err) };
-    });
+    .catch(insteadOf('Paywall sheet', () => PaywallSheetUnavailable));
 let PaywallSheet = React.lazy(loadPaywallSheet);
-
-const rearmPaywallSheet = () => {
-  PaywallSheet = React.lazy(loadPaywallSheet);
-};
+const rearmPaywallSheet = () => { PaywallSheet = React.lazy(loadPaywallSheet); };
 
 // The catch matters: nothing is mounted behind this one, so a failed download would reach the root
 // boundary and show an owner a crash page.
 const loadVenueLoginScreen = () => import(/* webpackChunkName: "venuelogin" */ './components/auth/VenueLoginScreen')
-  .catch((err) => {
-    console.warn('Venue sign-in chunk did not load', err);
-    return { default: chunkFallback(VenueLoginUnavailable, err) };
-  });
+  .catch(insteadOf('Venue sign-in', () => VenueLoginUnavailable));
 
 try {
   if (typeof window !== 'undefined'
