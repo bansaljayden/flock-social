@@ -32,7 +32,6 @@ let seq = 0;
 const PLACE = 'ChIJplanWindowRealDbVenue01';
 // Friday 2026-10-02, 9 PM EDT.
 const EVENT_ISO = '2026-10-03T01:00:00Z';
-const EVENT_MS = Date.parse(EVENT_ISO);
 const LOCKED_AT = '2026-10-02T18:00:00Z';
 
 test.before(async () => {

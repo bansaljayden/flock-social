@@ -150,7 +150,6 @@ async function call(method, pathname, body, { auth = true } = {}) {
 }
 const get = (p, o) => call('GET', p, undefined, o);
 const post = (p, b, o) => call('POST', p, b, o);
-const del = (p, o) => call('DELETE', p, undefined, o);
 
 const SRC = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 // Source assertions are about what the file DOES.
@@ -634,7 +633,6 @@ test('events / NOTHING: a genuinely empty area answers 200 with an empty list', 
   assert.deepStrictEqual(res.body, { events: [], total: 0 });
 });
 
-
 const PENDING_ROW = { id: 55, status: 'pending', requester_id: 2 };
 
 function friendFixtures({ existing = [], target = [{ id: 2, name: 'Ben' }], blocks = [] } = {}) {
@@ -828,7 +826,6 @@ test('friends / WRONG THING: the boundaries of a user id', async () => {
     assert.strictEqual(res.status, want, `${JSON.stringify(body)} -> ${res.status} ${res.text}`);
   }
 });
-
 
 test('stories / NOTHING: an empty pagination parameter is absent, not invalid', async () => {
   // `?limit=&offset=` is what a client that builds its query string from
