@@ -2,41 +2,15 @@
 'use strict';
 
 const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { signUp, failOnPageErrors, randomTag } = require('./helpers');
+const { test, expect } = require('@playwright/test');
+const {
+  WEB, PASSWORD, randomTag, withDb, confirmEmail, phoneContext, signUp, failOnPageErrors,
+} = require('./helpers');
 const { zoneForLocalHour, localTime } = require('./clock');
-
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const PG_URL = `postgresql://postgres:postgres@127.0.0.1:${process.env.E2E_PG_PORT || 59610}/flock_e2e`;
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-
-const PASSWORD = 'E2eTesting!2026';
-
-async function withDb(work) {
-  const { Client } = backendRequire('pg');
-  const c = new Client({ connectionString: PG_URL });
-  await c.connect();
-  try {
-    return await work(c);
-  } finally {
-    await c.end();
-  }
-}
-
-/** Open the link the signup email would have carried, for ONE address. */
-async function confirmEmail(email) {
-  const r = await withDb((c) => c.query(
-    'UPDATE users SET email_verified = TRUE, verified_email = email WHERE email = $1 RETURNING id',
-    [email]
-  ));
-  expect(r.rowCount, `confirmEmail found no account for ${email}`).toBe(1);
-  return r.rows[0].id;
-}
 
 /** A second phone, for the tests that need two people. */
 async function newPhone(browser) {
-  const context = await browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
+  const context = await phoneContext(browser);
   const page = await context.newPage();
   return { context, page };
 }

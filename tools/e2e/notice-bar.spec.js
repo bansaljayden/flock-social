@@ -2,14 +2,7 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors, expectToast } = require('./helpers');
-
-const PASSWORD = 'E2eTesting!2026';
-
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.18.${r()}.${r()}`;
-}
+const { PASSWORD, newEmail, adultDob, clientIp, expectToast, pinToLocalApi, failOnPageErrors } = require('./helpers');
 
 /** The bar's box, and the published variable, read in the page. */
 async function barBox(page) {

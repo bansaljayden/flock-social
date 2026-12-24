@@ -1,90 +1,7 @@
 'use strict';
 
-const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors, randomTag } = require('./helpers');
-
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-
-// pg the way stack.js resolves backend dependencies, matching flock.spec.js.
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-
-/** A client address of this test's own. See the header of signup.spec.js. */
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.18.${r()}.${r()}`;
-}
-
-/** Click the link in the email, without the email. A precondition, not a subject. */
-async function confirmEmail(email) {
-  const client = new Client({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
-    ssl: false,
-  });
-  await client.connect();
-  try {
-    const r = await client.query(
-      'UPDATE users SET email_verified = TRUE, verified_email = email WHERE LOWER(email) = LOWER($1) RETURNING id',
-      [email],
-    );
-    if (r.rowCount !== 1) throw new Error(`no account to confirm for ${email}`);
-    return r.rows[0].id;
-  } finally {
-    await client.end();
-  }
-}
-
-/** A signed-in person standing on Nest, in their own phone context. */
-async function newPerson(browser, firstName) {
-  const context = await browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
-  const page = await context.newPage();
-  const errors = [];
-  failOnPageErrors(page, errors);
-  pinToLocalApi(page);
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
-
-  const email = newEmail('a11y');
-  const name = `${firstName} Q${randomTag(5)}`;
-
-  await page.goto('/app');
-  await page.getByRole('button', { name: /create an account/i }).click();
-  await page.getByRole('textbox', { name: /^name$/i }).fill(name);
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill('E2eTesting!2026');
-  const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
-  if (await dob.count()) await dob.fill(adultDob());
-  await page.getByRole('button', { name: /^create account$/i }).click();
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 30_000 });
-  await confirmEmail(email);
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill('E2eTesting!2026');
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('heading', { name: new RegExp(`hey, ${firstName}`, 'i') }))
-    .toBeVisible({ timeout: 30_000 });
-  return { context, page, email, name, errors };
-}
-
-async function createFlock(page, name) {
-  await page.getByRole('button', { name: /start a flock/i }).first().click();
-  await expect(page.getByRole('heading', { name: /start a flock/i })).toBeVisible();
-  // SearchInputLocal commits on a 120ms timer; fill then let it land.
-  await page.getByLabel(/what.s the plan/i).fill(name);
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: /create flock/i }).click();
-  // A new plan offers to send its link or go straight in.
-  await expect(page.getByRole('heading', { name: `${name} is made.`, exact: true }))
-    .toBeVisible({ timeout: 25_000 });
-  await page.getByRole('button', { name: /^not now$/i }).click();
-  // The name is still on screen, in the one control that carries it, so that is what says
-  // the chat is open.
-  await expect(page.getByRole('button', { name: 'Open the plan' }))
-    .toContainText(name, { timeout: 25_000 });
-}
+const { test, expect } = require('@playwright/test');
+const { randomTag, newPerson, createFlockNamed } = require('./helpers');
 
 // The one question every test below asks the page, in the page.
 
@@ -180,7 +97,6 @@ async function collapsedGroupOf(page, anchorLabel) {
   })()`);
 }
 
-
 /** The tiles inside the composer's plus sheet, and whether the sheet is there. */
 async function plusSheetTiles(page) {
   return page.evaluate(`(() => {
@@ -196,9 +112,9 @@ async function plusSheetTiles(page) {
 
 test("the flock chat keeps the plus sheet's controls out of the keyboard until it is open", async ({ browser }) => {
   test.setTimeout(150_000);
-  const me = await newPerson(browser, 'Wren');
+  const me = await newPerson(browser, 'a11y', 'Wren');
   const page = me.page;
-  await createFlock(page, `Plus Sheet ${randomTag(4)}`);
+  await createFlockNamed(page, `Plus Sheet ${randomTag(4)}`);
   await page.waitForTimeout(1200);
 
   // Not mounted, not hidden, and the distinction is the whole test.
@@ -244,14 +160,13 @@ test("the flock chat keeps the plus sheet's controls out of the keyboard until i
   await me.context.close();
 });
 
-
 // Match the label as a prefix, for every tab, so the same thing on any other tab is a
 // passing test and not a hang.
 const tabName = (label) => new RegExp(`^${label}(,|$)`);
 
 test('Discover hides its collapsed nav and its closed events panel from the keyboard', async ({ browser }) => {
   test.setTimeout(150_000);
-  const me = await newPerson(browser, 'Robin');
+  const me = await newPerson(browser, 'a11y', 'Robin');
   const page = me.page;
 
   await page.getByRole('navigation', { name: 'Main' })
@@ -293,12 +208,11 @@ test('Discover hides its collapsed nav and its closed events panel from the keyb
   await me.context.close();
 });
 
-
 test('a sheet takes focus, traps Tab, closes on Escape and hands focus back to something visible', async ({ browser }) => {
   test.setTimeout(150_000);
-  const me = await newPerson(browser, 'Lark');
+  const me = await newPerson(browser, 'a11y', 'Lark');
   const page = me.page;
-  await createFlock(page, `Sheet Focus ${randomTag(4)}`);
+  await createFlockNamed(page, `Sheet Focus ${randomTag(4)}`);
   await page.waitForTimeout(1200);
 
   // Reach the vote sheet the way somebody with no pointer does: Tab to the plus at the
@@ -372,10 +286,9 @@ test('a sheet takes focus, traps Tab, closes on Escape and hands focus back to s
   await me.context.close();
 });
 
-
 test('no screen in the core loop has a tab stop the eye cannot find', async ({ browser }) => {
   test.setTimeout(200_000);
-  const me = await newPerson(browser, 'Finch');
+  const me = await newPerson(browser, 'a11y', 'Finch');
   const page = me.page;
   const nav = () => page.getByRole('navigation', { name: 'Main' });
 

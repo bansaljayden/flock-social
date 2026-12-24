@@ -1,39 +1,12 @@
 /* Directions offers Apple Maps, driven through the screen. */
 'use strict';
 
-const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors, randomTag } = require('./helpers');
+const { test, expect } = require('@playwright/test');
+const {
+  randomTag, withDb, phoneContext, signUpConfirmed, createFlockWith, IN_CHAT,
+  failOnPageErrors,
+} = require('./helpers');
 
-const WEB_BASE = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-const PHONE = { ...devices['iPhone 13'], baseURL: WEB_BASE, permissions: [] };
-
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`;
-
-async function withDb(fn) {
-  const client = new Client({ connectionString: DB_URL });
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.end();
-  }
-}
-
-async function verifyByHand(email) {
-  const rows = await withDb((c) => c.query(
-    'UPDATE users SET email_verified = TRUE, verified_email = email WHERE email = $1 RETURNING id',
-    [email],
-  ).then((r) => r.rows));
-  if (!rows[0]) throw new Error(`verifyByHand matched no account for ${email}`);
-  return rows[0].id;
-}
-
-const PASSWORD = 'E2eTesting!2026';
 const FLOCK_NAME = 'Map Night';
 const VENUE = {
   id: 'ChIJwrenRoomMapsTest01',
@@ -44,50 +17,12 @@ const VENUE = {
   googleUrl: 'https://maps.google.com/?cid=4242',
 };
 
-async function signUpVerified(page, name) {
-  const email = newEmail('maps');
-  await page.goto('/app');
-  await page.getByRole('button', { name: /create an account/i }).click();
-  await page.getByRole('textbox', { name: /^name$/i }).fill(name);
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
-  if (await dob.count()) await dob.fill(adultDob());
-  await page.getByRole('button', { name: /^create account$/i }).click();
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 25_000 });
-  const id = await verifyByHand(email);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('button', { name: /^start a flock$/i })).toBeVisible({ timeout: 40_000 });
-  return { email, id, name };
-}
-
 async function newSignedInPhone(browser, name, errors) {
-  const context = await browser.newContext(PHONE);
+  const context = await phoneContext(browser);
   const page = await context.newPage();
   failOnPageErrors(page, errors);
-  pinToLocalApi(page);
-  const account = await signUpVerified(page, name);
+  const account = await signUpConfirmed(page, 'maps', name);
   return { context, page, account };
-}
-
-const IN_CHAT = (page) => page.getByRole('button', { name: 'More to send' });
-
-// Two invitees: a flock of two is a direct message in this product.
-async function createFlock(page, inviteeNames) {
-  await page.getByRole('button', { name: /^start a flock$/i }).click();
-  await page.getByRole('textbox', { name: /what's the plan/i }).fill(FLOCK_NAME);
-  for (const who of inviteeNames) {
-    await page.getByRole('textbox', { name: /search people by name/i }).fill(who);
-    await expect(page.getByRole('button', { name: new RegExp(who) }).first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: new RegExp(who) }).first().click();
-  }
-  await page.getByRole('button', { name: /create flock/i }).click();
-  await expect(page.getByRole('heading', { name: `${FLOCK_NAME} is made.`, exact: true })).toBeVisible({ timeout: 40_000 });
-  await page.getByRole('button', { name: /^not now$/i }).click();
-  await expect(IN_CHAT(page)).toBeVisible({ timeout: 40_000 });
 }
 
 // The page a choice opens, answered locally.
@@ -111,7 +46,7 @@ test('a plan and its venue card each offer Apple Maps, first on an iPhone', asyn
     const other = await newSignedInPhone(browser, name, errors);
     await other.context.close();
   }
-  await createFlock(host.page, names.slice(1));
+  await createFlockWith(host.page, FLOCK_NAME, names.slice(1));
 
   await withDb(async (c) => {
     const flockId = (await c.query('SELECT id FROM flocks WHERE creator_id = $1 ORDER BY id DESC LIMIT 1', [host.account.id])).rows[0].id;

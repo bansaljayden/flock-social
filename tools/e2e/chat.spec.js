@@ -4,40 +4,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { signUp, failOnPageErrors, pinToLocalApi, randomTag } = require('./helpers');
+const { test, expect } = require('@playwright/test');
+const {
+  PASSWORD, randomTag, withDb, confirmEmail, phoneContext, signUp, composer,
+  pressAndHold, sendInFlock, pinToLocalApi, failOnPageErrors,
+} = require('./helpers');
 
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-const PG_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`;
-
-/** The one UPDATE that clicking a verification link performs. See the header. */
-async function confirmEmail(email) {
-  const client = new Client({ connectionString: PG_URL });
-  await client.connect();
-  try {
-    const result = await client.query(
-      'UPDATE users SET email_verified = TRUE, verified_email = email WHERE LOWER(email) = LOWER($1) RETURNING id',
-      [email]
-    );
-    if (result.rowCount !== 1) throw new Error(`no account to confirm for ${email}`);
-    return result.rows[0].id;
-  } finally {
-    await client.end();
-  }
-}
-
-/** A phone, because that is what Flock is. */
-async function openPhone(browser) {
-  return browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
-}
-
-// The password helpers.js signs everybody up with.
-const PASSWORD = 'E2eTesting!2026';
 const CAST_FILE = path.join(os.tmpdir(), 'flock-e2e-chat-cast.json');
 const CAST_MAX_AGE_MS = 45 * 60 * 1000;
 
@@ -99,7 +71,7 @@ async function requireLive(...people) {
 
 /** A real account, made through the real screens, standing in the app. */
 async function newPerson(browser, name, errors, { live: needsLive = true } = {}) {
-  const context = await openPhone(browser);
+  const context = await phoneContext(browser);
   const page = await context.newPage();
   failOnPageErrors(page, errors);
   const live = trackLiveConnection(page);
@@ -114,7 +86,7 @@ async function newPerson(browser, name, errors, { live: needsLive = true } = {})
 
 /** The same person again, on a later worker. */
 async function returningPerson(browser, person, errors) {
-  const context = await openPhone(browser);
+  const context = await phoneContext(browser);
   try {
     const page = await context.newPage();
     failOnPageErrors(page, errors);
@@ -137,18 +109,14 @@ async function returningPerson(browser, person, errors) {
 async function castIsFromThisStack(saved) {
   const emails = (saved.people || []).map((p) => String(p.email || '').toLowerCase());
   if (emails.length === 0) return false;
-  const client = new Client({ connectionString: PG_URL });
-  await client.connect();
-  try {
-    const found = await client.query(
-      'SELECT COUNT(*)::int AS n FROM users WHERE LOWER(email) = ANY($1::text[])',
-      [emails]
-    );
-    return found.rows[0].n === emails.length;
-  } finally {
-    await client.end();
-  }
+  const found = await withDb((c) => c.query(
+    'SELECT COUNT(*)::int AS n FROM users WHERE LOWER(email) = ANY($1::text[])',
+    [emails]
+  ));
+  return found.rows[0].n === emails.length;
 }
+
+const userId = (name) => withDb(async (c) => (await c.query('SELECT id FROM users WHERE name = $1', [name])).rows[0].id);
 
 async function cast(key, browser, errors, make) {
   const recorded = readCast(key);
@@ -203,26 +171,6 @@ async function reopenApp(person, budgetMs = 45_000) {
   await person.page.reload();
   await expect(person.page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 25_000 });
   await waitForLive(person.page, person.live, budgetMs);
-}
-
-/** The message field, in a flock thread or in a DM. */
-const composer = (page) => page.getByRole('textbox', { name: /^Message / });
-
-/** Press and hold a message, the way a thumb does, to raise its actions. */
-async function pressAndHold(page, locator) {
-  await locator.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(600);
-  await page.mouse.up();
-}
-
-/** Type into the flock composer and press Send. */
-async function sendInFlock(page, text) {
-  await composer(page).fill(text);
-  await page.getByRole('button', { name: 'Send message' }).click();
-  // Wait for the box to clear before handing back, because every caller then asserts on
-  // the words it just sent.
-  await expect(composer(page)).toHaveValue('', { timeout: 10_000 });
 }
 
 /** Open the one-to-one thread with somebody, from the Messages screen. */
@@ -930,10 +878,7 @@ test.describe('direct messages, with two people watching them', () => {
   test('a tapped message opens its chat with nothing left over it', async () => {
     const before = errors.length;
     const { page } = eli;
-    const client = new Client({ connectionString: PG_URL });
-    await client.connect();
-    const deeId = (await client.query('SELECT id FROM users WHERE name = $1', [dee.name])).rows[0].id;
-    await client.end();
+    const deeId = await userId(dee.name);
 
     // What the app was left on when the phone was put away.
     const left = {
@@ -973,23 +918,14 @@ test.describe('direct messages, with two people watching them', () => {
   // nothing after it should inherit that.
   test('a tapped "accepted your friend request" opens the chat with that friend, by name', async () => {
     const before = errors.length;
-    const client = new Client({ connectionString: PG_URL });
-    await client.connect();
-    let fayId;
-    let deeId;
-    try {
-      const idOf = async (name) => (await client.query('SELECT id FROM users WHERE name = $1', [name])).rows[0].id;
-      const eliId = await idOf(eli.name);
-      fayId = await idOf(fay.name);
-      deeId = await idOf(dee.name);
-      await client.query(
-        `INSERT INTO friendships (requester_id, addressee_id, status) SELECT $1, $2, 'accepted'
-          WHERE NOT EXISTS (SELECT 1 FROM friendships WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
-        [eliId, fayId]
-      );
-    } finally {
-      await client.end();
-    }
+    const eliId = await userId(eli.name);
+    const fayId = await userId(fay.name);
+    const deeId = await userId(dee.name);
+    await withDb((c) => c.query(
+      `INSERT INTO friendships (requester_id, addressee_id, status) SELECT $1, $2, 'accepted'
+        WHERE NOT EXISTS (SELECT 1 FROM friendships WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
+      [eliId, fayId]
+    ));
 
     await eli.page.goto(`/?tab=you&friend=${fayId}`);
     await expect(eli.page.getByRole('heading', { name: `Chat with ${fay.name}` })).toBeVisible({ timeout: 30_000 });

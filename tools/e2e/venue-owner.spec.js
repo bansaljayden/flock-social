@@ -2,15 +2,9 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { newEmail, adultDob, signUp, pinToLocalApi, failOnPageErrors } = require('./helpers');
+const { PASSWORD, newEmail, adultDob, clientIp, signUp, pinToLocalApi, failOnPageErrors } = require('./helpers');
 
-const PASSWORD = 'E2eTesting!2026';
 const WELCOME = /welcome to flock for venues/i;
-
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.18.${r()}.${r()}`;
-}
 
 test('a new owner who confirms their email lands in venue onboarding, not the consumer app', async ({ page }) => {
   const errors = [];

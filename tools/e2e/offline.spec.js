@@ -1,54 +1,19 @@
 /* What Flock does when the network is bad, driven through the screen. */
 'use strict';
 
-const path = require('path');
-const { createRequire } = require('module');
-const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors, randomTag } = require('./helpers');
-
-const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
-const PG_PORT = Number(process.env.E2E_PG_PORT || 59610);
-const PASSWORD = 'E2eTesting!2026';
+const { test, expect } = require('@playwright/test');
+const {
+  newEmail, randomTag, clientIp, withDb, phoneContext, newPerson, goTab, typeInto, composer,
+  pressAndHold, sendInFlock, createFlockNamed, expectInFlockChat, pinToLocalApi,
+  failOnPageErrors,
+} = require('./helpers');
 
 /** POST /api/flocks/:id/messages, which is where a flock message really goes. */
 const SEND = '**/api/flocks/*/messages';
 
-const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
-const { Client } = backendRequire('pg');
-
-/** A client address of this test's own. 198.18.0.0/15 is RFC 2544, routes nowhere. */
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.19.${r()}.${r()}`;
-}
-
-/** Click the link in the email, the only thing here that does not go through the screen. */
-async function confirmEmail(email) {
-  const client = new Client({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
-    ssl: false,
-  });
-  await client.connect();
-  try {
-    const r = await client.query(
-      'UPDATE users SET email_verified = TRUE, verified_email = email WHERE LOWER(email) = LOWER($1) RETURNING id',
-      [email]
-    );
-    if (r.rowCount !== 1) throw new Error(`no account to confirm for ${email}`);
-    return r.rows[0].id;
-  } finally {
-    await client.end();
-  }
-}
-
 /** Give an account one accepted friend, and open the app again so it counts. */
 async function giveOneFriend(person) {
-  const client = new Client({
-    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/flock_e2e`,
-    ssl: false,
-  });
-  await client.connect();
-  try {
+  await withDb(async (client) => {
     const me = await client.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [person.email]);
     if (me.rowCount !== 1) throw new Error(`no account to befriend for ${person.email}`);
     const friend = await client.query(
@@ -59,94 +24,10 @@ async function giveOneFriend(person) {
       "INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted')",
       [friend.rows[0].id, me.rows[0].id]
     );
-  } finally {
-    await client.end();
-  }
+  });
   await person.page.reload();
   await expect(person.page.getByRole('heading', { name: new RegExp(`hey, ${person.firstName}`, 'i') }))
     .toBeVisible({ timeout: 30_000 });
-}
-
-function phoneContext(browser) {
-  return browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
-}
-
-/** A whole person: own context, own address, own account, standing on Nest. */
-async function newPerson(browser, tag, firstName = 'Ada') {
-  const context = await phoneContext(browser);
-  const page = await context.newPage();
-  const errors = [];
-  failOnPageErrors(page, errors);
-  const offences = pinToLocalApi(page);
-  await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
-
-  const email = newEmail(tag);
-  const surname = `Z${randomTag(5)}`;
-  const name = `${firstName} ${surname}`;
-
-  await page.goto('/app');
-  await page.getByRole('button', { name: /create an account/i }).click();
-  await page.getByRole('textbox', { name: /^name$/i }).fill(name);
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
-  if (await dob.count()) await dob.fill(adultDob());
-  await page.getByRole('button', { name: /^create account$/i }).click();
-
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 30_000 });
-  await confirmEmail(email);
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('heading', { name: /welcome back|plan the night/i })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('heading', { name: new RegExp(`hey, ${firstName}`, 'i') }))
-    .toBeVisible({ timeout: 30_000 });
-
-  return { context, page, email, name, firstName, surname, errors, offences };
-}
-
-// Match the label as a prefix, for every tab, so the same thing on any other tab is a
-// passing test and not a hang.
-const tabName = (label) => new RegExp(`^${label}(,|$)`);
-/** Go to one of the five tabs, stepping back out of a chat first if need be. */
-async function goTab(page, label) {
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  for (let i = 0; i < 3; i += 1) {
-    if (await nav.isVisible().catch(() => false)) break;
-    const back = page.getByRole('button', { name: /^back/i }).first();
-    if (!(await back.count())) break;
-    await back.click();
-  }
-  await nav.getByRole('button', { name: tabName(label) }).click();
-}
-
-/** SearchInputLocal commits on a 120ms timer, so a fill then click loses it. */
-async function typeInto(locator, value) {
-  await locator.fill(value);
-  await expect(locator).toHaveValue(value);
-  await locator.page().waitForTimeout(250);
-}
-
-/** Assert the page is inside THIS flock's chat. */
-async function expectInFlockChat(page, name, timeout = 25_000) {
-  await expect(page.getByRole('button', { name: 'Open the plan' }))
-    .toContainText(name, { timeout });
-}
-
-async function createFlockNamed(page, name) {
-  await goTab(page, 'Nest');
-  await page.getByRole('button', { name: /start a flock/i }).first().click();
-  await expect(page.getByRole('heading', { name: /start a flock/i })).toBeVisible();
-  await typeInto(page.getByLabel(/what.s the plan/i), name);
-  await page.getByRole('button', { name: /create flock/i }).click();
-  // Creating ends on the guest-link share step, not in the chat. "Not now" is
-  // the quiet way past it.
-  await expect(page.getByRole('heading', { name: `${name} is made.`, exact: true }))
-    .toBeVisible({ timeout: 25_000 });
-  await page.getByRole('button', { name: /^not now$/i }).click();
-  await expectInFlockChat(page, name);
 }
 
 async function openFlockChat(page, flockName) {
@@ -155,28 +36,12 @@ async function openFlockChat(page, flockName) {
   await expect(composer(page)).toBeVisible({ timeout: 20_000 });
 }
 
-const composer = (page) => page.getByRole('textbox', { name: /^Message / });
-
-async function sendInFlock(page, text) {
-  await composer(page).fill(text);
-  await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(composer(page)).toHaveValue('', { timeout: 10_000 });
-}
-
 /**
  * The rebuilt status line is a label beside two real buttons
  * (components/chat/StatusLine.js): "Didn't send", Retry, Remove.
  */
 const failedMark = (page) => page.getByText(/^didn.t send$/i);
 const retryButton = (page) => page.getByRole('button', { name: /^retry$/i });
-
-/** Press and hold a message, the way a thumb does, to raise its actions. */
-async function pressAndHold(page, locator) {
-  await locator.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(600);
-  await page.mouse.up();
-}
 
 /**
  * Take the live socket away for good, without touching navigator.onLine and without
@@ -222,7 +87,6 @@ async function copyInviteLink(page) {
   expect(m, 'the invite sheet printed a link').not.toBeNull();
   return m[0].trim();
 }
-
 
 test('going offline is said in words, and coming back does not cost you what you typed', async ({ browser }) => {
   test.slow();
@@ -300,7 +164,6 @@ test('going offline anywhere brings up the bird game, and the game itself needs 
 
   await ada.context.close();
 });
-
 
 test('a cold start that cannot reach Flock does not silently show a signed-in person the sign-in screen', async ({ browser }) => {
   test.slow();
@@ -398,7 +261,6 @@ test('a create that cannot reach Flock puts back everything that was typed', asy
   await ada.context.close();
 });
 
-
 test('a 502 and a 500 both mark the message as not sent instead of leaving it looking delivered', async ({ browser }) => {
   test.slow();
   const ada = await newPerson(browser, 'offline-5xx');
@@ -434,7 +296,6 @@ test('a 502 and a 500 both mark the message as not sent instead of leaving it lo
   expect(ada.errors).toEqual([]);
   await ada.context.close();
 });
-
 
 test('a send that hangs is given up on and reported, and the composer works again', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -487,7 +348,6 @@ test('a hung write hands the control back instead of leaving it disabled', async
 
   await ada.context.close();
 });
-
 
 test('a reaction the server never got is taken back off the screen, and the toast names it', async ({ browser }) => {
   test.slow();
@@ -544,7 +404,6 @@ test('the Tonight control does not light up for a write that never landed', asyn
 
   await ada.context.close();
 });
-
 
 test('coming back online sends nothing by itself, and a tapped retry sends exactly once', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -618,7 +477,6 @@ test('a message the server stored but never got to answer for is not stored agai
   await ada.context.close();
 });
 
-
 test('the chat header does not claim you are online when nothing is connected', async ({ browser }) => {
   test.slow();
   const ada = await newPerson(browser, 'offline-socket');
@@ -637,7 +495,6 @@ test('the chat header does not claim you are online when nothing is connected', 
 
   await ada.context.close();
 });
-
 
 test('a guest RSVP that never reached Flock is not reported back as done', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -678,7 +535,6 @@ test('a guest RSVP that never reached Flock is not reported back as done', async
   await strangerCtx.close();
   await host.context.close();
 });
-
 
 test('the boot screen recovers by itself when the server comes back', async ({ browser }) => {
   test.slow();

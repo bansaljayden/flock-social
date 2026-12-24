@@ -1,7 +1,7 @@
 /* The site serves one build at a time and each build names its lazy files by hash. */
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { signUp, failOnPageErrors } = require('./helpers');
+const { clientIp, signUp, intoTheApp, failOnPageErrors } = require('./helpers');
 
 // The words on the two cards, and what lib/staleBuild.js leaves in the tab.
 const CARD = "Part of the app didn't load";
@@ -11,12 +11,6 @@ const RELOADED_FROM_KEY = 'flock_reloaded_from_build';
 
 // A lazy file of the build: /static/js/<id>.<hash>.chunk.js, or its css.
 const CHUNK = /^\/static\/(?:js|css)\/[^/]+\.chunk\.(?:js|css)$/;
-
-/* A client address of this test's own. */
-function clientIp() {
-  const r = () => Math.floor(Math.random() * 256);
-  return `198.18.${r()}.${r()}`;
-}
 
 /* Once it is up the app downloads its other screens in the background (warmScreenChunks
    in App.js), and a screen already in memory cannot fail to download. */
@@ -85,18 +79,6 @@ function theSite(page) {
     .toEqual({ asked: n, loaded: n });
 
   return site;
-}
-
-// Past the confirm-your-email screen a brand new account lands on, to the tab bar.
-async function intoTheApp(page) {
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  for (let i = 0; i < 6 && !(await nav.isVisible().catch(() => false)); i += 1) {
-    const out = page.getByRole('button', { name: /^(not now|skip|continue for now, confirm later)$/i }).first();
-    if (await out.count()) await out.click().catch(() => {});
-    await page.waitForTimeout(1500);
-  }
-  await expect(nav).toBeVisible({ timeout: 30_000 });
-  return nav;
 }
 
 // The tab has stopped asking for files: nothing new for two seconds.
