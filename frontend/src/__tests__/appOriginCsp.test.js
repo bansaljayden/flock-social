@@ -279,29 +279,19 @@ describe('nothing in the shipped HTML needs an inline script', () => {
   });
 });
 
-describe('invite-preview.js documents the CURRENT write path (I-2)', () => {
-  const SRC = read('api', 'invite-preview.js');
-  // The claims live in a wrapped block comment, so a sentence can straddle a line break
-  // and a `// ` prefix.
-  const PROSE = SRC.replace(/^\s*\/\/ ?/gm, '').replace(/\s+/g, ' ');
+describe('the preview of an invite link', () => {
+  const { renderPage, TOKEN_RE } = require('../../api/invite-preview.js');
 
-  it('no longer claims PUT /:id stores flock names raw', () => {
-    expect(PROSE).not.toMatch(/PUT \/:id \(update\) validators do not/);
-    expect(PROSE).not.toMatch(/RENAME a flock to markup and it is stored raw/);
-    expect(PROSE).not.toMatch(/only thing standing between a renamed flock/);
-    expect(PROSE).not.toMatch(/is NOT stripped on write on every path/);
+  it('escapes every value it did not write', () => {
+    const bad = `<img src=x onerror="a('b')">&`;
+    const html = renderPage({ title: bad, description: bad, card: { name: bad, when: bad, going: 1 }, token: bad });
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;');
   });
 
-  it('says the strip is on both routes and that the escaping is defence in depth', () => {
-    expect(PROSE).toMatch(/freeText/);
-    expect(PROSE).toMatch(/PUT \/:id/);
-    expect(PROSE).toMatch(/defence in depth/i);
-  });
-
-  it('still escapes regardless, which is the thing the comment must not talk anyone out of', () => {
-    // The comment is documentation; this is the behaviour.
-    expect(SRC).toMatch(/function esc\s*\(/);
-    expect(SRC).toMatch(/const TOKEN_RE = \/\^\[A-Za-z0-9\]\{\d+,\d+\}\$\//);
+  it('takes a token of letters and digits only', () => {
+    expect(TOKEN_RE.test('abcDEF1234')).toBe(true);
+    for (const token of ['short', '../../x/yyyy', '<b>aaaaaaaa', 'a'.repeat(65)]) expect(TOKEN_RE.test(token)).toBe(false);
   });
 });
 

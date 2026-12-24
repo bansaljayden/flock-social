@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { esc, queryParam } = require('./_request.js');
 
 // /api/invite-preview - per-request share tags for guest invite links.
 //
@@ -91,16 +92,6 @@ const API_BASE = String(
   process.env.REACT_APP_API_URL || 'https://api.flockcorp.com'
 ).replace(/\/+$/, '');
 
-
-// Every value that reaches the document goes through this.
-function esc(value) {
-  return String(value === null || value === undefined ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 // C0 controls, DEL, and C1 controls become spaces.
 function stripControls(text) {
@@ -338,31 +329,8 @@ function sendGeneric(res, token, path) {
   }), false);
 }
 
-// The rewrite supplies ?token=<path segment>, and Vercel merges the request's original
-// query string in alongside it.
-function pickOne(values) {
-  const distinct = values.filter((v, i) => values.indexOf(v) === i);
-  return distinct.length === 1 ? distinct[0] : undefined;
-}
-
 function readToken(req) {
-  let value;
-
-  const raw = req && req.query ? req.query.token : undefined;
-  if (Array.isArray(raw)) value = pickOne(raw);
-  else if (typeof raw === 'string') value = raw;
-
-  // req.query is supplied by Vercel's Node runtime.
-  if (value === undefined && req && typeof req.url === 'string') {
-    try {
-      const all = new URL(req.url, 'http://localhost').searchParams.getAll('token');
-      if (all.length === 1) value = all[0];
-      else if (all.length > 1) value = pickOne(all);
-    } catch (err) {
-      // An unparseable url is just a missing token.
-    }
-  }
-
+  const value = queryParam(req, 'token');
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   return TOKEN_RE.test(trimmed) ? trimmed : '';

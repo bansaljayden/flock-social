@@ -1,5 +1,7 @@
 'use strict';
 
+const { esc, queryParam } = require('./_request.js');
+
 //     curl -A "GPTBot" -L https://www.flockcorp.com/       (want: this document)
 //     curl -A "GPTBot" https://www.flockcorp.com/about     (want: this document)
 
@@ -855,17 +857,6 @@ const SITE_GRAPH = [
 ];
 
 
-// Same escaper as invite-preview.js: & first, then the four that matter in
-// attributes and element content.
-function esc(value) {
-  return String(value === null || value === undefined ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 // The support FAQ is DERIVED from the blocks rather than stored twice, so the FAQPage
 // JSON-LD can never disagree with the visible Q&A.
 function supportFaq(blocks) {
@@ -993,26 +984,8 @@ function renderPage(key) {
     + '</html>\n';
 }
 
-
-function pickOne(values) {
-  const distinct = values.filter((v, i) => values.indexOf(v) === i);
-  return distinct.length === 1 ? distinct[0] : undefined;
-}
-
 function readPageKey(req) {
-  let value;
-  const raw = req && req.query ? req.query.page : undefined;
-  if (Array.isArray(raw)) value = pickOne(raw);
-  else if (typeof raw === 'string') value = raw;
-
-  if (value === undefined && req && typeof req.url === 'string') {
-    try {
-      const all = new URL(req.url, 'http://localhost').searchParams.getAll('page');
-      if (all.length) value = pickOne(all);
-    } catch (err) {
-      // Unparseable url is just a missing key.
-    }
-  }
+  const value = queryParam(req, 'page');
   return Object.prototype.hasOwnProperty.call(PAGE_BLOCKS, value) ? value : 'home';
 }
 
