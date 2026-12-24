@@ -272,7 +272,6 @@ module.exports = {
   photosLookupWillCost,
   fetchPlacePhotos,
   isGonePlace,
-  rememberGonePlace: rememberGone,
   PLACE_DETAILS_FIELD_MASK,
   PLACE_PHOTOS_FIELD_MASK,
   PLACE_DETAILS_TTL,
