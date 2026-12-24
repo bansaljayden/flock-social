@@ -187,8 +187,6 @@ function __resetPlacesBudget({ keepUsers = false } = {}) {
   photoDayCount = 0;
 }
 
-// A read-only look at whether a charge would be allowed, for a route that has to reserve
-// units one call at a time but must not START a request it cannot finish.
 function refundPlacesSearch(userId, units = 1) {
   assertCost(units);
   const id = keyOf(userId);
@@ -201,20 +199,8 @@ function refundPlacesSearch(userId, units = 1) {
   return returned;
 }
 
-function canAffordPlacesSearch(userId, units = 1) {
-  assertCost(units);
-  const id = keyOf(userId);
-  if (id === null) return false;
-  rollDay();
-  if (dayCount + units > GLOBAL_DAILY) return false;
-  const now = Date.now();
-  const hits = (userHits.get(id) || []).filter((t) => now - t < HOUR_MS);
-  return hits.length + units <= PER_USER_HOURLY;
-}
-
 module.exports = {
   allowPlacesSearch,
-  canAffordPlacesSearch,
   refundPlacesSearch,
   allowGlobalPlacesCall,
   placesRetryAfter,
