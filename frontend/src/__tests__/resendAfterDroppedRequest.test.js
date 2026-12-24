@@ -17,14 +17,11 @@ test('a connection that failed before the server answered lifts the wait; a time
   expect(caught).toMatch(/if \(e\?\.isNetworkError && !e\.isTimeout && !e\.isBadReply\) setVerifyCooldown\(0\);/);
 });
 
-test.each([
-  ['components/auth/SignupScreen.js'],
-  ['components/auth/VenueLoginScreen.js'],
-])('%s gives the wait back the same way', (file) => {
-  const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
-  const start = src.indexOf('const handleResend = async () => {');
+test('the confirm-email screen gives the wait back the same way', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'components/auth/useConfirmEmail.js'), 'utf8').replace(/\r\n/g, '\n');
+  const start = src.indexOf('const resend = async () => {');
   expect(start).toBeGreaterThan(-1);
   const handler = src.slice(start, src.indexOf('\n  };\n', start));
-  expect(handler.indexOf('setResendCooldown(60);')).toBeLessThan(handler.indexOf('await resendVerificationEmail()'));
-  expect(handler.slice(handler.indexOf('} catch (err) {'))).toMatch(/if \(err\?\.isNetworkError && !err\.isTimeout && !err\.isBadReply\) setResendCooldown\(0\);/);
+  expect(handler.indexOf('setCooldown(60);')).toBeLessThan(handler.indexOf('await resendVerificationEmail()'));
+  expect(handler.slice(handler.indexOf('} catch (err) {'))).toMatch(/if \(err\?\.isNetworkError && !err\.isTimeout && !err\.isBadReply\) setCooldown\(0\);/);
 });

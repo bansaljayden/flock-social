@@ -6,7 +6,7 @@ const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
 const profile = read('screens/ProfileSettings.js');
-const signup = read('components/auth/SignupScreen.js');
+const signup = read('components/auth/useConfirmEmail.js');
 const dataExport = read('services/dataExport.js');
 const users = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'users.js'), 'utf8');
 const auth = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'auth.js'), 'utf8');
@@ -61,5 +61,5 @@ test('a refused address is told why, and not offered another try', () => {
   expect(auth).toMatch(/verificationSent: sent,\s*mailRefused,\s*\}\);/);
   expect(auth).not.toMatch(/mailRefused(?: =|:) sendResult\.refused/);
   expect(signup).toMatch(/We cannot mail this address: mail to it bounced or was reported as spam before\. Email social@flockcorp\.com from it and we will clear that\./);
-  expect(signup).toMatch(/disabled=\{resendCooldown > 0 \|\| mailRefused\}/);
+  expect(signup).toMatch(/disabled=\{cooldown > 0 \|\| mailRefused\}/);
 });

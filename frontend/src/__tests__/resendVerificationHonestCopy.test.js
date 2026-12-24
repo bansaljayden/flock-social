@@ -40,12 +40,6 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 const SERVER_MSG = 'That is a lot of emails. Try again in about 24 hours.';
 const rateLimited = () => Object.assign(new Error(SERVER_MSG), { status: 429, userFacing: true });
 
-const yearsAgo = (n) => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - n);
-  return d.toISOString().split('T')[0];
-};
-
 beforeEach(() => {
   jest.clearAllMocks();
   delete window.Capacitor;
@@ -105,19 +99,6 @@ test('VenueLoginScreen renders the server rate-limit sentence, not "a few minute
 
   await waitFor(() => expect(utils.getByText(SERVER_MSG)).toBeTruthy());
   expect(utils.queryByText(/few minutes/i)).toBeNull();
-});
-
-test('neither auth screen carries the hardcoded "few minutes" 429 copy any more', () => {
-  const signup = read('frontend', 'src', 'components', 'auth', 'SignupScreen.js');
-  const venue = read('frontend', 'src', 'components', 'auth', 'VenueLoginScreen.js');
-  // Match only the copy inside a string literal, so the explanatory comment
-  // that quotes the old words to explain the fix does not trip this.
-  const hardcoded = /setResendNote\('[^']*few minutes/;
-  expect(hardcoded.test(signup)).toBe(false);
-  expect(hardcoded.test(venue)).toBe(false);
-  // And the honest branch renders the server message first.
-  expect(/status === 429\) setResendNote\(userMessage\(err, /.test(signup)).toBe(true);
-  expect(/status === 429\) setResendNote\(userMessage\(err, /.test(venue)).toBe(true);
 });
 
 /** A suppressed address, which is the other half of the same lie. */

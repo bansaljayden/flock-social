@@ -443,11 +443,8 @@ describe('registration says what it needs before it needs it', () => {
     expect(backend).toMatch(/from = 'Flock <social@flockcorp\.com>'/);
     const verification = backend.slice(backend.indexOf('async function sendVerificationEmail'));
     expect(verification.slice(0, verification.indexOf('\n}\n'))).not.toMatch(/\bfrom:/);
-    for (const screen of ['SignupScreen.js', 'VenueLoginScreen.js']) {
-      const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', screen), 'utf8');
-      const named = src.match(/[\w.+-]+@flockcorp\.com/g) || [];
-      expect([screen, named.length > 0, named.every((a) => a === 'social@flockcorp.com')]).toEqual([screen, true, true]);
-    }
+    const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'useConfirmEmail.js'), 'utf8');
+    expect(src.match(/[\w.+-]+@flockcorp\.com/g)).toEqual(['social@flockcorp.com']);
   });
 
   it('no auth screen puts an em dash in front of a person', () => {
