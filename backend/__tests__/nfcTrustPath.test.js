@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'nfc-trust-path-test-secret';
 // Generated, and long enough to be a key: the route treats a secret under
@@ -19,17 +20,7 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params: params || [] });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
-pool.query = (sql, params) => dispatch(sql, params);
+scriptPool(pool, () => ({ handlers, log }));
 pool.connect = async () => { throw new Error('routes/checkin.js must not check a client out of the pool'); };
 
 // authenticate() is replaced BEFORE the router is required — the router
@@ -123,7 +114,6 @@ const insertQueries = () => log.filter((q) => /INSERT INTO venue_checkins/.test(
 const tokenFor = (id, tv = 0) => jwt.sign({ userId: id, tv }, process.env.JWT_SECRET);
 const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'checkin.js'), 'utf8');
 
-
 test("only a valid signature mints 'nfc'; everything else lands as 'nfc_unverified'", async () => {
   // feedback.js and venueDashboard.js trust exactly the string 'nfc'.
   reset();
@@ -186,7 +176,6 @@ test('nothing attacker-controlled outside the MAC reaches the trust decision', a
     'exactly the URL venue, the token identity, the server-chosen source and the server window — nothing from the query or body');
   assert.strictEqual(res.body.checked_in_at, '2026-08-14T22:00:00.000Z', 'the timestamp is the database row, not the client claim');
 });
-
 
 test('with no secret configured, real tag URLs still check in — as nfc_unverified, never nfc', async () => {
   // .env.example documents this fail-open: a deploy without NFC_TAG_SECRET degrades
@@ -336,7 +325,6 @@ test('in production a short secret is named at boot, before any tap', () => {
     'outside production the line waits for the first tap');
 });
 
-
 test('same-account replay: one row per venue per window, durable across a restart', async () => {
   // A captured URL re-submitted by the SAME account is the retry/prefetch shape.
   reset();
@@ -452,7 +440,6 @@ test('HEAD is not a signature oracle', async () => {
   }
   assert.strictEqual(insertQueries().length, 0, 'and none of the probes wrote anything');
 });
-
 
 test("the manual route writes 'manual' even when handed a perfectly valid signature", async () => {
   // POST /api/checkin/:placeId is a button in the app.
