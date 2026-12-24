@@ -3,25 +3,16 @@ import { isNativeShell } from '../lib/nativeShell';
 import AppStoreBadge from './AppStoreBadge';
 import './TapPage.css';
 
-/* The one URL that is printed into every physical NFC tag. */
-
-/* Re-measure at 390px if you ever add a fifth. */
 const APP_STORE_LIVE = true;
 
-/* The github button Verify that the repository is accessible without
-   authentication before enabling this link. */
 const GITHUB_LIVE = true;
 const GITHUB_URL = 'https://github.com/bansaljayden/flock-social';
 
 const SITE_URL = 'https://www.flockcorp.com';
 
-/* CRA does no server rendering, so public/index.html is the byte-for-byte response on
-   this route too and its homepage description would otherwise be this page's. */
 const TITLE = 'Flock';
 const DESCRIPTION = 'Flock is a free app for deciding, as a group, where to go out. Everyone votes, and nobody says their budget out loud.';
 
-/* Which tag was tapped ?s= is the only thing that tells the table stand apart from the
-   cards, and it arrives from a URL, which means it arrives from anyone. */
 const TAG_PARAMS = ['s', 'src'];
 const UNKNOWN_TAG = 'unknown';
 
@@ -41,8 +32,6 @@ function readTag() {
   }
 }
 
-/* Analytics, off the critical path Two rules collide here and this is what satisfies
-   both. */
 let apiChunk = null;
 function withApi(fn) {
   if (!apiChunk) apiChunk = import('../services/api').catch(() => null);
@@ -82,18 +71,13 @@ export default function TapPage() {
     withApi((api) => api.trackNfcTap(tag));
   }, [tag]);
 
-  // Landing is only half of what is worth knowing.
   const record = useCallback((action) => {
     withApi((api) => api.trackNfcAction(tag, action));
   }, [tag]);
 
   return (
     <main className="tap">
-      {/* WCAG 2.4.1 is about bypassing repeated blocks of content, and this page has
-          none: there is no nav, no header, no menu. */}
       <div className="tap-in">
-        {/* logo192.png, not flock-logo.png, and they are the same artwork: the cream
-            disc, the three birds, the FLOCK wordmark. */}
         <img
           className="tap-logo"
           src="/logo192.png"
@@ -112,8 +96,6 @@ export default function TapPage() {
         </p>
 
         <div className="tap-actions">
-          {/* Order is what a judge wants next, not what Flock is proudest of: open the
-              thing, then read about the thing, then read the code, then install it. */}
           <a
             className="tap-btn tap-btn-primary"
             href="/app"
@@ -122,9 +104,6 @@ export default function TapPage() {
             Open Flock
           </a>
 
-          {/* This is a page on the site the judge is already on, so opening a second tab
-              would be a new window for a navigation rather than an exit to somewhere
-              else. */}
           <a
             className="tap-btn tap-btn-ghost"
             href={SITE_URL}
@@ -159,7 +138,6 @@ export default function TapPage() {
         </p>
       </div>
 
-      {/* Birdie, standing on the bottom edge of the screen off to one side. */}
       <div className="tap-perch" aria-hidden="true">
         <picture>
           <source type="image/webp" srcSet="/birdie/birdie-body-400.webp" />
