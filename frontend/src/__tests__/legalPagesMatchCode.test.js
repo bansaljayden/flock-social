@@ -634,7 +634,9 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(ai).toMatch(/- Now: \$\{now\}, \$\{zone\} time, where the user is\./);
     expect(flat(privacy)).toMatch(/Your time zone and the date and time it is there go too, but only if/);
     // Rosters and message bodies are deliberately not in the payload.
-    expect(ai).toMatch(/member COUNT instead of/);
+    const plans = ai.slice(ai.indexOf("case 'get_user_flocks'"), ai.indexOf("case 'get_user_friends'"));
+    expect(plans).toMatch(/COUNT\(\*\) FILTER \(WHERE fm\.status = 'accepted'\)::int AS member_count/);
+    expect(plans).not.toMatch(/JOIN users/);
     expect(privacy).toMatch(/we don't send your email, exact coordinates, or messages/);
   });
 
