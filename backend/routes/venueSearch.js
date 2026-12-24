@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/database');
 const { query, validationResult } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const { authenticate } = require('../middleware/auth');
 const { upstreamSignal } = require('../utils/upstream');
 // The one shape rule for a Google place id. routes/checkin.js, flocks.js,
@@ -847,8 +848,7 @@ router.get('/nights',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       const at = { lat: Number(req.query.lat), lng: Number(req.query.lng) };
       if (!Number.isFinite(at.lat) || !Number.isFinite(at.lng)) return res.status(400).json({ error: 'That spot is not on the map.' });
       const over21 = await viewerKnownOver21(pool, req.user.id);
@@ -924,8 +924,7 @@ router.get('/resolve-poi',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
+      if (rejectInvalid(req, res)) return;
       // `?name=a&name=b` arrives as an array, and so can either coordinate. Only
       // scalars reach the lookup, and nothing malformed costs a unit.
       if (typeof req.query.lat !== 'string' || typeof req.query.lng !== 'string') {
@@ -973,10 +972,7 @@ router.get('/search',
   ],
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       if (!API_KEY) {
         console.error('Venue search unavailable: GOOGLE_PLACES_API_KEY is unset');
@@ -1178,10 +1174,7 @@ router.get('/details',
     .custom((v) => isPlaceIdShaped(v)).withMessage('place_id is not a valid place id'),
   async (req, res) => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: errors.array()[0].msg });
-      }
+      if (rejectInvalid(req, res)) return;
 
       if (!API_KEY) {
         console.error('Venue details unavailable: GOOGLE_PLACES_API_KEY is unset');
