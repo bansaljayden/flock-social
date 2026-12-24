@@ -448,6 +448,12 @@ export default function GuestInvite() {
   const askedAt = useRef(0);
   const [visit, setVisit] = useState(0);
 
+  const post = (what, payload) => ask(`${API}/api/guest/${encodeURIComponent(token)}/${what}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
   // `quiet` is for the refresh that runs AFTER a successful write. `back` is for a tab
   // somebody came back to: a read that fails leaves the plan up, and a closed link is said.
   const readPlan = useCallback(async (opts = {}) => {
@@ -916,11 +922,7 @@ export default function GuestInvite() {
     if (busy) return;
     setBusy({ kind: 'plan', key: 'host' });
     hush('brought');
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/me`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: brought }),
-    });
+    const r = await post('me', { guestToken: brought });
     setBusy(null);
     if (r.status === 200 && !r.torn && r.body.isHost === true) {
       const { name: hostName, status, vote } = r.body;
@@ -966,11 +968,7 @@ export default function GuestInvite() {
     let stale = false;
     let landed = false;
     (async () => {
-      const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/me`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guestToken }),
-      });
+      const r = await post('me', { guestToken });
       landed = true;
       if (stale || seq !== stateSeq.current) return;
       if (saysJoined(r)) {
@@ -1051,17 +1049,13 @@ export default function GuestInvite() {
     }
 
     // The person tapping again is the retry.
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/rsvp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: typed,
-        status,
-        ...(weekly ? { when: flock.when } : {}),
-        // The store is the tabs' common ground.
-        ...(startNew ? { guestToken: pending || undefined } : {
-          guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
-        }),
+    const r = await post('rsvp', {
+      name: typed,
+      status,
+      ...(weekly ? { when: flock.when } : {}),
+      // The store is the tabs' common ground.
+      ...(startNew ? { guestToken: pending || undefined } : {
+        guestToken: carried || (guest && guest.guestToken) || (readStore(storageKey) || {}).guestToken || pending || undefined,
       }),
     });
     const body = r.body;
@@ -1178,11 +1172,7 @@ export default function GuestInvite() {
     if (!isNew) setPendingVote(venueName); // optimistic: "Your vote" moves on the tap
     hush('vote');
 
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/vote`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest.guestToken, ...(isNew ? { place: venueName } : { venueName }) }),
-    });
+    const r = await post('vote', { guestToken: guest.guestToken, ...(isNew ? { place: venueName } : { venueName }) });
     const body = r.body;
 
     setBusy(null);
@@ -1282,13 +1272,9 @@ export default function GuestInvite() {
     setBusy({ kind: 'budget', key: skipped ? 'skip' : 'amount' });
     hush('budget');
 
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/budget`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(skipped
-        ? { guestToken: guest.guestToken, amount: 0, skipped: true }
-        : { guestToken: guest.guestToken, amount }),
-    });
+    const r = await post('budget', skipped
+      ? { guestToken: guest.guestToken, amount: 0, skipped: true }
+      : { guestToken: guest.guestToken, amount });
     const body = r.body;
 
     setBusy(null);
@@ -1372,11 +1358,7 @@ export default function GuestInvite() {
     setBusy({ kind: 'reconfirm', key: 'me' });
     hush('reconfirm');
 
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/reconfirm`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest.guestToken }),
-    });
+    const r = await post('reconfirm', { guestToken: guest.guestToken });
     const body = r.body;
 
     setBusy(null);
@@ -1449,11 +1431,7 @@ export default function GuestInvite() {
     setBusy({ kind: 'plan', key: 'plan' });
     hush(where);
 
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/plan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest.guestToken, ...change }),
-    });
+    const r = await post('plan', { guestToken: guest.guestToken, ...change });
 
     setBusy(null);
 
@@ -1535,11 +1513,7 @@ export default function GuestInvite() {
     setBusy({ kind: 'weekly', key: on ? 'on' : 'off' });
     hush('host');
 
-    const r = await ask(`${API}/api/guest/${encodeURIComponent(token)}/weekly`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest.guestToken, weekly: on, ...(on ? { zone: browserZone() } : {}) }),
-    });
+    const r = await post('weekly', { guestToken: guest.guestToken, weekly: on, ...(on ? { zone: browserZone() } : {}) });
 
     setBusy(null);
 
