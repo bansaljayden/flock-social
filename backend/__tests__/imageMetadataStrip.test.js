@@ -250,3 +250,12 @@ test('sanitizeStoredImage re-types the MIME AND strips the metadata', () => {
   // typing, not a payload something else has already rewritten.
   assert.strictEqual(restampImageMime(url).slice(0, 23), 'data:image/jpeg;base64,');
 });
+
+test('the avatar path stores the stripped bytes, not req.file.buffer', () => {
+  // routes/users.js builds its own data: URL from the multer buffer rather than
+  // going through sanitizeStoredImage, so it is checked separately.
+  const src = require('fs').readFileSync(require.resolve('../routes/users.js'), 'utf8');
+  assert.match(src, /const imageBytes = stripImageMetadata\(req\.file\.buffer\);/, 'the avatar buffer is never stripped');
+  assert.ok(!/base64,\$\{req\.file\.buffer\.toString\('base64'\)\}/.test(src),
+    'the avatar data URL is built from the unstripped buffer');
+});
