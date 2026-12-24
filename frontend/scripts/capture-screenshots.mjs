@@ -57,7 +57,6 @@ const SCRATCH = process.env.SHOTS_SCRATCH ? path.resolve(process.env.SHOTS_SCRAT
 const BUILD_DIR = path.join(SCRATCH, 'build');
 const BUILD_STAMP = path.join(SCRATCH, 'build.stamp.json');
 
-/* The site story (--story=site; see the header). */
 const STORY = opt('story');
 const SITE = STORY === 'site';
 const SUFFIX = opt('suffix') || '';
@@ -95,7 +94,6 @@ const SITE_BLANK_KEYS = [
 /* The map's browser key, the one key the site story can be given. */
 const SITE_MAP_KEY = SITE ? (process.env.SHOTS_MAPTILER_KEY || '') : '';
 
-/* One size of your own (--viewport=430x932 --scale=3). */
 function customSize(viewportArg, scaleArg) {
   if (viewportArg == null && scaleArg == null) return null;
   if (viewportArg == null || scaleArg == null) throw new Error('--viewport and --scale go together, e.g. --viewport=430x932 --scale=3');
@@ -588,8 +586,6 @@ async function resetNightRows(dbUrl, night) {
   await db.end();
 }
 
-// The site story (--story=site): its clock, its places, its seed.
-
 /* Every seeded time is a wall-clock time in that zone (`at`), so "tonight at 9" is 9 PM
    on the screen on any day the run happens. */
 function siteClock(now, zoneFor) {
@@ -628,7 +624,6 @@ function siteRefusal(clock) {
 const RUN_T = new Date();
 const SITE_CLOCK = SITE ? siteClock(RUN_T, zoneForLocalHour) : null;
 
-/* No bars, and no drinks in any picture: the website is for everyone. */
 const SITE_CAMERA = { lat: 39.9502, lng: -75.1447 };
 const SITE_VENUES = [
   { key: 'finch', id: 'shots_copper_finch_0001', name: 'The Copper Finch', addr: '214 Main St', ref: 'shots-copper-finch', types: ['american_restaurant', 'restaurant', 'food'], price: 2, rating: 4.6, reviews: 412, d: [-0.0006, -0.0056], score: 78, open: 11, close: 1 },
@@ -1032,7 +1027,6 @@ async function seedSite(dbUrl) {
   };
 }
 
-/* Nothing a driver does outlives the next frame. */
 async function setSitePass(dbUrl, seeded, pass) {
   const db = new Client({ connectionString: dbUrl, options: '-c TimeZone=UTC' });
   await db.connect();
@@ -1068,7 +1062,6 @@ async function buildFrontend() {
       // The stamp tracks the API url and nothing else, so a build made before your last
       // edit is reused without complaint.
       log('reusing existing build (--skip-build) - source edits since that build are NOT in it');
-      // Re-applied on the reuse path too.
       allowLocalApiInCsp();
       return;
     }
@@ -1129,7 +1122,6 @@ function allowLocalApiInCsp() {
   let policy = meta[2];
   const widenedDirectives = [];
   const widen = (directive, ...origins) => {
-    // No backslash escapes in the pattern.
     const re = new RegExp('(^|;[ ]*)' + directive + ' ([^;]*)');
     if (!re.test(policy)) {
       log(`WARNING: no ${directive} in the built policy; some requests may be refused`);
@@ -1237,7 +1229,6 @@ const SIZES = [
 const MODES = (opt('modes') || 'light,dark').split(',').map((s) => s.trim()).filter(Boolean);
 for (const m of MODES) if (m !== 'light' && m !== 'dark') die(`--modes takes light and/or dark, not "${m}"`);
 
-// Which screens go in which set.
 const SCREENS = [
   { id: 'nest', title: 'Nest (home): tonight status + flock list', appstore: true },
   { id: 'create', title: 'Start a flock form', appstore: true },
@@ -1287,7 +1278,6 @@ async function settle(page, { quiet = 600 } = {}) {
   await page.waitForTimeout(quiet);
 }
 
-// Always address the visible one.
 const mainNav = (page) => page.locator('nav[aria-label="Main"]').filter({ visible: true });
 
 async function waitAppReady(page) {
@@ -1330,7 +1320,6 @@ async function openDiscoverPins(page) {
     await page.locator('.mlb-venue-marker').first().waitFor({ timeout: 45000 });
     /* MapLibre renders "MapTiler (c) OpenStreetMap contributors" expanded by default and
        it reads as a stray bar of legal text across the bottom of the shot. */
-    /* Collapse it by class rather than by clicking the disclosure. */
     if (!SITE) {
       await page.evaluate(() => {
         document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show')
@@ -1419,7 +1408,6 @@ async function auditMap(page, zoom, { label, animate = false } = {}) {
   if (failures.length) throw new Error(`${label}: ${failures.join('; ')}`);
 }
 
-/* What the crowd and Birdie screens ask for. */
 const CROWD_SEARCH = 'pizza';
 const BIRDIE_ASK = 'Dinner for six tonight in Philadelphia, somewhere with big tables?';
 
@@ -1449,7 +1437,6 @@ const DRIVERS = {
   async chat(page) {
     await tab(page, 'Messages').click();
     await page.getByRole('button', { name: new RegExp(DEMO.flockName) }).filter({ visible: true }).first().click();
-    /* The class is the field's own and is what chatInput.css styles it by. */
     await page.locator('.chat-composer-field').first().waitFor({ timeout: 15000 });
     // The venue card must be on screen: its name renders as an h4.
     await page.getByText(DEMO.venue.name).first().waitFor({ timeout: 15000 });
@@ -1902,7 +1889,6 @@ async function captureAll(dbUrl, seeded) {
   if (failures.length) process.exitCode = 1;
 }
 
-/* Run a driver and take the picture. */
 async function driveAndSnap(page, sharp, taken, { screen, size, mode }) {
   const shoot = (label, extra = {}) => snap(page, sharp, taken, { screen, size, mode, label, ...extra });
   const framed = await DRIVERS[screen.id](page, shoot);
@@ -2020,8 +2006,6 @@ async function snap(page, sharp, taken, { screen, size, mode, label = '', fullPa
   log(`  ok ${screen.id}${label ? `/${label}` : ''}${fullPage ? ' (full page)' : ''} [${size.id}/${mode}]${imgNote}`);
 }
 
-/* A capture run that is otherwise good should not fail on this, but nobody should have to
-   go looking for it either. */
 function reportOverflow() {
   if (overflowFindings.length) {
     log(`HORIZONTAL OVERFLOW on ${overflowFindings.length} screen(s):`);
@@ -2031,10 +2015,6 @@ function reportOverflow() {
   }
 }
 
-// The site story's capture (--story=site).
-
-/* Everything else the app asks of its own API goes through, so the plans, chats, votes,
-   budgets, bills and the venue's own side are the seeded database's. */
 const SITE_BIRDIE_ASK = 'Somewhere cheaper than The Copper Finch for the five of us tonight?';
 // The search list's places: sit-down dinner, no bakery and no ice cream.
 const SITE_DINNER = ['finch', 'kestrel', 'juniper', 'saltmarsh', 'bluewing', 'plover', 'fernway'];
@@ -2167,7 +2147,6 @@ async function installSiteStubs(context) {
   });
 }
 
-/* The frames, in the order the site's reel and plates are listed (PLAN.md 2c). */
 const SITE_SHOTS = [
   { id: 'nest', driver: 'nest', pass: 'main', nav: true, title: "The Nest: tonight's plan, what needs you, who is out tonight" },
   { id: 'crowd-dial', driver: 'crowd-dial', pass: 'main', title: "The Copper Finch's crowd forecast: usually busy at 78, quietest at 11 PM, hour by hour until it closes" },
