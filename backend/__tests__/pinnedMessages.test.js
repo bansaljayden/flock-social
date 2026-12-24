@@ -1,10 +1,10 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'pinned-messages-test-secret';
 
@@ -59,33 +59,13 @@ app.use(express.json({ limit: '8mb' }));
 app.set('io', null); // no live fan-out in these tests; broadcastPins returns early
 app.use('/api', messagesRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
   log = [];
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
 });
-
-async function call(method, url, body) {
-  const res = await fetch(`${base}${url}`, {
-    method,
-    headers: { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: parsed, text };
-}
 
 /** Membership, the target lookup, the count, the insert and the read back. */
 function scriptPin({ member = true, target = true, count = 0, pins = [], seats = null } = {}) {
@@ -110,7 +90,6 @@ const PIN_ROW = {
   id: 11, message_id: 5, pinned_by: 2, created_at: '2026-09-05T20:00:00Z',
   message_text: 'Venmo @maya', message_type: 'text', sender_id: 2, sender_name: 'Maya',
 };
-
 
 test('a pin stores the row and answers with the whole list', async () => {
   scriptPin({ pins: [PIN_ROW] });
@@ -280,7 +259,6 @@ test('a read that fails while wording the refusal still refuses, in plain words'
   assert.strictEqual(res.body.error, 'Only 3 messages can be pinned. Unpin one first.');
 });
 
-
 test('a non-member cannot pin', async () => {
   scriptPin({ member: false });
   const res = await call('POST', '/api/flocks/7/pins', { message_id: 5 });
@@ -321,7 +299,6 @@ test('a non-member cannot unpin either', async () => {
   assert.strictEqual(log.filter((q) => /DELETE FROM pinned_messages/.test(q.sql)).length, 0);
 });
 
-
 test('the pin read carries the same three filters the reply quote does', async () => {
   scriptPin({ pins: [PIN_ROW] });
   await call('POST', '/api/flocks/7/pins', { message_id: 5 });
@@ -336,7 +313,6 @@ test('the pin read carries the same three filters the reply quote does', async (
   // DELETE SET NULL, and `NOT (NULL = ANY(...))` is NULL, which WHERE discards.
   assert.match(read.sql, /m\.sender_id IS NULL OR/);
 });
-
 
 const MIGRATION = fs.readFileSync(
   path.join(__dirname, '..', 'migrations', '068_pinned_messages.sql'), 'utf8'
