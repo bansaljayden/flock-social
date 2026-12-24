@@ -189,8 +189,6 @@ module.exports = {
   getEntitlements,
   EntitlementUnavailableError,
   NEW_ACCOUNT_GRACE_DAYS,
-  // Shared with services/venueEntitlements.js so both kill switches read their
-  // env var the same way and warn about the same mis-spellings.
   boolFlag,
   warnOnce,
 };
