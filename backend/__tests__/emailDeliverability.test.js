@@ -1,6 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
+const withEnv = require('./helpers/withEnv');
+const silence = require('./helpers/captureConsole');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'deliverability-test-secret';
 
@@ -70,31 +72,6 @@ function stubResend({ error = null, answers = {} } = {}) {
   };
 }
 
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k]; else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
-
-function silence() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return { text: () => lines.join('\n'), restore() { Object.assign(console, real); } };
-}
-
 function resetWorld() {
   suppressionRows = new Map();
   queriesRan = [];
@@ -104,7 +81,6 @@ function resetWorld() {
 }
 
 const EMERGENCY = suppression.EMERGENCY_CATEGORY;
-
 
 test('a missing API key on a production deployment raises the alarm, not a warning', async () => {
   resetWorld();
@@ -287,7 +263,6 @@ test('the health snapshot reports what an ops surface would need to ask', async 
   } finally { cap.restore(); r.restore(); }
 });
 
-
 test('an SOS alert is sent even past the per-recipient daily cap', async () => {
   resetWorld();
   const r = stubResend();
@@ -364,7 +339,6 @@ test('the cap still stops an ordinary send loop, and tells a retrying caller not
   } finally { cap.restore(); r.restore(); }
 });
 
-
 test('a caller that passes only html still reaches the provider with a text part', async () => {
   resetWorld();
   const r = stubResend();
@@ -419,7 +393,6 @@ test('the derived text cannot resurrect markup that escaping had neutralised', (
   assert.strictEqual(out, '&lt;script&gt;');
 });
 
-
 test('every message carries a reply-to a person reads', async () => {
   resetWorld();
   const r = stubResend();
@@ -458,7 +431,6 @@ test('a caller can name its own reply-to, and a header injection in one is strip
     assert.doesNotMatch(r.sends[1].replyTo, /[\r\n]/, 'a reply-to is a header like any other');
   } finally { cap.restore(); r.restore(); }
 });
-
 
 test('a transactional message refused by the suppression list is named as a lockout', async () => {
   resetWorld();

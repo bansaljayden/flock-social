@@ -4,6 +4,8 @@ const assert = require('node:assert');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const express = require('express');
+const withEnv = require('./helpers/withEnv');
+const silence = require('./helpers/captureConsole');
 
 process.env.JWT_SECRET = 'suppression-test-secret';
 
@@ -68,32 +70,6 @@ function stubResend() {
     },
   };
 }
-
-function withEnv(vars, fn) {
-  const saved = {};
-  for (const [k, v] of Object.entries(vars)) {
-    saved[k] = process.env[k];
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
-  const restore = () => {
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k]; else process.env[k] = v;
-    }
-  };
-  const out = fn();
-  if (out && typeof out.then === 'function') return out.finally(restore);
-  restore();
-  return out;
-}
-
-function silence() {
-  const real = { log: console.log, warn: console.warn, error: console.error };
-  const lines = [];
-  const push = (...a) => lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-  console.log = push; console.warn = push; console.error = push;
-  return { text: () => lines.join('\n'), restore() { Object.assign(console, real); } };
-}
-
 
 test('a hard-bounced address is refused by sendEmail itself, before the provider', async () => {
   resetWorld();
@@ -253,7 +229,6 @@ test('a suppression that could not be written is reported as a failure, not swal
   } finally { cap.restore(); }
 });
 
-
 test('a send loop is stopped at the per-recipient daily cap, whatever the caller does', async () => {
   resetWorld();
   const r = stubResend();
@@ -291,7 +266,6 @@ test('the cap is per recipient, so one busy address does not mute another', asyn
   } finally { cap.restore(); r.restore(); }
 });
 
-
 test('the token round-trips the address it was minted for', () => {
   const t = unsub.mintUnsubscribeToken('Person@Example.com');
   assert.strictEqual(unsub.verifyUnsubscribeToken(t), 'person@example.com');
@@ -325,7 +299,6 @@ test('the unsubscribe key is DERIVED, so a session token cannot verify as one', 
   const session = jwtLib.sign({ userId: 1 }, process.env.JWT_SECRET);
   assert.strictEqual(unsub.verifyUnsubscribeToken(session), null);
 });
-
 
 function serveRouter(mountPath, router) {
   const app = express();
@@ -427,7 +400,6 @@ test('a write that failed answers 500, not the page that says it worked', async 
     assert.match(res.text, /could not save that/i);
   } finally { cap.restore(); }
 });
-
 
 const WEBHOOK_SECRET_RAW = crypto.randomBytes(24).toString('base64');
 
@@ -632,7 +604,6 @@ test('a delivered event is acknowledged and changes nothing', async () => {
   } finally { cap.restore(); }
 });
 
-
 function madeUpSvixHeaders(extra = {}) {
   return {
     'svix-id': 'msg_x',
@@ -764,7 +735,6 @@ test('behind the parsers server.js really mounts, a genuine event verifies at ev
   } finally { cap.restore(); }
 });
 
-
 // A fresh copy of the route module, so its require-time check and its once-per-process
 // warning run again under the environment given.
 function freshEmailWebhook(env) {
@@ -894,7 +864,6 @@ test('at boot in production a missing secret and a malformed one are each named 
   assert.ok(!/RESEND_WEBHOOK_SECRET/.test(bootLog({ RESEND_WEBHOOK_SECRET: `${W}${WEBHOOK_SECRET_RAW}` }).text),
     'a usable secret says nothing at boot');
 });
-
 
 test('server.js mounts /api/unsubscribe and /api/email-events ahead of the bare /api catch-alls', () => {
   const src = require('node:fs').readFileSync(require.resolve('../server.js'), 'utf8');
