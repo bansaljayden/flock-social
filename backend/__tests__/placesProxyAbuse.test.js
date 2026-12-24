@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'places-proxy-abuse-test-secret';
 process.env.GOOGLE_PLACES_API_KEY = 'test-places-key';
@@ -86,7 +86,6 @@ global.fetch = async (url, opts) => {
   }
   throw new Error(`unexpected upstream fetch: ${u}`);
 };
-test.after(() => { global.fetch = realFetch; });
 
 // --- the router (required AFTER every stub above) ---------------------------
 const venueSearchRouter = require('../routes/venueSearch');
@@ -95,15 +94,8 @@ const app = express();
 app.use(express.json());
 app.use('/api/venues', venueSearchRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
+const { get } = api;
 
 // The proxy must never be steerable at a non-Google host. Checked over every
 // upstream URL any test in this file caused, so a regression anywhere trips it.
@@ -130,14 +122,6 @@ test.beforeEach(() => {
   photoLedgerFetches = 0;
 });
 
-async function get(pathname) {
-  const res = await realFetch(`${base}${pathname}`);
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, text };
-}
-
 async function waitFor(cond, ms = 2000) {
   const t0 = Date.now();
   while (!cond()) {
@@ -152,7 +136,6 @@ const uniq = () => `u${Date.now().toString(36)}${seq++}`;
 const searchCalls = () => googleCalls.filter((c) => c.url.includes(':searchText'));
 const detailCalls = () => googleCalls.filter((c) => /\/v1\/places\/[^:]/.test(c.url) && !c.url.includes('/media'));
 const mediaCalls = () => googleCalls.filter((c) => c.url.includes('/media'));
-
 
 test('casing, whitespace runs and padding are one cache entry and one paid call', async () => {
   const q = `bars downtown ${uniq()}`;
@@ -195,7 +178,6 @@ test('appended junk params change nothing', async () => {
   assert.strictEqual(placesBudgetStatus(7).globalUsed, 2);
 });
 
-
 test('the location sent to Google is the snapped value the cache key uses', async () => {
   const q = `tacos ${uniq()}`;
   const res = await get(`/api/venues/search?query=${encodeURIComponent(q)}&location=39.7449,-104.9751`);
@@ -205,30 +187,17 @@ test('the location sent to Google is the snapped value the cache key uses', asyn
     'raw low decimals reached Google while the cache key was coarse — the cached answer lies about its key');
 });
 
-test('a garbage location is ignored, not sent to Google as nulls', async () => {
-  const q = `ramen ${uniq()}`;
-  const res = await get(`/api/venues/search?query=${encodeURIComponent(q)}&location=abc,def`);
-  assert.strictEqual(res.status, 200, res.text);
-  const body = JSON.parse(searchCalls()[0].body);
-  assert.strictEqual(body.locationBias, undefined,
-    'a paid call was spent on a locationBias of NaN/null — a guaranteed upstream error');
-});
-
-test('out-of-range coordinates are ignored too', async () => {
-  const q = `wings ${uniq()}`;
-  const res = await get(`/api/venues/search?query=${encodeURIComponent(q)}&location=999,999`);
-  assert.strictEqual(res.status, 200, res.text);
-  const body = JSON.parse(searchCalls()[0].body);
-  assert.strictEqual(body.locationBias, undefined, 'latitude 999 is not a place on Earth');
-});
-
-test('a repeated location param (an array) degrades to no location instead of a 500', async () => {
-  const q = `coffee ${uniq()}`;
-  const res = await get(`/api/venues/search?query=${encodeURIComponent(q)}&location=1,2&location=3,4`);
-  assert.strictEqual(res.status, 200, res.text);
-  const body = JSON.parse(searchCalls()[0].body);
-  assert.strictEqual(body.locationBias, undefined);
-});
+for (const [what, location] of [
+  ['a garbage location', '&location=abc,def'],
+  ['a location out of range', '&location=999,999'],
+  ['a repeated location param', '&location=1,2&location=3,4'],
+]) {
+  test(`${what} is ignored, not sent to Google as nulls`, async () => {
+    const res = await get(`/api/venues/search?query=${encodeURIComponent(`ramen ${uniq()}`)}${location}`);
+    assert.strictEqual(res.status, 200, res.text);
+    assert.strictEqual(JSON.parse(searchCalls()[0].body).locationBias, undefined);
+  });
+}
 
 test('an overlong or array-valued query is refused before it costs anything', async () => {
   const long = await get(`/api/venues/search?query=${'a'.repeat(120)}`);
@@ -249,7 +218,6 @@ test('duplicated place_id / ref params are refused, never joined into a paid URL
   assert.strictEqual(googleCalls.length, 0);
   assert.strictEqual(placesBudgetStatus(7).globalUsed, 0);
 });
-
 
 test('8 concurrent searches for one uncached query are 1 paid call and 1 unit', async () => {
   let release;
@@ -307,7 +275,6 @@ test('8 concurrent requests for one uncached photo are 1 metadata call and 1 uni
     'a hot venue photo must not cost one metadata call per viewer');
   assert.strictEqual(placesBudgetStatus(1).globalUsed, 1);
 });
-
 
 test('a Google error fans out as 502 to every concurrent waiter, charged once, and the next request retries', async () => {
   googleImpl = (u) => {
@@ -376,7 +343,6 @@ test('a photo metadata failure is not cached: the next request goes back upstrea
   assert.strictEqual(mediaCalls().length, 2);
 });
 
-
 test('a 4000px ask is snapped: at most two sizes per ref ever reach Google', async () => {
   const raw = `places/PLACE_A/photos/${uniq()}`;
   const ref = encodeURIComponent(raw);
@@ -435,7 +401,7 @@ test('a real Google photo name, long and in Google\'s own alphabet, is still acc
 
 test('photo responses carry cache headers so clients and CDNs stop re-asking', async () => {
   const ref = encodeURIComponent(`places/PLACE_A/photos/${uniq()}`);
-  const res = await realFetch(`${base}/api/venues/photo?ref=${ref}&maxwidth=400`);
+  const res = await realFetch(`${api.base}/api/venues/photo?ref=${ref}&maxwidth=400`);
   assert.strictEqual(res.status, 200);
   assert.match(res.headers.get('cache-control') || '', /max-age=\d+/);
   await res.arrayBuffer();
