@@ -55,6 +55,13 @@ const CASHAPP = { method: 'cashapp', label: 'Cash App', handle: '$ben', deepLink
 const ZELLE = { method: 'zelle', label: 'Zelle', handle: 'ben@example.com', deepLink: null, webLink: null, instructions: 'Open your banking app and send $12.50 to ben@example.com via Zelle' };
 
 describe('a payee with a handle gets a plain link to it', () => {
+  test('the wallet row is an anchor, not a div or a button, and it is the only href here', () => {
+    expect(PAY_SHEET).toMatch(/<a\n\s+className="hit44"/);
+    expect(count(PAY_SHEET, /href=\{/g)).toBe(1);
+    expect(PAY_SHEET).toMatch(/href=\{r\.webUrl\}/);
+    expect(PAY_SHEET).toMatch(/target="_blank"\n\s+rel="noopener noreferrer"/);
+  });
+
   test('the value bound to that href IS the audited web route', () => {
     // `r` is `paymentRoutes(m)` in the row, so this is the real derivation
     // rather than a name this test hoped meant the right thing.
@@ -75,6 +82,12 @@ describe('a payee with a handle gets a plain link to it', () => {
     // And it is not underlined, because an underline that opens no page is a
     // link that lies about where it goes.
     expect(PAY_SHEET).toMatch(/textDecoration: r\.webUrl \? 'underline' : 'none'/);
+  });
+
+  test('the glyph beside each row tells the truth about what it does', () => {
+    expect(PAY_SHEET).toMatch(
+      /r\.webUrl \? Icons\.externalLink\('var\(--text-tertiary\)', 16\) : Icons\.chevronRight\('var\(--text-tertiary\)', 16\)/
+    );
   });
 });
 
@@ -99,6 +112,17 @@ describe('a payee with nothing saved gets a bird and a plain sentence', () => {
   });
 });
 
+describe('the sheet still says who, how much, and what for', () => {
+  test('the amount and the note survive both states', () => {
+    // They are printed above the branch, so an empty-handle payee is still
+    // told what they owe.
+    const header = PAY_SHEET.slice(0, PAY_SHEET.indexOf('methods.length > 0'));
+    expect(header).toContain('${Number(paymentOptions.amount || 0).toFixed(2)}');
+    expect(header).toContain('{paymentOptions.note}');
+    expect(header).toMatch(/Pay \{payee \|\| 'them'\}<\/h3>/);
+  });
+});
+
 describe('tapping Settle Up opens the sheet instead of settling anything', () => {
   test('the handler no longer marks the debt paid by itself', () => {
     // The old zero-handle branch called settleShare here, so a payee with no handles
@@ -112,6 +136,20 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
     expect(SETTLE_UP).toMatch(/setPaymentOptions\(\{ \.\.\.result, methods \}\);/);
     expect(SETTLE_UP).toMatch(/setShowPaymentPicker\(true\);/);
     expect(count(SETTLE_UP, /setShowPaymentPicker\(true\)/g)).toBe(1);
+  });
+
+  test('the sheet opens on the tap, loading, and closes again if the lookup fails', () => {
+    // Opened before the await, with the shape PaymentSheets draws as grey
+    // rows, and taken down in the catch rather than left loading forever.
+    const opened = SETTLE_UP.indexOf('setShowPaymentPicker(true);');
+    expect(SETTLE_UP.indexOf("setPaymentOptions({ loading: true, methods: [] });")).toBeLessThan(opened);
+    expect(opened).toBeLessThan(SETTLE_UP.indexOf('await getPaymentLinks('));
+    const failed = SETTLE_UP.slice(SETTLE_UP.indexOf('} catch (err) {'));
+    expect(failed).toMatch(/setShowPaymentPicker\(false\);\s*setPaymentOptions\(null\);/);
+    expect(PAY_SHEET).toMatch(/const loading = paymentOptions\.loading === true;/);
+    // While loading, no sentence about the payee: neither the no-handle line
+    // nor a name the sheet has not been told.
+    expect(PAY_SHEET).toMatch(/\{loading \? null : methods\.length > 0 \? methods\.map/);
   });
 
   test('rendered while loading: grey shapes and a Close, and no claim about the payee', () => {
@@ -160,6 +198,10 @@ describe('tapping Settle Up opens the sheet instead of settling anything', () =>
     expect(paymentRoutes({ method: 'venmo', deepLink: null, webLink: null }).actionable).toBe(false);
   });
 
+  test('a failed lookup still never counts as a payment', () => {
+    expect(APP).toContain('Could not load payment links. Use "Mark as Paid" after paying.');
+  });
+
   test('marking it paid by hand is still there, as a deliberate separate tap', () => {
     expect(APP).toContain('Mark as Paid (cash or other)');
     const manual = APP.slice(APP.indexOf('Mark as Paid (cash or other)') - 1400, APP.indexOf('Mark as Paid (cash or other)'));
@@ -188,5 +230,11 @@ describe('a saved-but-empty handle is not a handle', () => {
       /aria-label="Zelle email or phone number"[\s\S]{0,220}transform=\{\(v\) => v\.trim\(\)\.slice\(0, 255\)\}/
     );
     expect(APP).toMatch(/aria-label="Venmo username"[\s\S]{0,220}replace\(\/\[\^a-zA-Z0-9_-\]\/g, ''\)/);
+  });
+
+  test('a payee whose name is blank still gets a grammatical sentence', () => {
+    expect(PAY_SHEET).toMatch(
+      /typeof paymentOptions\.payTo === 'string' && paymentOptions\.payTo\.trim\(\)/
+    );
   });
 });

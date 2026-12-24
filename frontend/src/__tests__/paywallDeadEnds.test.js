@@ -5,8 +5,38 @@ const fs = require('fs');
 const path = require('path');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
+const birdie = read('components/birdie/BirdiePanel.js');
 const profile = read('screens/ProfileSettings.js');
 const app = read('App.js');
+describe('Birdie at the daily cap', () => {
+  test('says when the messages come back and offers Pro', () => {
+    expect(birdie).toMatch(/\{outOfChirps \? \(/);
+    expect(birdie).toMatch(/They come back \{chirpsBackText\(aiResetsAt\)\}\./);
+    expect(birdie).toMatch(/onClick=\{\(\) => setPaywallTrigger\('birdie'\)\}/);
+  });
+
+  test('offers no chip that would send while nothing can be sent', () => {
+    expect(birdie).toMatch(/\{!outOfChirps && \(\n\s*<div style=\{\{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', pointerEvents: 'auto' \}\}>/);
+    // The mid-thread chips (not drawn at all in the Nest's inline thread).
+    expect(birdie).toMatch(/\{!isInline && !aiTyping && aiMessages\.length > 0 && !outOfChirps && \(/);
+    // And the Nest's own suggestions are none while the day's messages are
+    // spent (lib/birdieChips.js; birdieChips.test.js runs it).
+    expect(app).toMatch(/chips=\{birdieChips\(\{ liveFlocks, now: nestNow, outOfChirps \}\)\}/);
+  });
+
+  test("the Nest's own field at rest says so too, and sends nothing", () => {
+    const section = read('components/nest/NestBirdieSection.js');
+    expect(section).toMatch(/disabled=\{outOfChirps\}/);
+    expect(section).toMatch(/They come back \{birdieBackText\(resetsAt\)\}\./);
+    expect(section).toMatch(/\{onGetPro && \(/);
+    const home = app.slice(app.indexOf('const nestBirdieSection = ('), app.indexOf('    return (', app.indexOf('const nestBirdieSection = (')));
+    expect(home).toMatch(/outOfChirps=\{outOfChirps\}/);
+    expect(home).toMatch(/onGetPro=\{process\.env\.REACT_APP_PURCHASES !== 'off' \? \(\) => setPaywallTrigger\('birdie'\) : null\}/);
+    const send = app.slice(app.indexOf('const nestBirdieSend = () => {'), app.indexOf('const nestBirdieChip'));
+    expect(send).toMatch(/if \(outOfChirps\) return;/);
+  });
+});
+
 describe('crowd alerts on a free account', () => {
   test('with the paywall on and no Pro, the row opens Pro instead of showing a switch', () => {
     // The entitlement check comes first; the purchases flag then picks the

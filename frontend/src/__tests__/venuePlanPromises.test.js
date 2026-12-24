@@ -53,6 +53,11 @@ describe('what verification turns on, per plan', () => {
       for (const onRoost of [true, false]) expect(verificationLine({ ...s, onRoost })).not.toMatch(/—/);
     }
   });
+
+  test('the Settings card reads the plan', () => {
+    expect(DASH).toMatch(/\{verificationLine\(\{\s*verified: venueIsVerified,\s*pending: !!\(venueVerificationPending \|\| verificationRequestNote\),\s*onRoost,\s*\}\)\}/);
+    expect(DASH).not.toMatch(/your live number and your own forecast are on/);
+  });
 });
 
 describe('the Roost notice line says only what has happened', () => {
@@ -70,6 +75,11 @@ describe('the Roost notice line says only what has happened', () => {
   test('once it is sent, it names the notice', () => {
     expect(roostNoticeLine({ tier_notice_window: true, tier_notice_until: '2026-10-25T04:00:00.000Z' }))
       .toBe('Everything you had stays on while the notice we emailed you runs. Nothing is being charged.');
+  });
+
+  test('the Subscription card uses it, and the line under it still names the date or the email to come', () => {
+    expect(DASH).toMatch(/venueProfile\?\.tier_notice_window === true\s*\? <VenueBillingStatus>\{\(\{ status \}\) => roostNoticeLine\(venueProfile, runningRoostPlan\(venueProfile, status\)\)\}<\/VenueBillingStatus>/);
+    expect(DASH).toContain("'We will email you at least 30 days before this changes'");
   });
 
   test('a venue that subscribed inside its window is told a charge is coming, not that nothing is charged', () => {
@@ -148,6 +158,10 @@ describe('a Stripe plan names its real date, never the grace', () => {
     // A comp, or a plan that has ended, is not a running Stripe plan.
     expect(runningRoostPlan({ ...profile, tier_source: 'comp' }, null)).toBeNull();
     expect(runningRoostPlan({ ...profile, tier_status: 'canceled' }, null)).toBeNull();
+  });
+
+  test('the card reads both lines from the plan', () => {
+    expect(DASH).toContain('<VenueBillingStatus>{({ status }) => roostPlanDateLine({ profile: venueProfile, plan: runningRoostPlan(venueProfile, status), endsAt: venueTierEndsAt })}</VenueBillingStatus>');
   });
 
   test('no line carries an em dash', () => {
