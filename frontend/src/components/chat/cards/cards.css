@@ -112,10 +112,6 @@
   justify-content: center;
 }
 
-.chat-venue-thumb--empty {
-  background-color: var(--bg-tertiary);
-}
-
 .chat-venue-text {
   flex: 1;
   min-width: 0;

@@ -8,12 +8,6 @@ import TableAvailability, { tableCompactText } from '../../venue/TableAvailabili
 import { GoogleMapsMark } from '../../ui/GoogleCredit';
 import './cards.css';
 
-/* An explicit prop wins over the field on the shared row, and either can be absent. */
-const pick = (given, fallback) => {
-  if (given != null) return given;
-  return fallback != null ? fallback : null;
-};
-
 /* Places grades price 0 to 4. */
 const bandFor = (level) => {
   const n = Number(level);
@@ -65,12 +59,8 @@ function CrowdDial({ score, word }) {
 
 export default function VenueCardRow({
   venue,
-  surface = 'flock',
   actionActive = false,
   count = null,
-  rating = null,
-  price = null,
-  crowd = null,
   resolvePhoto,
   placeholder = null,
   onOpen,
@@ -84,7 +74,6 @@ export default function VenueCardRow({
      sheet, which credits it in full (components/ui/GoogleCredit.js). */
   const rawPhoto = venue && venue.place_id ? (venue.photo_url || null) : null;
   const resolved = rawPhoto && typeof resolvePhoto === 'function' ? resolvePhoto(rawPhoto) : rawPhoto;
-  // Declared above the guard so the hook count is the same on every render.
   const [brokenSrc, setBrokenSrc] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const shownSrc = useRef(null);
@@ -101,42 +90,28 @@ export default function VenueCardRow({
 
   if (!venue || typeof venue.name !== 'string' || venue.name.length === 0) return null;
 
-  const isDm = surface === 'dm';
   const address = venue.addr || venue.formatted_address || null;
 
   const photo = resolved && resolved !== brokenSrc ? resolved : placeholder;
 
-  const ratingRaw = pick(rating, venue.stars != null ? venue.stars : venue.rating);
-  const priceRaw = pick(price, venue.price);
-  const crowdRaw = pick(crowd, venue.crowd);
-
-  const ratingValue = ratingRaw != null && Number.isFinite(Number(ratingRaw)) && Number(ratingRaw) > 0
-    ? Number(ratingRaw)
-    : null;
+  const ratingNumber = Number(venue.stars ?? venue.rating);
+  const ratingValue = Number.isFinite(ratingNumber) && ratingNumber > 0 ? ratingNumber : null;
   const reviewsRaw = Number(venue.user_ratings_total);
   const reviews = Number.isFinite(reviewsRaw) && reviewsRaw > 0 ? Math.round(reviewsRaw) : null;
-  const priceValue = typeof priceRaw === 'string' && priceRaw.trim().length > 0
-    ? priceRaw.trim()
+  const priceValue = typeof venue.price === 'string' && venue.price.trim().length > 0
+    ? venue.price.trim()
     : bandFor(venue.price_level);
-  const crowdValue = crowdRaw != null && Number.isFinite(Number(crowdRaw)) ? Math.round(Number(crowdRaw)) : null;
+  const crowdValue = venue.crowd != null && Number.isFinite(Number(venue.crowd)) ? Math.round(Number(venue.crowd)) : null;
   const crowdWord = crowdValue !== null ? crowdLabelFor(crowdValue) : null;
   const category = categoryFor(venue);
   const tally = Number.isFinite(Number(count)) && Number(count) > 0 ? Number(count) : null;
 
-  /* The one line of facts. Built as a list so a missing one closes the gap
-     instead of leaving a separator with nothing on one side of it. */
+  /* A list, so a missing fact leaves no separator behind. */
   const meta = [];
   if (ratingValue !== null) meta.push('rating');
   if (tally !== null) meta.push('tally');
   if (priceValue !== null) meta.push('price');
   if (category !== null) meta.push('category');
-
-  const actionWord = isDm
-    ? (actionActive ? 'Pinned' : 'Pin')
-    : (actionActive ? 'Voted' : 'Vote');
-  const actionGlyph = isDm
-    ? (actionActive ? Icons.pinFilled : Icons.pin)
-    : Icons.vote;
 
   // A card with no page behind it is content, not a control.
   const canOpen = typeof onOpen === 'function' && !!venue.place_id;
@@ -161,11 +136,10 @@ export default function VenueCardRow({
         ? `${venue.name}${address ? `, ${address}` : ''}${tableLine ? `. ${tableLine}` : ''}. Open the place.`
         : undefined}
       data-card="venue"
-      data-venue-surface={surface}
       style={{ padding: 0, overflow: 'hidden', display: 'flex', alignItems: 'stretch' }}
     >
       {/* No photo and no placeholder means no photo. */}
-      <div className={photo ? 'chat-venue-thumb' : 'chat-venue-thumb chat-venue-thumb--empty'}>
+      <div className="chat-venue-thumb">
         {photo
           ? (
             <img
@@ -241,12 +215,12 @@ export default function VenueCardRow({
         <button
           type="button"
           className="chat-venue-action"
-          aria-label={actionWord}
+          aria-label={actionActive ? 'Voted' : 'Vote'}
           aria-pressed={actionActive}
           onClick={stop(onAction)}
           data-active={actionActive ? 'true' : 'false'}
         >
-          {actionGlyph('currentColor', 18)}
+          {Icons.vote('currentColor', 18)}
         </button>
       )}
     </CardShell>
