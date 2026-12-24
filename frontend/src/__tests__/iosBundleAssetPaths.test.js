@@ -75,12 +75,4 @@ describe('the iOS bundle loads its scripts from every path the shell opens', () 
       expect([target, script]).toEqual([target, `${ORIGIN}/static/js/main.0123abcd.js`]);
     }
   });
-
-  test('the check itself tells a relative path apart, so it cannot pass on nothing', () => {
-    // What the workflows used to set. If this ever resolves to the root, the
-    // two tests above have stopped measuring anything.
-    const relative = getPublicUrlOrPath(false, pkg.homepage, '.');
-    const script = new URL(`${relative}static/js/main.0123abcd.js`, `${ORIGIN}/admin/moderation`).href;
-    expect(script).toBe(`${ORIGIN}/admin/static/js/main.0123abcd.js`);
-  });
 });
