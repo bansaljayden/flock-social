@@ -1,5 +1,3 @@
-// Run: node --test (from backend/)
-
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -580,7 +578,6 @@ const PRIVATE_FLOCK_FIELDS = [
   'ghost_mode_enabled', 'creator_id', 'status', 'created_at', 'updated_at',
 ];
 
-
 test('list: an outsider sees none of a flock they are not in', async () => {
   const res = await call('GET', '/api/flocks', 'mallory');
   assert.strictEqual(res.status, 200);
@@ -621,7 +618,6 @@ test('list: a departed member stops seeing the flock on the very next request', 
   assert.ok(!after.flocks.some((f) => f.id === 10), 'a departed member kept the flock on their list');
   assertQueriesUnderstood();
 });
-
 
 test('create: creator_id and status are server-set — the body cannot claim either', async () => {
   const res = await call('POST', '/api/flocks', 'mallory', {
@@ -693,7 +689,6 @@ test('create and update: a rating off the 0 to 5 scale is a 400, never a 500', a
   assertQueriesUnderstood();
 });
 
-
 test('activity: an invitee and a declined member get nothing from a flock they never joined', async () => {
   for (const who of ['carol', 'dave', 'mallory']) {
     const res = await call('GET', '/api/flocks/activity', who);
@@ -703,7 +698,6 @@ test('activity: an invitee and a declined member get nothing from a flock they n
   }
   assertQueriesUnderstood();
 });
-
 
 test('detail: an outsider gets the same 404 as a flock id that was never issued', async () => {
   const real = await call('GET', '/api/flocks/10', 'mallory');
@@ -962,7 +956,6 @@ test('delete: a flock that vanishes between the ownership check and the write is
   assertQueriesUnderstood();
 });
 
-
 test('delete: an outsider is refused without learning the flock exists', async () => {
   const real = await call('DELETE', '/api/flocks/10', 'mallory');
   const fake = await call('DELETE', `/api/flocks/${MISSING_ID}`, 'mallory');
@@ -1017,7 +1010,6 @@ test('delete: the cascade the route relies on is actually declared in the migrat
       `${table}.flock_id is not ON DELETE CASCADE — DELETE /api/flocks/:id would orphan or 500`);
   }
 });
-
 
 test('invite-link: only an ACCEPTED member can mint or revoke one', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
@@ -1295,7 +1287,6 @@ test('join: a departed member cannot walk back in through the join route', async
   assertQueriesUnderstood();
 });
 
-
 test('invite: an outsider, an invitee and a declined member are all refused', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
     const res = await call('POST', '/api/flocks/10/invite', who, { user_ids: [4] });
@@ -1362,7 +1353,6 @@ test('decline: the invitee themselves can, and it is idempotent-safe', async () 
   assert.strictEqual((await call('POST', '/api/flocks/10/decline', 'carol')).status, 404);
   assertQueriesUnderstood();
 });
-
 
 test('leave: an outsider cannot learn a flock\'s name by leaving it', async () => {
   const real = await call('POST', '/api/flocks/10/leave', 'mallory');
@@ -1592,7 +1582,6 @@ test('reconfirm: an invitee who never said yes cannot say still yes', async () =
   assertQueriesUnderstood();
 });
 
-
 test('roster: closed to outsiders, invitees and declined members alike', async () => {
   for (const who of ['mallory', 'carol', 'dave']) {
     const res = await call('GET', '/api/flocks/10/members', who);
@@ -1626,7 +1615,6 @@ test('roster: a departed member loses it on the next request', async () => {
   assert.strictEqual((await call('GET', '/api/flocks/10/members', 'erin')).status, 404);
   assertQueriesUnderstood();
 });
-
 
 test('attendance: an outsider is refused without confirming the flock exists', async () => {
   flocks.get(10).status = 'completed';
@@ -1729,7 +1717,6 @@ test('attendance: the broadcast carries this flock\'s facts, not each member\'s 
   }
 });
 
-
 test('there is no kick: no route removes a membership row other than the owner\'s own', async () => {
   const attempts = [
     ['DELETE', '/api/flocks/10/members/2'],
@@ -1778,7 +1765,6 @@ test('role smuggling: no body key promotes the caller anywhere in this router', 
     'the roster moved');
   assertQueriesUnderstood();
 });
-
 
 test('ordering: on every read route the membership question is asked before any flock data', async () => {
   await call('GET', '/api/flocks/10', 'bob');
@@ -1891,7 +1877,6 @@ test('cross-flock: a body cannot redirect a mutation at a flock the path did not
   assert.strictEqual(rowsOf(10).length, 5);
   assertQueriesUnderstood();
 });
-
 
 // Blocking is the one filter layered on top of these gates, which makes it the one thing
 // that could quietly change an authorization ANSWER rather than just a payload.
