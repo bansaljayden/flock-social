@@ -30,5 +30,9 @@
   "/new-years-eve": {
     "image": "https://www.flockcorp.com/cards/new-years-eve.png?v=81f586ad",
     "alt": "New Year's Eve near you. A list of the night: dinner at 6, a live band at 8, a DJ party at 9 and fireworks at midnight."
+  },
+  "/things-to-do": {
+    "image": "https://www.flockcorp.com/cards/things-to-do.png?v=6ab5f5b3",
+    "alt": "Things to do with friends near you. A vote between bowling, ice skating, an escape room and mini golf."
   }
 }

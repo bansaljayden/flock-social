@@ -192,9 +192,9 @@ describe('the nights themselves', () => {
     expect(screen.getByLabelText('Where').value).toBe('50 Yard Line, Bethlehem, PA');
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent).toMatch(/Wed, Dec 9.*7:00/);
     // The link to these pages is for somebody who has no place yet.
-    expect(screen.queryByRole('link', { name: 'Trivia nights near you' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Things to do near you' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Where'), { target: { value: '' } });
-    expect(screen.getByRole('link', { name: 'Trivia nights near you' }).getAttribute('href')).toBe('/tonight');
+    expect(screen.getByRole('link', { name: 'Things to do near you' }).getAttribute('href')).toBe('/things-to-do');
   });
 });
 
@@ -202,7 +202,7 @@ describe('/tonight', () => {
   test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/tonight');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Trivia nights and live music near you');
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual(DATA.areas.map((a) => `/tonight/${a.id}`).sort());
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...DATA.areas.map((a) => `/tonight/${a.id}`), '/things-to-do'].sort());
     const under = (title) => within(screen.getByRole('region', { name: title })).getAllByRole('link').map((a) => areaOf(a.getAttribute('href').split('/').pop()).state);
     expect(new Set(under('Pennsylvania'))).toEqual(new Set(['PA']));
     expect(new Set(under('New York and Connecticut'))).toEqual(new Set(['NY', 'CT']));
@@ -213,7 +213,7 @@ describe('/tonight', () => {
 
   test('so does an area that is not one, for a page served without its function', () => {
     const { container } = open('/tonight/atlantis');
-    expect(container.querySelectorAll('.tn-area')).toHaveLength(DATA.areas.length);
+    expect(container.querySelectorAll('.tn-area[href^="/tonight/"]')).toHaveLength(DATA.areas.length);
   });
 });
 

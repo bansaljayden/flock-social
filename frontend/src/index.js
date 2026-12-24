@@ -873,6 +873,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // Places to go with friends near a town, on the same pattern (website/ThingsToDo.js).
+    id: 'things-to-do',
+    test: (p) => p === '/things-to-do' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "thingstodo" */ './website/ThingsToDo'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'things-to-do',
+    test: (p) => p.startsWith('/things-to-do/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "thingstodo" */ './website/ThingsToDo'),
+    Loading: PaperLoading,
+  },
+  {
     // New Year's Eve out near a town, on the same pattern (website/NewYearsEve.js).
     id: 'new-years-eve',
     test: (p) => p === '/new-years-eve' && !isNativeShell,

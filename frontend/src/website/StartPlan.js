@@ -494,7 +494,7 @@ export default function StartPlan() {
                 <label htmlFor="sp-where">Where</label>
                 {where ? null : dateKeyOf(nightOf(at)) === NEW_YEARS_EVE
                   ? <a className="hit44" href="/new-years-eve">New Year&apos;s Eve near you</a>
-                  : <a className="hit44" href="/tonight">Trivia nights near you</a>}
+                  : <a className="hit44" href="/things-to-do">Things to do near you</a>}
               </span>
               <input
                 id="sp-where"

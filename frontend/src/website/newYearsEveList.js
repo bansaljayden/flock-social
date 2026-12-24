@@ -1,6 +1,7 @@
 // The words and links of /new-years-eve (NewYearsEve.js), from the places in newYearsEve.json.
 import { NEW_YEARS_EVE } from './tonightNow';
 import { ownerOf } from './ownersNights';
+import { whereOf } from './tonightList';
 
 // id, its heading, its word in a title.
 const KINDS = [
@@ -13,9 +14,6 @@ const KINDS = [
   ['family', 'With kids', 'events for kids'],
 ];
 const YEAR = NEW_YEARS_EVE.slice(0, 4);
-
-/** The start form's own limit (StartPlan.js). */
-export const PICKS_MAX = 4;
 
 const samePlace = (a) => (b) => a.n === b.n && a.t === b.t;
 
@@ -38,8 +36,6 @@ export const groupsOf = (area) => KINDS.map(([id, title]) => ({
     .filter((place) => place.k === id)
     .sort((a, b) => a.at.localeCompare(b.at) || a.n.localeCompare(b.n)),
 })).filter((group) => group.places.length > 0);
-
-const whereOf = (area, place) => `${place.n}, ${place.t}${place.t.includes(',') ? '' : `, ${area.state}`}`;
 
 /** The start form with these places filled in, at the hour of the first of them. */
 export const planHref = (area, places) => {

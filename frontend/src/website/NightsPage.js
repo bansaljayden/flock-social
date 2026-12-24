@@ -1,7 +1,9 @@
-// What the pages of nights out share: the brand line, the heading, the lists of areas and the links
-// at the foot (Tonight.js, NewYearsEve.js).
+// What the public lists share: the brand line, the heading, the lists of areas and the links at the
+// foot (Tonight.js, NewYearsEve.js, ThingsToDo.js).
 import React, { useEffect } from 'react';
+import EVE_AREAS from './newYearsEveAreas.json';
 import START from './startPlanHead.json';
+import { eveAhead } from './tonightNow';
 import { shareThisPage } from './shareCard';
 import './Tonight.css';
 
@@ -38,7 +40,33 @@ export const AreasByState = ({ base, areas }) => PARTS
   .filter(({ here }) => here.length > 0)
   .map(({ id, title, here }) => <AreaLinks key={id} id={`tn-${id}`} title={title} base={base} areas={here} />);
 
-export default function NightsPage({ head: { title, description, heading }, path, card, fix, className = '', children }) {
+const LISTS = [['/tonight', 'Trivia nights'], ['/things-to-do', 'Things to do with friends']];
+const nameIn = (area) => `in ${area.short || area.in || area.name}`;
+
+/** The other lists of the same area, or with no area the other lists. */
+export const OtherLists = ({ area, here }) => (
+  <section className="tn-more" aria-labelledby="tn-lists">
+    <h2 id="tn-lists">{`More ${area ? nameIn(area) : 'near you'}`}</h2>
+    <ul className="tn-areas">
+      {LISTS.filter(([base]) => base !== here).map(([base, name]) => (
+        <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}` : base}><span className="tn-area-name">{name}</span></a></li>
+      ))}
+    </ul>
+  </section>
+);
+
+// The way to New Year's Eve's own page until the night is over. The served file has it whatever
+// the day, and functions/_lib/tonight.js takes it out afterwards.
+export function EveLink({ area }) {
+  if (!eveAhead() || (area && !EVE_AREAS.includes(area.id))) return null;
+  return (
+    <p className="tn-eve">
+      <a href={area ? `/new-years-eve/${area.id}` : '/new-years-eve'}>{`New Year's Eve ${area ? nameIn(area) : 'near you'}`}</a>
+    </p>
+  );
+}
+
+export default function NightsPage({ head: { title, description, heading }, path, card, fix, className = '', credit, children }) {
   useEffect(() => {
     document.title = title;
     const meta = document.querySelector('meta[name="description"]');
@@ -69,6 +97,7 @@ export default function NightsPage({ head: { title, description, heading }, path
         </div>
         <footer className="tn-footer">
           Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
+          {credit && <> {DOT} {credit}</>}
         </footer>
       </div>
     </main>

@@ -1,13 +1,15 @@
-// The weekly nights pages (website/Tonight.js) for the day they are asked for. The file was made on
-// the day of the build, so today, the holidays ahead, the nights that have begun or ended since and
-// the kind of night the link names go in here. New Year's Eve's pages (website/NewYearsEve.js) are served as
-// they are until the night is over.
+// The public lists for the day they are asked for. Their files were made on the day of the build. In
+// the weekly nights (website/Tonight.js) today, the holidays ahead, the nights that have begun or
+// ended since and the kind of night the link names go in here; from the things to do
+// (website/ThingsToDo.js) a place whose season is over comes out. New Year's Eve's pages
+// (website/NewYearsEve.js) are served as they are until the night is over.
 import { eveAhead, nightNow } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
 const NOTE = /(<p class="tn-note" data-for="([a-z]+)">)[^<]*/g;
 const DATED = /(<li class="tn-row" data-kind="[a-z -]*")(?: data-from="([\d-]+)")?(?: data-until="([\d-]+)")?(?: hidden="")?>/g;
+const SEASON = /<li class="tn-row" data-until="([\d-]+)">.*?<\/li>/g;
 const EVE = /<p class="tn-eve">.*?<\/p>/;
 
 export function forTonight(html, show, now = new Date()) {
@@ -18,6 +20,13 @@ export function forTonight(html, show, now = new Date()) {
     .replace(NOTE, (all, open, id) => open + (notes[id] || ''))
     .replace(DATED, (all, row, from, until) => row + (from > through ? ' data-from="' + from + '"' : '')
       + (until ? ' data-until="' + until + '"' : '') + (from > through || until < date ? ' hidden=""' : '') + '>')
+    .replace(EVE, (all) => (eveAhead(now) ? all : ''));
+}
+
+export function forToday(html, now = new Date()) {
+  const { date } = nightNow(now);
+  return html
+    .replace(SEASON, (row, until) => (until < date ? '' : row))
     .replace(EVE, (all) => (eveAhead(now) ? all : ''));
 }
 
@@ -34,17 +43,20 @@ async function areaFile(context, request, url, list, headers = request.headers) 
   return page;
 }
 
-export async function tonightPage(context, request, url) {
+async function writtenPage(context, request, url, list, write) {
   // Asked for whole: the file is the same all week and the answer is not.
   const headers = new Headers(request.headers);
   headers.delete('If-None-Match');
   headers.delete('If-Modified-Since');
-  const page = await areaFile(context, request, url, '/tonight', headers);
+  const page = await areaFile(context, request, url, list, headers);
   if (request.method !== 'GET' || page.status !== 200 || !/^text\/html/i.test(page.headers.get('Content-Type') || '')) return page;
-  const res = new Response(forTonight(await page.text(), url.searchParams.get('show')), page);
+  const res = new Response(write(await page.text()), page);
   for (const name of ['ETag', 'Content-Length', 'Content-Encoding']) res.headers.delete(name);
   return res;
 }
+
+export const tonightPage = (context, request, url) => writtenPage(context, request, url, '/tonight', (html) => forTonight(html, url.searchParams.get('show')));
+export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
   if (eveAhead(now)) return areaFile(context, request, url, '/new-years-eve');

@@ -22,7 +22,7 @@ const demoRelayFunction = require('../../functions/api/demo-relay.js');
 const appSiteAssociationFunction = require('../../functions/api/apple-app-site-association.js');
 const inviteOgFunction = require('../../functions/api/invite-og.js');
 const { withByteRanges } = require('../../functions/_lib/range.js');
-const { forTonight, newYearsEvePage } = require('../../functions/_lib/tonight.js');
+const { forToday, forTonight, newYearsEvePage } = require('../../functions/_lib/tonight.js');
 const { edgeCached } = require('../../functions/_lib/edge-cache.js');
 const { runNodeHandler } = require('../../functions/_lib/node-adapter.js');
 const { cardSignature, sameSignature, MIN_SECRET } = require('../../functions/_lib/card-signature.js');
@@ -619,6 +619,36 @@ describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
   });
 });
 
+describe('the things to do pages (functions/_lib/tonight.js)', () => {
+  const row = (name, until) => `<li class="tn-row"${until ? ` data-until="${until}"` : ''}><span class="tn-words"><a class="tn-place" href="https://x.com">${name}</a></span></li>`;
+  const PAGE = '<!DOCTYPE html><div id="root" data-prerendered=""><main class="tn pk"><p class="tn-eve"><a href="/new-years-eve/poconos">Eve</a></p>'
+    + `<ul>${row('Bowl')}${row('Winter rink', '2027-02-28')}${row('Long rink', '2027-03-27')}</ul></main></div>`;
+  const has = (html) => ['tn-eve', 'Bowl', 'Winter rink', 'Long rink'].filter((word) => html.includes(word));
+
+  test('a place is taken out the day after its season, and New Year\'s Eve after the night', () => {
+    const on = (iso) => has(forToday(PAGE, new Date(iso)));
+    expect(forToday(PAGE, new Date('2026-12-24T17:00:00Z'))).toBe(PAGE);
+    expect(on('2027-01-01T05:00:00Z')).toEqual(['Bowl', 'Winter rink', 'Long rink']);
+    expect(on('2027-03-01T04:59:00Z')).toEqual(['Bowl', 'Winter rink', 'Long rink']);
+    expect(on('2027-03-01T05:00:00Z')).toEqual(['Bowl', 'Long rink']);
+    expect(on('2027-06-01T12:00:00Z')).toEqual(['Bowl']);
+  });
+
+  test('everybody gets the file written for today, and an area that is not one leads to the list', async () => {
+    const assets = jest.fn(async (req) => (new URL(req.url).pathname === '/things-to-do/poconos'
+      ? new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 })));
+    const { context, res } = await run(SITE + '/things-to-do/poconos', { headers: { 'If-None-Match': '"abc"' }, env: { ASSETS: { fetch: assets } } });
+    expect(context.next).not.toHaveBeenCalled();
+    expect(assets.mock.calls[0][0].headers.get('If-None-Match')).toBeNull();
+    expect([res.status, res.headers.get('ETag'), await res.text()]).toEqual([200, null, PAGE]);
+    const to = async (path) => { const { res: moved } = await run(SITE + path, { env: { ASSETS: { fetch: assets } } }); return [moved.status, moved.headers.get('Location')]; };
+    expect(await to('/things-to-do/Poconos')).toEqual([301, '/things-to-do/poconos']);
+    expect(await to('/things-to-do/atlantis')).toEqual([302, '/things-to-do']);
+    const { context: longer, res: other } = await run(SITE + '/things-to-doing');
+    expect(other === longer.staticAnswer).toBe(true);
+  });
+});
+
 describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   const LAST = new Date('2027-01-01T04:59:00Z');
   const OVER = new Date('2027-01-01T05:00:00Z');
@@ -832,7 +862,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 

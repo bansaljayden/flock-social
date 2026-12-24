@@ -40,6 +40,7 @@ export default function SiteFooter({
           </div>
           <ul className="lp-footer-links">
             <li><a href="/how-it-works">How it works</a></li>
+            <li><a href="/things-to-do">Things to do near you</a></li>
             <li><a href="/tonight">Trivia nights near you</a></li>
             {eveAhead() ? <li><a href="/new-years-eve">New Year&apos;s Eve near you</a></li> : null}
             <li><a href="/ai">How the AI works</a></li>

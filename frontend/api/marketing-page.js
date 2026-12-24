@@ -716,6 +716,7 @@ const NAV_LINKS = [
   ['/', 'Home'],
   ['/start', 'Start a plan: one link for the group chat'],
   ['/tonight', 'Trivia nights and live music near you'],
+  ['/things-to-do', 'Things to do with friends near you'],
   ['/new-years-eve', "New Year's Eve near you"],
   ['/how-it-works', 'How it works: a plan step by step'],
   ['/ai', 'How the AI works: the four models in Flock'],

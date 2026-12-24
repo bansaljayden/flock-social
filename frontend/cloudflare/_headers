@@ -234,6 +234,14 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/tonight/:area>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/things-to-do
+  Link: <https://www.flockcorp.com/things-to-do>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
+/things-to-do/:area
+  Link: <https://www.flockcorp.com/things-to-do/:area>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 /new-years-eve
   Link: <https://www.flockcorp.com/new-years-eve>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
