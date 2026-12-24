@@ -1,37 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawnSync } = require('child_process');
+const { PANDAS, skipWithout, runDriver, rng } = require('./helpers/toPython');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-neighbor-parity';
 
 const pool = require('../config/database');
 const { _internals: I } = require('../services/mlPredictor');
 
-const TRAIN_DIR = path.join(__dirname, '..', 'scripts', 'ml', 'train');
 const BOX = I.NEIGHBOR_BOX_DEG;
-
-const PY_PANDAS = (() => {
-  for (const bin of ['python', 'python3']) {
-    const probe = spawnSync(bin, ['-c', 'import pandas, numpy'], { encoding: 'utf8' });
-    if (probe.status === 0) return bin;
-  }
-  return null;
-})();
-
-// Deterministic, so a failure reproduces.
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 // The adjacent doubles, for coordinates one ulp outside a box edge.
 function ulpStep(x, up) {
@@ -238,25 +214,7 @@ print('RESULT ' + json.dumps({
 }))
 `;
 
-function runPython(rows) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-neighbours-'));
-  const driver = path.join(dir, 'drive.py');
-  const data = path.join(dir, 'rows.json');
-  fs.writeFileSync(driver, DRIVER);
-  fs.writeFileSync(data, JSON.stringify(rows));
-  let r;
-  try {
-    r = spawnSync(PY_PANDAS, [driver, TRAIN_DIR, data], { encoding: 'utf8', maxBuffer: 1 << 27 });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  assert.equal(r.status, 0, r.stderr);
-  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-  assert.ok(line, `no RESULT line in:\n${r.stdout}\n${r.stderr}`);
-  return JSON.parse(line.slice(7));
-}
-
-test('add_neighbor_features gives every row the count and mean getNeighborActivity serves', { skip: PY_PANDAS ? false : 'python with pandas not available' }, async (t) => {
+test('add_neighbor_features gives every row the count and mean getNeighborActivity serves', { skip: skipWithout(PANDAS) }, async (t) => {
   GRID = buildGrid();
   GRID.byPlace = new Map(GRID.venues.map((v) => [v.placeId, v]));
   const byId = new Map(GRID.venues.map((v) => [v.id, v]));
@@ -324,7 +282,7 @@ test('add_neighbor_features gives every row the count and mean getNeighborActivi
     assert.ok(v.lat > 40.562 + BOX || v.lng < -75.312 - BOX, `venue ${id} is outside a half-to-even box`);
   }
 
-  const py = runPython(GRID.rows);
+  const py = runDriver(DRIVER, GRID.rows);
   assert.equal(py.count.length, GRID.rows.length);
   // The export leaves the harvested venues out, so training never sees them.
   assert.equal(py.venues_with_curve, GRID.venues.filter((v) => v.curve && !v.harvested).length);
