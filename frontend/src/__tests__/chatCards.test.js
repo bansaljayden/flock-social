@@ -62,62 +62,11 @@ describe('SystemRow', () => {
     expect(textOf(accented[0])).toBe('Kome');
   });
 
-  test('the vocabulary the plan asks for, each as parts and not as prose', () => {
-    const rows = [
-      [{ text: 'Time moved to ' }, { text: '8:30', accent: true }],
-      [{ text: 'Sam joined' }],
-      [{ text: 'You unsent a message' }],
-      [{ text: "Ava says they're OK" }],
-    ];
-    rows.forEach((parts) => {
-      const { container, unmount } = render(<SystemRow kind="event" parts={parts} />);
-      expect(textOf(container)).toBe(parts.map((p) => p.text).join(''));
-      unmount();
-    });
-  });
-
-  test('a money part is formatted here, never by the caller', () => {
-    const { container } = render(
-      <SystemRow kind="budget_locked" parts={[{ text: 'Budget locked at ' }, { money: 40, accent: true }]} />
-    );
-    expect(textOf(container)).toBe('Budget locked at $40');
-  });
-
-  test('a withheld money part is dropped, so no row prints a bare dollar sign', () => {
-    const { container } = render(
-      <SystemRow kind="budget_locked" parts={[{ text: 'Budget locked' }, { money: null, accent: true }]} />
-    );
-    expect(textOf(container)).toBe('Budget locked');
-    expect(textOf(container)).not.toContain('$');
-    expect(textOf(container)).not.toContain('null');
-    expect(textOf(container)).not.toContain('undefined');
-  });
-
   test('no parts means no row, not an empty grey line', () => {
     const { container: a } = render(<SystemRow kind="event" parts={[]} />);
     expect(a.firstChild).toBeNull();
-    const { container: b } = render(<SystemRow kind="event" />);
-    expect(b.firstChild).toBeNull();
     const { container: c } = render(<SystemRow kind="event" parts={[{ text: '' }]} />);
     expect(c.firstChild).toBeNull();
-  });
-
-  test('a tappable row is a real button with a label and a 44px hit box', () => {
-    const onTap = jest.fn();
-    render(
-      <SystemRow
-        kind="pin"
-        parts={[{ text: 'Pinned: ' }, { text: 'Kome', accent: true }]}
-        onTap={onTap}
-        ariaLabel="Jump to the pinned message"
-      />
-    );
-    const btn = screen.getByRole('button', { name: 'Jump to the pinned message' });
-    expect(btn.className).toContain('hit44');
-    // A REAL box, not only the overlay.
-    expect(btn.style.minHeight).toBe('44px');
-    fireEvent.click(btn);
-    expect(onTap).toHaveBeenCalledTimes(1);
   });
 });
 

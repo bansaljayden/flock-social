@@ -46,10 +46,8 @@
   outline-offset: 2px;
 }
 
-/* A row inside a card that is itself tappable (a poll option, a system row with a jump
-   target). */
-.chat-card-row:focus-visible,
-.chat-system-row:focus-visible {
+/* A row inside a card that is itself tappable (a poll option). */
+.chat-card-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-radius: 8px;
