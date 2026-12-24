@@ -17,40 +17,29 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
+const stubModule = require('./helpers/stubModule');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }),
-};
+stubModule(require.resolve('jwks-rsa'), () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }));
 
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => false,
-    exchangeAppleCode: async () => ({}),
-    revokeAppleToken: async () => {},
-  },
-};
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => false,
+  exchangeAppleCode: async () => ({}),
+  revokeAppleToken: async () => {},
+});
 
 // The ID-token branch. Keyed on the credential string, the way
 // googleReplayAndThrottle.test.js keys it.
 const googlePayloads = new Map();
-const googleLibPath = require.resolve('google-auth-library');
-require.cache[googleLibPath] = {
-  id: googleLibPath, filename: googleLibPath, loaded: true,
-  exports: {
-    OAuth2Client: class {
-      async verifyIdToken({ idToken }) {
-        const payload = googlePayloads.get(idToken);
-        if (!payload) throw new Error('Invalid token');
-        return { getPayload: () => payload };
-      }
-    },
+stubModule(require.resolve('google-auth-library'), {
+  OAuth2Client: class {
+    async verifyIdToken({ idToken }) {
+      const payload = googlePayloads.get(idToken);
+      if (!payload) throw new Error('Invalid token');
+      return { getPayload: () => payload };
+    }
   },
-};
+});
 
 // A real Google profile photo link, the shape the claim carries.
 const PICTURE = 'https://lh3.googleusercontent.com/a/ACg8ocJfakePhotoForTests000=s96-c';

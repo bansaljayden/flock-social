@@ -18,6 +18,8 @@ const jwt = require('jsonwebtoken');
 
 const { pinClock } = require('./helpers/pinnedClock');
 const { listen } = require('./helpers/testServer');
+const { APPLE_PRIV } = require('./helpers/appleKeys');
+const stubModule = require('./helpers/stubModule');
 const pinnedClock = pinClock(Date.UTC(2026, 9, 20, 12, 0, 0));
 test.after(() => pinnedClock.restore());
 
@@ -25,33 +27,19 @@ const APP_CLIENT = 'com.flockcorp.flock';
 const WEB_CLIENT = 'com.flockcorp.flock.web';
 
 // Module stubs, installed before routes/auth.js loads.
-const { publicKey: APPLE_PUB, privateKey: APPLE_PRIV } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(null, { getPublicKey: () => APPLE_PUB }) }),
-};
 
 // Apple's token endpoint, as the route sees it: which client each code was
 // exchanged as, and a refresh token named after the code.
 const apple = { configured: false, exchanges: [], failExchange: false };
-const appleAuthPath = require.resolve('../services/appleAuth');
-require.cache[appleAuthPath] = {
-  id: appleAuthPath, filename: appleAuthPath, loaded: true,
-  exports: {
-    isConfigured: () => apple.configured,
-    exchangeAppleCode: async (code, clientId) => {
-      apple.exchanges.push({ code, clientId });
-      if (apple.failExchange) throw new Error('invalid_grant');
-      return { refresh_token: `rt-${code}` };
-    },
-    revokeAppleToken: async () => true,
+stubModule(require.resolve('../services/appleAuth'), {
+  isConfigured: () => apple.configured,
+  exchangeAppleCode: async (code, clientId) => {
+    apple.exchanges.push({ code, clientId });
+    if (apple.failExchange) throw new Error('invalid_grant');
+    return { refresh_token: `rt-${code}` };
   },
-};
+  revokeAppleToken: async () => true,
+});
 
 // The clock is pinned and RS256 signatures are deterministic, so two tokens with the same
 // claims would be byte-identical and the second one a replay.

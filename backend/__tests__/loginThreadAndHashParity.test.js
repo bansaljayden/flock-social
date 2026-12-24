@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const stubModule = require('./helpers/stubModule');
 
 // The library that WAS in use, still a dependency (routes/users.js and several suites use
 // it).
@@ -30,11 +31,7 @@ require.cache[nativeBcryptPath].exports = {
   },
 };
 
-const jwksPath = require.resolve('jwks-rsa');
-require.cache[jwksPath] = {
-  id: jwksPath, filename: jwksPath, loaded: true,
-  exports: () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }),
-};
+stubModule(require.resolve('jwks-rsa'), () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }));
 
 const pool = require('../config/database');
 const authRouter = require('../routes/auth');
