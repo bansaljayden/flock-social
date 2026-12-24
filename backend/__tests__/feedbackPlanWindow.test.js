@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const express = require('express');
 const jsonRequest = require('./helpers/jsonRequest');
+const { listen } = require('./helpers/testServer');
 
 process.env.JWT_SECRET = 'test-secret-for-feedback-plan-window-tests';
 
@@ -303,12 +304,7 @@ app.use('/api/feedback', feedbackRouter);
 
 let base;
 const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
+test.before(async () => { base = await listen(server); });
 test.after(() => new Promise((resolve) => {
   clock.now = realNow;
   server.close(() => resolve());
