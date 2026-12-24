@@ -96,6 +96,16 @@ describe('the panel before the account has said yes', () => {
     expect(text).not.toMatch(/—/);
   });
 
+  test('on a short screen the words scroll and the answers stay in view', () => {
+    render(<BirdiePanel {...panelProps()} />);
+    const words = document.querySelector('[data-birdie-consent-words]');
+    expect(words.textContent).toMatch(/Google's Gemini/);
+    expect(words.style.overflowY).toBe('auto');
+    for (const name of ['Allow', 'Not now']) {
+      expect(words.contains(screen.getByRole('button', { name }))).toBe(false);
+    }
+  });
+
   test('there is nothing to tap that could send: no chips, no shortcuts, no box, no send button', () => {
     // Even with words waiting in the box (a server refusal puts them back),
     // and even with canSendAi lit, nothing that sends is on screen.

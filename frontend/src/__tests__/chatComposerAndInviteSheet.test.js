@@ -626,12 +626,34 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
 
   /* "Change" is behind the strip's options menu. */
 
-  test('the pinned venue strip, which is where "Map" went', () => {
+  /* A place opens over the chat, so its X is the way back and the sentence stays in the box. */
+  const stayed = (p) => {
+    expect(p.setCurrentTab).not.toHaveBeenCalled();
+    expect(p.setCurrentScreen).not.toHaveBeenCalled();
+    expect(p.setVenueDetailReturnTo).not.toHaveBeenCalled();
+    expect(p.setChatInput).not.toHaveBeenCalledWith('');
+  };
+
+  test('the pinned venue strip opens the place over the chat', () => {
     // Anchored at the start, because the strip's own options button is named
     // "Options for Kome" and a bare /Kome/ matches both of them.
     const p = clicked(/^Kome/, { getSelectedFlock: () => FLOCK_WITH_VENUE });
+    expect(p.openVenueDetail).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Kome', place_id: 'p1' }));
+    stayed(p);
+  });
+
+  test('a pinned place Google has no page for is shown on the map, and the box is emptied on the way', () => {
+    const p = clicked(/^Kome/, { getSelectedFlock: () => ({ ...FLOCK_WITH_VENUE, venueId: null, venueLat: 40.6, venueLng: -75.4 }) });
+    expect(p.openVenueDetail).not.toHaveBeenCalled();
     expect(p.setChatInput).toHaveBeenCalledWith('');
-    expect(p.setVenueDetailReturnTo).toHaveBeenCalled();
+    expect(p.setCurrentTab).toHaveBeenCalledWith('explore');
+    expect(p.setVenueDetailReturnTo).toHaveBeenCalledWith({ tab: 'chat', screen: 'chatDetail', flockId: 1 });
+  });
+
+  test('a pinned place with neither goes nowhere', () => {
+    const p = clicked(/^Kome/, { getSelectedFlock: () => ({ ...FLOCK_WITH_VENUE, venueId: null }) });
+    expect(p.openVenueDetail).not.toHaveBeenCalled();
+    stayed(p);
   });
 
   test('"Change place", the same picker, now behind the strip\'s own menu', () => {
@@ -652,7 +674,7 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
     expect(p.setCurrentScreen).toHaveBeenCalledWith('detail');
   });
 
-  test('opening a venue card somebody shared into the thread', () => {
+  test('a venue card somebody shared into the thread opens over it', () => {
     // The shared venue card draws one action (Vote), and the CARD ITSELF is what opens
     // the place, so the way in is the card's own accessible name.
     const p = clicked('Kome. Open the place.', {
@@ -666,8 +688,8 @@ describe('leaving the flock chat leaves the half-written message behind', () => 
         }],
       }),
     });
-    expect(p.setChatInput).toHaveBeenCalledWith('');
-    expect(p.setCurrentScreen).toHaveBeenCalledWith('main');
+    expect(p.openVenueDetail).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Kome', place_id: 'p1' }));
+    stayed(p);
   });
 
   test('"Leave", which drops the flock the draft was written for', async () => {

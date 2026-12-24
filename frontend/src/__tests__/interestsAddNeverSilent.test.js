@@ -47,6 +47,7 @@ jest.mock('../components/ui/BirdieBird', () => {
 const ProfileSettings = require('../screens/ProfileSettings').default;
 
 const PROFILE_SRC = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
+const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
 
 // Every parameter ProfileSettings takes, read off its own signature.
 const PARAMS = (() => {
@@ -121,10 +122,61 @@ test('a new interest is added, trimmed, and the field is cleared', () => {
   expect(p.showToast).not.toHaveBeenCalled();
 });
 
+test('Return adds what the box shows and keeps the cursor there for the next one', () => {
+  const p = props({ userInterests: ['Trivia'] });
+  render(React.createElement(ProfileSettings, p));
+  field().focus();
+  fireEvent.change(field(), { target: { value: ' Hiking ' } });
+  // Return on a word the phone's keyboard is still composing only finishes the word.
+  fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
+  expect(p.setUserInterests).not.toHaveBeenCalled();
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(p.setUserInterests).toHaveBeenCalledWith(['Trivia', 'Hiking']);
+  expect(p.setNewInterest).toHaveBeenLastCalledWith('');
+  expect(document.activeElement).toBe(field());
+});
+
+test("each interest's button says which one it removes", () => {
+  const p = props({ userInterests: ['Trivia', 'Hiking'] });
+  render(React.createElement(ProfileSettings, p));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Trivia' }));
+  expect(p.setUserInterests).toHaveBeenCalledWith(['Hiking']);
+});
+
 test('one already on the list says so instead of doing nothing', () => {
   const p = props({ newInterest: 'Trivia', userInterests: ['Trivia'] });
   render(React.createElement(ProfileSettings, p));
   fireEvent.click(addButton());
   expect(p.setUserInterests).not.toHaveBeenCalled();
   expect(p.showToast).toHaveBeenCalledWith('Trivia is already on your list', 'info');
+});
+
+test("the app's own box: a word typed straight after Return starts empty", async () => {
+  // eslint-disable-next-line global-require
+  const babel = require('@babel/core');
+  const from = APP.indexOf('const SearchInputLocal = React.memo(');
+  const source = APP.slice(from, APP.indexOf('\n});', from) + 4);
+  const { code } = babel.transformSync(source, { presets: ['@babel/preset-react'], babelrc: false, configFile: false });
+  // eslint-disable-next-line no-new-func
+  const RealBox = new Function('React', `${code}\nreturn SearchInputLocal;`)(React);
+  const Screen = () => {
+    const [newInterest, setNewInterest] = React.useState('');
+    const [userInterests, setUserInterests] = React.useState([]);
+    return React.createElement(ProfileSettings, props({ SearchInputLocal: RealBox, newInterest, setNewInterest, userInterests, setUserInterests }));
+  };
+  render(React.createElement(Screen));
+  const box = field();
+  box.focus();
+  // The browser's own order, with nothing between the two keys for a late clean-up to run in.
+  global.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, 'Hiking');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+    expect(box.value).toBe('');
+  } finally {
+    global.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  expect(await screen.findByRole('button', { name: 'Remove Hiking' })).toBeTruthy();
 });

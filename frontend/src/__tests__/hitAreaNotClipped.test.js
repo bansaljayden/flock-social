@@ -64,7 +64,7 @@ test("Roost's two question toggles are taller than their words and carry the box
 
 test('the interest x is a hit44 button with no overflow of its own', () => {
   const settings = fs.readFileSync(path.join(SRC, 'screens', 'ProfileSettings.js'), 'utf8');
-  const line = settings.split(/\r?\n/).find((l) => l.includes('aria-label="Remove interest"'));
+  const line = settings.split(/\r?\n/).find((l) => l.includes('aria-label={`Remove ${interest}`}'));
   expect(line).toMatch(/className="hit44"/);
   expect(line).not.toMatch(/overflow:/);
 });

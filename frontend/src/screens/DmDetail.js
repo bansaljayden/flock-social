@@ -136,7 +136,6 @@ export default function DmDetail({
   setShowDmReactionPicker,
   setShowDmVenueSearch,
   setShowDmVotePanel,
-  setVenueDetailReturnTo,
   showDeleteDmConfirm,
   showDmChatSearch,
   showDmImagePreview,
@@ -174,36 +173,19 @@ export default function DmDetail({
   };
 
 
-  // The strip's tap: the pinned venue's sheet, opened the way a venue card in this thread
-  // opens it.
-  const openPinnedVenueOnMap = () => {
-    leaveDmScreen();
-    setVenueDetailReturnTo({ tab: 'chat', screen: 'dmDetail', dmId: selectedDmId });
-    setCurrentTab('explore');
-    setCurrentScreen('main');
+  // The strip's tap: the pinned venue's sheet, over the thread like a venue card's.
+  const openPinnedVenue = () => {
     const pinned = dmPinnedVenue;
-    if (pinned?.place_id) {
-      setTimeout(() => {
-        openVenueDetail(pinned.place_id, { name: pinned.name, formatted_address: pinned.addr, place_id: pinned.place_id, rating: pinned.rating }, { panMap: true });
-      }, 500);
-    }
+    if (pinned?.place_id) openVenueDetail(pinned.place_id, { name: pinned.name, formatted_address: pinned.addr, place_id: pinned.place_id, rating: pinned.rating });
   };
 
   // A photo in the vote panel or the share list. Those rows vote or share
   // when tapped, so the photo is a button of its own (ThumbToSheet in
-  // components/ui/GoogleCredit.js) and lands here: the same trip as a card in
-  // this thread, to the venue's sheet, which credits the photo in full. The
-  // seed hands the sheet the row's photo with its own credit.
+  // components/ui/GoogleCredit.js) and lands here: the venue's sheet, which
+  // credits the photo in full, over the list, so closing it is back at the
+  // rows. The seed hands the sheet the row's photo with its own credit.
   const openListVenue = (venue) => {
-    leaveDmScreen();
-    setShowDmVotePanel(false);
-    setShowDmVenueSearch(false);
-    setVenueDetailReturnTo({ tab: 'chat', screen: 'dmDetail', dmId: selectedDmId });
-    setCurrentTab('explore');
-    setCurrentScreen('main');
-    setTimeout(() => {
-      openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude }, { panMap: true });
-    }, 500);
+    openVenueDetail(venue.place_id, { name: venue.name, formatted_address: venue.addr || venue.formatted_address, place_id: venue.place_id, rating: venue.stars ?? venue.rating ?? null, photo_url: resolveVenuePhoto(venue.photo_url), photo_attribution: venue.photo_attribution || null, lat: venue.location?.latitude, lng: venue.location?.longitude });
   };
 
   const pickAPlaceForThisDm = () => {
@@ -369,13 +351,7 @@ export default function DmDetail({
         placeholder={VENUE_PHOTO_PLACEHOLDER}
         onOpen={vd.place_id ? () => {
           if (pressOpenedTheMenu()) return;
-          leaveDmScreen();
-          setVenueDetailReturnTo({ tab: 'chat', screen: 'dmDetail', dmId: selectedDmId });
-          setCurrentTab('explore');
-          setCurrentScreen('main');
-          setTimeout(() => {
-            openVenueDetail(vd.place_id, { name: vd.name, formatted_address: vd.addr, place_id: vd.place_id, rating: vd.stars || vd.rating }, { panMap: true });
-          }, 500);
+          openVenueDetail(vd.place_id, { name: vd.name, formatted_address: vd.addr, place_id: vd.place_id, rating: vd.stars || vd.rating });
         } : undefined}
         onAction={() => {
           if (pressOpenedTheMenu()) return;
@@ -646,7 +622,7 @@ export default function DmDetail({
           thumbUrl: dmPinnedVenue.place_id ? resolveVenuePhoto(dmPinnedVenue.photo_url) : null,
           placeId: dmPinnedVenue.place_id || null,
         } : null}
-        onOpen={openPinnedVenueOnMap}
+        onOpen={openPinnedVenue}
         onChangePlace={pickAPlaceForThisDm}
         onUnpin={() => unpinDmVenueNow(selectedDmId)}
       />
@@ -799,7 +775,7 @@ export default function DmDetail({
                   {/* Same list, same rule as the flock panel: "nearby" is a claim about
                       distance, and it is only true when a real coordinate produced the
                       list. */}
-                  <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{venuesFromLabel ? `Popular in ${venuesFromLabel}` : 'Popular Chains Nearby'}</p>
+                  <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-tertiary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{venuesFromLabel ? `Popular in ${venuesFromLabel}` : 'Popular nearby'}</p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {suggestedVenues.map(venue => {
                       /* The row's tap votes, so the photo has its own button
@@ -919,7 +895,7 @@ export default function DmDetail({
                     >
                       {/* The row is about to SEND this venue's photo_url to the
                           other person, and it was drawing a category gradient
-                          instead of showing it. The "Popular Chains Nearby" rows
+                          instead of showing it. The "Popular nearby" rows
                           thirty lines up already render a 36px photo, so the
                           gradient here was the outlier, not the standard. The icon
                           tile stays as the fallback for a venue Google has no photo

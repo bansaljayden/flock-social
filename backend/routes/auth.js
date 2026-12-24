@@ -34,6 +34,7 @@ const {
 const { stripHtml, sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateText } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
+const { readInvite, placeHolder, openInvitedVenue } = require('../services/venueInvites');
 // Shape before content — see validators/shape.js. Used ONLY where a sanitizer
 // runs ahead of rejectNonStringFields below; see the note there.
 const { freeText } = require('../validators/shape');
@@ -1371,11 +1372,49 @@ const loginValidation = [
     .isLength({ max: MAX_PASSWORD }).withMessage('Invalid email or password'),
 ];
 
+const INVITE_OVER_MSG = 'That link has expired or part of it is missing.';
+const INVITED_PLACE_TAKEN_MSG = 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.';
+
+// POST /api/auth/venue-invite: { token }, the venue a link of its own opens (services/venueInvites.js).
+// `state` is open, account (its address has signed up already) or taken (another account holds the place).
+router.post('/venue-invite', async (req, res) => {
+  try {
+    const invite = readInvite(req.body?.token);
+    if (!invite) return res.status(410).json({ error: INVITE_OVER_MSG });
+    const [account, holder] = await Promise.all([findUserByEmail(invite.email), placeHolder(invite.placeId)]);
+    const state = holder && holder !== account?.id ? 'taken' : account ? 'account' : 'open';
+    console.log(`[venue-invite] ${invite.name} opened its link (${state}).`);
+    res.json({ state, name: invite.name, town: invite.town, email: invite.email });
+  } catch (err) {
+    console.error('Venue invite error:', err);
+    res.status(500).json({ error: 'That link could not be checked just now.' });
+  }
+});
+
+// Opening the link proved the address the way a confirmation link does. Resolves to what changed on
+// the new account, or to null when nothing did and it goes on as any other sign-up.
+async function acceptInvite(user, invite, ip) {
+  try {
+    const confirmed = await consumeVerification(await issueVerification(user, ip));
+    if (!confirmed.ok) return null;
+  } catch (err) {
+    console.error(`[venue-invite] user ${user.id} was not confirmed by the link:`, err.message);
+    return null;
+  }
+  try {
+    const { verified } = await openInvitedVenue(user, invite);
+    return { user: { email_verified: true, role: 'venue_owner' }, verified };
+  } catch (err) {
+    console.error(`[venue-invite] the venue of user ${user.id} was not set up:`, err.message);
+    return { user: { email_verified: true }, verified: false };
+  }
+}
+
 // POST /api/auth/signup
 router.post('/signup', signupValidation, async (req, res) => {
   try {
     // TYPE before CONTENT — see rejectNonStringFields.
-    if (rejectNonStringFields(req, res, ['email', 'password', 'name', 'date_of_birth'],
+    if (rejectNonStringFields(req, res, ['email', 'password', 'name', 'date_of_birth', 'venue_invite'],
       'Check the details you entered and try again.')) return;
 
     const errors = validationResult(req);
@@ -1418,10 +1457,19 @@ router.post('/signup', signupValidation, async (req, res) => {
       return res.status(403).json({ error: UNDERAGE_MSG });
     }
 
+    // A venue's own link signs up the address it was mailed to and no other.
+    const invite = req.body.venue_invite ? readInvite(req.body.venue_invite) : null;
+    if (req.body.venue_invite && (!invite || canonicalEmail(invite.email) !== canonicalEmail(email))) {
+      return res.status(410).json({ error: INVITE_OVER_MSG });
+    }
+
     // Check if email already exists.
     const existing = await findUserByEmail(email);
     if (existing) {
       return res.status(400).json({ error: EMAIL_TAKEN_MSG });
+    }
+    if (invite && await placeHolder(invite.placeId)) {
+      return res.status(409).json({ error: INVITED_PLACE_TAKEN_MSG });
     }
 
     // Checked before the bcrypt hash so a blocked signup costs nothing, and before the
@@ -1444,6 +1492,14 @@ router.post('/signup', signupValidation, async (req, res) => {
     // The unmetered first week is once per identity (migration 076): an
     // address that already had an account does not get it again.
     await banTombstones().forfeitGraceIfReturning(user.id, { email });
+
+    const invited = invite && await acceptInvite(user, invite, req.ip);
+    if (invited) {
+      const opened = { ...user, ...invited.user };
+      return res.status(201).json({
+        ...(await issueSession(opened)), user: opened, emailVerificationRequired: false, venueVerified: invited.verified,
+      });
+    }
 
     // The account exists and can sign in; it just cannot accumulate anything until the
     // link is clicked (see UNVERIFIED_DENY in middleware/auth.js).

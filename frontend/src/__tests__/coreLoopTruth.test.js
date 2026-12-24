@@ -50,7 +50,7 @@ test('one write confirms, and the local status follows the server\'s answer', ()
   const fn = app.slice(i, app.indexOf('const openAttendanceSheet', i));
   expect(fn).toMatch(/const confirming = venue\.status === 'confirmed';/);
   expect(fn).toMatch(/status: confirming \? 'confirmed' : undefined/);
-  expect(fn).toMatch(/if \(confirming\) showToast\('Locked in\. Everyone in the flock has been told\.'\);/);
+  expect(fn).toMatch(/if \(confirming\) showToast\(saidToOthers\('Locked in\.', flockId\)\);/);
   expect(fn).toMatch(/status: saved\.status === 'planning' \? 'voting' : \(saved\.status \|\| f\.status\),/);
 });
 

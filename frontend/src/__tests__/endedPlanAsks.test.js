@@ -355,7 +355,7 @@ describe('the Nest reads the same hour', () => {
 
   test('the hero never asks how it was; the row the morning after opens the plan screen', () => {
     expect(heroAction({ id: 1, status: 'confirmed', askHowItWas: true, venue: 'Juniper Bowl' }, [])).toBeNull();
-    expect(home).toMatch(/if \(kind === 'vote' \|\| kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}/);
+    expect(home).toMatch(/if \(kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}/);
     expect(home).toMatch(/const openPlan = \(flockId\) => \{ setSelectedFlockId\(flockId\); setCurrentScreen\('detail'\); \};/);
     expect(home).toMatch(/onClick: \(\) => openPlan\(f\.id\),/);
   });

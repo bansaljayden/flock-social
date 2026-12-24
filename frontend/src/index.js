@@ -859,6 +859,14 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // A venue's own link, /claim#<token> (components/auth/ClaimVenuePage.js). Never in the native
+    // shell, like /plan/.
+    id: 'claim-venue',
+    test: (p) => p === '/claim' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "claimvenue" */ './components/auth/ClaimVenuePage'),
+    Loading: () => <AuthOpening screen="claim" />,
+  },
+  {
     id: 'moderation',
     test: (p) => p === '/admin/moderation',
     load: () => import('./website/ModerationDashboard'),
@@ -953,8 +961,8 @@ function renderPage(content) {
           document, though it is drawn on top of it: first, it put two Tab
           stops ahead of every page's "Skip to the main content" link. Nothing
           is counted before an answer, so nothing is lost by asking second.
-          Not on /start, where it would sit over the form. */}
-      {page.id !== 'start-plan' && <ConsentBanner onAnswer={onBarAnswer} />}
+          Not on /start or /claim, where it would sit over the form. */}
+      {page.id !== 'start-plan' && page.id !== 'claim-venue' && <ConsentBanner onAnswer={onBarAnswer} />}
     </React.StrictMode>
   );
 }

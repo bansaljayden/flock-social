@@ -145,7 +145,7 @@ describe('BirdieStill costs nothing at rest', () => {
 
 describe('empty AND error states carry a bird', () => {
   test('promotions: bird rides the branch the error guard already suppresses', () => {
-    const block = before('No promotions yet. Create your first one!', 1800);
+    const block = before('>No promotions yet.</p>', 1800);
     expect(block).toContain('venueListErrors.promotions ? null');
     expect(block).toContain('BirdieStill');
   });

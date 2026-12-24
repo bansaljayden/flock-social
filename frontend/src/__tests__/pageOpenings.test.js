@@ -1,4 +1,4 @@
-/** The files for /start, an invite link, a venue's link and the sign-in pages carry what the page itself draws first. */
+/** The files for /start, an invite link, a venue's links and the sign-in pages carry what the page itself draws first. */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -53,6 +53,10 @@ test('no opening holds anything that waits for a script', () => {
   for (const [route, { html }] of Object.entries(OPENINGS)) {
     expect([route, inside(html).querySelectorAll('button, input, select, textarea, form, script').length]).toEqual([route, 0]);
   }
+});
+
+test("/claim: what main.js draws while a venue's link is read, for everybody", () => {
+  expect(inside(OPENINGS['/claim'].html).innerHTML).toBe(inside(renderToStaticMarkup(<AuthOpening screen="claim" />)).innerHTML);
 });
 
 describe('/app and /signup, for somebody with no session', () => {

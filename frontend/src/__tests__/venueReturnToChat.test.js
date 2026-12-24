@@ -1,6 +1,7 @@
 /**
- * A chat or DM venue card sets venueDetailReturnTo and goes to Discover, where the venue
- * sheet's footer and the map card offer "Back to Chat" until it is used.
+ * A place in a chat opens over that chat. The two doors that need the map set venueDetailReturnTo
+ * and go to Discover, where the venue sheet's footer and the map card offer "Back to Chat" until
+ * it is used.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -80,8 +81,20 @@ describe('the way back ends with the trip', () => {
         at = src.indexOf('setVenueDetailReturnTo({', at + 1);
       }
     }
-    expect(doors.length).toBeGreaterThanOrEqual(7);
+    // The people on their way, and a pinned place with coordinates and no page.
+    expect(doors.map((d) => d.name)).toEqual(['ChatDetail', 'ChatDetail']);
     doors.forEach((d) => expect({ door: d.name, goesToDiscover: d.next.includes("setCurrentTab('explore');") }).toEqual({ door: d.name, goesToDiscover: true }));
+  });
+
+  test('no door to a place\'s own sheet leaves the chat for the map', () => {
+    for (const src of [CHAT, DM]) {
+      const opens = [...src.matchAll(/openVenueDetail\(/g)].map((m) => src.slice(Math.max(0, m.index - 260), src.indexOf('\n', m.index)));
+      expect(opens.length).toBeGreaterThanOrEqual(3);
+      opens.forEach((o) => {
+        expect(o).not.toContain("setCurrentTab('explore')");
+        expect(o).not.toContain('panMap');
+      });
+    }
   });
 
   test('the sheet\'s X keeps it, for the map card\'s own Back to chat under the sheet', () => {

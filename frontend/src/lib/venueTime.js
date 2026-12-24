@@ -32,6 +32,42 @@ export function normalizeVenueTime(raw) {
 
 export const VENUE_TIME_HINT = 'Use a time like 9:00 PM.';
 
+const ON_THE_24_HOUR_CLOCK = /^(0\d|1[3-9]|2[0-3]):?\d{2}$/;
+const BARE_CLOCK = /^\d{1,2}:?\d{2}$/;
+const googleTime = (hhmm) => {
+  const h = Number(hhmm.slice(0, 2));
+  return `${((h + 11) % 12) + 1}:${hhmm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+// The hours editor's rows with every time written the way Google writes one ("4:00 PM"), and the
+// first box that holds something else. `known` is what the boxes held when the editor opened:
+// Google's own text ("5:00", "2:00 PM, 5:00") stays as it is.
+export function readHoursRows(rows, known = []) {
+  const kept = new Set(known.flatMap((row) => [row.open, row.close]).filter(Boolean));
+  const read = [];
+  let wrong = null;
+  rows.forEach((row, index) => {
+    const typed = { days: String(row.days || '').trim(), open: String(row.open || '').trim(), close: String(row.close || '').trim() };
+    // A row added and never filled in is not hours.
+    if (!typed.days && !typed.open && !typed.close) return;
+    read.push(typed);
+    const miss = (field) => { if (!wrong) wrong = { index, field }; };
+    if (!typed.days) miss('days');
+    if (/^closed$/i.test(typed.open)) { typed.open = 'Closed'; typed.close = ''; return; }
+    if (/^(open )?24 ?(hours|hrs)$/i.test(typed.open)) { typed.open = 'Open 24 hours'; typed.close = ''; return; }
+    const onThe24HourClock = [typed.open, typed.close].some((v) => ON_THE_24_HOUR_CLOCK.test(v));
+    for (const field of ['open', 'close']) {
+      const value = typed[field];
+      if (value && kept.has(value)) continue;
+      const time = normalizeVenueTime(value);
+      // "5:00" on its own could be morning or evening.
+      if (!time || (BARE_CLOCK.test(value) && !onThe24HourClock)) miss(field);
+      else typed[field] = googleTime(time);
+    }
+  });
+  return { rows: read, wrong };
+}
+
 // Closing times only where they fit the venue type: kitchen and last call where food and a
 // bar are likely, the kitchen alone at a cafe. A box that already holds an answer stays.
 const KITCHEN_AND_BAR = new Set(['Bar / Nightclub', 'Restaurant', 'Lounge', 'Rooftop', 'Brewery / Winery']);

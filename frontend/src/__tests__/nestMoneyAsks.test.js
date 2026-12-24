@@ -158,8 +158,8 @@ describe('App.js reads the flags, and the card uses them', () => {
     expect(home).toMatch(/onClick: r\.kind === 'invite' \? \(\) => \{ setHighlightedInviteId\(r\.flockId\); setCurrentTab\('chat'\); \}\n\s+: r\.kind === 'friends' \? openAddFriendsFromNest\n\s+: \(\) => openNestAsk\(r\.flockId, r\.kind\),/);
     expect(home).toMatch(/<NestRows rows=\{nestOpenRows\} \/>/);
     // The hero's button goes to the same places: money to the money sheet,
-    // a vote and a night to rate to the plan.
-    expect(home).toMatch(/const openNestAsk = \(flockId, kind\) => \{\s+setSelectedFlockId\(flockId\);\s+if \(kind === 'vote' \|\| kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}\s+setCurrentScreen\('chatDetail'\);\s+\/\/ [^\n]+\n\s+if \(kind === 'bring'\) \{\s+setCopiedInviteUrl\(''\);\s+setFlockInviteSelected\(\[\]\);\s+setFlockInviteSearch\(''\);\s+setShowFlockInviteModal\(true\);\s+return;\s+\}\s+setShowChatPool\(true\);\s+\};/);
+    // a vote to the vote sheet, a night to rate to the plan.
+    expect(home).toMatch(/const openNestAsk = \(flockId, kind\) => \{\s+setSelectedFlockId\(flockId\);\s+if \(kind === 'how'\) \{ setCurrentScreen\('detail'\); return; \}\s+setCurrentScreen\('chatDetail'\);\s+if \(kind === 'vote'\) \{ setShowVotePanel\(true\); loadPopularVenues\(\); return; \}\s+\/\/ [^\n]+\n\s+if \(kind === 'bring'\) \{\s+setCopiedInviteUrl\(''\);\s+setFlockInviteSelected\(\[\]\);\s+setFlockInviteSearch\(''\);\s+setShowFlockInviteModal\(true\);\s+return;\s+\}\s+setShowChatPool\(true\);\s+\};/);
     expect(home).toMatch(/onAction=\{\(\) => heroAsk && openNestAsk\(heroFlock\.id, heroAsk\.kind\)\}/);
   });
 });

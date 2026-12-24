@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { askedMemberIds, askedCount, notGoingPeople, withMoreAsked } = require('../lib/planAsked');
+const { askedMemberIds, askedCount, notGoingPeople, othersOnPlan, withMoreAsked } = require('../lib/planAsked');
 const { readUntilQuiet, spacedReads } = require('../lib/readUntilQuiet');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
@@ -345,9 +345,30 @@ describe('somebody joins, leaves or is asked while the plan is being read', () =
   });
 });
 
+describe('who is told of a lock-in or a cancel', () => {
+  const ME = { id: 9, name: 'Ava Stone', status: 'accepted' };
+  test('the other accounts that said yes, from either roster the app keeps', () => {
+    expect(othersOnPlan({ members: [ME, { id: 11, name: 'Jo Park', status: 'accepted' }] }, 9)).toBe(true);
+    expect(othersOnPlan({ members: [], memberPreviews: [{ id: '9', name: 'Ava' }, { id: 11, name: 'Jo' }] }, 9)).toBe(true);
+  });
+  test('nobody, when the rest are only asked, said no or are guests with no account', () => {
+    expect(othersOnPlan({ members: [ME] }, '9')).toBe(false);
+    expect(othersOnPlan({ members: [ME, { id: 13, name: 'Priya Shah', status: 'invited' }, { id: 14, name: 'Leo Martin', status: 'declined' }], guests: [{ id: 'guest:1', name: 'Casey', status: 'accepted' }] }, 9)).toBe(false);
+    expect(othersOnPlan(undefined, 9)).toBe(false);
+  });
+  test('a plan with nobody else on it is locked in, and told to nobody', () => {
+    const open = 'const saidToOthers = useCallback((lead, flockId) => (';
+    const from = app.indexOf(open) + open.length;
+    const say = new Function('othersOnPlan', 'flocksRef', 'meRef', `return (lead, flockId) => (${app.slice(from, app.indexOf('), []);', from))});`);
+    const run = (members) => say(othersOnPlan, { current: [{ id: 7, members }] }, { current: { id: 9 } })('Locked in.', 7);
+    expect(run([ME])).toBe('Locked in.');
+    expect(run([ME, { id: 11, name: 'Jo Park', status: 'accepted' }])).toBe('Locked in. Everyone in the flock has been told.');
+  });
+});
+
 describe('App.js keeps askedIds', () => {
   test('both roster loaders store it from the server\'s members and the block list', () => {
-    expect(app).toMatch(/import \{ askedMemberIds, notGoingPeople, withMoreAsked \} from '\.\/lib\/planAsked';/);
+    expect(app).toMatch(/import \{ askedMemberIds, notGoingPeople, othersOnPlan, withMoreAsked \} from '\.\/lib\/planAsked';/);
     const stores = app.match(/askedIds: askedMemberIds\(data\.members, blockedIdsRef\.current\)/g) || [];
     expect(stores).toHaveLength(2);
     // One in refreshFlockRoster, one in the plan screen's own read.

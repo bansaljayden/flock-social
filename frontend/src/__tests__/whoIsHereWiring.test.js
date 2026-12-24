@@ -170,7 +170,7 @@ describe('on my way', () => {
     expect(chatDetailSrc).toMatch(handler('onNeedRide', "startSharingLocation\\(flock\\.id, \\{ intent: 'need_ride' \\}\\);"));
     const gate = chatDetailSrc.slice(chatDetailSrc.indexOf('const readyToShare = () => {'), chatDetailSrc.indexOf('const pinnedForBar'));
     expect(gate).toMatch(/setPlusOpen\(false\);/);
-    expect(gate).toMatch(/if \(otherMembers === 0\) \{ showToast\('No one else in this flock to share with', 'error'\); return false; \}/);
+    expect(gate).toMatch(/if \(otherMembers === 0\) \{\s+showToast\(askedCount\(flock\) > 1 \? "Nobody else has said they're coming yet" : 'No one else in this flock to share with', 'error'\);\s+return false;\s+\}/);
     /* A row's roster starts empty and is filled by a read that can be slow or fail. */
     expect(gate).toMatch(/const otherMembers = roster\.length > 0\s*\? roster\.filter\(m => m\.id !== authUser\?\.id\)\.length\s*: Math\.max\(0, \(Number\(flock\.memberCount\) \|\| 0\) - 1\);/);
   });

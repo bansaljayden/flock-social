@@ -56,6 +56,7 @@ const BASE = {
   promotions: [],
   venueEventsList: [],
   operatingHours: [],
+  hoursBeforeEditRef: { current: [] },
   dealDescription: '',
   dealTimeSlot: 'Happy Hour',
   dealCustomTime: '',
@@ -200,6 +201,32 @@ describe('a save holds its button from the tap until the server answers', () => 
     expect(saving.disabled).toBe(true);
     await act(async () => { answer({}); });
     expect(props.setShowHoursModal).toHaveBeenCalledWith(false);
+  });
+
+  test('Save Hours sends times as Google writes them', async () => {
+    api.updateVenueProfile.mockResolvedValueOnce({});
+    const { props } = dashboard({ showHoursModal: true, operatingHours: [{ days: 'Mon-Fri', open: '4pm', close: '23:00' }, { days: '', open: '', close: '' }] });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Hours' }));
+    await settle();
+    expect(api.updateVenueProfile).toHaveBeenCalledWith({ operatingHours: [{ days: 'Mon-Fri', open: '4:00 PM', close: '11:00 PM' }] });
+    expect(props.setShowHoursModal).toHaveBeenCalledWith(false);
+  });
+
+  test('hours that do not read as a time are not saved, and the box that needs one is named and focused', async () => {
+    api.updateVenueProfile.mockClear();
+    const { container, props } = dashboard({ showHoursModal: true, operatingHours: [{ days: 'Mon-Fri', open: '4 PM', close: '11 PM' }, { days: 'Sat', open: 'late', close: '2 AM' }] });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Hours' }));
+    await settle();
+    expect(api.updateVenueProfile).not.toHaveBeenCalled();
+    expect(props.setShowHoursModal).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe('Use a time like 9:00 PM.');
+    const box = container.querySelector('[data-hours="1-open"]');
+    expect(box.value).toBe('late');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(box);
+    expect(container.querySelectorAll('[aria-invalid="true"]').length).toBe(1);
   });
 
   test('Save Hours that failed frees the button and says so in plain words', async () => {
