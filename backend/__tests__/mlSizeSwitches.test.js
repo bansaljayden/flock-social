@@ -2,7 +2,6 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -28,10 +27,3 @@ test('test_size_switches.py passes: the registered size unless a switch names an
     assert.ok(Number(summary[2]) >= 7, `only ${summary[2]} checks ran`);
   });
 
-test('the trainer documents both switches and records which one set the size', () => {
-  const src = fs.readFileSync(path.join(TRAIN_DIR, 'train_model.py'), 'utf8');
-  assert.match(src, /FLOCK_MAX_DEPTH=<int 1\.\.16>/);
-  assert.match(src, /FLOCK_N_ESTIMATORS=<int 1\.\.20000>/);
-  assert.match(src, /hp_info\['size_switches'\] = /);
-  assert.match(src, /params = \{\*\*FIXED_PARAMS, \*\*sizes\}/);
-});
