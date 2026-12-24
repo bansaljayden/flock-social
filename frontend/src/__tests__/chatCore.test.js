@@ -797,12 +797,10 @@ describe('StatusLine: a receipt, or nothing at all', () => {
   });
 
   it('counts the readers in a group and expands to their names on tap', () => {
-    const onExpand = jest.fn();
-    render(<StatusLine status="opened" openedBy={['Ava', 'Bo', 'Cal']} onExpand={onExpand} />);
+    render(<StatusLine status="opened" openedBy={['Ava', 'Bo', 'Cal']} />);
     const control = screen.getByText('Opened by 3');
     expect(control.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(control);
-    expect(onExpand).toHaveBeenCalledWith(true);
     expect(screen.getByText('Opened by Ava, Bo and Cal')).toBeInTheDocument();
     expect(screen.getByText('Opened by Ava, Bo and Cal').getAttribute('aria-expanded')).toBe('true');
   });

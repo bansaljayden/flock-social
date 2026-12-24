@@ -42,14 +42,10 @@ const SMALL = {
 export default function StatusLine({
   status,
   openedBy,
-  onExpand,
-  expanded,
   onRetry,
   onRemove,
 }) {
-  const [openLocal, setOpenLocal] = useState(false);
-  const isControlled = expanded !== undefined;
-  const isOpen = isControlled ? expanded : openLocal;
+  const [isOpen, setIsOpen] = useState(false);
 
   if (status === 'failed') {
     return (
@@ -120,11 +116,8 @@ export default function StatusLine({
       <button
         type="button"
         className="hit44"
-        aria-expanded={!!isOpen}
-        onClick={() => {
-          if (!isControlled) setOpenLocal((v) => !v);
-          if (onExpand) onExpand(!isOpen);
-        }}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((v) => !v)}
         style={{
           ...SMALL,
           background: 'none',
