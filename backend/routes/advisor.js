@@ -1,7 +1,8 @@
 // The venue advisor's HTTP surface.
 
 const express = require('express');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
+const { rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { requireVenueTier, getVenueTier, venueBillingEnabled } = require('../services/venueEntitlements');
@@ -1585,10 +1586,7 @@ router.post('/ask', authenticate, requirePro, [
       return res.status(400).json({ error: FREE_TEXT_REFUSAL });
     }
 
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ error: errors.array()[0].msg });
-    }
+    if (rejectInvalid(req, res)) return;
 
     const { intentId } = req.body;
     if (!advisorPhrasing.isKnownIntent(intentId)) {
