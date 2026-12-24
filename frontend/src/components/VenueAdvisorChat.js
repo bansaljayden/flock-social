@@ -705,18 +705,18 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const canRecordConsent = typeof grantConsent === 'function';
   const askingConsent = freeText && !aiConsent && canRecordConsent;
 
-  const allowTypedQuestions = useCallback(async () => {
-    if (consentBusy || typeof grantConsent !== 'function') return;
+  const saveConsent = async (send, allowed) => {
+    if (consentBusy) return;
     setConsentBusy(true);
     setConsentError('');
     // An answer for the account that was signed in when the button was pressed.
     const issuedUnder = ownerKeyRef.current;
     const current = () => alive.current && ownerKeyRef.current === issuedUnder;
     try {
-      const res = await grantConsent();
+      const res = await send();
       if (!current()) return;
-      if (res && res.consented === false) throw new Error('not recorded');
-      setAiConsent(true);
+      if (allowed && res && res.consented === false) throw new Error('not recorded');
+      setAiConsent(allowed);
       setConsentDeclined(false);
     } catch (err) {
       if (!current()) return;
@@ -725,26 +725,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       // A switch of account has already cleared it, and the next owner may be saving now.
       if (current()) setConsentBusy(false);
     }
-  }, [consentBusy, grantConsent]);
-
-  const stopTypedQuestions = useCallback(async () => {
-    if (consentBusy || typeof withdrawConsent !== 'function') return;
-    setConsentBusy(true);
-    setConsentError('');
-    const issuedUnder = ownerKeyRef.current;
-    const current = () => alive.current && ownerKeyRef.current === issuedUnder;
-    try {
-      await withdrawConsent();
-      if (!current()) return;
-      setAiConsent(false);
-      setConsentDeclined(false);
-    } catch (err) {
-      if (!current()) return;
-      setConsentError('That did not save. Try again.');
-    } finally {
-      if (current()) setConsentBusy(false);
-    }
-  }, [consentBusy, withdrawConsent]);
+  };
 
   const retry = useCallback((turn) => {
     // The same guard askIntent and submitQuestion have.
@@ -807,21 +788,23 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
 
   const started = thread.length > 0;
 
+  const chip = (q) => (
+    <button
+      key={q.id}
+      type="button"
+      onClick={() => askIntent(q.id, q.label)}
+      disabled={busy}
+      style={{ ...CHIP_STYLE, opacity: busy ? 0.5 : 1, cursor: busy ? 'default' : 'pointer' }}
+    >
+      {q.label}
+    </button>
+  );
+
   // The four the server picked for this venue, and the rest behind a word.
   const chipBlock = (
     <>
       <div>
-        {lead.map((q) => (
-          <button
-            key={q.id}
-            type="button"
-            onClick={() => askIntent(q.id, q.label)}
-            disabled={busy}
-            style={{ ...CHIP_STYLE, opacity: busy ? 0.5 : 1, cursor: busy ? 'default' : 'pointer' }}
-          >
-            {q.label}
-          </button>
-        ))}
+        {lead.map(chip)}
       </div>
       {groups.length > 0 && (
         <div>
@@ -838,17 +821,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
             <div key={g.id} style={{ marginTop: '8px' }}>
               <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '0 0 5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{g.label}</p>
               <div>
-                {g.questions.map((q) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => askIntent(q.id, q.label)}
-                    disabled={busy}
-                    style={{ ...CHIP_STYLE, opacity: busy ? 0.5 : 1, cursor: busy ? 'default' : 'pointer' }}
-                  >
-                    {q.label}
-                  </button>
-                ))}
+                {g.questions.map(chip)}
               </div>
             </div>
           ))}
@@ -964,7 +937,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
             <button
               type="button"
               className="hit44"
-              onClick={allowTypedQuestions}
+              onClick={() => saveConsent(grantConsent, true)}
               disabled={consentBusy}
               style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: consentBusy ? 'wait' : 'pointer', opacity: consentBusy ? 0.6 : 1 }}
             >
@@ -1068,7 +1041,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         {freeText && aiConsent && typeof withdrawConsent === 'function' && (
           <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '5px 0 0', lineHeight: 1.5 }}>
             Typed questions go to Google's Gemini.{' '}
-            <button type="button" onClick={stopTypedQuestions} disabled={consentBusy} style={QUIET_LINK_STYLE}>Turn off</button>
+            <button type="button" onClick={() => saveConsent(withdrawConsent, false)} disabled={consentBusy} style={QUIET_LINK_STYLE}>Turn off</button>
             {consentError && <span role="alert" style={{ color: 'var(--accent-red-text)', fontWeight: '600' }}>{` ${consentError}`}</span>}
           </p>
         )}
