@@ -26,6 +26,12 @@ export const DELETE_BILLING_NEUTRAL = {
   SUBSCRIPTION_PARTLY_CANCELLED: 'Your account was not deleted. Some of its billing was cancelled, and a subscription that could not be cancelled just now is still active. Try again in a minute.',
 };
 
+const SwitchError = ({ colors, error }) => error && (
+  <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
+    <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{error}</p>
+  </div>
+);
+
 function UsageAnalyticsRow({ Toggle, colors }) {
   // The answer this page read at sign-in, so the switch starts in the right place.
   const [optOut, setOptOut] = React.useState(() => {
@@ -78,11 +84,7 @@ function UsageAnalyticsRow({ Toggle, colors }) {
         <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Share usage analytics</span>
         <Toggle label="Share usage analytics" on={optOut === false} onChange={flip} />
       </div>
-      {error && (
-        <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
-          <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{error}</p>
-        </div>
-      )}
+      <SwitchError colors={colors} error={error} />
     </div>
   );
 }
@@ -232,11 +234,7 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
           {row(Icons.users, SUGGESTIONS_SWITCH, suggested, flipSuggestions)}
         </>
       )}
-      {error && (
-        <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
-          <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{error}</p>
-        </div>
-      )}
+      <SwitchError colors={colors} error={error} />
     </div>
   );
 }
@@ -636,11 +634,7 @@ export default function ProfileSettings({
                     <Toggle label="Let friends find me by my phone number" on={!!phoneDiscoverable} onChange={() => { if (!phoneDiscoveryBusy) handleTogglePhoneDiscovery(); }} />
                   </div>
 
-                  {phoneDiscoveryError && (
-                    <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
-                      <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{phoneDiscoveryError}</p>
-                    </div>
-                  )}
+                  <SwitchError colors={colors} error={phoneDiscoveryError} />
 
                   {/* The number is added in Edit Profile and nowhere else. */}
                   {(phoneDiscoveryNeedsNumber || (!profilePhone && phoneDiscoverable === false)) && (
@@ -669,11 +663,7 @@ export default function ProfileSettings({
                     <Toggle label="Let Birdie use Google's Gemini" on={birdieConsented} onChange={() => { if (!birdieConsentBusy) answerBirdieConsent(!birdieConsented); }} />
                   </div>
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, and what you have open in Flock. It also sends your time zone with the date and time it is there, but only when your device reports its time zone. A yes to an earlier version of Birdie's question, which did not name them, keeps them out until you turn this off and on again. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
-                  {birdieConsentError && (
-                    <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
-                      <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{birdieConsentError}</p>
-                    </div>
-                  )}
+                  <SwitchError colors={colors} error={birdieConsentError} />
                 </div>
               </div>
             )}
