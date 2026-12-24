@@ -6,8 +6,6 @@
   --gi-panel: #e9e3d3;
   --gi-ink: #16283d;          /* headings, 13.5:1 on paper */
   --gi-ink-2: #33475e;        /* body, 7.9:1 */
-  /* The site's older --pp-ink-3 (#6b7a8c) is documented as 4.6:1 but actually measures
-     3.7:1, which fails AA for the 13-15px meta text it is used on. */
   --gi-ink-3: #55637a;
   --gi-accent: #2d5a87;       /* steel navy, 6.4:1 */
   --gi-accent-ink: #f4efe3;   /* text on accent fills */
@@ -63,9 +61,7 @@
     --gi-rule: rgba(244, 239, 227, 0.18);
     --gi-rule-soft: rgba(244, 239, 227, 0.09);
     --gi-field: #1d293d;
-    /* 3.27:1 on the dark field fill, 3.99:1 on the dark paper. Same reasoning
-       as the light value above; the alpha rule measured 1.70:1 here. */
-    --gi-field-edge: #697891;
+    --gi-field-edge: #697891; /* 3.27:1 on the dark field fill */
 
     --gi-invite-bg: #1d293d;
     --gi-invite-ink: #f4efe3;
@@ -137,7 +133,6 @@
 
 .gi-header { margin-bottom: clamp(26px, 6vw, 36px); }
 
-/* An eyebrow, not a badge: plain text, no pill, no fill, no border. */
 .gi .gi-eyebrow {
   margin: 0 0 8px;
   font-size: var(--t-label);
@@ -159,7 +154,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The fact rail: two ruled rows, one vertical edge, read in a glance. */
 .gi-facts { border-top: 1px solid var(--gi-rule); }
 
 .gi-fact {
@@ -315,8 +309,6 @@
 
 /* ---------- the roster ---------- */
 
-/* Three numerals on one ruled row. The fastest possible read of "is this
-   happening", before a single name is scanned. */
 .gi-tally {
   display: flex;
   margin: 0 0 6px;
@@ -401,8 +393,6 @@
   color: var(--gi-ink-3);
 }
 
-/* Said "still in" tonight: a second small tag on the row, set like the guest tag, carried
-   by the double check AND the words. */
 .gi-who-still {
   flex: 0 0 auto;
   display: inline-flex;
@@ -548,8 +538,6 @@
 
 /* ---------- the amount field ---------- */
 
-/* Narrow on purpose: seven characters is the most an amount can be, and a full-width
-   field for "30" reads as a question about something bigger than a night out. */
 .gi-amount {
   position: relative;
   display: block;
@@ -602,8 +590,6 @@
   text-decoration: none;
 }
 
-/* The dead-end screens have no join band to be quieter than, so their one
-   action is filled. */
 .gi-btn-strong {
   flex: 0 0 auto;
   background: var(--gi-ink);
@@ -695,7 +681,6 @@
 
 .gi .gi-msg-bad { color: var(--gi-bad); }
 
-/* Zero height keeps it rendered and keeps the layout tight. */
 .gi-msg:empty {
   height: 0;
   margin: 0;
@@ -716,8 +701,6 @@
   border-bottom: 1px solid var(--gi-rule-soft);
 }
 
-/* Ruled rows, not a stack of filled cards. The one row that gets a fill is a
-   row that has a state worth filling: your vote, or the group's pick. */
 .gi-venue {
   display: block;
   width: 100%;
@@ -734,8 +717,6 @@
   cursor: pointer;
 }
 
-/* The section already ends in a rule; a second one right above it reads as a
-   mistake. */
 .gi-venues li:last-child { border-bottom: 0; }
 
 .gi-venues li.gi-mine {
@@ -818,9 +799,6 @@
   margin-top: 8px;
 }
 
-/* A venue row's tags, Locked in and Your vote, are in sentence case: the
-   app says a plan's status that way everywhere (the Nest, the plan screen,
-   the chat list), where this rule set them in capitals. */
 .gi-tag {
   font-size: 12.5px;
   font-weight: 700;

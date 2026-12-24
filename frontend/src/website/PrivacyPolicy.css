@@ -1,14 +1,7 @@
-/* Privacy Policy — a printed document, not a web page.
-   Cream paper + navy ink: the login-screen language (and the app icon).
-   Teal is dead as of the 2026-07 redesign; the accent here is steel navy.
-   Hanken Grotesk is self-hosted globally via src/index.css @font-face. */
-
 .pp {
-  /* Light: cream paper, navy ink */
   --pp-paper: #f1ede0;
   --pp-paper-2: #e9e3d3;      /* recessed panels */
-  /* Ratios below are WCAG 2.x, computed rather than eyeballed, and re-derived whenever a
-     value here moves. */
+  /* Contrast below is on --pp-paper / on --pp-paper-2. */
   --pp-ink: #16283d;          /* headings — 12.76 / 11.67 */
   --pp-ink-2: #33475e;        /* body — 8.14 / 7.44 */
   /* At least 4.5:1 on both grounds. Of the rules that name this token only .pp-footer a and .pp
@@ -34,8 +27,6 @@
   .pp {
     --pp-paper: #0f172a;
     --pp-paper-2: #172236;
-    /* Same format: on --pp-paper / on --pp-paper-2. This set was already
-       passing; the numbers are recorded so it stays that way. */
     --pp-ink: #f4efe3;        /* headings — 15.56 / 13.88 */
     --pp-ink-2: #c8c3b2;      /* the cream-warm secondary from the app — 10.12 / 9.03 */
     --pp-ink-3: #98937f;      /* meta — 5.79 / 5.17 */
@@ -49,7 +40,6 @@
 .pp *::before,
 .pp *::after { box-sizing: border-box; }
 
-/* Contents-rail jumps glide instead of teleporting. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.pp) { scroll-behavior: smooth; }
 }
@@ -81,7 +71,6 @@
 
 /* ---------- utilities ---------- */
 
-/* Visible to a screen reader, not to the eye. */
 .pp-sr-only {
   position: absolute;
   width: 1px;
@@ -112,7 +101,6 @@
   text-decoration: none;
   border: 0;
 }
-/* :focus as well as :focus-visible. */
 .pp a.pp-skip:focus,
 .pp a.pp-skip:focus-visible { transform: none; }
 /* The generic .pp a:focus-visible ring is --pp-accent at +3px, drawn OUTSIDE this block
@@ -212,7 +200,6 @@
   color: var(--pp-ink-2);
 }
 
-/* Checkmark drawn in CSS — no icon font, no decorative image */
 .pp-summary li::before {
   content: '';
   position: absolute;
@@ -280,8 +267,6 @@
 }
 .pp-toc a:hover { color: var(--pp-ink); background: var(--pp-rule-soft); }
 
-/* aria-current="location", not "true": the rail marks where you are WITHIN this document,
-   which is exactly what the `location` token means. */
 .pp-toc a[aria-current='location'] {
   color: var(--pp-ink);
   font-weight: 600;
@@ -295,7 +280,6 @@
   flex-shrink: 0;
 }
 
-/* Wrapping chip row on mobile instead of a tall stacked list. */
 @media (max-width: 959px) {
   .pp-toc,
   .pp-toc-inner { min-width: 0; max-width: 100%; }
@@ -514,7 +498,6 @@
     padding: 0;
   }
 
-  /* Navigation chrome has no meaning on paper. */
   .pp a.pp-skip,
   .pp-back,
   .pp-btn,
@@ -523,24 +506,17 @@
   .pp-shell { display: block; }
   .pp-doc { padding-bottom: 0; }
 
-  /* A printed link is just text unless it says where it went. Content links
-     get their destination spelled out; the footer's four legal links do not,
-     because a footer that reads "(flockcorp.com/privacy)" four times over is
-     noise on every page of the document. mailto links already show the
-     address as their text. */
+  /* A printed link says where it goes, except the footer's. */
   .pp a[href^='/']::after { content: ' (flockcorp.com' attr(href) ')'; font-size: 0.85em; }
   .pp a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 0.85em; word-break: break-all; }
   .pp-footer a::after { content: none; }
 
-  /* Underline instead of the border-bottom hover affordance. */
   .pp a {
     border-bottom: 0;
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
-  /* Keep a heading with the text it introduces, and keep a list item, the
-     summary panel and the contact panel each on one page. */
   .pp h1, .pp h2, .pp h3 { break-after: avoid; page-break-after: avoid; }
   .pp li, .pp-summary, .pp-contact { break-inside: avoid; page-break-inside: avoid; }
   .pp p { orphans: 3; widows: 3; }
