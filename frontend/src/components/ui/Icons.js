@@ -1,7 +1,6 @@
 import React from 'react';
 import './icons.css';
 
-
 /** Stroke weight in rendered CSS pixels, whatever the size. */
 const SIZE_TO_STROKE = 10.5;
 const sw = (size) =>
@@ -57,7 +56,6 @@ const make = (children, opts = {}) => {
   );
 };
 
-
 // Outer r=9, inner r=3.8.
 const STAR_D =
   'M12 3 14.23 8.93 20.56 9.22 15.61 13.17 17.29 19.28 12 15.8 6.71 19.28 8.39 13.17 3.44 9.22 9.77 8.93Z';
@@ -90,46 +88,6 @@ const BIRDIE_D =
   'M6.5 11 2 13 6.5 15Z' +
   'M13.6 9A1.4 1.4 0 1 1 16.4 9A1.4 1.4 0 1 1 13.6 9Z';
 
-const BEER = (
-  <>
-    <path d="M5 8A2 2 0 0 1 9 8A2 2 0 0 1 13 8A2 2 0 0 1 17 8L17 18A2 2 0 0 1 15 20L7 20A2 2 0 0 1 5 18Z" />
-    <path d="M17 10A3 3 0 0 1 17 16" />
-  </>
-);
-const COFFEE = (
-  <>
-    <path d="M5 9 17 9 17 14A6 6 0 0 1 5 14Z" />
-    <path d="M17 10.5A2.5 2.5 0 0 1 17 15.5" />
-    <path d="M9 2.5 9 5M13 2.5 13 5" />
-  </>
-);
-const COCKTAIL = (
-  <>
-    <path d="M3 5 21 5 12 14Z" />
-    <path d="M12 14 12 20" />
-    <path d="M8 20 16 20" />
-    {dot(12, 8.75, 1.1)}
-  </>
-);
-const WINE = (
-  <>
-    <path d="M7 3.5 17 3.5 17 8A5 5 0 0 1 7 8Z" />
-    <path d="M12 13 12 20" />
-    <path d="M8 20 16 20" />
-  </>
-);
-
-const PARTY = (
-  <>
-    <path d="M3 21 3 13 11 21Z" />
-    <path d="M7.5 10 7.5 4" />
-    <path d="M11 12.5 16 7.5" />
-    <path d="M13.5 16 20 16" />
-    {dot(13, 4)}
-    {dot(20, 10.5)}
-  </>
-);
-
 /* One make() per drawing, two names pointing at it, so an alias cannot drift. */
 const MESSAGES_ICON = make(
   <>
@@ -143,20 +101,12 @@ const YOU_ICON = make(
     <path d="M5 20.75A7 7 0 0 1 19 20.75" />
   </>
 );
-const PRO_ICON = make(
-  <>
-    <path d={gull(12, 15, 5)} />
-    <path d={gull(13, 8, 3)} />
-  </>
-);
 const BIRDIE_ICON = make(
   <path d={BIRDIE_D} fillRule="evenodd" fill="currentColor" stroke="none" />,
   { className: 'flock-icon--birdie' }
 );
 
-
 const Icons = {
-
   nest: make(
     <>
       <path d="M2.5 12 12 2.5 21.5 12" />
@@ -240,7 +190,12 @@ const Icons = {
     </>
   ),
 
-  pro: PRO_ICON,
+  pro: make(
+    <>
+      <path d={gull(12, 15, 5)} />
+      <path d={gull(13, 8, 3)} />
+    </>
+  ),
 
   mapPin: make(
     <>
@@ -343,7 +298,12 @@ const Icons = {
     </>
   ),
 
-  beer: make(BEER),
+  beer: make(
+    <>
+      <path d="M5 8A2 2 0 0 1 9 8A2 2 0 0 1 13 8A2 2 0 0 1 17 8L17 18A2 2 0 0 1 15 20L7 20A2 2 0 0 1 5 18Z" />
+      <path d="M17 10A3 3 0 0 1 17 16" />
+    </>
+  ),
 
   bell: make(
     <>
@@ -396,9 +356,23 @@ const Icons = {
     color: '#9ca3af',
   }),
 
-  cocktail: make(COCKTAIL, { color: '#1a3a5c' }),
+  cocktail: make(
+    <>
+      <path d="M3 5 21 5 12 14Z" />
+      <path d="M12 14 12 20" />
+      <path d="M8 20 16 20" />
+      {dot(12, 8.75, 1.1)}
+    </>,
+    { color: '#1a3a5c' }
+  ),
 
-  coffee: make(COFFEE),
+  coffee: make(
+    <>
+      <path d="M5 9 17 9 17 14A6 6 0 0 1 5 14Z" />
+      <path d="M17 10.5A2.5 2.5 0 0 1 17 15.5" />
+      <path d="M9 2.5 9 5M13 2.5 13 5" />
+    </>
+  ),
 
   compass: make(
     <>
@@ -649,7 +623,16 @@ const Icons = {
     { color: '#2d5a87' }
   ),
 
-  party: make(PARTY),
+  party: make(
+    <>
+      <path d="M3 21 3 13 11 21Z" />
+      <path d="M7.5 10 7.5 4" />
+      <path d="M11 12.5 16 7.5" />
+      <path d="M13.5 16 20 16" />
+      {dot(13, 4)}
+      {dot(20, 10.5)}
+    </>
+  ),
 
   phone: make(
     <>
@@ -837,7 +820,14 @@ const Icons = {
     </>
   ),
 
-  wine: make(WINE, { color: '#1a3a5c' }),
+  wine: make(
+    <>
+      <path d="M7 3.5 17 3.5 17 8A5 5 0 0 1 7 8Z" />
+      <path d="M12 13 12 20" />
+      <path d="M8 20 16 20" />
+    </>,
+    { color: '#1a3a5c' }
+  ),
 
   zap: make(<path d="M18 3 9 12 15 12 6 21" />, { color: '#F59E0B' }),
 };
