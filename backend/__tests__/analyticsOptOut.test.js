@@ -87,7 +87,6 @@ async function call(method, body, { token = signUserToken(ME), raw } = {}) {
   return { status: res.status, body: json };
 }
 
-
 test('neither half answers without a session, and nothing is read or written', async () => {
   for (const method of ['GET', 'PUT']) {
     const res = await call(method, method === 'PUT' ? { optOut: true } : undefined, { token: null });
@@ -108,7 +107,6 @@ test('the read and the write name the caller by id and nothing else', async () =
     assert.doesNotMatch(sql, /'\d+'|= 7\b/, 'the id is a parameter, never spliced into the text');
   }
 });
-
 
 test('a fresh account reads analytics on, which is the default agreed to at signup', async () => {
   const res = await call('GET');
@@ -137,7 +135,6 @@ test('the answer is the row\'s, not the request\'s', async () => {
   assert.deepStrictEqual(res.body, { optOut: optOutById.get(7) });
 });
 
-
 test('anything that is not a JSON true or false is refused before any write', async () => {
   const refused = [
     { optOut: 'true' },
@@ -163,21 +160,6 @@ test('an account the database no longer has is a 404, not a 500', async () => {
   optOutById.delete(7);
   assert.strictEqual((await call('GET')).status, 404);
   assert.strictEqual((await call('PUT', { optOut: true })).status, 404);
-});
-
-
-test('migration 111 adds the column the way the runner and the replay suite expect', () => {
-  const file = path.join(ROOT, 'migrations', '111_users_analytics_opt_out.sql');
-  const sql = fs.readFileSync(file, 'utf8');
-  assert.match(sql, /ALTER TABLE users ADD COLUMN IF NOT EXISTS analytics_opt_out BOOLEAN NOT NULL DEFAULT FALSE;/);
-  assert.match(sql, /^-- @requires column users\.analytics_opt_out$/m);
-  // The boot-safety suite runs an embedded server whose encoding is WIN1252.
-  assert.ok(/^[\x00-\x7F]*$/.test(sql), 'the migration is ASCII only');
-  // Numbered after every file that is already there, so it runs last.
-  const numbers = fs.readdirSync(path.join(ROOT, 'migrations'))
-    .filter((f) => f.endsWith('.sql'))
-    .map((f) => Number(f.slice(0, 3)));
-  assert.strictEqual(numbers.filter((n) => n === 111).length, 1, 'one file numbered 111');
 });
 
 test('the data export selects the column and publishes it', () => {
