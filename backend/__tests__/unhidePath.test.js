@@ -1,10 +1,11 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'unhide-path-test-secret';
 delete process.env.VENUE_BILLING_ENABLED;
@@ -17,34 +18,7 @@ let handlers = [];
 let log = [];
 let emitted = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 160)}`));
-}
-
-pool.query = (sql, params) => dispatch(sql, params);
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) {
-      log.push({ sql: String(sql).trim(), params: null });
-      return Promise.resolve({ rows: [] });
-    }
-    // The reports a moderation action locks before anything else
-    // (routes/admin.js, MODERATION_REPORT_LOCKS_SQL). Nothing reads the rows.
-    if (/^\s*SELECT id, reported_user_id FROM content_reports[\s\S]*FOR UPDATE\s*$/i.test(sql)) {
-      log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-      return Promise.resolve({ rows: [] });
-    }
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }), { locks: /^SELECT id, reported_user_id FROM content_reports.*FOR UPDATE$/ });
 
 let ioThrows = false;
 const fakeIo = {
@@ -77,18 +51,7 @@ app.set('io', fakeIo);
 app.use('/api/admin', adminRouter);
 app.use('/api/venue-dashboard', venueDashboardRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const { call } = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -97,18 +60,6 @@ test.beforeEach(() => {
   ioThrows = false;
   CURRENT_USER = { id: 99, name: 'Mod', role: 'admin' };
 });
-
-async function call(method, path_, body) {
-  const res = await fetch(base + path_, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
-  return { status: res.status, body: json, text };
-}
 
 const ran = (re) => log.filter((q) => re.test(q.sql));
 const timeline = () => log.map((q) => q.sql);
@@ -145,7 +96,6 @@ function moderationHandlers(contentType, table, audienceRow, over = {}) {
     [/SELECT user_id FROM flock_members/, () => ({ rows: [{ user_id: 11 }, { user_id: 12 }], rowCount: 2 })],
   ];
 }
-
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 const MIGRATION_017 = path.join(MIGRATIONS_DIR, '017_moderation_action_content_restored.sql');
@@ -412,7 +362,6 @@ test('the hoisted map still covers every hideable type, both directions', async 
   }
 });
 
-
 test('a hidden flock message is announced to the flock members', async () => {
   handlers = moderationHandlers('flock_message', 'messages', { flock_id: 8, notify_a: null, notify_b: null });
   const res = await call('PUT', '/api/admin/reports/7', { action: 'hide' });
@@ -575,7 +524,6 @@ test('a ban still force-disconnects and announces nothing about content', async 
   assert.strictEqual(emitted.length, 0);
 });
 
-
 const OWNER = { id: 1, name: 'Ava', role: 'venue_owner' };
 const venueCtx = [/SELECT id, google_place_id, verified, category, verification_requested_at FROM venue_profiles/, () => ({
   rows: [{ id: 7, google_place_id: 'place-1', verified: true }], rowCount: 1,
@@ -639,7 +587,6 @@ test('replying to a visible review still works', async () => {
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.venue_reply, 'thanks');
 });
-
 
 test('a hidden promotion stays in the owner list and is marked', async () => {
   CURRENT_USER = OWNER;
