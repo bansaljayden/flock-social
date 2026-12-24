@@ -1,15 +1,9 @@
-/**
- * The Nest's asks are addressed to the reader, each names one plan and opens it (the
- * hero's button and the Needs you rows, nestRows below).
- */
-
 const LIVE = (f) => f.status !== 'completed' && f.status !== 'cancelled';
 
-/** A plan still choosing with only the reader on it and no invitation waiting on an answer. */
+/** Only the reader on it, and no invitation waiting on an answer. */
 export const justYou = (f) => !!f && f.status === 'voting' && f.timePassed !== true && f.memberCount != null && Number(f.memberCount) <= 1 && f.invitesOut !== true;
 
-/* A plan with only the reader on it asks for people (`bring`), and its vote waits until
-   somebody has been asked. */
+/* Its vote waits until somebody has been asked. */
 export function nestAsks(flocks, voteAsks = [], bringAsks = []) {
   const list = Array.isArray(flocks) ? flocks : [];
   const owe = list.filter((f) => f && f.iOwe === true);
@@ -24,7 +18,7 @@ export function nestAsks(flocks, voteAsks = [], bringAsks = []) {
   ];
 }
 
-// A first name reads as a friend; the full one is on the invite card itself.
+// The full name is on the invite card itself.
 const firstName = (name) => String(name || '').trim().split(/\s+/)[0];
 
 export const NEST_ROW_TITLE = {
@@ -34,7 +28,6 @@ export const NEST_ROW_TITLE = {
   vote: (f) => `Vote on ${f.name}`,
   invite: (f) => (f.host && f.host !== 'Unknown' ? `${firstName(f.host)} invited you to ${f.name}` : `You're invited to ${f.name}`),
   how: (f) => `How was ${f.venue}?`,
-  // The words a pushed request uses, for one row however many are waiting.
   friends: (f) => {
     const names = (f.names || []).map((n) => firstName(n) || 'Someone');
     if (names.length <= 1) return `${names[0] || 'Someone'} wants to be friends`;
@@ -69,10 +62,7 @@ export function nestRows({ asks = [], invites = [], friendRequests = [], howWasI
 /** How many rows show before "Show N more". */
 export const NEST_ROWS_CAP = 3;
 
-/**
- * Whether a bill the reader has just been sent leaves them owing: a bill somebody else
- * paid, not quarantined, with the reader's own share unsettled.
- */
+/** A bill somebody else paid, not quarantined, with the reader's own share unsettled. */
 export function owesOnBill(bill, myId) {
   if (!bill || myId == null) return false;
   if (bill.quarantined === true || bill.hasPayer === false) return false;
