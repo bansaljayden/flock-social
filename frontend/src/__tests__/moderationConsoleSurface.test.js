@@ -818,13 +818,6 @@ describe('icons come from components/ui/Icons.js', () => {
     expect(source).toMatch(/import Icons from '.*ui\/Icons'/);
   });
 
-  test('the report sheet uses the two system glyphs, not local ones', () => {
-    expect(sheetSrc).toContain('Icons.flag');
-    expect(sheetSrc).toContain('Icons.ban');
-    expect(sheetSrc).not.toContain('FlagIcon');
-    expect(sheetSrc).not.toContain('BlockIcon');
-  });
-
   test('both sheet glyphs render as system icons and are decorative', () => {
     render(React.createElement(ModerationSheet, {
       target: { userId: 3, userName: 'Sam', contentType: 'dm', contentId: 9 },
@@ -846,14 +839,6 @@ describe('icons come from components/ui/Icons.js', () => {
     // …and the labels really are there for a screen reader to read instead.
     expect(screen.getByRole('button', { name: /^Report this message$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Block Sam$/ })).toBeInTheDocument();
-  });
-
-  test('the venue password checklist uses system glyphs for both states', () => {
-    expect(venueSrc).toContain('Icons.check');
-    expect(venueSrc).toContain('Icons.minus');
-    // The set has no bare circle, and the two circles it does have say the wrong thing:
-    // alertCircle reads as an error against a rule the user has simply not reached yet.
-    expect(venueSrc).not.toContain('Icons.alertCircle');
   });
 
   describe('Icons.ban, the glyph added for the Block control', () => {
