@@ -44,7 +44,7 @@ test('the category filter drives pins, heat and an empty sentence from one predi
   // without pulling the lazily loaded map into the first bundle.
   const lib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'venueCategory.js'), 'utf8');
   expect(lib).toMatch(/^export const venueMatchesCategory = \(v, filterCategory\) => \{/m);
-  expect(map).toMatch(/import \{ venueMatchesCategory \} from '\.\.\/\.\.\/lib\/venueCategory';/);
+  expect(map).toMatch(/import \{ filterWord, venueMatchesCategory \} from '\.\.\/\.\.\/lib\/venueCategory';/);
   expect(map).not.toMatch(/^const venueMatchesCategory = /m);
   expect(map).toMatch(/applyCategoryFilter\(mapInstanceRef\.current, markersRef\.current, filterCategory, setFilterHidesAll\);/);
   expect(map).toMatch(/const shown = venueMatchesCategory\(v, filterCategoryRef\.current\);/);

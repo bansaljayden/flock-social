@@ -155,6 +155,7 @@ import { isTextEntryField, isCoarsePointer } from './lib/textEntry';
 import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
 import { categorizeVenueTypes } from './lib/categoryGlyph';
+import { ACTIVITY_SEARCH, activitiesNear, withMorePins } from './lib/venueCategory';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
 import { onlySuggests, withMyVoteOn } from './lib/venuePick';
 import { initialOf } from './lib/initialOf';
@@ -8162,6 +8163,43 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // reads it through a ref (it is declared after toggleLocation).
   const loadVenuesAtLocationRef = useRef(loadVenuesAtLocation);
   loadVenuesAtLocationRef.current = loadVenuesAtLocation;
+
+  // The Activities filter's own places, asked for once per point and added to the pins.
+  const [activitiesAsked, setActivitiesAsked] = useState(false);
+  const activitiesAskRef = useRef(null);
+  useEffect(() => {
+    if (category !== 'Activities' || currentTab !== 'explore' || !mapVenuesLoaded) return undefined;
+    const at = userLocation || NO_LOCATION_VIEW;
+    const key = `${at.lat},${at.lng}`;
+    if (!activitiesAskRef.current || activitiesAskRef.current.key !== key) {
+      activitiesAskRef.current = { key, answer: searchVenues(ACTIVITY_SEARCH, key) };
+      setActivitiesAsked(true);
+    }
+    const ask = activitiesAskRef.current;
+    let current = true;
+    ask.answer.then((data) => {
+      if (!current) return;
+      setActivitiesAsked(false);
+      const found = activitiesNear(data.venues, at);
+      setAllVenues((prev) => withMorePins(prev, venuesToMapPins(found)));
+      if (ask.shown) return;
+      ask.shown = true;
+      requestCrowdScores(found);
+      requestMapFit();
+    }).catch((err) => {
+      if (activitiesAskRef.current === ask && !ask.failed) {
+        ask.failed = true;
+        setActivitiesAsked(false);
+        showToast(userMessage(err, 'Activities are not loading right now. Try again in a moment.'), 'error');
+      }
+    });
+    return () => { current = false; };
+  }, [category, currentTab, mapVenuesLoaded, allVenues, userLocation, venuesToMapPins, requestCrowdScores, requestMapFit, showToast]);
+  // A search that failed is asked again the next time the filter is picked.
+  useEffect(() => {
+    if (category !== 'Activities' && activitiesAskRef.current && activitiesAskRef.current.failed) activitiesAskRef.current = null;
+  }, [category]);
+  const activitiesLoading = activitiesAsked && category === 'Activities';
 
   // Write freshly landed batch scores back into the pin list: the map pins and the heatmap read
   // that, not crowdPredictions.
@@ -17240,6 +17278,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     BottomNav,
     SafetyButton,
     activeVenue,
+    activitiesLoading,
     allVenues,
     budgetFilteredVenues,
     budgetStatus,
