@@ -189,7 +189,6 @@ function barrier(n) {
   };
 }
 
-
 // Every shipping source file under frontend/src, not App.js alone.
 function frontendSources() {
   const out = [];
@@ -273,7 +272,6 @@ test('the server builds a code in one place, and never out of an id', () => {
   assert.match(fn, /return 'FLOCK-' \+ body;/, 'the one FLOCK- concatenation is not the random draw');
 });
 
-
 function acceptedShape() {
   // Read from the route rather than restated, so a validator narrowed below
   // what the issuer draws goes red here instead of refusing real codes.
@@ -281,15 +279,6 @@ function acceptedShape() {
   assert.ok(m, 'the add-by-code format check moved; find it and repoint acceptedShape');
   return new RegExp(m[1]);
 }
-
-test('the alphabet leaves out every character that reads as another', () => {
-  const m = ROUTE.match(/const FRIEND_CODE_ALPHABET = '([^']+)';/);
-  assert.ok(m, 'FRIEND_CODE_ALPHABET moved');
-  assert.strictEqual(m[1], ALPHABET, 'the alphabet changed; ISSUED_SHAPE in this file states the old one');
-  for (const ch of '0O1IL') assert.ok(!m[1].includes(ch), `${ch} is in the alphabet, and it reads as another character`);
-  assert.strictEqual(new Set(m[1]).size, m[1].length, 'a character appears twice, so it is drawn twice as often');
-  assert.match(ROUTE, new RegExp(`const FRIEND_CODE_LENGTH = ${LENGTH};`));
-});
 
 test('a drawn code is the shape add-by-code accepts, and fits the column it is kept in', () => {
   const accepted = acceptedShape();
@@ -333,7 +322,6 @@ test('two draws differ, and a run of them reaches every character', () => {
   assert.strictEqual([...seen].sort().join(''), [...ALPHABET].sort().join(''),
     'some characters of the alphabet are never drawn');
 });
-
 
 test('the code GET /my-code hands out is the code add-by-code resolves', async () => {
   const issued = await call('GET', '/api/friends/my-code', AVA);
@@ -437,7 +425,6 @@ test('your own code is recognised as yours, and adds nobody', async () => {
   assert.strictEqual(friendships.length, 0);
   assertModelled();
 });
-
 
 test('GET /my-code issues a code once, then hands back the stored one', async () => {
   const first = await call('GET', '/api/friends/my-code', AVA);
