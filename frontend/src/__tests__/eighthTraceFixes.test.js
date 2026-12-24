@@ -57,7 +57,7 @@ describe("Discover's category filter", () => {
     const LIST = read('components', 'SearchResultsOverlay.js');
     expect(LIST).toMatch(/const filterOn = !!category && category !== 'All';\s*const filtered = filterOn \? budgetFilteredVenues\.filter\(\(v\) => venueMatchesCategory\(v, category\)\) : budgetFilteredVenues;/);
     // A filter that leaves nothing says so, not "try a different search".
-    expect(LIST).toContain('filterOn && budgetFilteredVenues.length > 0 ? `No ${category.toLowerCase()} spots here. Pick another filter.`');
+    expect(LIST).toContain('filterOn && budgetFilteredVenues.length > 0 ? `No ${filterWord(category)} spots here. Pick another filter.`');
     // And the list is told the filter.
     const props = APP.slice(APP.indexOf('const searchResultsOverlayProps = {'), APP.indexOf('};', APP.indexOf('const searchResultsOverlayProps = {')));
     expect(props).toMatch(/budgetFilteredVenues,\s*category,/);

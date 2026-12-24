@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 // A pin with no photo draws its kind of place (lib/categoryGlyph.js).
 import { glyphSvgGroup, glyphCategoryFor } from '../../lib/categoryGlyph';
-import { venueMatchesCategory } from '../../lib/venueCategory';
+import { filterWord, venueMatchesCategory } from '../../lib/venueCategory';
 // Which results a new result set and a committed search frame.
 import { clusterPoints, framePoints, COMMITTED_FIT_RADIUS_KM } from '../../lib/fitResults';
 import { useTheme } from '../../context/ThemeContext';
@@ -395,7 +395,7 @@ export const googleMarkBottom = (noticeHeight, bottomLeftClear) => Math.max(
   bottomLeftClear ? bottomLeftClear + 8 : 0,
 );
 
-const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, onRebuild = null, fitRequest = null }) => {
+const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = false, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, onRebuild = null, fitRequest = null }) => {
   const mapRef = useRef(null);
   const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
   const mapInstanceRef = useRef(null);
@@ -1558,8 +1558,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         // sits over the my-location button or the map credit at the right edge.
         <p role="status" aria-live="polite" ref={poiNoticeRef} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', width: 'max-content', maxWidth: 'calc(100% - 128px)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', textAlign: 'center' }}>{poiNotice}</p>
       )}
-      {mapReady && filterHidesAll && filterCategory && filterCategory !== 'All' && (
-        <p role="status" style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', whiteSpace: 'nowrap' }}>No {filterCategory.toLowerCase()} spots on this map. Pick another filter.</p>
+      {mapReady && filterHidesAll && !filterLoading && filterCategory && filterCategory !== 'All' && (
+        <p role="status" style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', whiteSpace: 'nowrap' }}>No {filterWord(filterCategory)} spots on this map. Pick another filter.</p>
       )}
       {/* Both panels stand on the map's own ground, the land colour of the theme's
           basemap, instead of a fixed navy that flashed a dark box in light mode before

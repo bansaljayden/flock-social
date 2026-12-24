@@ -1,6 +1,6 @@
 // Discover: the map, search and the venue list.
 import React from 'react';
-import { venueMatchesCategory } from '../lib/venueCategory';
+import { VENUE_FILTERS, venueMatchesCategory } from '../lib/venueCategory';
 import { AnimatePresence } from 'framer-motion';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -38,6 +38,7 @@ export default function ExploreScreen({
   BottomNav,
   SafetyButton,
   activeVenue,
+  activitiesLoading,
   allVenues,
   budgetFilteredVenues,
   budgetStatus,
@@ -248,6 +249,12 @@ export default function ExploreScreen({
           <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1, minWidth: 0, lineHeight: 1.5 }}>{locationLoading ? 'Finding where you are. Venues near you show up once that lands.' : 'Finding venues near you.'}</p>
         </div>
       )}
+      {activitiesLoading === true && !locationLoading && (
+        <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ flexShrink: 0, display: 'flex' }}>{Icons.mapPin('var(--text-tertiary)', 16)}</span>
+          <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1, minWidth: 0, lineHeight: 1.5 }}>Finding things to do near you.</p>
+        </div>
+      )}
       {!locationLoading && !locationEnabled && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span style={{ flexShrink: 0, display: 'flex' }}>{Icons.mapPin('var(--text-tertiary)', 16)}</span>
@@ -381,6 +388,7 @@ export default function ExploreScreen({
         <MapLibreMapView
           venues={allVenues}
           filterCategory={category}
+          filterLoading={activitiesLoading === true}
           userLocation={userLocation}
           activeVenue={activeVenue}
           setActiveVenue={setActiveVenue}
@@ -756,7 +764,7 @@ export default function ExploreScreen({
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', justifyContent: categoryExpanded ? 'flex-start' : 'center', overflow: 'hidden' }}>
           {categoryExpanded && (
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch', flex: 1, minWidth: 0 }}>
-              {['All', 'Food', 'Nightlife', 'Live Music', 'Sports'].map(c => (
+              {VENUE_FILTERS.map(c => (
                 <button key={c} className="hit44 glass-btn glass-secondary" onClick={() => {
                   setActiveVenue(null); setCategoryExpanded(false);
                   if (c === 'All') { setCategory('All'); setVenueQuery(''); requestUserLocation(true); return; }
