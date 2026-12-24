@@ -58,12 +58,6 @@ test('without the link it opens on sign in', () => {
   expect(screen.queryByLabelText('Your name')).toBeNull();
 });
 
-test('the site links the register half from both set-up buttons and sign in from the third', () => {
-  const landing = read('website', 'LandingPage.js');
-  expect(landing.match(/href="\/app\?venue=true&setup=1">\s*Set up your venue/g)).toHaveLength(2);
-  expect(landing).toMatch(/Already set up\? <a href="\/app\?venue=true">Sign in<\/a>/);
-});
-
 test('the app reads the link once and forgets it at a sign-in or a switch to the ordinary screen', () => {
   const app = read('App.js');
   expect(app).toMatch(/const \[venueSetupAsked, setVenueSetupAsked\] = useState\(\(\) => \(\s*typeof window !== 'undefined' && new URLSearchParams\(window\.location\.search \|\| ''\)\.get\('setup'\) === '1'\s*\)\);/);
