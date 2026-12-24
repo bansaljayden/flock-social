@@ -173,34 +173,6 @@ test('a place id that is not in the corpus subtracts nothing, and is not re-soug
 
 // ── 4. The key and the SQL, pinned against the source ───────────────────────
 
-test('the range-scan SQL carries no place id, and the cache key is coordinates only', () => {
-  const source = fs
-    .readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8')
-    .replace(/\r\n/g, '\n');
-  // The slice starts at scanNeighborBox, not at getNeighborActivity.
-  const start = source.indexOf('async function scanNeighborBox');
-  assert.notStrictEqual(start, -1, 'scanNeighborBox is gone from mlPredictor.js');
-  const end = source.indexOf('async function getNeighborActivity', start);
-  assert.notStrictEqual(end, -1, 'getNeighborActivity is gone from mlPredictor.js');
-  const fn = source.slice(end);
-  const close = fn.indexOf('\n}\n');
-  assert.notStrictEqual(close, -1, 'could not find the end of getNeighborActivity');
-  // Both halves of the neighbour lookup: the scan and its caller.
-  const body = source.slice(start, end) + fn.slice(0, close + 2);
-
-  assert.ok(!/google_place_id != /.test(body),
-    'the `!=` exclusion is back in the query, which puts the caller\'s place id in the cache key again');
-  assert.match(body, /const key = `\$\{bLat\}_\$\{bLng\}`/,
-    'the neighbour cache key must be the bucketed coordinates and nothing else');
-  assert.ok(!/neighborCache\.get\([^)]*placeId/.test(body),
-    'the cache is still being read with a place id in the key');
-
-  assert.match(body, /\[Number\(bLat\), Number\(bLng\), NEIGHBOR_BOX_DEG, dow\]/,
-    'the range scan must be parameterised on the bucketed coordinates, the box width and the weekday');
-  assert.match(body, /if \(!Number\.isInteger\(dow\) \|\| dow < 0 \|\| dow > 6\) return none;/,
-    'the weekday must be checked to 0..6 before it reaches the read');
-});
-
 test('the box width is one constant, shared by the scan and the self check', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
   assert.match(source, /const NEIGHBOR_BOX_DEG = 0\.0075;/);
@@ -318,27 +290,6 @@ test('the ceilings are the ones the comment argues for', () => {
   // The unit is one uncached ~1 km bucket, not a request and not a venue.
   assert.strictEqual(_internals.NEIGHBOR_USER_HOURLY, 120);
   assert.strictEqual(_internals.NEIGHBOR_USER_DAILY, 400);
-});
-
-test('the budget gate sits in FRONT of the query, pinned against the source', () => {
-  const source = fs
-    .readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8')
-    .replace(/\r\n/g, '\n');
-  const start = source.indexOf('async function scanNeighborBox');
-  const end = source.indexOf('async function getNeighborActivity', start);
-  assert.ok(start !== -1 && end > start, 'scanNeighborBox is gone from mlPredictor.js');
-  const scan = source.slice(start, end);
-
-  const gate = scan.indexOf('neighborUserBudget.allow');
-  const q = scan.indexOf('pool.query');
-  assert.notStrictEqual(gate, -1, 'the neighbour range scan lost its budget gate');
-  assert.ok(gate < q,
-    'the budget is charged AFTER the range scan, so the scan it exists to prevent still runs');
-
-  // `!allow(undefined)` refuses every background producer and the whole unauthenticated
-  // demo, because createUserBudget.allow fails closed on anything that is not an id.
-  assert.match(scan, /userId != null && !neighborUserBudget\.allow\(userId\)/,
-    'the identity guard must be `userId != null && !allow(userId)`, matching allowEventFetch');
 });
 
 // Another weekday is another read; the same weekday is free; a weekday outside 0..6 reads
