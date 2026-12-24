@@ -15,7 +15,6 @@ const app = read('frontend', 'src', 'App.js')
 const screen = read('frontend', 'src', 'screens', 'AddFriends.js');
 const both = `${app}\n${screen}`;
 const api = read('frontend', 'src', 'services', 'api.js');
-const contactsService = read('frontend', 'src', 'services', 'contacts.js');
 const privacy = read('frontend', 'src', 'website', 'PrivacyPolicy.js');
 
 // The Contacts tab, on its own.
@@ -83,12 +82,6 @@ describe('the permission prompt fires only after the screen that explains it', (
     // where the Settings switch is, because it is gone before they look.
     expect(body).toMatch(/if \(err\?\.code === 'denied'\) \{ setContactsDenied\(true\); return; \}/);
     expect(body).toMatch(/if \(err\?\.code === 'unavailable'\)/);
-  });
-
-  test('the service still refuses to read the book at module load', () => {
-    // Pinned by the executed block at the bottom of this file, which imports
-    // the module and asserts the plugin was never touched by the import.
-    expect(contactsService).toMatch(/export async function readContactPhoneNumbers\(/);
   });
 });
 
