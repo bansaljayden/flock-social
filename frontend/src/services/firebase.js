@@ -1,18 +1,11 @@
-// Nothing the SDK does can happen before the OS has already said yes or the user has just
-// tapped an Enable button, so none of it belongs in first paint.
+// The SDK is loaded on demand: none of it belongs in first paint.
 import { registerDeviceToken, unregisterDeviceToken, unregisterAllTokens, getToken as getAuthToken, handOverPushTokenForSignOut } from './api';
-// Which sign-in that token belongs to, so a renewal is not a new session. See
-// readSessionKey below.
+// See readSessionKey below.
 import { signInKey } from '../lib/sessionIdentity';
 import { withinWindow } from '../lib/withinWindow';
 import { startPushNavigation, clearPendingNavigation } from './pushNavigation';
-// The socket needs to know which device it is speaking for, so the backend can
-// suppress a push on THIS device without silencing the account. The token is
-// pushed to it from here rather than read from localStorage over there, for the
-// same reason the auth token is read through api.js above: this module owns
-// PUSH_TOKEN_KEY, and a second reader of a key nobody renames in step is how a
-// rename silently unsubscribes everybody. services/socket.js carries the whole
-// explanation of what the server does with it.
+// The socket names this device, so the backend can hold back a push on it without silencing the
+// account.
 import { setDevicePushToken } from './socket';
 
 const firebaseConfig = {
@@ -23,18 +16,15 @@ const firebaseConfig = {
   appId: process.env.REACT_APP_FIREBASE_APP_ID,
 };
 
-// Persisted so a logout in a page load that never re-registered still knows which token
-// belongs to THIS device.
+// So a sign-out on a page load that never registered still knows this device's token.
 const PUSH_TOKEN_KEY = 'flock_push_token';
 
 let messaging = null;
 let swRegistration = null;
-// The FCM token this device is currently registered with, so logout can
-// unregister exactly this device instead of every device on the account.
+// The token this device is registered with, so a sign-out removes this device alone.
 let currentPushToken = null;
 
-// Web foreground listeners that are waiting for this device to have push at
-// all. See onForegroundMessage for why they wait.
+// See onForegroundMessage.
 const pendingForegroundAttaches = new Set();
 
 function flushForegroundAttaches() {
@@ -46,17 +36,15 @@ function flushForegroundAttaches() {
 
 function rememberPushToken(token) {
   currentPushToken = token;
-  // A token exists, so this device has permission and a foreground listener
-  // can finally do something. Anything that was holding off attaches now.
+  // Foreground listeners that were holding off attach now.
   if (token) flushForegroundAttaches();
   try {
     if (token) localStorage.setItem(PUSH_TOKEN_KEY, token);
     else localStorage.removeItem(PUSH_TOKEN_KEY);
   } catch (err) { /* private mode */ }
-  // Every path that changes this device's identity goes through here: first registration,
-  // a rotated token from the tokenReceived listener, and logout clearing it.
+  // Every change of this device's identity goes through here.
   try { setDevicePushToken(token); } catch (err) { /* socket not up yet */ }
-  // And the one place the notification row has to hear from.
+  // For the notification row in Settings.
   try { window.dispatchEvent(new CustomEvent('flock-push-token-changed')); } catch (err) { /* no window */ }
 }
 
@@ -65,7 +53,7 @@ function knownPushToken() {
   try { return localStorage.getItem(PUSH_TOKEN_KEY); } catch (err) { return null; }
 }
 
-// All three need the network.
+// A token deletion a sign-out still owes.
 const TOKEN_DELETE_OWED_KEY = 'flock_push_token_delete_owed';
 
 function markTokenDeleteOwed(owed) {
@@ -79,12 +67,12 @@ function tokenDeleteOwed() {
   try { return localStorage.getItem(TOKEN_DELETE_OWED_KEY) === '1'; } catch (err) { return false; }
 }
 
-// Whether there is a Firebase project to register a token with at all.
+// Whether there is a Firebase project at all.
 function hasFirebaseConfig() {
   return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 }
 
-// One in-flight download, shared by every caller.
+// One download, shared by every caller.
 let sdkPromise = null;
 
 function loadMessagingSdk() {
@@ -93,7 +81,7 @@ function loadMessagingSdk() {
       import('firebase/app'),
       import('firebase/messaging'),
     ]).catch((err) => {
-      // A failed chunk fetch must not poison the module for the rest of the page load.
+      // A failed chunk fetch must not poison the rest of the page load.
       sdkPromise = null;
       throw err;
     });
@@ -104,7 +92,6 @@ function loadMessagingSdk() {
 async function getFirebaseMessaging() {
   if (messaging) return messaging;
 
-  // Don't initialize if config is missing
   if (!hasFirebaseConfig()) {
     return null;
   }
@@ -120,7 +107,7 @@ async function getFirebaseMessaging() {
   }
 }
 
-// postMessage is kept purely to upgrade a worker registered by an older build.
+// The config rides in the worker's own query string.
 function serviceWorkerUrl() {
   const params = new URLSearchParams();
   params.set('apiKey', firebaseConfig.apiKey || '');
@@ -139,8 +126,7 @@ async function registerServiceWorker() {
   try {
     swRegistration = await navigator.serviceWorker.register(serviceWorkerUrl());
 
-    // Belt and braces for a worker installed by a build that predates the
-    // query-string config.
+    // For a worker installed by a build that predates the query-string config.
     const post = (worker) => {
       if (worker) worker.postMessage({ type: 'FIREBASE_CONFIG', config: firebaseConfig });
     };
@@ -157,7 +143,7 @@ async function registerServiceWorker() {
 const isNativeApp = () =>
   typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() === true;
 
-// This device's clock, as an IANA zone name.
+// As an IANA zone name.
 function deviceTimezone() {
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -171,8 +157,7 @@ function deviceTimezone() {
 export const PERMISSION_WINDOW_MS = 5000;
 export const TOKEN_WINDOW_MS = 30000;
 
-// Web Notification/service-worker APIs don't exist in the WKWebView — this branch
-// replaces them entirely on device.
+// The WKWebView has no web Notification API or service worker.
 async function completeNativeRegistration(FirebaseMessaging) {
   followPhoneToken(FirebaseMessaging);
   const session = readSessionKey();
@@ -182,12 +167,11 @@ async function completeNativeRegistration(FirebaseMessaging) {
   phoneToken = token;
   const platform = window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
   await registerDeviceToken(token, platform, deviceTimezone());
-  // Another sign-in took over while this was out: its own registration settles it.
+  // Another sign-in took over: its own registration settles it.
   if (readSessionKey() !== session) return null;
-  // The phone's token changed while this was out. Ask again.
+  // The phone's token changed while this was out.
   if (tokenChanges !== changesBefore) return completeNativeRegistration(FirebaseMessaging);
-  // Registered to the session signed in now, so no earlier sign-out still owes
-  // this token's deletion (see TOKEN_DELETE_OWED_KEY).
+  // So no earlier sign-out still owes this token's deletion.
   markTokenDeleteOwed(false);
   rememberPushToken(token);
   markSessionRegistered();
@@ -195,8 +179,8 @@ async function completeNativeRegistration(FirebaseMessaging) {
   return token;
 }
 
-// Firebase names this phone's token at launch, when the first one is ready and whenever
-// it changes. Without this the backend keeps a dead one until the next launch.
+// Firebase names the token at launch and whenever it changes; without this the backend keeps a dead
+// one until the next launch.
 let tokenRotationSubscribed = false;
 function followPhoneToken(FirebaseMessaging) {
   if (tokenRotationSubscribed) return;
@@ -210,7 +194,7 @@ function followPhoneToken(FirebaseMessaging) {
   }).catch(() => { tokenRotationSubscribed = false; });
 }
 
-// The asking half. Only ever reached from something the user just tapped.
+// The asking half, reached only from something the user tapped.
 async function requestNativePermission() {
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
@@ -226,8 +210,7 @@ async function requestNativePermission() {
   }
 }
 
-// checkPermissions, never requestPermissions: this reports what the OS already decided
-// and draws nothing.
+// checkPermissions, never requestPermissions: it draws nothing.
 async function syncNativeRegistration() {
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
@@ -240,7 +223,7 @@ async function syncNativeRegistration() {
   }
 }
 
-// The registering half on web, for a browser that has already granted.
+// For a browser that has already granted.
 async function completeWebRegistration(m) {
   const vapidKey = process.env.REACT_APP_FIREBASE_VAPID_KEY;
   if (!vapidKey) {
@@ -248,14 +231,12 @@ async function completeWebRegistration(m) {
     return null;
   }
 
-  // Register service worker for background notifications
   const sw = await registerServiceWorker();
 
   const tokenOptions = { vapidKey };
   if (sw) tokenOptions.serviceWorkerRegistration = sw;
 
-  // Free: `m` only exists because getFirebaseMessaging awaited this same
-  // promise, so it is already resolved by the time anything reaches here.
+  // Already resolved: getFirebaseMessaging awaited it.
   const [, { getToken }] = await loadMessagingSdk();
   const session = readSessionKey();
   const changesBefore = tokenChanges;
@@ -274,19 +255,18 @@ async function completeWebRegistration(m) {
   return null;
 }
 
-// Nothing on a startup path may call it.
+// Nothing on a startup path may call it: it asks.
 export async function requestNotificationPermission() {
   try {
     if (isNativeApp()) return await requestNativePermission();
 
     if (!hasFirebaseConfig()) return null;
 
-    // Check if already denied. Don't ask again.
     if (Notification.permission === 'denied') {
       return null;
     }
 
-    // START the SDK download and ask in the SAME synchronous turn.
+    // In the same synchronous turn as the tap, or the browser may refuse to ask.
     const loading = getFirebaseMessaging();
 
     const permission = await Notification.requestPermission();
@@ -305,7 +285,7 @@ export async function requestNotificationPermission() {
   }
 }
 
-// Register this device IF the OS has already said yes, and never ask if it has not.
+// Registers only if the OS has already said yes; never asks.
 export async function syncPushRegistration() {
   try {
     if (isNativeApp()) return await syncNativeRegistration();
@@ -321,14 +301,14 @@ export async function syncPushRegistration() {
   }
 }
 
-// What the OS actually thinks, asked without asking the user.
+// What the OS thinks, without asking the user.
 export async function readNotificationPermission() {
   if (!isNativeApp()) return getNotificationStatus();
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
     const perm = await withinWindow(FirebaseMessaging.checkPermissions(), PERMISSION_WINDOW_MS);
     if (perm?.receive === 'granted') {
-      // Keeps the synchronous reader honest for the rest of the page load.
+      // Keeps getNotificationStatus honest for the rest of the page load.
       localStorage.removeItem('flock_notif_denied');
       return 'granted';
     }
@@ -342,17 +322,17 @@ export async function readNotificationPermission() {
   }
 }
 
-// Registration is a property of the SESSION, not of one mount.
+// Registration belongs to the session, not to one mount.
 let handledSession = null;
 let attempts = 0;
 let syncInFlight = false;
 const MAX_ATTEMPTS = 5;
-// Counts a deletion that landed and a new token from Firebase, so a registration
-// that was out meanwhile knows the token it sent may be dead.
+// Moves on a landed deletion or a new token, so a registration that was out knows its token may be
+// dead.
 let tokenChanges = 0;
-// The token this device has, whether or not the server has answered for it yet.
+// Whether or not the server has answered for it yet.
 let phoneToken = null;
-// Starts the watcher's poll again once it has stopped (startPushSessionWatcher).
+// Set by startPushSessionWatcher.
 let resumePoll = () => {};
 
 function readAuthToken() {
