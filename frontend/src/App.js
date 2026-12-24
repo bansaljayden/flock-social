@@ -408,18 +408,24 @@ const rearmLazyScreens = () => {
   rearmMapLibreMapView();
 };
 
+const DidNotLoad = ({ chunkError, close, as: Heading = 'h2', wayOut = 'Close', children }) => (
+  <>
+    <Heading style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</Heading>
+    <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>{children}</p>
+    <NewerBuildNote error={chunkError} />
+    <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>{wayOut}</button>
+  </>
+);
+
 const AttendanceSheetUnavailable = ({ DialogBehavior, setShowAttendanceModal, chunkError }) => {
   const close = () => { rearmAttendanceModal(); setShowAttendanceModal(false); };
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' }}>
       <DialogBehavior onClose={close} label="Attendance did not load" />
       <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           The attendance sheet could not be downloaded, so nobody has been marked yet. Close this, check your connection and tap Mark it again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -431,12 +437,9 @@ const EventDetailUnavailable = ({ DialogBehavior, setEventDetail, chunkError }) 
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: '16px' }}>
       <DialogBehavior onClose={close} label="Event did not load" />
       <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           The event page could not be downloaded. Close this, check your connection and tap Details again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -448,12 +451,9 @@ const PaymentSheetsUnavailable = ({ DialogBehavior, setShowPaymentPicker, setPay
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 'var(--cb-height, 0px)', boxSizing: 'border-box' }} onClick={close}>
       <DialogBehavior onClose={close} label="Payment options did not load" />
       <div role="alert" onClick={e => e.stopPropagation()} style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg) var(--r-lg) 0 0', padding: '20px', width: '100%', maxWidth: '420px', boxSizing: 'border-box', paddingBottom: 'calc(20px + var(--safe-bottom))' }}>
-        <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h3>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close} as="h3">
           The payment options could not be downloaded, so nothing has been paid and nothing has been marked. Close this, check your connection and tap Settle Up again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -465,12 +465,9 @@ const SearchResultsUnavailable = ({ DialogBehavior, setShowSearchResults, chunkE
     <div style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-primary)', padding: '16px' }}>
       <DialogBehavior modal={false} onClose={close} label="Results did not load" />
       <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box', border: '1px solid var(--border-default)' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close} wayOut="Back to map">
           The full list of results could not be downloaded. The map behind this still has every pin on it, so go back, check your connection and ask for the list again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Back to map</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -482,12 +479,9 @@ const VenueDetailUnavailable = ({ DialogBehavior, setVenueDetailModal, reopenSea
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <DialogBehavior onClose={close} label="Venue did not load" />
       <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           The venue page could not be downloaded. Close this, check your connection and tap the venue again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -499,12 +493,9 @@ const BirdiePanelUnavailable = ({ DialogBehavior, closeAiChat, chunkError }) => 
     <div style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', padding: '16px' }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <DialogBehavior onClose={close} label="Birdie did not load" />
       <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box', marginBottom: '24px' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           Birdie could not be downloaded, so nothing was asked and nothing was sent. Close this, check your connection and tap him again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -516,12 +507,9 @@ const ModerationSheetUnavailable = ({ onClose, chunkError }) => {
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, backgroundColor: 'var(--modal-backdrop)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 'var(--cb-height, 0px)', boxSizing: 'border-box' }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <DialogBehavior onClose={close} label="Report did not load" />
       <div role="alert" style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '22px 20px calc(22px + var(--safe-bottom))', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           The report options could not be downloaded, so nothing has been reported and nobody has been blocked. Close this, check your connection and try again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
@@ -533,12 +521,9 @@ const PaywallSheetUnavailable = ({ onClose, chunkError }) => {
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, backgroundColor: 'var(--modal-backdrop)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 'var(--cb-height, 0px)', boxSizing: 'border-box' }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <DialogBehavior onClose={close} label="Flock Pro did not load" />
       <div role="alert" style={{ width: '100%', maxWidth: '440px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', padding: '22px 20px calc(22px + var(--safe-bottom))', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This did not load</h2>
-        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+        <DidNotLoad chunkError={chunkError} close={close}>
           Flock Pro could not be downloaded, so nothing has been bought and nothing has been charged. Close this, check your connection and try again.
-        </p>
-        <NewerBuildNote error={chunkError} />
-        <button className="hit44" onClick={close} style={{ width: '100%', padding: '13px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Close</button>
+        </DidNotLoad>
       </div>
     </div>
   );
