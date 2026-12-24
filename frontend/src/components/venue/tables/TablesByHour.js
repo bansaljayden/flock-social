@@ -5,19 +5,15 @@ import { busiestText, hourLabel, hourOfIn, tableHoursChart } from '../../../lib/
 
 const TITLE = 'Tables in use by hour (7-day average)';
 
-// The bar well when the dashboard does not hand one down.
 const DEFAULT_WELL_PX = 50;
 
-// At most this many hour labels under the chart, which keeps "12 PM" clear of
-// its neighbours with 24 bars on a 320px screen.
+// Keeps "12 PM" clear of its neighbours with 24 bars at 320px.
 const MAX_HOUR_LABELS = 5;
 
-// Roughly the card's own height with a week in it at 320px, so the chart
-// arriving in its place barely moves the page.
+// Roughly the card's height at 320px, so the chart arriving barely moves the page.
 const LOADING_HEIGHT_PX = 170;
 
 export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
-  // An empty week or nothing usable draws nothing: there is nothing to say.
   if (hours === undefined) {
     return <div aria-hidden="true" data-testid="tables-hours-loading" className="skeleton" style={{ height: `${LOADING_HEIGHT_PX}px`, borderRadius: 'var(--r-md)', marginBottom: '12px' }} />;
   }
@@ -28,22 +24,19 @@ export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
       </TablesSection>
     );
   }
-  // The venue's clock when its zone is known and this device can keep it;
-  // otherwise this device's (hourOfIn).
+  // The device's own clock when the venue's zone is not known (hourOfIn).
   const hourOf = hourOfIn(timeZone);
   const chart = tableHoursChart(hours, hourOf);
   if (!chart) return null;
   const well = Number.isFinite(wellPx) && wellPx > 0 ? wellPx : DEFAULT_WELL_PX;
-  // Heights run from zero to the venue's table count, so a full bar is every
-  // table in use and no gap between two hours is drawn bigger than it is.
+  // From zero to the venue's table count, so a full bar is every table in use.
   const top = Math.max(chart.tables, chart.peak.avg) || 1;
   const count = chart.bars.length;
   const step = Math.max(1, Math.ceil(count / MAX_HOUR_LABELS));
   const busiest = busiestText(chart);
   return (
     <TablesSection title={TITLE} colors={colors}>
-      {/* The first label starts at its bar and the last ends at its bar, so neither hangs
-          past the card. */}
+      {/* So neither end label hangs past the card. */}
       <div aria-hidden="true" data-testid="tables-hours-chart" style={{ display: 'flex', gap: '2px', alignItems: 'flex-start', marginTop: '8px' }}>
         {chart.bars.map((slot, i) => {
           const busy = chart.busy.has(slot.hour);
