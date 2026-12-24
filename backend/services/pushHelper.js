@@ -1652,14 +1652,9 @@ module.exports = {
   pushAlways,
   canNotify,
   debounceKey,
-  // sweepPushOutbox releases retries and quiet-hours holds; sweepPushMaintenance ages out
-  // dead device tokens and trims the ledger.
   sweepPushOutbox,
   sweepPushMaintenance,
-  // "Did pushes go out this week, and did they land."
   pushDeliveryStats,
-  // Quiet hours, exported as pure functions so the window and the release
-  // arithmetic are testable without a clock, a zone or a database.
   isQuietHour,
   localHourIn,
   quietWindowEnd,
@@ -1668,40 +1663,20 @@ module.exports = {
   RINGS_THROUGH_THE_NIGHT,
   DROPPED_IN_QUIET_HOURS,
   NEVER_RETRIED,
-  // The presence fix: which devices a live socket actually speaks for.
   attentiveTokens,
   repairMergedHold,
-  // Whose clock quiet hours read (migration 085), and the device's own zone
-  // without the default standing in for it.
   recipientZone,
   reportedZone,
-  everyDeviceAttended,
   OUTCOME,
-  // routes/flocks.js holds `lastInvitePush`, an in-process Map keyed
-  // `${user_id}|flock_invite` with the same 30 second window as this file's.
-  claimDebounce,
-  releaseDebounce,
-  // services/crowdAlerts.js uses it to filter recipients before burning the
-  // once-per-flock claim; deliver() above re-checks it at send time.
   wantsCrowdAlerts,
   isPushConfigured: () => !disabled(),
-  // What the server keeps off a device, exported so a test can hold the list to what is stripped.
   SERVER_ONLY_KEYS,
-  // Rule 3, for the stand-down's socket event, which routes/safety.js sends
-  // itself: nobody a newer alarm from the sender has reached is told "OK".
   newerSosAlarmReached: newerAlarmReached,
-  // How many SOS slots are open. A test reads it to see the register drain.
   _openSosSlots: () => sosSlots.size,
-  // What a restart forgets: the SOS alarms this process sent, so a test can
-  // make rule 4 build the push it needs from Postgres.
   _forgetSosContent: () => sosAlarmCopies.clear(),
-  // How long a check that could not read Postgres waits before each retry;
-  // null restores SOS_RECHECK_DELAYS_MS.
   _setSosRecheckDelays: (delays) => {
     sosRecheckDelays = Array.isArray(delays) ? delays : SOS_RECHECK_DELAYS_MS;
   },
-  // How many times one device is corrected to one push, and the alert window that count
-  // and rule 5 both run on, so a test can hold it to the stand-down's.
   SOS_CORRECTIONS_PER_KEY,
   SOS_ALERT_WINDOW_MS,
   _resetDebounce: () => {
