@@ -11098,7 +11098,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast(data.message || 'Location shared');
       setShowSOS(false);
     } catch (err) {
-      // GeolocationPositionError codes are numbers (1 denied, 2 unavailable, 3 timeout).
+      // GeolocationPositionError: 1 denied, 2 unavailable, 3 timeout.
       if (typeof err?.code === 'number') {
         showToast(err.code === 1
           ? 'Flock needs location permission to share where you are.'
@@ -11111,7 +11111,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [trustedContacts, trustedContactsLoaded, loadTrustedContacts, showToast]);
 
-  // Closing Birdie brings it straight back.
   const SafetyButton = () => safetyOn && currentScreen === 'main' && currentTab !== 'profile' && !showSOS && (aiChatMode === 'bubble' || aiChatMode === 'inline') && (
     <div
       className="fab-corner"
@@ -11147,15 +11146,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
         pointerEvents: 'none',
       }}>
-        {/* Cream rather than pure white: the mark is a Flock asset and this is the app's
-            own off-white, which is what every other cream surface uses. */}
         {Icons.safetyBirds('#f1ede0', 30)}
       </div>
     </div>
   );
 
-  // Every prop below is the same state/handler the inline modal used; behavior is
-  // unchanged.
   const SOSModal = () => showSOS && (
     <EmergencySheet
       contactCount={trustedContacts.length}
@@ -11166,8 +11161,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       onAlertContacts={handleEmergencyAlert}
       onShareLocation={handleShareLocationWithContacts}
       onAddContacts={() => {
-        /* This is the one control offered when somebody has no trusted contacts at all,
-           on the safety surface, so it is reachable by every new account. */
+        // The one control offered to somebody with no trusted contacts.
         setShowSOS(false);
         setProfileScreen('safety');
         setCurrentTab('profile');
@@ -11182,7 +11176,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     />
   );
 
-  // Profile Pic Modal
   const ProfilePicModal = () => showPicModal && (
     <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
             <DialogBehavior onClose={() => setShowPicModal(false)} label="Profile photo" />
@@ -11203,15 +11196,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     </div>
   );
 
-  // Crop modal — shown after selecting a photo, before uploading
   const CropModal = () => cropImageSrc && (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' }}>
-      {/* Called as CropModal(), not mounted as <CropModal />, so this marker sits at a
-          stable position in the parent tree and does not re-grab focus on every render. */}
+      {/* Called as CropModal(), so this marker sits at a stable position and does not re-grab
+          focus on every render. */}
       <DialogBehavior onClose={() => setCropImageSrc(null)} label="Crop photo" />
       <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: '0 0 16px', textAlign: 'center' }}>Crop Photo</h2>
 
-      {/* Crop area — circular preview */}
       <div
         style={{ width: '280px', height: '280px', borderRadius: '50%', overflow: 'hidden', position: 'relative', cursor: 'grab', border: '3px solid rgba(255,255,255,0.3)', touchAction: 'none' }}
         onPointerDown={(e) => {
@@ -11221,7 +11212,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         }}
         onPointerMove={(e) => {
           if (!cropDragRef.current) return;
-          // The move writes the ref and the element, and asks for no render.
+          // Writes the ref and the element, and asks for no render.
           cropOffsetRef.current = { x: e.clientX - cropDragRef.current.startX, y: e.clientY - cropDragRef.current.startY };
           const img = cropImgRef.current;
           if (img) img.style.transform = `translate(calc(-50% + ${cropOffsetRef.current.x}px), calc(-50% + ${cropOffsetRef.current.y}px)) scale(${cropZoom})`;
@@ -11240,7 +11231,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             top: '50%', left: '50%',
             transform: `translate(calc(-50% + ${cropOffsetRef.current.x}px), calc(-50% + ${cropOffsetRef.current.y}px)) scale(${cropZoom})`,
             maxWidth: 'none', maxHeight: 'none',
-            // The same fit confirmCrop draws: by height when wide, else by width.
+            // The same fit confirmCrop draws.
             width: cropWide ? 'auto' : '100%', height: cropWide ? '100%' : 'auto',
             objectFit: 'contain',
             pointerEvents: 'none',
@@ -11248,14 +11239,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         />
       </div>
 
-      {/* Zoom slider */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '16px', width: '280px' }}>
         <span style={{ fontSize: 'var(--t-body)', color: 'white' }}>-</span>
         <input aria-label="Zoom" type="range" min="0.5" max="4" step="0.05" value={cropZoom} onChange={(e) => setCropZoom(parseFloat(e.target.value))} style={{ flex: 1, accentColor: colors.steel }} />
         <span style={{ fontSize: 'var(--t-body)', color: 'white' }}>+</span>
       </div>
 
-      {/* Action buttons */}
       <div style={{ display: 'flex', gap: '12px', marginTop: '20px', width: '280px' }}>
         <button className="hit44 glass-btn glass-secondary" onClick={() => setCropImageSrc(null)} style={{ flex: 1, padding: '14px', borderRadius: 'var(--r-md)', border: '1px solid rgba(255,255,255,0.2)', backgroundColor: 'transparent', color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer' }}>Cancel</button>
         <button className="hit44 glass-btn glass-navy" onClick={confirmCrop} style={{ flex: 1, padding: '14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-body)', cursor: 'pointer' }}>Confirm</button>
@@ -11263,10 +11252,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     </div>
   );
 
-  // Handler for admin mode — verified via user role from backend
+  // The role comes from the backend.
   const handleAdminModeSelect = () => {
     if (authUser?.role === 'admin') {
-      // Same as openAdminDashboard: a venue read in flight no longer answers.
       venueRouteGenRef.current += 1;
       rememberMode('admin');
       setUserMode('admin');
@@ -11279,7 +11267,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   };
 
-  // Admin Access Modal - role-based, no password needed
   const adminPromptModal = showAdminPrompt && (
     <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
             <DialogBehavior onClose={() => setShowAdminPrompt(false)} label="Admin access" />
@@ -11301,7 +11288,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     </div>
   );
 
-  // New DM Modal - Friend Selector (searches real users via API)
   const [dmModalResults, setDmModalResults] = useState([]);
   const [dmModalSearching, setDmModalSearching] = useState(false);
   const [dmSearchError, setDmSearchError] = useState('');
@@ -11311,7 +11297,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const handleDmSearch = useCallback((val) => {
     setDmSearchText(val);
     if (dmModalTimerRef.current) clearTimeout(dmModalTimerRef.current);
-    // See handleInviteSearch: only the latest query's answer counts.
     const mine = ++dmModalSeqRef.current;
     if (val.trim().length < 1) { setDmModalResults([]); setDmSearchError(''); setDmModalSearching(false); return; }
     setDmModalSearching(true);
@@ -11324,7 +11309,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setDmSearchError('');
       } catch (err) {
         if (mine !== dmModalSeqRef.current) return;
-        // See handleInviteSearch: a failed search is not an empty result.
         setDmModalResults([]);
         setDmSearchError(userMessage(err, 'Search is not responding. Try again in a moment.'));
       }
@@ -11332,26 +11316,22 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }, 400);
   }, []);
 
-  // The code the sheet's and the panel's invite sends (inviteFromSearch).
+  // The code that inviteFromSearch sends.
   useEffect(() => {
     if ((showNewDmModal || showConnectPanel) && !myFriendCodeRef.current) loadMyFriendCode();
   }, [showNewDmModal, showConnectPanel, loadMyFriendCode]);
 
-  // Load suggested users when DM modal opens
   useEffect(() => {
     if (showNewDmModal && suggestedUsers.length === 0) loadSuggestedUsers();
   }, [showNewDmModal, suggestedUsers.length, loadSuggestedUsers]);
 
   const startNewDmWithUser = useCallback((user) => {
-    // Find existing DM by user ID or create a new local entry
     const existingDm = directMessages.find(dm => dm.userId === user.id);
     if (existingDm) {
       setSelectedDmId(existingDm.userId);
     } else {
-      // The request goes with the first message now (sendWithRequest), so what is read
-      // here is only where the two of you stand, for the line the empty thread shows.
+      // Only where the two of you stand; the request goes with the first message (sendWithRequest).
       if (friendStatusesRef.current[user.id] !== 'accepted') settleFromServer(user);
-      // Un-delete if previously deleted
       if (deletedDmUserIds.includes(user.id)) {
         const updated = deletedDmUserIds.filter(id => id !== user.id);
         setDeletedDmUserIds(updated);
@@ -11364,15 +11344,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         messages: [],
         lastMessage: null,
         unread: 0,
-        // Only this device knows about the thread until something is stored in it: GET
-        // /api/dm lists a pair once it has a message and not before.
+        // GET /api/dm lists a pair only once it has a message.
         localOnly: true,
         startedAt: retractionsRef.current.seq,
       };
       setDirectMessages(prev => [newDm, ...prev]);
       setSelectedDmId(user.id);
-      // A message of yours may be waiting with them already: the thread was
-      // deleted here, or it was written on another device. The list names it.
+      // A message of yours may be waiting with them already.
       if (friendStatusesRef.current[user.id] !== 'accepted' && loadDmConversationsRef.current) loadDmConversationsRef.current();
     }
     setShowNewDmModal(false);
@@ -11381,8 +11359,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setCurrentScreen('dmDetail');
   }, [directMessages, deletedDmUserIds, settleFromServer]);
 
-  // The chat is opened the way Message opens it everywhere else, so it has their name and
-  // photo before anybody has written in it.
   const startNewDmWithUserRef = useRef(startNewDmWithUser);
   startNewDmWithUserRef.current = startNewDmWithUser;
   const onYouPage = currentTab === 'profile' && currentScreen === 'main';
@@ -11404,31 +11380,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { left = true; };
   }, [pushNewFriendId, authUser?.id, onYouPage]);
 
-  // DM Detail Screen - Inline JSX to prevent focus loss on input
+  // Inline JSX, so the input keeps focus.
   const selectedDm = directMessages.find(d => d.userId === selectedDmId);
-  // Known not to be friends, so the first message goes with a friend request
-  // (sendWithRequest). Not known yet says nothing.
+  // The first message goes with a friend request (sendWithRequest). Not known yet says nothing.
   const dmFirstMessageAsks = selectedDmId != null && (friendStatuses[selectedDmId] === 'none' || friendStatuses[selectedDmId] === 'pending');
 
-  // The newest read of the conversation list, by number: historyReadSeqRef's rule, for
-  // the list.
   const dmListReadSeqRef = useRef(0);
 
-  // Through a ref for the reason the hidden list is.
   const selectedDmIdRef = useRef(selectedDmId);
   selectedDmIdRef.current = selectedDmId;
 
-  // Load DM conversations from backend (filter out deleted ones).
   const dmOwnIdRef = useRef(authUser?.id);
   dmOwnIdRef.current = authUser?.id;
   const deletedDmUserIdsRef = useRef(deletedDmUserIds);
   deletedDmUserIdsRef.current = deletedDmUserIds;
   const loadDmConversations = useCallback(() => {
-    // This read's place in line (dmListReadSeqRef, above).
     const turn = dmListReadSeqRef.current + 1;
     dmListReadSeqRef.current = turn;
     const overtaken = () => dmListReadSeqRef.current !== turn;
-    // And the blocks it cannot know about (above).
     const since = retractionsRef.current.seq;
     const askedAt = Date.now();
     setDmsLoading(true);
@@ -11439,7 +11408,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         const hidden = deletedDmUserIdsRef.current;
         const drop = retractedSince(retractionsRef.current.log, since, 'dm');
         const blockedSince = (c) => !!drop && drop.senders.has(String(c.userId));
-        // Merge, not replace, exactly as loadFlocks does.
+        // Merge, not replace, as loadFlocks does.
         const revivedIds = (data.conversations || [])
           .filter(c => hidden.includes(c.userId) && Number(c.unread) > 0)
           .filter(c => !blockedSince(c))
@@ -11463,8 +11432,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           && ((Array.isArray(p.messages) && p.messages.length > 0)
             || (selectedDmIdRef.current != null && String(selectedDmIdRef.current) === String(p.userId)))
           && !blockedSinceStart(p));
-        // The first messages still waiting on a friend request, which the list
-        // does not hold (foldWaiting). An older server names none.
+        // First messages waiting on a friend request are not in the list. An older server names
+        // none.
         const withWaiting = (rows) => (Array.isArray(data.waiting)
           ? foldWaiting(rows, data.waiting, {
               askedAt,
@@ -11491,14 +11460,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           };
         }).filter(Boolean))));
       })
-      // The empty state is what has to be suppressed, not the data.
       .catch((err) => { if (!overtaken()) setDmsError(userMessage(err, 'Your messages are not loading right now.')); })
       .finally(() => { if (!overtaken()) setDmsLoading(false); });
   }, []);
   loadDmConversationsRef.current = loadDmConversations;
 
-  // The reconnect edge now fires only for a tick it has not handled yet, and the other
-  // signals keep their own pace.
+  // The reconnect edge fires only for a tick it has not handled yet.
   const recoveredTickRef = useRef(0);
   useEffect(() => {
     const recoverLists = () => {
@@ -11522,7 +11489,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     };
   }, [reconnectTick, flocksError, dmsError, loadFlocks, loadDmConversations]);
 
-  // A reconnect is a GAP, not just a recovery.
   const listsGapPendingRef = useRef(false);
   const listsGapReadAtRef = useRef(0);
   const listsGapTimerRef = useRef(null);
@@ -11554,7 +11520,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => {
     if (reconnectTick) readListsForGap();
   }, [reconnectTick, readListsForGap]);
-  // A reconnect while hidden is covered by the pulse effect's own read on the return.
+  // A reconnect while hidden is covered by the pulse effect's read on the return.
   useEffect(() => {
     if (!reconnectTick) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -11579,7 +11545,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   useEffect(() => { loadDmConversations(); }, [loadDmConversations]);
 
-  // Named so the vote panel's retry runs the same read the screen does.
   const dmVotesReadSeqRef = useRef(0);
   const loadDmVenueVotes = useCallback((dmId) => {
     if (!dmId) return;
@@ -11596,8 +11561,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, []);
 
-  // The vote panel puts the pinned place at the top of its list, so one tap voted for
-  // Alice's venue in the chat with Bob, and told him its name.
+  // One DM's pinned place must not be offered in another's vote panel.
   const dmPinReadSeqRef = useRef(0);
   const readDmVenueSlots = useCallback((dmId) => {
     if (dmVenueSlotsForRef.current !== String(dmId)) {
@@ -11616,16 +11580,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [loadDmVenueVotes]);
   readDmVenueSlotsRef.current = readDmVenueSlots;
 
-  // Load messages when opening a DM conversation
   useEffect(() => {
     if (currentScreen === 'dmDetail' && selectedDmId) {
       loadDmMessages(selectedDmId, { showSkeleton: true });
-      // Its venue votes and its pinned venue, and nobody else's
       readDmVenueSlots(selectedDmId);
     }
   }, [currentScreen, selectedDmId, loadDmMessages, readDmVenueSlots]);
 
-  // ── OPENED, the DM twin ─────────────────────────────────────────────────
   const dmOpenPutRef = useRef('');
   useEffect(() => {
     if (currentScreen !== 'dmDetail' || !selectedDmId || !docVisible) return;
@@ -11641,7 +11602,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [currentScreen, selectedDmId, selectedDm?.messages, dmBlocked, docVisible]);
 
-  // Read on the return, the DM twin of the flock read cursor and badge zeroing.
+  // The DM twin of the flock read cursor and badge.
   const dmHiddenOnRef = useRef(null);
   useEffect(() => {
     if (currentScreen !== 'dmDetail' || !selectedDmId) { dmHiddenOnRef.current = null; return; }
@@ -11654,8 +11615,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (newest !== null) markDmRead(newest).catch(() => {});
   }, [currentScreen, selectedDmId, selectedDm?.unread, selectedDm?.messages, dmBlocked, docVisible]);
 
-  // The same late list read as the plan chat's: its count for the thread on
-  // screen is from before the read mark, so it is put back to none here.
+  // The same late list read as the plan chat's: its count is from before the read mark.
   useEffect(() => {
     if (currentScreen !== 'dmDetail' || !selectedDmId || !docVisible) return;
     if (dmHiddenOnRef.current === selectedDmId) return;
@@ -11663,12 +11623,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDirectMessages(prev => prev.map(d => (d.userId === selectedDmId && d.unread ? { ...d, unread: 0 } : d)));
   }, [currentScreen, selectedDmId, selectedDm?.unread, selectedDm?.messages, dmBlocked, docVisible]);
 
-  // Socket-sent DMs waiting for their own echo, keyed by the optimistic bubble's temp id, as
-  // pendingEchoRef does in flock chat: a connected socket does not prove a DM was saved.
+  // Socket-sent DMs waiting for their echo, by the bubble's temp id, as pendingEchoRef does.
   const dmEchoRef = useRef(new Map());
 
-  // The server has just refused this send because the two are not connected, so the words
-  // go again on a request and the bubble waits there for the answer.
+  // Refused because the two are not connected: the words go again on a request, and the bubble
+  // waits there.
   const transmitDmRef = useRef(null);
   const sendWithRequest = useCallback(async (userId, tempId, payload) => {
     const mark = (change) => setDirectMessages(prev => prev.map(d => (d.userId === userId
@@ -11681,8 +11640,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (on) next[userId] = true; else delete next[userId];
       return next;
     });
-    // `afterAccept`: this is the send that followed an answer of "friends
-    // now", refused all the same. Asked again it would go round for ever.
+    // Refused even after "friends now": asked again it would go round for ever.
     if (!canGoWithRequest(payload) || payload.afterAccept) {
       standing(true);
       mark(failed);
@@ -11695,15 +11653,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       const answer = await sendFriendRequest(userId, { message: payload.text, client_id: payload.client_id });
       const outcome = firstMessageOutcome(answer);
-      // News about them while the answer was out (their accept, on the socket)
-      // is newer than it: handleSendFriendRequest's rule.
+      // Their accept on the socket is newer than this answer.
       const moved = (relationshipWrittenRef.current.at.get(String(userId)) || 0) > askedAt;
       if (answer?.status === 'accepted') applyRelationship(person, 'accepted');
       else if (moved) settleFromServer(person);
       else if (answer?.status === 'pending') applyRelationship(person, 'pending');
       if (outcome === 'waiting' && (firstMessageCancelledRef.current.get(String(userId)) || 0) >= sentAt) {
-        // Cancelled from Sent while this answer was out, so the message went
-        // with the request. The list says if the server saw it the other way.
+        // Cancelled from Sent meanwhile, so the message went with the request.
         setDirectMessages(prev => prev.map(d => (d.userId === userId ? { ...d, messages: d.messages.filter(m => m.id !== tempId) } : d)));
         if (loadDmConversationsRef.current) loadDmConversationsRef.current();
       } else if (outcome === 'waiting') {
@@ -11711,8 +11667,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         mark(m => asWaiting(m, Date.now()));
       } else if (outcome === 'send') {
         standing(false);
-        // Unless it is here already: they accepted the request in the instant
-        // it was made, and the live copy got here before this answer.
+        // Unless the live copy got here before this answer.
         const landed = (directMessagesRef.current.find(d => d.userId === userId)?.messages || [])
           .some(m => typeof m.id === 'number' && payload.client_id && m.clientId === payload.client_id);
         setDirectMessages(prev => prev.map(d => (d.userId === userId ? { ...d, messages: d.messages.filter(m => m.id !== tempId) } : d)));
@@ -11721,7 +11676,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         mark(failed);
         if (outcome === 'already') {
           showToast(`${row?.name || 'They'} already ${row?.name ? 'has' : 'have'} a message from you with your friend request. You can write more once they accept.`, 'info');
-          // It was written on another device, so it is not in this thread yet.
+          // It was written on another device.
           if (loadDmConversationsRef.current) loadDmConversationsRef.current();
         } else {
           standing(true);
@@ -11730,23 +11685,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       mark(failed);
       if (err?.sessionExpired) return;
-      // An unconfirmed address gets the sheet that fixes it, as every other
-      // friend door does, rather than a toast with no button.
+      // An unconfirmed address gets the sheet that fixes it.
       if (needsEmailVerification(err, 'message new people')) return;
       showToast(userMessage(err, "That message didn't send. Tap it to retry."), 'error');
     }
   }, [applyRelationship, settleFromServer, needsEmailVerification, showToast]);
 
-  // One DM transmission: optimistic bubble, then socket when connected (echo reconciled)
-  // or REST when not.
+  // One DM: optimistic bubble, then the socket when connected or REST when not.
   const transmitDm = useCallback(async (userId, payload) => {
-    // Same rule as the flock transmit above: one thumb, both transports, and a retry
-    // (which re-calls this with the stored payload) regenerates it.
+    // One thumb for both transports, as in the flock transmit.
     const sentBy = currentAccount();
     const dmThumb = payload.image_url ? await makeChatThumb(payload.image_url) : null;
     if (payload.image_url && currentAccount() !== sentBy) return;
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    // A retry keeps the id of the bubble it retries, as the flock twin does.
     const clientId = payload.client_id || newClientId();
     const optimistic = {
       id: tempId,
@@ -11767,7 +11718,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       ? { ...d, messages: [...d.messages, { ...optimistic, afterId: newestServerId(d.messages) }], lastMessage: messagePreview(optimistic), lastMessageIsYou: true }
       : d));
 
-    // In id order once the bubble has one: see orderByServerId.
     const settle = (patch) => setDirectMessages(prev => prev.map(d => {
       if (d.userId !== userId) return d;
       if (isServerId(patch.id) && d.messages.some(m => m.id === patch.id)) {
@@ -11776,7 +11726,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return { ...d, messages: orderByServerId(d.messages.map(m => (m.id === tempId ? { ...m, ...patch } : m))) };
     }));
 
-    // The emit's own return value decides, not just the connected check before it.
+    // The emit's own return value decides, not only the check before it.
     const dmSock = getSocket();
     const dmSentOverSocket = !!dmSock?.connected && socketSendDm(userId, payload.text, {
       message_type: payload.message_type,
@@ -11787,17 +11737,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       client_id: clientId,
     });
     if (dmSentOverSocket) {
-      // Same reason as the flock branch: the socket is the transport a working
-      // network uses, so counting only the REST fallback counted outages.
       trackDmSent({ message_type: payload.message_type, image_url: payload.image_url, venue_data: payload.venue_data });
       const timer = setTimeout(() => {
         if (!dmEchoRef.current.has(tempId)) return;
         dmEchoRef.current.delete(tempId);
         settle({ pending: false, failed: true });
-        // Same image leash as the flock timer above, same reason.
       }, payload.image_url ? 30000 : 8000);
-      // The client id rides inside the stored payload, so echoMatches can read
-      // it off the same object the content fallback reads.
       dmEchoRef.current.set(tempId, { userId, payload: { ...payload, clientId }, timer });
     } else {
       apiSendDM(userId, payload.text, {
@@ -11808,15 +11753,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         reply_to_id: payload.reply_to_id || null,
         client_id: clientId,
       }).then((data) => {
-        // The REST route returns the stored row, so this is the reconciliation the bubble
-        // gets.
+        // The REST route returns the stored row.
         const saved = data?.message;
         settle({
           ...(saved?.id ? { id: saved.id } : {}),
-          // The separator helper dates rows by sentAt; without this a REST-confirmed send
-          // stayed undated all session and a day boundary at it silently disappeared.
+          // The separator helper dates rows by sentAt.
           ...(saved?.created_at ? { sentAt: saved.created_at } : {}),
-          // The first rung, off the body rather than assumed.
           status: saved?.status || null,
           pending: false,
         });
@@ -11827,8 +11769,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           return next;
         });
       }).catch((err) => {
-        // api.js words the offline, unreachable and timeout cases; the server words a
-        // moderation refusal.
         if (NOT_CONNECTED_HINT.test(err?.message || '')) {
           sendWithRequest(userId, tempId, { ...payload, client_id: clientId });
           return;
@@ -11841,26 +11781,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   transmitDmRef.current = transmitDm;
 
   const sendDmMessage = useCallback((opts = {}) => {
-    // An explicit opts.text of '' means "this send carries no text" (a photo).
     const fromComposer = typeof opts.text !== 'string';
     const text = (fromComposer ? chatInputRef.current : opts.text).trim();
     const msgType = opts.message_type || 'text';
-    // Must carry something — the same rule the server enforces. A bare
-    // message_type of 'image' with no image stores a blank bubble.
+    // The rule the server enforces: an 'image' with no image stores a blank bubble.
     if (!text && !opts.image_url && !opts.venue_data) return;
     if (!selectedDm) return;
     if (fromComposer) {
       chatInputRef.current = '';
       setChatInputHasText(false);
-      // Same as the flock twin: `[data-dm-input]` went with the rebuild and
-      // DmDetail's own `dmDraft` is what clears the field.
     }
     if (dmTypingTimeoutRef.current) {
       clearTimeout(dmTypingTimeoutRef.current);
       dmStopTyping(selectedDmId);
     }
     dmTypingActiveRef.current = false;
-    // Clear reply
     const replyTo = dmReplyingTo;
     if (!opts.noReply) setDmReplyingTo(null);
     transmitDm(selectedDmId, {
@@ -11873,7 +11808,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [selectedDm, selectedDmId, dmReplyingTo, transmitDm]);
 
-  // Tap-to-retry: drop the failed bubble, send the same payload fresh.
   const discardFailedDm = useCallback((userId, failedMsg) => {
     if (!userId || !failedMsg) return;
     setDirectMessages(prev => prev.map(d => (d.userId === userId
@@ -11896,10 +11830,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [transmitDm]);
 
-  // lib/planAsDm.js decides what is said and keeps the rules below; this is the wiring.
   const planHandOffsRef = useRef([]);
-  // Written every render, like catchUpTargetRef, so neither reader below closes over an
-  // old form.
+  // Written every render, so neither reader below closes over an old form.
   const planFormRef = useRef(null);
   planFormRef.current = { flockName, flockFriends, flockDate, flockTime, selectedVenueForCreate, inviteSearch, flockCashPool, flockBudgetContext, flockGhostMode };
   const clearPlanForm = useCallback(() => {
@@ -11914,23 +11846,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockDate('Tonight');
     setFlockTime('9 PM');
   }, []);
-  // The create form for one of a venue's own events. The day and hour come from the event and stay
-  // the person's to change; an event with no hour that can be read starts on the place's usual one.
+  // For one of a venue's own events. An event with no readable hour starts on the place's usual
+  // one.
   const planVenueEvent = useCallback((venue, when) => {
     planAutoWhenRef.current = null;
     setSelectedVenueForCreate({ ...venue, event_hour: when.time });
     setFlockDate(planDayChoice(when.day));
     setFlockTime(when.time || hoursForVenue(venue).first);
   }, []);
-  // People whose friend request already carries a message from here: a plan for one of
-  // them would be refused until they accept.
+  // A plan for one of them would be refused until they accept.
   const waitingDmIds = useMemo(() => new Set(directMessages
     .filter((d) => d && hasWaiting(d.messages))
     .map((d) => String(d.userId))), [directMessages]);
 
   const sendPlanToDm = useCallback((userId, plan) => {
-    // The thread startNewDmWithUser has just made is not in the mirror yet,
-    // which reads as an empty thread: what a new thread is.
+    // A thread startNewDmWithUser has just made is not in the mirror yet.
     const thread = directMessagesRef.current.find(d => d.userId === userId);
     const next = tapPlanHandOff(planHandOffsRef.current, {
       userId,
@@ -11947,29 +11877,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (next.clearForm) clearPlanForm();
   }, [transmitDm, retryFailedDm, clearPlanForm]);
 
-  // Back on the create form, it is the person's: a plan stored from here on does not
-  // clear it from under them.
+  // A plan stored from here on does not clear a form the person is back on.
   useEffect(() => {
     if (currentScreen === 'create') planFormReopened(planHandOffsRef.current);
   }, [currentScreen]);
 
-  // The rest of the hand-off, run each time the threads change.
+  // The rest of the hand-off.
   useEffect(() => {
     const next = advancePlanHandOffs(planHandOffsRef.current, directMessages, planFormRef.current, retractionsRef.current.log);
     next.sends.forEach(({ userId, payload }) => { transmitDm(userId, payload); });
     if (next.clearForm) clearPlanForm();
   }, [directMessages, transmitDm, clearPlanForm]);
 
-  // Through onSocketError (the subscription registry), not sock.on(): bound to
-  // a raw getSocket() instance this listener was lost on every socket rebuild —
-  // account switch, fatal-auth teardown, session expiry — and never attached at
-  // all if this effect happened to run before connectSocket() had made one.
+  // Through the registry: a listener on a raw getSocket() instance is lost on every socket rebuild.
   useEffect(() => {
     return onSocketError((data) => {
       const message = typeof data?.message === 'string' ? data.message.trim() : '';
       if (!message) return;
-      /* A toast with no correlation id is imprecise, but an imprecise explanation beats
-         none. */
       // The socket twin of the REST branch in transmitDm.
       if (NOT_CONNECTED_HINT.test(message) && data.client_id) {
         const refused = [...dmEchoRef.current.entries()].find(([, p]) => p.payload.clientId === data.client_id);
@@ -11980,7 +11904,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         sendWithRequest(userId, tempId, { ...payload, client_id: payload.clientId });
         return;
       }
-      /* Only a sentence written for people is shown (lib/socketRefusals.js). */
+      // Only a sentence written for people is shown (lib/socketRefusals.js).
       const shown = socketRefusalToShow(message);
       if (!shown) {
         console.warn('[flock] socket refusal kept off the screen:', message);
@@ -11990,16 +11914,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [authUser?.id, showToast, sendWithRequest]);
 
-  // Listen for real-time DMs
   useEffect(() => {
     const unsub = onNewDm((msg) => {
       const otherUserId = msg.sender_id === authUser?.id ? msg.receiver_id : msg.sender_id;
       const isYou = msg.sender_id === authUser?.id;
-      // A DM from somebody just blocked would otherwise bring back the thread
-      // the block emptied, or make a new one with their message in it.
+      // A DM from somebody just blocked would bring back the thread the block emptied.
       if (!isYou && blockedIdsRef.current.has(String(msg.sender_id))) return;
       if (retractionsRef.current.log.some(e => e.kind === 'dm' && String(e.messageId) === String(msg.id))) return;
-      // Is this thread the screen the user is actually looking at?
       const target = catchUpTargetRef.current || {};
       const threadOpen = !isYou
         && target.screen === 'dmDetail'
@@ -12012,8 +11933,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return next;
       });
       if (threadOpen && isServerId(msg.id)) {
-        // Best effort. A failed mark is a stale badge on the next load, not a
-        // lost message, and the next open of the thread fixes it anyway.
+        // A failed mark is only a stale badge on the next load.
         const timers = dmReadTimersRef.current;
         if (timers[otherUserId]) clearTimeout(timers[otherUserId]);
         timers[otherUserId] = setTimeout(() => {
@@ -12021,8 +11941,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           markDmRead(msg.id).catch(() => {});
         }, 1500);
       }
-      // Minus a quote of somebody blocked since the server built this row
-      // (withoutBlockedQuote).
+      // Minus a quote of somebody blocked since the server built this row.
       const mapped = withoutBlockedQuote({
         id: msg.id,
         sender: isYou ? 'You' : (msg.sender_name || 'Unknown'),
@@ -12035,8 +11954,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         image_url: msg.image_url,
         thumb_url: msg.thumb_url || null,
         reactions: msg.reactions || [],
-        // The server's reply row is { id, message_text, sender_id, sender_name }; the
-        // bubble reads .text and .sender.
+        // The server's reply row is { id, message_text, sender_id, sender_name }.
         reply_to: msg.reply_to
           ? {
               id: msg.reply_to.id,
@@ -12045,18 +11963,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               senderId: msg.reply_to.sender_id != null ? msg.reply_to.sender_id : null,
             }
           : null,
-        // The receipt, on the sender's own echo only.
         status: msg.status || null,
-        // This send's own name, which the server puts on the sender's copy and no other.
+        // Only on the sender's copy.
         ...(msg.client_id ? { clientId: msg.client_id } : {}),
       }, blockedIdsRef.current);
       const previewText = messagePreview(mapped);
-      // Cancel its failure timer here, outside the state updater, so a re-run of the
-      // updater can never double-clear it.
+      // Outside the state updater, so a re-run cannot clear the timer twice.
       let matchedTempId = null;
       if (isYou) {
-        // By the send's own client id when the echo carries it (echoMatches),
-        // so two DMs that look alike cannot settle each other's bubbles.
+        // By the send's own client id, so two DMs that look alike cannot settle each other's
+        // bubbles.
         const entry = [...dmEchoRef.current.entries()].find(([, p]) => p.userId === otherUserId && echoMatches(p.payload, msg));
         if (entry) {
           clearTimeout(entry[1].timer);
@@ -12064,7 +11980,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           matchedTempId = entry[0];
         }
       }
-      // A thread you deleted comes back the moment THEY write again, and STAYS back.
+      // A thread you deleted comes back when they write again, and stays back.
       if (!isYou) {
         setDeletedDmUserIds(prevDeleted => {
           if (!prevDeleted.includes(otherUserId)) return prevDeleted;
@@ -12078,7 +11994,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (existing) {
           const next = prev.map(d => {
             if (d.userId !== otherUserId) return d;
-            // If own message, the optimistic temp message it answers.
             let tempIdx = -1;
             if (isYou) {
               tempIdx = matchedTempId !== null
@@ -12090,15 +12005,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             }
             if (tempIdx !== -1) {
               const updated = [...d.messages];
-              // The server sends a photo live as its thumbnail only (toLiveImageShape in
-              // backend/sockets/handlers.js), so the row swapped in here has no
-              // image_url.
+              // The server sends a live photo as its thumbnail only (toLiveImageShape in
+              // backend/sockets/handlers.js).
               updated[tempIdx] = mapped.image_url || !updated[tempIdx].image_url
                 ? mapped
                 : { ...mapped, image_url: updated[tempIdx].image_url };
               return { ...d, messages: orderByServerId(updated), lastMessage: previewText, lastMessageIsYou: true, lastMessageTime: msg.created_at };
             }
-            // In id order, not arrival order: see orderByServerId.
             return { ...d, messages: orderByServerId([...d.messages, mapped]), lastMessage: previewText, lastMessageIsYou: isYou, lastMessageTime: msg.created_at, unread: (isYou || threadOpen) ? d.unread : d.unread + 1 };
           });
           // The conversation that just spoke belongs at the top.
@@ -12109,7 +12022,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           }
           return next;
         }
-        // A thread this device does not hold yet, named after whoever sent the message.
         if (isYou) return prev;
         return [{
           userId: otherUserId,
@@ -12122,7 +12034,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           unread: isYou ? 0 : 1,
         }, ...prev];
       });
-      // A bubble this device sent (matchedTempId) is proof the thread is already here.
+      // A bubble this device sent is proof the thread is here.
       if (isYou && matchedTempId === null && !directMessagesRef.current.some(d => d.userId === otherUserId)) {
         loadDmConversations();
       }
@@ -12155,31 +12067,26 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubAdd(); unsubRemove(); };
   }, []);
 
-  // Three DM events, one rule: apply it only if it belongs to the thread that is open.
   const isOpenDm = useCallback(
     (id) => id !== undefined && id !== null && String(id) === String(selectedDmId),
     [selectedDmId]
   );
 
-  // Listen for DM venue votes in real-time
   useEffect(() => {
     const unsub = onDmNewVote((data) => {
       if (!isOpenDm(data.withUserId)) return;
-      // A live tally is the server's own full list, so it also answers the
-      // question a failed read left open.
+      // The server's own full list, so it answers a failed read too.
       setDmVenueVotes(data.votes || []);
       setDmVenueVotesError('');
     });
     return unsub;
   }, [isOpenDm]);
 
-  // DM location sharing
   useEffect(() => {
     setDmMemberLocation(null);
     const unsubLoc = onDmLocationUpdate((data) => {
       if (!isOpenDm(data.userId)) return;
-      // This pin has no staleness sweep, so the one that slipped through stayed on the
-      // thread's map for the session.
+      // This pin has no staleness sweep.
       if (blockedIdsRef.current.has(String(data.userId))) return;
       setDmMemberLocation({ lat: data.lat, lng: data.lng, name: data.name, timestamp: data.timestamp });
     });
@@ -12190,7 +12097,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubLoc(); unsubStop(); };
   }, [isOpenDm]);
 
-  // DM pinned venue real-time sync
   useEffect(() => {
     const unsub = onDmVenuePinned((data) => {
       if (!isOpenDm(data.withUserId)) return;
@@ -12203,28 +12109,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return unsub;
   }, [isOpenDm]);
 
-  // Registry subscription for the same reason as the others: bound to a raw
-  // getSocket() this was lost on any socket rebuild, and skipped entirely when
-  // the effect beat connectSocket() — leaving the emit loop running against
-  // someone who had blocked us.
+  // Through the registry, or a socket rebuild loses it and the emit loop keeps running against
+  // someone who blocked us.
   useEffect(() => {
     return onBlockedBy(({ userId }) => {
       setDmSharingLocation(prev => (String(prev) === String(userId) ? null : prev));
-      // The other half of the same event.
       setDmBlocked(prev => (prev[String(userId)] ? prev : { ...prev, [String(userId)]: true }));
       handleUserBlocked(userId, { keepDmOpen: true });
     });
   }, [dmSharingLocation, handleUserBlocked]);
 
-  // The reverse. An unblock told nobody, so the other person's open thread
-  // kept its "closed on both sides" panel and no composer until they left it
-  // and came back. The block flag clears, and an
-  // open thread with that person re-reads itself, which is the read that
-  // clears dmBlocked on the server's word rather than on the event alone.
+  // The open thread re-reads itself, and that read clears dmBlocked on the server's word.
   useEffect(() => {
     return onUnblockedBy(({ userId }) => {
       if (userId == null) return;
-      // Within reach of a contacts check again (contactsBlockedRef).
       contactsBlockedRef.current.delete(String(userId));
       setDmBlocked(prev => {
         if (!prev[String(userId)]) return prev;
@@ -12236,18 +12134,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [selectedDmId, loadDmMessages]);
 
-  // Arming a DM share asks for a fix on the tap, the way startSharingLocation does for a
-  // flock.
+  // Asks for a fix on the tap, as startSharingLocation does.
   const startDmLocationSharing = useCallback((dmId) => {
     if (!dmId) return;
-    // No early return on an existing position.
     if (!geolocationAvailable()) {
       showToast("This device can't share a location", 'error');
       return;
     }
-    // Stamped like the flock share above: a fix that lands after a sign-out, or
-    // after Location was switched off, arms nothing. Nor does one that lands after
-    // this thread was left, because leaving is what ends a DM share.
+    // A fix that lands after a sign-out, after Location went off, or after this thread was left
+    // arms nothing.
     const ask = locationAskRef.current;
     const epoch = threadEpochRef.current;
     const late = () => ask !== locationAskRef.current || epoch !== threadEpochRef.current;
@@ -12281,8 +12176,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => clearInterval(interval);
   }, [dmSharingLocation, hasUserLocation]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A notification tap, or a Birdie card, moves the app from an open chat straight to
-  // another conversation or another tab and runs neither.
+  // For a notification tap or a Birdie card, which leave an open chat without its Back.
   const leaveOpenThread = useCallback(() => {
     threadEpochRef.current += 1;
     closeCameraViewfinder();
@@ -12306,8 +12200,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setBillTotal('');
     setBillPaidBy(null);
     setBillTip(18);
-    // The budget picked or typed in one plan was preselected in the next,
-    // and sent there even when that plan's amounts did not include it.
+    // A budget typed in one plan must not be preselected in the next.
     setBudgetAmount(null);
     setBudgetCustom('');
     setDmPendingImage(null);
@@ -12325,14 +12218,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setDmSharingLocation(null);
     }
   }, [setChatInput, dmSharingLocation, closeCameraViewfinder]);
-  // A tapped notification or link asks for a screen. Anything open over the app would still cover
-  // it, so it closes first. An SOS being armed or sent stays up, and so does what was typed.
+  // A tapped notification or link closes what is open over the app, but not an SOS being armed or
+  // sent, nor what was typed.
   clearTopRef.current = (asked) => {
     setTapSeq((n) => n + 1);
     closeVenueDetailSheet(null);
     setShowSearchResults(false);
     setEventDetail(null);
-    // One friend link can arrive twice a moment apart: openFriendLink keeps the sheet it has.
+    // One friend link can arrive twice a moment apart.
     if (friendLinkSheetRef.current && asked !== 'addFriend') closeFriendLink();
     if (asked !== 'plan') closePlanLink();
     setVerifyPrompt(null);
@@ -12352,12 +12245,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setPaywallTrigger(null);
     setAiChatMode((mode) => (mode === 'inline' ? mode : 'bubble'));
     if (!sosArmed && !sosAlertSending && !sosStandingDown) setShowSOS(false);
-    // These belong to one page and would be waiting open the next time it is.
+    // These would be waiting open the next time their page is.
     setShowTimeEditor(false);
     setUnblockTarget(null);
     setShowExportData(false);
     setShowDeleteAccount(false);
-    // The sheets of the conversation itself, for a tap about the one already open.
+    // The conversation's own sheets, for a tap about the one already open.
     setShowChatSearch(false);
     setChatSearch('');
     setShowDmChatSearch(false);
@@ -12376,7 +12269,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowDmVenueSearch(false);
     setShowDmReactionPicker(null);
   };
-  // Which conversation is open, or null when no chat screen is up.
   const openThread = currentScreen === 'chatDetail' && selectedFlockId != null
     ? `flock:${selectedFlockId}`
     : (currentScreen === 'dmDetail' && selectedDmId != null ? `dm:${selectedDmId}` : null);
@@ -12386,8 +12278,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     openThreadRef.current = openThread;
     if (was && was !== openThread) leaveOpenThread();
   }, [openThread, leaveOpenThread]);
-  // The time sheet closes with its plan's screen: a notification tap moved to the next plan
-  // with it still up, and Save time put this plan's time on that one.
+  // The time sheet closes with its plan's screen, or Save would put this plan's time on the next.
   const planScreenOf = currentScreen === 'detail' ? selectedFlockId : null;
   React.useLayoutEffect(() => () => setShowTimeEditor(false), [planScreenOf]);
   // A votes, bill or budget tap that moves the app here from another conversation
