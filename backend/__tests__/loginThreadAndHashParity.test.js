@@ -9,9 +9,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
 const express = require('express');
 const stubModule = require('./helpers/stubModule');
+const jsonRequest = require('./helpers/jsonRequest');
 
 // The library that WAS in use, still a dependency (routes/users.js and several suites use
 // it).
@@ -63,21 +63,7 @@ const server = app.listen(0);
 const base = () => `http://127.0.0.1:${server.address().port}`;
 test.after(() => { server.close(); pool.query = realQuery; });
 
-function post(pathname, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`${base()}${pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-    }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
-      res.on('end', () => resolve({ status: res.statusCode, body: data, json: () => (data ? JSON.parse(data) : {}) }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = (path, body) => jsonRequest('POST', base() + path, body);
 
 // The hash a real production row carries: written by bcryptjs, at the router's
 // own cost factor, before the library ever changed.
@@ -152,8 +138,8 @@ test('a bcryptjs-generated hash still verifies under the native library', async 
 test('a user whose stored hash was written by bcryptjs still logs in through the route', async () => {
   seed();
   const res = await post('/api/auth/login', { email: 'haspassword@example.com', password: 'Password1' });
-  assert.strictEqual(res.status, 200, `a legacy hash must still sign in: ${res.body}`);
-  assert.ok(res.json().token, 'and it must mint a session');
+  assert.strictEqual(res.status, 200, `a legacy hash must still sign in: ${res.text}`);
+  assert.ok(res.body.token, 'and it must mint a session');
   assert.strictEqual(compareLog.length, 1);
   assert.strictEqual(compareLog[0], LEGACY_BCRYPTJS_HASH,
     'the compare must have run against the stored legacy hash, not a re-hash');
@@ -176,7 +162,7 @@ test('login does not distinguish an unknown address from a wrong password', asyn
     compareLog = [];
     const res = await post('/api/auth/login', { email: attempt.email, password: attempt.password });
     assert.strictEqual(res.status, 401, attempt.label);
-    bodies.push(res.body);
+    bodies.push(res.text);
 
     assert.strictEqual(compareLog.length, 1,
       `${attempt.label}: exactly one compare, or the COUNT is the oracle`);
@@ -229,7 +215,7 @@ test('eight concurrent logins all complete, and each still costs one compare', a
   const responses = await Promise.all(inFlight);
 
   assert.deepStrictEqual([...new Set(responses.map((r) => r.status))], [401]);
-  assert.strictEqual(new Set(responses.map((r) => r.body)).size, 1, 'one sentence for all of them');
+  assert.strictEqual(new Set(responses.map((r) => r.text)).size, 1, 'one sentence for all of them');
   assert.strictEqual(compareLog.length, 8,
     'eight unknown addresses must cost eight compares — dropping the compare under load would be the oracle again');
   assert.ok(compareLog.every((h) => /^\$2[aby]\$/.test(h)), 'all against a real hash');

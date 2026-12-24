@@ -12,10 +12,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const stubModule = require('./helpers/stubModule');
+const jsonRequest = require('./helpers/jsonRequest');
 
 // Module stubs, installed in the require cache BEFORE routes/auth.js loads.
 stubModule(require.resolve('jwks-rsa'), () => ({ getSigningKey: (_kid, cb) => cb(new Error('no apple in this file')) }));
@@ -127,24 +127,7 @@ const server = app.listen(0);
 const base = () => `http://127.0.0.1:${server.address().port}`;
 test.after(() => { server.close(); pool.query = realQuery; });
 
-function post(pathname, body) {
-  return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = http.request(`${base()}${pathname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-    }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
-      res.on('end', () => resolve({
-        status: res.statusCode,
-        json: () => (data ? JSON.parse(data) : {}),
-      }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
+const post = (path, body) => jsonRequest('POST', base() + path, body);
 
 function reset() {
   users = [];
@@ -154,7 +137,7 @@ function reset() {
   tombstoned = false;
 }
 
-const nonceOf = async () => (await post('/api/auth/google/nonce', {})).json().nonce;
+const nonceOf = async () => (await post('/api/auth/google/nonce', {})).body.nonce;
 
 test('a captured Google credential cannot be replayed', async () => {
   reset();
@@ -164,20 +147,20 @@ test('a captured Google credential cannot be replayed', async () => {
   //    proxy log, a crash report or an analytics SDK that recorded the body.
   const first = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
   assert.strictEqual(first.status, 200);
-  const victimId = first.json().user.id;
+  const victimId = first.body.user.id;
 
   // Within the token's ~1 hour window the attacker posts the same value.
   const replay = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
   assert.strictEqual(replay.status, 401);
-  assert.match(replay.json().error, /expired/i);
-  assert.strictEqual(replay.json().token, undefined, 'a replay must not mint a session');
+  assert.match(replay.body.error, /expired/i);
+  assert.strictEqual(replay.body.token, undefined, 'a replay must not mint a session');
 
   // 3. The victim's NEXT sign-in is a different token for the same `sub` and
   //    must still work — the cache keys on the credential, not the identity.
   const fresh = googleCredential({ sub: 'g-victim', email: 'victim@gmail.com' });
   const again = await post('/api/auth/google', { credential: fresh, date_of_birth: '2000-01-01' });
   assert.strictEqual(again.status, 200);
-  assert.strictEqual(again.json().user.id, victimId);
+  assert.strictEqual(again.body.user.id, victimId);
 });
 
 // So the property this test pins has changed: "refused before verifyIdToken" is replaced
@@ -191,7 +174,7 @@ test('a replay is refused after verification but before any row is read', async 
   statements = [];
   const replay = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
   assert.strictEqual(replay.status, 401);
-  assert.strictEqual(replay.json().token, undefined, 'a replay must not mint a session');
+  assert.strictEqual(replay.body.token, undefined, 'a replay must not mint a session');
   assert.strictEqual(verifyCalls, verifiesBefore + 1,
     'the replay check now runs on the VERIFIED identity, so it verifies exactly once and refuses');
   assert.deepStrictEqual(statements, [], 'a replayed token must not reach the database');
@@ -211,7 +194,7 @@ test('a credential is only spent on SUCCESS, so a client can retry', async () =>
 
   const refused = await post('/api/auth/google', { credential });
   assert.strictEqual(refused.status, 403);
-  assert.strictEqual(refused.json().needsDob, true);
+  assert.strictEqual(refused.body.needsDob, true);
 
   const retry = await post('/api/auth/google', { credential, date_of_birth: '2000-01-01' });
   assert.strictEqual(retry.status, 200, 'the refused attempt must not have burned the credential');
@@ -267,7 +250,7 @@ test("the iOS SDK's own nonce: a token carrying a nonce we never issued signs in
       date_of_birth: '2000-01-01',
     });
     assert.strictEqual(gated.status, 400);
-    assert.deepStrictEqual(gated.json(), { error: 'Google sign-in failed' });
+    assert.deepStrictEqual(gated.body, { error: 'Google sign-in failed' });
     assert.strictEqual(users.length, 0);
   } finally {
     delete process.env.GOOGLE_REQUIRE_NONCE;
