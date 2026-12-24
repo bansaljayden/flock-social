@@ -286,7 +286,7 @@ describe('the 2026-09-01 sweep: every remaining empty or error state has a bird'
       ['flock chat: venue sheet has nothing to pick', "? 'No venues to show here."],
       // DMs
       ['DM: votes failed', 'body={dmVenueVotesError}'],
-      ['DM: no votes yet', 'of this panel that changes what the user does next. */'],
+      ['DM: no votes yet', ') : !dmVenueVotesError && ('],
       ['DM: no votes and no location', 'No votes yet. To see places to suggest'],
       ['DM: venue sheet has nothing to pick', "? 'No venues to show here."],
       ['DM: empty thread', 'Say hi to start the conversation.'],
