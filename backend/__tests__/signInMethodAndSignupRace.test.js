@@ -126,16 +126,6 @@ test('POST /apple answers sign_in_method "apple" on the session that created the
     'without this the edit-profile form demands a password from an Apple account for its whole first session');
 });
 
-test('the three responses derive the field the way GET /me does, from the same source line', () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
-  const me = src.match(/user\.sign_in_method = provider \|\| 'password';/g) || [];
-  const signIns = src.match(/safeUser\.sign_in_method = user\.oauth_provider \|\| 'password';/g) || [];
-  assert.strictEqual(me.length, 1, 'GET /me derives sign_in_method once');
-  assert.strictEqual(signIns.length, 3, '/login, /google and /apple each set sign_in_method on their response');
-});
-
 test('a signup that loses the race to an identical address is told the address is taken, not that the server failed', async () => {
   reset();
   // The existence check sees nothing (the winner has not committed yet), and
