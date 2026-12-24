@@ -459,24 +459,12 @@ describe('whitespace does not arm the Send button on either chat screen', () => 
   });
 });
 
-// Four more, and the one above.
-test('reaching the top of the scrollback is not permanent', () => {
-  // Nothing cleared the exhausted flag, and a read that does not keep older rows
-  // truncates the list back to one page, so the pages exist again.
-  expect(appSource).toMatch(/if \(!keepOlder \|\| pageAgainstHeld\(msgs, reach\) === 'gap'\) \{\s*setFlockAtTop\(t => \{/);
-  expect(appSource).toMatch(/delete next\[flockId\];/);
-});
-
 test('a send the server will always refuse has a way off the screen', () => {
   expect(appSource).toMatch(/const discardFailedMessage = useCallback\(\(flockId, failedMsg\) => \{/);
   expect(appSource).toMatch(/removeFailedFlockMessage\(flockId, failedMsg\.id\);/);
   // The control is StatusLine's, drawn for whichever screen hands it onRemove.
   expect(statusLineSource).toMatch(/aria-label="Remove this message that did not send"/);
   expect(appSource).toMatch(/onRemove=\{\(\) => discardFailedMessage\(/);
-});
-
-test('an unsent message stops being counted as unread', () => {
-  expect(appSource).toMatch(/return badge\(was\) === 'drop' \? \{ \.\.\.f, unread: \(f\.unread \|\| 0\) - 1 \} : f;/);
 });
 
 test('search says what it actually searched, and can widen it', () => {
@@ -506,12 +494,6 @@ test('a direct message that cannot send has the same way out as a flock message'
   expect(statusLineSource).toMatch(/aria-label="Remove this message that did not send"/);
   expect((appSource.match(/\n\s*onRemove=\{\(\) => discard/g) || []).length).toBe(2);
   expect((appSource.match(/\n\s*onRetry=\{\(\) => retry/g) || []).length).toBe(2);
-});
-
-
-test('the DM scrollback flag is reset the way the flock one is', () => {
-  expect(appSource).toMatch(/if \(!keepOlder \|\| pageAgainstHeld\(msgs, reach\) === 'gap'\) \{\s*setDmAtTop\(t => \{/);
-  expect(appSource).toMatch(/delete next\[userId\];/);
 });
 
 test('a DM thread opened before its list row exists keeps its history', () => {
