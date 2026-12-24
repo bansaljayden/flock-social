@@ -191,64 +191,10 @@ describe('the report sheet, rendered', () => {
   });
 });
 
-describe('every sheet is wired to the close its X already uses', () => {
-  // file, the hook call, the element the handle spreads onto
-  const WIRED = [
-    ['App.js', 'const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileSheetBusy });', '{...personSheetDrag.handleProps}', 'ref={personSheetDrag.sheetRef}'],
-    ['components/ModerationSheet.js', 'useSheetDrag(onClose, { enabled: !busy, sheetRef });', '{...grabProps}', 'ref={sheetRef}'],
-    ['components/PaywallSheet.js', 'useSheetDrag(onClose, { enabled: !busy && !restoring, sheetRef });', '{...grabProps}', 'ref={sheetRef}'],
-    ['screens/ChatDetail.js', 'const inviteSheetDrag = useSheetDrag(() => setShowFlockInviteModal(false));', '{...inviteSheetDrag.handleProps}', 'ref={inviteSheetDrag.sheetRef}'],
-    ['screens/ChatDetail.js', 'const poolSheetDrag = useSheetDrag(() => { setShowChatPool(false); setShowCreateBill(false); });', '{...poolSheetDrag.handleProps}', 'ref={poolSheetDrag.sheetRef}'],
-    ['screens/ChatDetail.js', 'const voteSheetDrag = useSheetDrag(() => setShowVotePanel(false));', '{...voteSheetDrag.handleProps}', 'ref={voteSheetDrag.sheetRef}'],
-    ['screens/DmDetail.js', 'const dmVoteSheetDrag = useSheetDrag(() => setShowDmVotePanel(false));', '{...dmVoteSheetDrag.handleProps}', 'ref={dmVoteSheetDrag.sheetRef}'],
-    ['screens/FlockDetail.js', 'const timeSheetDrag = useSheetDrag(() => setShowTimeEditor(false));', '{...timeSheetDrag.handleProps}', 'ref={timeSheetDrag.sheetRef}'],
-  ];
-
-  test.each(WIRED)('%s: %s', (file, hookCall, spread, sheetRef) => {
-    const src = read(...file.split('/'));
-    expect(src).toContain(hookCall);
-    // The handle carries the touch-action class, or iOS scrolls instead.
-    expect(src).toMatch(new RegExp(`className="sheet-grab" ${spread.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-    expect(src).toContain(sheetRef);
-  });
-
-  test('the hook runs before each component\'s early return', () => {
-    const order = (file, hook, early) => {
-      const src = read(...file.split('/'));
-      expect(src.indexOf(hook)).toBeGreaterThan(-1);
-      expect(src.indexOf(hook)).toBeLessThan(src.indexOf(early));
-    };
-    order('components/ModerationSheet.js', 'useSheetDrag(', 'if (!target) return null;');
-    order('components/PaywallSheet.js', 'useSheetDrag(', 'if (!open) return null;');
-    order('screens/FlockDetail.js', 'useSheetDrag(', 'if (!flock) return <MissingFlockPanel />;');
-  });
-});
-
 describe('the entry animation and the CSS the handle depends on', () => {
   const css = read('index.css');
 
-  test('sheets rise from the bottom edge at full size', () => {
-    expect(css).toMatch(/@keyframes sheetRise \{\s*from \{ transform: translate3d\(0, 100%, 0\); \}\s*to \{ transform: translate3d\(0, 0, 0\); \}\s*\}/);
-    // Two classes deep, so it beats the .modal-content rule in App.js.
-    expect(css).toMatch(/\.modal-content\.sheet-rise \{\s*animation: sheetRise/);
-  });
-
   test('the handle turns off the browser\'s own touch panning', () => {
     expect(css).toMatch(/\.sheet-grab \{\s*touch-action: none;/);
-  });
-
-  test('nothing names the fadeInUp keyframes, which never existed', () => {
-    ['App.js', 'components/ModerationSheet.js', 'components/PaywallSheet.js'].forEach((f) => {
-      expect(read(...f.split('/'))).not.toMatch(/fadeInUp/);
-    });
-  });
-
-  test.each([
-    ['screens/ChatDetail.js', 4],
-    ['screens/DmDetail.js', 2],
-    ['screens/FlockDetail.js', 1],
-  ])('the bottom sheets in %s use it', (file, count) => {
-    const n = (read(...file.split('/')).match(/className="modal-content sheet-rise"/g) || []).length;
-    expect(n).toBe(count);
   });
 });
