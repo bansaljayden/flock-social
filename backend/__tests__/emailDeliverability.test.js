@@ -498,49 +498,6 @@ test('a marketing message refused by the same list is the list working, and stay
 });
 
 
-test('unsuppress clears the row and the cached answer, so the next send goes', async () => {
-  resetWorld();
-  const r = stubResend();
-  const cap = silence();
-  try {
-    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
-      emailService.resetClient();
-      await suppression.suppress('back@example.com', 'bounce', 'permanent bounce');
-      // Read once, so the answer is cached and a naive delete would be invisible
-      // for the whole five-minute TTL.
-      assert.strictEqual(await suppression.suppressionReason('back@example.com'), 'bounce');
-      assert.strictEqual(await suppression.unsuppress('back@example.com'), true);
-      assert.strictEqual(await suppression.suppressionReason('back@example.com'), null);
-      const out = await emailService.sendEmail({
-        to: 'back@example.com', subject: 'Reset your Flock password', html: '<p>x</p>',
-      });
-      assert.strictEqual(out.sent, true);
-    });
-  } finally { cap.restore(); r.restore(); }
-});
-
-test('unsuppress normalises the address the same way suppress does', async () => {
-  resetWorld();
-  const cap = silence();
-  try {
-    await suppression.suppress('Person@Example.com', 'complaint');
-    assert.strictEqual(await suppression.unsuppress('  PERSON@example.COM  '), true);
-    assert.strictEqual(await suppression.suppressionReason('person@example.com'), null);
-  } finally { cap.restore(); }
-});
-
-test('unsuppress is not reachable from any router in the app', () => {
-  // Taking an address off a do-not-mail list is a promise somebody makes on purpose.
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const routesDir = path.join(__dirname, '..', 'routes');
-  const offenders = fs.readdirSync(routesDir)
-    .filter((f) => f.endsWith('.js'))
-    .filter((f) => /\bunsuppress\b/.test(fs.readFileSync(path.join(routesDir, f), 'utf8')))
-    .filter((f) => f !== 'admin.js');
-  assert.deepStrictEqual(offenders, [], 'only an admin-only route may clear a suppression');
-});
-
 // The value stored against every key is a UTC DAY STRING, and the sweep deletes only the
 // entries whose day is not today.
 test('the alarm dedupe map is bounded on the day it fills, not only the day after', () => {

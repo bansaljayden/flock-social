@@ -111,24 +111,6 @@ async function suppress(addr, reason, detail) {
   }
 }
 
-// Every path into the table is one-way, and the reason stronger only ever wins.
-async function unsuppress(addr) {
-  const key = normalizeAddress(addr);
-  if (!key) return false;
-  try {
-    const r = await pool.query('DELETE FROM email_suppressions WHERE email = $1', [key]);
-    // The cache is what the send path actually reads, and its TTL is five minutes.
-    cache.delete(key);
-    if (r.rowCount > 0) {
-      console.warn(`[emailSuppression] ${key.replace(/^(.).*(@.*)$/, '$1*****$2')} was taken OFF the do-not-mail list. Mail to it resumes now.`);
-    }
-    return true;
-  } catch (err) {
-    console.error('[emailSuppression] could not clear suppression:', err.message);
-    return false;
-  }
-}
-
 // services/emailService.js pages the admins when this list refuses a transactional email.
 async function lockoutAlarmSent(addr) {
   const key = normalizeAddress(addr);
@@ -158,7 +140,6 @@ module.exports = {
   checkSendAllowed,
   suppressionReason,
   suppress,
-  unsuppress,
   lockoutAlarmSent,
   markLockoutAlarmSent,
   normalizeAddress,
