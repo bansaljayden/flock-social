@@ -12,6 +12,7 @@ const express = require('express');
 const { listen } = require('./helpers/testServer');
 
 const realDb = require('./helpers/realDb');
+const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
 
 const db = realDb('invitesAndSuggestions');
 process.env.JWT_SECRET = 'test-secret-for-invites-and-suggestions';
@@ -491,40 +492,6 @@ test('POST /:id/rerun: running a plan again re-invites everyone who takes invite
   assert.strictEqual(again.status, 201, again.text);
   assert.deepStrictEqual([...again.body.invited_user_ids].sort(byId), ids(kid, strict));
 });
-
-// The socket relay: the toast names its sender as the inviter, so an account
-// that takes invites from friends only hears it from a friend only.
-function fakeIo() {
-  const emitted = [];
-  return {
-    emitted,
-    sockets: { sockets: new Map(), adapter: { rooms: new Map() } },
-    to(room) {
-      return {
-        except() { return this; },
-        emit(event, payload) { emitted.push({ room, event, payload }); },
-      };
-    },
-  };
-}
-
-function fakeSocket(id, user) {
-  const on = new Map();
-  const socket = {
-    id,
-    user,
-    rooms: new Set(),
-    handshake: null,
-    on(event, handler) { on.set(event, handler); },
-    join(room) { socket.rooms.add(room); },
-    leave(room) { socket.rooms.delete(room); },
-    emit() {},
-    to() { return { except() { return this; }, emit() {} }; },
-    disconnect() {},
-    handlers: on,
-  };
-  return socket;
-}
 
 test('the flock_invite relay reaches a teen who never chose from anyone, and friends only from a friend only', async () => {
   const host = await adult('Host7');
