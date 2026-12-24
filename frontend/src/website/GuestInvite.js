@@ -826,6 +826,24 @@ export default function GuestInvite() {
     if (tapped) setTimeout(() => appNoteRef.current && appNoteRef.current.focus(), 0);
   };
 
+  // The refusals every write but the answer itself shares: the link closed, the plan joined in the
+  // app, or no answer left to write under. True once one of them has been said.
+  const lostAnswer = (r, then) => {
+    if (r.status === 404) { claim(); setPhase('gone'); return true; }
+    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return true; }
+    if (r.status !== 403) return false;
+    startOver();
+    complain('rsvp', `Your RSVP is not on this plan anymore. Answer again${then}`);
+    return true;
+  };
+  // The server's row says out, whatever this page thought (an answer changed on another device).
+  const markOut = () => {
+    const next = { ...guest, status: 'out' };
+    setGuest(next);
+    writeStore(storageKey, next);
+    setPendingRsvp(null);
+  };
+
   // Another tab learned of the join while this one still showed the form: nothing is sent under
   // that identity, and the server is asked where it stands.
   const joinedElsewhere = () => {
@@ -1180,20 +1198,9 @@ export default function GuestInvite() {
     // the one the server holds.
     setPendingVote(null);
 
-    if (r.status === 404) { claim(); setPhase('gone'); return; }
-    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
-    if (r.status === 403) {
-      startOver();
-      complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again, then vote.');
-      return;
-    }
+    if (lostAnswer(r, ', then vote.')) return;
     if (r.status === 409 && body.code === 'NOT_IN') {
-      // The server's row says out, whatever this page thought (an answer changed on
-      // another device).
-      const next = { ...guest, status: 'out' };
-      setGuest(next);
-      writeStore(storageKey, next);
-      setPendingRsvp(null);
+      markOut();
       complain('vote', "Tap I'm in first. The vote only counts people who are going.");
       return;
     }
@@ -1279,19 +1286,9 @@ export default function GuestInvite() {
 
     setBusy(null);
 
-    if (r.status === 404) { claim(); setPhase('gone'); return; }
-    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
-    if (r.status === 403) {
-      startOver();
-      complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again, then the budget.');
-      return;
-    }
+    if (lostAnswer(r, ', then the budget.')) return;
     if (r.status === 409 && body.code === 'NOT_IN') {
-      // The server's row says out, whatever this page thought.
-      const next = { ...guest, status: 'out' };
-      setGuest(next);
-      writeStore(storageKey, next);
-      setPendingRsvp(null);
+      markOut();
       complain('budget', "Tap I'm in first. The budget only counts people who are going.");
       return;
     }
@@ -1363,20 +1360,9 @@ export default function GuestInvite() {
 
     setBusy(null);
 
-    if (r.status === 404) { claim(); setPhase('gone'); return; }
-    if (saysJoined(r)) { retireToApp(guest.guestToken, true); return; }
-    if (r.status === 403) {
-      startOver();
-      complain('rsvp', 'Your RSVP is not on this plan anymore. Answer again first.');
-      return;
-    }
+    if (lostAnswer(r, ' first.')) return;
     if (r.status === 409 && body.code === 'NOT_IN') {
-      // Same as the budget's NOT_IN: the server's row says out, and the page
-      // takes its word rather than keep offering a button it will refuse.
-      const next = { ...guest, status: 'out' };
-      setGuest(next);
-      writeStore(storageKey, next);
-      setPendingRsvp(null);
+      markOut();
       complain('reconfirm', body.error || "You're down as out. Tap I'm in first if that changed.");
       return;
     }
