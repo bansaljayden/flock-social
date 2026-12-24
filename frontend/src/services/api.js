@@ -1,4 +1,3 @@
-// Consent, read live on every capture.
 import {
   hasAnalyticsConsent,
   holdConsentAtSignOut,
@@ -13,31 +12,24 @@ import {
 } from './analyticsConsent';
 import { lsGet, lsSet, lsRemove } from '../lib/storage';
 import { forgetVenueClaim, hasVenueIntent, keepVenueClaim, venueClaim } from './venueIntent';
-// Which sign-in a token belongs to (lib/sessionIdentity.js): a renewal keeps
-// it, a sign-out or an account switch does not.
 import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
-// The one "is this the app" answer (lib/nativeShell.js), for the RevenueCat
-// half of sign-out. Already in the entry chunk through index.js, so free here.
+// Already in the entry chunk through index.js, so free here.
 import { isNativeShell } from '../lib/nativeShell';
-// The flock chat's half-written messages, held in memory for the session.
 import { clearFlockDrafts } from '../lib/flockDrafts';
 import { KEPT_PLAN_KEY, bindPlanPlace } from '../lib/planLink';
-// A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
+// A Google photo link in a reply is read as no avatar (parseBody).
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 import { changesTo, noteChange, readUntilQuiet } from '../lib/readUntilQuiet';
 import { withReadableTimes } from '../lib/venueTime';
 
-// api.flockcorp.com, because school and work filters block *.railway.app. The old domain still
-// answers, for older builds. The Apple sign-in redirectURI keeps it too: that exact URI is
-// registered in the Apple portal.
+// Not *.railway.app, which school and work filters block. The Apple sign-in redirectURI keeps the
+// old domain, because that exact URI is registered in the Apple portal.
 const BASE_URL = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
-// Analytics — a tracking failure must never break a real request.
 let posthogPromise = null;
 function withPostHog(fn) {
   if (!process.env.REACT_APP_POSTHOG_KEY) return;
-  /* Read live rather than captured once at module scope: somebody who accepts mid-session
-     gets analytics from the next event, with no reload. */
+  // Read live, so somebody who accepts mid-session counts from the next event.
   if (analyticsFollowsAccount()) {
     const gate = accountAnalyticsGate();
     if (gate === 'drop') return;
@@ -65,25 +57,19 @@ function track(event, props) {
   withPostHog((posthog) => posthog.capture(event, props));
 }
 
-// Event rules: a guest and a member answering an invite are the same event, told apart by
-// `surface`. A budget amount is never sent.
-
-// Cleared by the sign-out wipe, so it never outlives the session it names.
 let signedInUserId = null;
 
 function rememberSignedInUser(user) {
   if (user?.id === undefined || user?.id === null) return;
   const account = String(user.id);
-  // A different account than the one this page was following: whatever was
-  // known, held or started for the last one ends before this one is read.
+  // A different account: what was known or held for the last one ends here.
   if (analyticsFollowsAccount() && signedInUserId !== null && signedInUserId !== account) {
     endAccountAnalytics();
   }
   signedInUserId = account;
   // Anyone else finds the question unanswered and is asked.
   restoreConsentFor(signedInUserId);
-  // In the app: read this account's own setting, once, before anything is
-  // sent for it (ACCOUNT ANALYTICS below).
+  // In the app: this account's own setting, before anything is sent for it.
   if (analyticsFollowsAccount() && accountAnalyticsCanRun()) {
     loadAccountChoice(signedInUserId).catch(() => { /* unknown stays unknown, and sends nothing */ });
   }
@@ -92,30 +78,24 @@ function rememberSignedInUser(user) {
 function identifyUser(user) {
   if (!user?.id) return;
   rememberSignedInUser(user);
-  // In the app the account is named when its own setting starts analytics
-  // (applyAccountChoice below), and never before that answer is known.
+  // In the app the account is named by applyAccountChoice, never before its answer is known.
   if (analyticsFollowsAccount()) return;
   withPostHog((posthog) => posthog.identify(String(user.id)));
 }
 
-/* The identify a sign-in could not make, on the website.
-*/
+// The identify a sign-in could not make, on the website.
 export function identifySignedInUser() {
   const id = signedInUserId;
   if (!id) return;
   withPostHog((posthog) => posthog.identify(id));
 }
 
-/* The app asks no analytics question on screen. Signed-in product analytics (screen views and the
-   events in this file, tied to the account number) is part of the service agreed to at signup, and
-   Settings can turn it off ("Share usage analytics"). The answer lives on the server
-   (users.analytics_opt_out, migration 111), so a sign-out, a reinstall or another phone cannot lose
-   it.
-   When it is on, PostHog starts (index.js), the account is named by its number, and the held
-   captures go first. */
+// The app asks no analytics question on screen: product analytics is part of the service agreed to
+// at signup, and "Share usage analytics" in Settings turns it off. The answer lives on the server
+// (users.analytics_opt_out), so a sign-out or another phone cannot lose it.
 const ACCOUNT_ANALYTICS_PATH = '/api/users/me/analytics';
 const HELD_FOR_ACCOUNT_MAX = 50;
-// { account, optOut } once the server has answered for the signed-in account.
+// { account, optOut } once the server has answered.
 let accountChoice = null;
 // { account, promise } while that answer is being read.
 let accountChoiceRead = null;
@@ -136,8 +116,8 @@ function accountAnalyticsGate() {
   return accountAnalytics === 'starting' ? 'hold' : 'drop';
 }
 
-// The one read, or the one-time move of a device "no" onto the account.
-// Resolves the account's optOut; only an explicit false turns analytics on.
+// Or the one-time move of a device "no" onto the account. Only an explicit false turns analytics
+// on.
 async function fetchAccountChoice() {
   if (readConsent() === 'no') {
     const data = await request(ACCOUNT_ANALYTICS_PATH, {
@@ -182,14 +162,13 @@ function applyAccountChoice(account, optOut) {
   startAccountAnalytics().then((running) => {
     if (run !== accountAnalyticsRun || accountAnalytics !== 'starting') return;
     if (!running) {
-      // This build or origin reports nothing. Held captures have nowhere to go.
+      // This build or origin reports nothing.
       accountAnalytics = 'unavailable';
       heldForAccount = [];
       return;
     }
     accountAnalytics = 'running';
-    // Named before the held captures go, so they and everything after are the account's,
-    // by its number and nothing else.
+    // Named before the held captures go, by its number and nothing else.
     runWithPostHog((posthog) => posthog.identify(account));
     const held = heldForAccount;
     heldForAccount = [];
@@ -201,26 +180,22 @@ function stopAccountAnalyticsHere() {
   accountAnalyticsRun += 1;
   heldForAccount = [];
   accountAnalytics = 'off';
-  // index.js: reset PostHog and turn capture off, storing nothing. A no-op
-  // when it never started on this page.
+  // index.js: reset PostHog and turn capture off, storing nothing.
   stopAccountAnalytics();
 }
 
-// A session ending, or a different account signing in.
 function endAccountAnalytics() {
   accountChoice = null;
   accountChoiceRead = null;
   stopAccountAnalyticsHere();
 }
 
-/** The signed-in account's answer as this page last read it, or null while it
- *  is not known. The Settings switch draws from it before its own read lands. */
+// Null while it is not known.
 export function knownAnalyticsChoice() {
   if (!accountChoice || accountChoice.account !== signedInUserId) return null;
   return { optOut: accountChoice.optOut };
 }
 
-/** GET /api/users/me/analytics -> { optOut }. */
 export async function getAnalyticsChoice() {
   const account = signedInUserId;
   if (account && analyticsFollowsAccount()) {
@@ -230,12 +205,10 @@ export async function getAnalyticsChoice() {
   return { optOut: data?.optOut !== false };
 }
 
-/** PUT /api/users/me/analytics { optOut } -> { optOut }, the Settings switch. */
 export async function setAnalyticsChoice(optOut) {
   const off = optOut === true;
   const account = signedInUserId;
   if (account && analyticsFollowsAccount()) {
-    // Dropping the read here means only this request's answer is applied.
     if (accountChoiceRead && accountChoiceRead.account === account) accountChoiceRead = null;
     if (off) accountChoice = { account, optOut: true };
   }
@@ -254,7 +227,7 @@ export async function setAnalyticsChoice(optOut) {
   if (!serverOff && pageOffAccount === account) pageOffAccount = null;
   forgetConsent();
   if (account && account === signedInUserId && analyticsFollowsAccount()) {
-    // Newer than any read still in flight, so that read's answer is dropped.
+    // Newer than any read still in flight.
     if (accountChoiceRead && accountChoiceRead.account === account) accountChoiceRead = null;
     applyAccountChoice(account, serverOff);
   }
@@ -262,23 +235,22 @@ export async function setAnalyticsChoice(optOut) {
 }
 
 function getToken() {
-  // isLoggedIn() calls this at boot; a storage that throws must read as
-  // signed out, not as a blank screen.
+  // Called at boot: a storage that throws must read as signed out, not as a blank screen.
   return lsGet('flockToken');
 }
 
-// Renews the access token, which lasts a day. Sent only to /api/auth/refresh and
-// /api/auth/logout. It is in storage because the iPhone app's web view does not send third-party
-// cookies. It changes on every use, and the server ends the sign-in when a used one comes back.
+// Renews the access token, which lasts a day. In storage because the iPhone app's web view does not
+// send third-party cookies. It changes on every use, and the server ends the sign-in when a used
+// one comes back.
 const REFRESH_TOKEN_KEY = 'flockRefreshToken';
-// When THIS device received the access token it holds, by its own clock.
+// By this device's own clock.
 const TOKEN_RECEIVED_KEY = 'flockTokenReceivedAt';
 
 function getRefreshToken() {
   return lsGet(REFRESH_TOKEN_KEY);
 }
 
-// What the stored token says about itself: its payload, decoded and NOT verified.
+// The payload, decoded and NOT verified.
 function storedTokenClaims() {
   try {
     const token = getToken();
@@ -293,7 +265,7 @@ function storedTokenClaims() {
   }
 }
 
-// See holdInviteHandoff below for the one thing that difference decides.
+// See holdInviteHandoff below.
 let sessionSeenLive = false;
 
 function setToken(token) {
