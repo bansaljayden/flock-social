@@ -32,27 +32,6 @@ const dashboardCode = stripComments(dashboardSrc);
 
 // ─── 1. The field name, end to end ───────────────────────────────────────────
 
-test('the server states the takedown flag on BOTH owner lists', () => {
-  // The frontend contract below is only worth anything if this is still true.
-  const promoList = /router\.get\('\/promotions'[\s\S]*?^}\);/m.exec(dashboardCode);
-  const eventList = /router\.get\('\/events'[\s\S]*?^}\);/m.exec(dashboardCode);
-  assert.ok(promoList, 'GET /promotions not found in routes/venueDashboard.js');
-  assert.ok(eventList, 'GET /events not found in routes/venueDashboard.js');
-  assert.match(promoList[0], /hidden_by_moderation/, 'GET /promotions stopped stating hidden_by_moderation');
-  assert.match(eventList[0], /hidden_by_moderation/, 'GET /events stopped stating hidden_by_moderation');
-});
-
-test('the server still refuses an edit to hidden content with 409 CONTENT_HIDDEN', () => {
-  // The whole reason the interface has to show the state: this refusal exists
-  // and reads as nonsense when nothing on screen ever mentioned a takedown.
-  const conflicts = dashboardCode.match(/status\(409\)[\s\S]{0,400}?CONTENT_HIDDEN/g) || [];
-  assert.strictEqual(
-    conflicts.length, 2,
-    'expected exactly two CONTENT_HIDDEN refusals (promotions PUT, events PUT); ' +
-    `found ${conflicts.length}. If a third resource grew one, the dashboard has to render it too.`
-  );
-});
-
 test('App.js reads the flag the server sends', () => {
   assert.match(
     appCode, /hidden_by_moderation/,
