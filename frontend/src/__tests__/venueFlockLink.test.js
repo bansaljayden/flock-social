@@ -1,9 +1,8 @@
 /** A claimed venue's own /plan/ link on its dashboard: the link, Copy, and its QR code. */
-import fs from 'fs';
-import path from 'path';
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import VenueDashboard from '../screens/VenueDashboard';
+import { dashboardStubs } from './helpers/tools.cjs';
 
 const mockQrDrawn = [];
 jest.mock('qrcode.react', () => ({
@@ -14,47 +13,17 @@ jest.mock('qrcode.react', () => ({
 }));
 const mockSaved = jest.fn();
 jest.mock('../lib/qrImage', () => ({ ...jest.requireActual('../lib/qrImage'), qrCardFile: async () => ({}), saveQrFile: (...a) => mockSaved(...a) }));
-jest.mock('../services/api', () => ({
-  getVenueBillingStatus: jest.fn(() => Promise.resolve(null)),
-  startVenueCheckout: jest.fn(),
-  openVenuePortal: jest.fn(),
-  deleteVenuePromotion: jest.fn(),
-  deleteVenueEvent: jest.fn(),
-  replyToReview: jest.fn(),
-  createVenuePromotion: jest.fn(),
-  updateVenuePromotion: jest.fn(),
-  createVenueEvent: jest.fn(),
-  updateVenueProfile: jest.fn(),
-  updateSensorTableSettings: jest.fn(),
-  userMessage: jest.requireActual('../services/api').userMessage,
-}));
-jest.mock('../components/ui/BirdieBird', () => {
-  const R = require('react');
-  const Stub = () => null;
-  const BirdNote = ({ body, action }) => R.createElement('div', null, body, action || null);
-  return { __esModule: true, default: Stub, BirdieStill: Stub, BirdNote, WARM_BIRD: {}, BIRDIE: {} };
-});
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
 jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
 jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
 const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
 const LINK = `https://flockcorp.com/plan/${PLACE}`;
-const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
-const DASH = read('screens', 'VenueDashboard.js');
-const PARAMS = (() => {
-  const s = DASH.indexOf('export default function VenueDashboard({');
-  const block = DASH.slice(s, DASH.indexOf('}) {', s));
-  return [...block.matchAll(/^\s+([A-Za-z_]\w*),/gm)].map((m) => m[1]);
-})();
-const STUBS = new Set(['DialogBehavior', 'EventModal', 'MapLibreMapView', 'ModerationHiddenNotice', 'PromoModal', 'SearchInputLocal']);
-const FUNCTIONS = /^(set|handle|load|open|render|retry|cancel|switch|calc|get|crowd|is|member)[A-Za-z]/;
 
 function dashboard(overrides) {
-  const props = {};
-  for (const name of PARAMS) props[name] = STUBS.has(name) ? () => null : FUNCTIONS.test(name) ? jest.fn() : undefined;
   const all = {
-    ...props,
-    showToast: jest.fn(), onLogout: jest.fn(),
+    ...dashboardStubs(),
     colors: new Proxy({}, { get: () => '#2d5a87' }),
     HOUR_BAR_WELL_PX: 50,
     venueTab: 'promotions', venueTier: 'free', venueTierKnown: true, venueBillingOn: true,
