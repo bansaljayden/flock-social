@@ -5,6 +5,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const jsonRequest = require('./helpers/jsonRequest');
 const bcrypt = require('bcryptjs');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
@@ -237,20 +238,7 @@ function tokenFor(id, { ageSeconds = 0 } = {}) {
 
 // Reads the body exactly once and hands back both, so an assertion message can
 // print it without consuming it.
-async function call(method, path, token, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* not json */ }
-  return { status: res.status, body: json, text };
-}
+const call = (method, path, token, body) => jsonRequest(method, base + path, body, { token });
 
 const ranSql = (fragment) => sql.some((s) => s.includes(fragment));
 const assertModelled = () => assert.deepStrictEqual(unknown, [], 'fixture did not model a query the route ran');
