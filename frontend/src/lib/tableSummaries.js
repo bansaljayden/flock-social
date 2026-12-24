@@ -1,14 +1,12 @@
 import React from 'react';
 import { getTableSummaries, getTableSummary, isLoggedIn } from '../services/api';
 
-// How long an answer counts as fresh, which is also how often a mounted
-// surface asks again.
+// Also how often a mounted surface asks again.
 export const TABLE_SUMMARY_FRESH_MS = 60 * 1000;
 const DUE_SLACK_MS = 2 * 1000;
-// An answer older than this is not shown even when a newer one has not come: the sensor's
-// own `stale` flag covers a quiet sensor, this covers a quiet server.
+// Not shown past this even when no newer one has come: a quiet server.
 export const TABLE_SUMMARY_KEEP_MS = 5 * 60 * 1000;
-// The POST accepts up to fifty place ids; longer lists go as several.
+// The POST accepts up to fifty place ids.
 export const TABLE_SUMMARY_BATCH_MAX = 50;
 
 // The server accepts 1 to 30.
@@ -16,7 +14,6 @@ export const TABLE_PARTY_DEFAULT = 2;
 export const TABLE_PARTY_MIN = 1;
 export const TABLE_PARTY_MAX = 30;
 
-// A party the server accepts, or the default when the number is not one.
 export function clampParty(n) {
   const v = typeof n === 'string' && n.trim() !== '' ? Number(n) : n;
   if (typeof v !== 'number' || !Number.isFinite(v)) return TABLE_PARTY_DEFAULT;
@@ -35,12 +32,9 @@ export function tablePartyForFlockId(flocks, flockId) {
   return flock ? tablePartyFor(flock) : TABLE_PARTY_DEFAULT;
 }
 
-// A place id worth asking about: a non-empty string (Google place ids are
-// strings; a numeric local id is not a place).
+// Google place ids are strings; a numeric local id is not a place.
 const usableId = (id) => typeof id === 'string' && id.length > 0;
 
-// The places a flock is weighing: the venues in its vote tally and the venue
-// cards in its stream. The flock chat asks for all of them as one request.
 export function flockTablePlaceIds(flock) {
   if (!flock) return [];
   const fromVotes = (Array.isArray(flock.votes) ? flock.votes : []).map((v) => v && v.place_id);
@@ -50,7 +44,6 @@ export function flockTablePlaceIds(flock) {
   return distinctPlaceIds([...fromVotes, ...fromCards]);
 }
 
-// Distinct usable ids, in first-seen order.
 export function distinctPlaceIds(ids) {
   const out = [];
   const seen = new Set();
@@ -62,39 +55,31 @@ export function distinctPlaceIds(ids) {
   return out;
 }
 
-// A summary the sentences can be written from: an object with a party and at
-// least one of the figures. Anything else is treated as no data.
+// Anything without a party and at least one figure is no data.
 export function usableSummary(s) {
   return !!s && typeof s === 'object' && !Array.isArray(s)
     && (typeof s.fits_now === 'boolean' || typeof s.open === 'number' || Array.isArray(s.busy_hours));
 }
 
-// ---- the cache ------------------------------------------------------------
-
 // `${party}|${placeId}` -> { summary: object | null, at: ms }.
 const cache = new Map();
-// placeId -> ms of the last "no data" answer for the place: the GET's 404 or the POST's
-// silence.
+// placeId -> ms of the last "no data" answer.
 const noData = new Map();
-// Keys with a request out, so a second ask for the same place joins it.
 const inFlight = new Set();
-// Place ids asked for this tick, per party, sent together on the next flush.
+// Asked for this tick, per party, sent together on the next flush.
 const pending = new Map();
 let flushTimer = null;
 let flushWaiters = [];
-// fn -> the cache keys it watches.
 const listeners = new Map();
 
 const keyOf = (placeId, party) => `${party}|${placeId}`;
 
-// services/api.js is mocked with explicit factories in many suites, and a factory that
-// does not list these readers hands over undefined for them.
+// Many suites mock services/api.js with factories that do not list these readers.
 const canAsk = () => typeof isLoggedIn === 'function' && !!isLoggedIn()
   && typeof getTableSummaries === 'function' && typeof getTableSummary === 'function';
 
 const now = () => Date.now();
 
-// Tells the listeners watching any of `keys` (cache keys) that it was written.
 function notify(keys) {
   const changed = keys instanceof Set ? keys : new Set(keys);
   if (changed.size === 0) return;
@@ -116,16 +101,14 @@ function write(placeId, party, summary, at = now()) {
   else noData.set(placeId, at);
 }
 
-// Entries past TABLE_SUMMARY_KEEP_MS are already unreadable; dropped, so an evening of
-// panning a city does not keep every place id ever shown.
+// So an evening of panning a city does not keep every place id ever shown.
 function sweep() {
   const cutoff = now() - TABLE_SUMMARY_KEEP_MS;
   cache.forEach((entry, key) => { if (entry.at < cutoff) cache.delete(key); });
   noData.forEach((at, placeId) => { if (at < cutoff) noData.delete(placeId); });
 }
 
-// Whether the place was answered recently enough to skip asking again: its
-// own party's answer, or a "no data" for the place under any party.
+// Its own party's answer, or a "no data" for the place under any party.
 function isFresh(placeId, party, slackMs = 0) {
   const limit = TABLE_SUMMARY_FRESH_MS - slackMs;
   const none = noData.get(placeId);
@@ -134,7 +117,6 @@ function isFresh(placeId, party, slackMs = 0) {
   return !!entry && now() - entry.at < limit;
 }
 
-// Calls `fn` after a write to any of the places in `placeIds` under `party`.
 // Returns the unsubscribe.
 export function subscribeTableSummaries(fn, placeIds, party = TABLE_PARTY_DEFAULT) {
   const p = clampParty(party);
@@ -150,13 +132,11 @@ export function readTableSummary(placeId, party = TABLE_PARTY_DEFAULT) {
   return undefined;
 }
 
-// Tests only: how many answers the cache is holding.
 export function tableSummaryCacheSizeForTests() {
   return cache.size + noData.size;
 }
 
-// The summaries a list can draw now: { [placeId]: summary } for the places
-// with one. Absent and unknown places are simply not keys.
+// { [placeId]: summary } for the places with one.
 export function readTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT) {
   const entries = [];
   for (const id of distinctPlaceIds(placeIds)) {
@@ -166,8 +146,7 @@ export function readTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT) {
   return Object.fromEntries(entries);
 }
 
-// Sends everything queued, one POST per party per fifty ids. Resolves once
-// every POST has settled; callers that only wanted the ask sent ignore it.
+// One POST per party per fifty ids. Resolves once every POST has settled.
 async function flush() {
   flushTimer = null;
   sweep();
@@ -188,15 +167,13 @@ async function flush() {
           .then((data) => {
             const got = data && typeof data === 'object' && data.summaries && typeof data.summaries === 'object' ? data.summaries : {};
             const at = now();
-            // Every id asked for gets an entry: the ones the server named with
-            // their summary, the rest as a remembered "no data".
+            // The ids the server did not name are remembered as "no data".
             chunk.forEach((id) => {
               write(id, party, Object.prototype.hasOwnProperty.call(got, id) ? got[id] : null, at);
               written.add(keyOf(id, party));
             });
           })
-          // A line that comes and goes with the network would be worse than one a minute
-          // behind.
+          // A line that comes and goes with the network would be worse than one a minute behind.
           .catch(() => {})
           .finally(() => { chunk.forEach((id) => inFlight.delete(keyOf(id, party))); }),
       );
@@ -212,7 +189,6 @@ function scheduleFlush() {
   flushTimer = setTimeout(() => { flush(); }, 0);
 }
 
-// Asks for the places a list is showing.
 export function requestTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, { refresh = false } = {}) {
   if (!canAsk()) return Promise.resolve();
   const p = clampParty(party);
@@ -225,8 +201,7 @@ export function requestTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, { r
   return new Promise((resolve) => { flushWaiters.push(resolve); });
 }
 
-// Asks for one place by the GET, for a surface that shows one venue (the venue sheet, the
-// plan).
+// By the GET, for a surface that shows one venue.
 export function requestTableSummary(placeId, party = TABLE_PARTY_DEFAULT, { refresh = false } = {}) {
   if (!canAsk() || !usableId(placeId)) return Promise.resolve();
   const p = clampParty(party);
@@ -246,19 +221,15 @@ export function requestTableSummary(placeId, party = TABLE_PARTY_DEFAULT, { refr
 
 const noop = () => {};
 
-// Same lines: every place maps to the same summary object.
 function sameEntries(a, b) {
   const ka = Object.keys(a);
   const kb = Object.keys(b);
   return ka.length === kb.length && kb.every((k) => a[k] === b[k]);
 }
 
-// Returns { [placeId]: summary } for the places that have one, so a surface draws a line
-// for a venue exactly when its id is a key.
 export function useTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, enabled = true) {
   const p = clampParty(party);
-  // The ids as one string, so a list that re-renders with the same places
-  // does not restart the minute or resubscribe.
+  // One string, so a list that re-renders with the same places does not resubscribe.
   const idsKey = distinctPlaceIds(placeIds).join('\n');
   const lastRef = React.useRef({});
   const getSnapshot = React.useCallback(() => {
@@ -286,7 +257,6 @@ export function useTableSummaries(placeIds, party = TABLE_PARTY_DEFAULT, enabled
   return out;
 }
 
-// The summary for one place, by the GET, refreshed each minute while mounted.
 export function useTableSummary(placeId, party = TABLE_PARTY_DEFAULT, enabled = true) {
   const p = clampParty(party);
   const id = usableId(placeId) ? placeId : null;
@@ -308,15 +278,13 @@ export function useTableSummary(placeId, party = TABLE_PARTY_DEFAULT, enabled = 
   return out;
 }
 
-// Tests only: an answer written straight into the cache, as a request's
-// would be, so a test can land one at a chosen moment.
+// Tests only: writes an answer straight into the cache.
 export function seedTableSummaryForTests(placeId, party, summary) {
   const p = clampParty(party);
   write(placeId, p, summary);
   notify([keyOf(placeId, p)]);
 }
 
-// Tests only: back to nothing known and nothing queued.
 export function resetTableSummariesForTests() {
   cache.clear();
   noData.clear();
