@@ -1,8 +1,8 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
 
 process.env.JWT_SECRET = 'test-secret-for-stories-tests';
 
@@ -100,15 +100,7 @@ const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/stories', stories);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${server.address().port}`;
-    resolve();
-  });
-}));
-test.after(() => new Promise((resolve) => server.close(resolve)));
+const api = serve(app);
 test.after(() => { pool.query = realQuery; return pool.end().catch(() => {}); });
 
 test.beforeEach(reset);
@@ -116,7 +108,7 @@ test.beforeEach(reset);
 const TOKENS = { alice: () => signUserToken(USERS[1]), mallory: () => signUserToken(USERS[2]) };
 
 function call(method, path, who, body) {
-  return fetch(base + path, {
+  return fetch(api.base + path, {
     method,
     headers: {
       Authorization: `Bearer ${TOKENS[who]()}`,
@@ -220,48 +212,20 @@ test('the feed keeps the newest poster first instead of sorting by account id', 
 
 // ── Creation ────────────────────────────────────────────────────────────────
 
-test('an https image URL is refused: only bytes we screened may be stored', async () => {
-  const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
-  const res = await call('POST', '/api/stories', 'alice', {
-    image_url: 'https://attacker.example/swap-me-later.png',
+for (const [what, imageUrl] of [
+  ['an https image URL', 'https://attacker.example/swap-me-later.png'],
+  ['a data URL with trailing junk after the payload', `${TINY_IMAGE}<script>alert(1)</script>`],
+  ['a GIF story', 'data:image/gif;base64,R0lGODlhAQABAAAAACw='],
+  ['a GIF87a, which cannot be animated,', 'data:image/gif;base64,R0lGODdhAQABAAAAACw='],
+]) {
+  test(`${what} is refused before the billed screen`, async () => {
+    const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
+    const res = await call('POST', '/api/stories', 'alice', { image_url: imageUrl });
+    assert.strictEqual(res.status, 400);
+    assert.deepStrictEqual(calls, []);
+    noQuery('INSERT INTO stories');
   });
-  assert.strictEqual(res.status, 400);
-  assert.deepStrictEqual(calls, []);
-  noQuery('INSERT INTO stories');
-});
-
-test('a data URL with trailing junk after the payload is refused', async () => {
-  stubImageModeration(async () => ({ allowed: true, reason: null }));
-  const res = await call('POST', '/api/stories', 'alice', {
-    image_url: `${TINY_IMAGE}<script>alert(1)</script>`,
-  });
-  assert.strictEqual(res.status, 400);
-  noQuery('INSERT INTO stories');
-});
-
-// Naming it after the animation gate made the format rule look like a safety control,
-// which is the reading that talks the next person into widening it.
-test('a GIF story is refused by the format allowlist, for free', async () => {
-  const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
-  const res = await call('POST', '/api/stories', 'alice', {
-    image_url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
-  });
-  assert.strictEqual(res.status, 400);
-  assert.deepStrictEqual(calls, [], 'a format refusal must never reach the billed screen');
-  noQuery('INSERT INTO stories');
-});
-
-test('the GIF rule is about the format, not about frames', async () => {
-  // A GIF87a header: the version that predates animation entirely, so there is no reading
-  // of "we refuse animation" that reaches it.
-  const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
-  const res = await call('POST', '/api/stories', 'alice', {
-    image_url: 'data:image/gif;base64,R0lGODdhAQABAAAAACw=',
-  });
-  assert.strictEqual(res.status, 400);
-  assert.deepStrictEqual(calls, []);
-  noQuery('INSERT INTO stories');
-});
+}
 
 test('an oversized image is refused before it costs a moderation call', async () => {
   const calls = stubImageModeration(async () => ({ allowed: true, reason: null }));
