@@ -1,8 +1,9 @@
 // Run: node --test (from backend/)
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const express = require('express');
+const { serve } = require('./helpers/toServe');
+const { scriptPool } = require('./helpers/toScriptPool');
 
 process.env.JWT_SECRET = 'roster-blocks-test-secret';
 
@@ -11,28 +12,8 @@ const pool = require('../config/database');
 let handlers = [];
 let log = [];
 
-function dispatch(sql, params) {
-  log.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
-  for (const [re, fn] of handlers) {
-    if (re.test(sql)) {
-      const out = fn(params || [], String(sql));
-      return Promise.resolve(out === undefined ? { rows: [], rowCount: 0 } : out);
-    }
-  }
-  return Promise.reject(new Error(`unscripted query: ${String(sql).replace(/\s+/g, ' ').slice(0, 140)}`));
-}
-
 // The flock list is a named statement, which arrives as one config object.
-pool.query = (sql, params) => (sql && typeof sql === 'object'
-  ? dispatch(sql.text, sql.values)
-  : dispatch(sql, params));
-pool.connect = async () => ({
-  query: (sql, params) => {
-    if (/^\s*(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) return Promise.resolve({ rows: [] });
-    return dispatch(sql, params);
-  },
-  release: () => {},
-});
+scriptPool(pool, () => ({ handlers, log }));
 
 // Replaced BEFORE the router is required — it destructures at module load.
 const authMod = require('../middleware/auth');
@@ -51,15 +32,7 @@ app.use(express.json());
 app.set('io', null);
 app.use('/api/flocks', flocksRouter);
 
-let base;
-const server = http.createServer(app);
-test.before(() => new Promise((resolve) => {
-  server.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}`; resolve(); });
-}));
-test.after(() => new Promise((resolve) => {
-  server.close(() => resolve());
-  pool.end?.().catch(() => {});
-}));
+const api = serve(app);
 
 test.beforeEach(() => {
   handlers = [];
@@ -70,11 +43,7 @@ test.beforeEach(() => {
 function on(re, fn) { handlers.push([re, fn]); }
 
 async function call(method, p) {
-  const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' } });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON */ }
-  return { status: res.status, body: json, text };
+  return api.call(method, p);
 }
 
 function sqlOf(re) {
@@ -111,7 +80,6 @@ function scriptDetail({ invisible = [{ id: 3 }], creatorName = 'Ava' } = {}) {
   on(/FROM guest_votes/, () => ({ rows: [{ voters: '0' }] }));
   on(INVISIBLE_IDS, () => ({ rows: invisible }));
 }
-
 
 test('the detail roster serves no part of a blocked member: not the name, not the face, not the score', async () => {
   scriptDetail();
@@ -158,7 +126,6 @@ test('guests are never touched by the block filter', async () => {
   assert.deepStrictEqual(res.body.guests.map((g) => g.name), ['Sam', 'Tam']);
   assert.deepStrictEqual(res.body.guests.map((g) => g.id), ['guest:12', 'guest:13']);
 });
-
 
 test('every count on the detail payload still counts the blocked member', async () => {
   scriptDetail();
