@@ -1,36 +1,25 @@
-/**
- * Venue onboarding is twelve steps, and the later ones ask for things an owner goes and
- * looks up: capacity, last call, the typical spend.
- */
+/** The later steps ask for things an owner goes and looks up, so the answers are kept. */
 import { lsGet, lsSet, lsRemove } from './storage';
 
 export const VENUE_DRAFT_KEY = 'flock_venue_onboarding_draft';
 export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-// The index of the last step in screens/VenueOnboarding.js, so a restored step can never
-// point past the end.
+// In screens/VenueOnboarding.js.
 export const VENUE_ONBOARDING_LAST_STEP = 11;
 
-// The form as it starts, a fresh object each call.
+// A fresh object each call.
 export function blankVenueOnboarding() {
   return {
     businessName: '', category: '', location: '', description: '', goals: [],
-    // The room
     capacity: '', serviceStyle: '', hasOutdoorSeating: null,
-    // Groups, which is what this app plans
     reservationPolicy: '', largestWalkinGroup: '', typicalDwellMinutes: '', typicalSpendPerPerson: '',
-    // The clock the front door does not show
     kitchenLastOrder: '', lastCall: '', agePolicy: '', ageRestrictedAfter: '',
-    // The week
     eventNights: [], eventNote: '', ownerBusyNights: [], targetNight: '',
-    // The street
     anchorTypes: [], anchorNote: '',
-    // The thing a stranger would not guess
     quirks: '',
   };
 }
 
-// Fields the form starts without but sets along the way. googlePlaceId is the
-// pick on step 1, and the steps after it require it (canAdvance).
+// Set along the way: googlePlaceId is the pick on step 1.
 const EXTRA_STRING_FIELDS = ['googlePlaceId'];
 
 function sameShape(blankValue, value) {
@@ -44,8 +33,7 @@ export function saveVenueDraft(userId, step, data) {
   return lsSet(VENUE_DRAFT_KEY, JSON.stringify({ userId: String(userId), step, data, savedAt: Date.now() }));
 }
 
-// The draft for this account, or null. `blank` is the form's starting object;
-// `lastStep` the index of the final step.
+// `blank` is the form's starting object; `lastStep` the index of the final step.
 export function readVenueDraft(userId, blank, lastStep, now = Date.now()) {
   if (userId == null || !blank) return null;
   let draft;
@@ -65,7 +53,7 @@ export function readVenueDraft(userId, blank, lastStep, now = Date.now()) {
     if (typeof stored[key] === 'string') data[key] = stored[key];
   });
   let step = Number.isInteger(draft.step) ? Math.min(Math.max(draft.step, 0), lastStep) : 0;
-  // Past step 1 only with a venue picked, the same rule Continue enforces.
+  // Past step 1 only with a venue picked, as Continue enforces.
   if (!data.googlePlaceId) step = Math.min(step, 1);
   return { step, data };
 }
