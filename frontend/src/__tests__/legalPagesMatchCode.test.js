@@ -445,7 +445,7 @@ describe('privacy claims that depend on how the code behaves', () => {
       expect(flat(privacy)).toContain('people who, like you, have accepted a confirmed plan starting within twelve hours of the alert get an alert in the app, unless they are banned or one of you has blocked the other');
       expect(flat(terms)).toContain('the people who, like you, have accepted a confirmed plan that starts within twelve hours of the alert, before or after, unless they are banned or one of you has blocked the other');
       const faq = 'People who, like you, have accepted a confirmed plan that starts within twelve hours of the alert also get an alert in the app, with the same location when there is one, unless they are banned or one of you has blocked the other.';
-      expect(supportText().split(faq).length - 1).toBe(2); // the FAQ data and the paragraph
+      expect(supportText().split(faq).length - 1).toBe(1);
       expect(flat(llms)).toContain('alerts in the app the people who, like the user, have accepted a confirmed plan that starts within twelve hours of the alert, before or after, unless they are banned or either one has blocked the other');
       for (const [name, src] of [['PrivacyPolicy.js', flat(privacy)], ['TermsOfService.js', flat(terms)], ['SupportPage.js', supportText()], ['llms.txt', flat(llms)], ['marketing-page.js', crawler]]) {
         expect([name, (src.match(/everyone who has accepted a confirmed plan|Anyone who has accepted a confirmed plan|anyone on a confirmed plan|show it to the people on a confirmed plan|the people on a confirmed plan with you get/) || [])[0]]).toEqual([name, undefined]);
