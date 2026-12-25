@@ -1,5 +1,9 @@
 /* Lists of places to add to a plan (PlanPicks.js), on Tonight.css. */
 .pk .tn-row { padding: 4px 0; }
+/* A small painting over the hour, on its own paper in the dark. */
+.tn-hour:has(.pk-pic) { padding: 10px 0; }
+.pk-pic { display: block; width: 56px; height: 56px; margin-bottom: 6px; }
+@media (prefers-color-scheme: dark) { .pk-pic { padding: 4px; border-radius: 12px; background: #f1ede0; } }
 .pk-price { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--tn-ink-2); }
 
 .tn a.pk-add { justify-content: center; align-self: center; min-width: 84px; min-height: 44px; border-radius: 10px; }
