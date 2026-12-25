@@ -155,7 +155,7 @@ describe('App.js reads the flags, and the card uses them', () => {
     expect(home).toMatch(/const nestAskList = nestAsks\(flocks, needsAction, liveFlocks\.filter\(justYou\)\);/);
     expect(home).toMatch(/const nestOpenRows = nestRows\(\{ asks: nestAskList, invites: pendingFlockInvites, friendRequests: pendingRequests, howWasIt: nestRateList, excludeKeys: heroAsk \? \[`\$\{heroAsk\.kind\}:\$\{heroFlock\.id\}`\] : \[\] \}\)/);
     // An invite lands on its own card in Messages (highlightedInviteId).
-    expect(home).toMatch(/onClick: r\.kind === 'invite' \? \(\) => \{ setHighlightedInviteId\(r\.flockId\); setCurrentTab\('chat'\); \}\n\s+: r\.kind === 'friends' \? openAddFriendsFromNest\n\s+: \(\) => openNestAsk\(r\.flockId, r\.kind\),/);
+    expect(home).toMatch(/onClick: r\.kind === 'invite' \? \(\) => \{ setHighlightedInviteId\(r\.flockId\); setShowChatSearch\(false\); setChatSearch\(''\); setCurrentTab\('chat'\); \}\n\s+: r\.kind === 'friends' \? openAddFriendsFromNest\n\s+: \(\) => openNestAsk\(r\.flockId, r\.kind\),/);
     expect(home).toMatch(/<NestRows rows=\{nestOpenRows\} \/>/);
     // The hero's button goes to the same places: money to the money sheet,
     // a vote to the vote sheet, a night to rate to the plan.

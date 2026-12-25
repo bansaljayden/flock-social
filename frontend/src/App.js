@@ -12441,7 +12441,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .map((r) => ({
         ...r,
         when: shortWhen(r.eventTime, nestNow),
-        onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); }
+        // A word left in the Messages search must not hide the invite.
+        onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setShowChatSearch(false); setChatSearch(''); setCurrentTab('chat'); }
           : r.kind === 'friends' ? openAddFriendsFromNest
           : () => openNestAsk(r.flockId, r.kind),
       }));

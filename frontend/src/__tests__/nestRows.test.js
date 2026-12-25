@@ -89,8 +89,9 @@ describe('nestRows', () => {
 describe('the Nest builds the rows', () => {
   test('an invite row lands on that invite, called out, as a push for it does', () => {
     // It named one invite ("Leo invited you to Bowling Night") and the tap
-    // showed the Messages list.
-    expect(HOME).toContain("onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setCurrentTab('chat'); }");
+    // showed the Messages list. The search is cleared, as a push clears it, so
+    // a word left there cannot hide the invite.
+    expect(HOME).toContain("onClick: r.kind === 'invite' ? () => { setHighlightedInviteId(r.flockId); setShowChatSearch(false); setChatSearch(''); setCurrentTab('chat'); }");
     expect(HOME).toContain(": () => openNestAsk(r.flockId, r.kind),");
     const LIST = require('fs').readFileSync(require('path').join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8');
     expect(LIST).toContain('const tapped = highlightedInviteId === f.id;');
