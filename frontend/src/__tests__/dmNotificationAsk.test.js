@@ -37,6 +37,7 @@ jest.mock('../services/socket', () => ({
 }));
 
 const DmDetail = require('../screens/DmDetail').default;
+const { dmDefaults } = require('./helpers/screenProps.cjs');
 
 const COLORS = {
   navy: '#0d2847', navyBg: '#0d2847', navyMid: '#1b4a7a', navyMidBg: '#1b4a7a',

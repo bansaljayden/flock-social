@@ -6,6 +6,7 @@ const path = require('path');
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 
+const ASK = read('components', 'ui', 'NotifyAsk.js');
 const FRIENDS = read('screens', 'AddFriends.js');
 // And a direct message thread, once this person has sent a message in it: somebody who
 // accepted a request never sent one, so Add Friends never asks them.
