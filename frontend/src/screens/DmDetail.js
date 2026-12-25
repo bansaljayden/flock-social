@@ -87,7 +87,6 @@ export default function DmDetail({
   setDeletedDmUserIds,
   setDirectMessages,
   setDmChatSearch,
-  setDmMemberLocation,
   setDmPendingImage,
   setDmReplyingTo,
   setDmRequestSending,
@@ -857,7 +856,6 @@ export default function DmDetail({
           onStopSharingLocation={() => {
             dmStopSharingLocation(dmSharingLocation);
             setDmSharingLocation(null);
-            setDmMemberLocation(null);
           }}
         />
         <input ref={dmGalleryInputRef} type="file" accept="image/*" onChange={handleDmImageSelect} style={{ display: 'none' }} />

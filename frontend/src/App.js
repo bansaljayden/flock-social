@@ -14434,7 +14434,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setDeletedDmUserIds,
         setDirectMessages,
         setDmChatSearch,
-        setDmMemberLocation,
         setDmPendingImage,
         setDmReplyingTo,
         setDmRequestSending,
