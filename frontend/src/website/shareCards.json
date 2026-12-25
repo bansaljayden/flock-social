@@ -46,5 +46,25 @@
   "/new-years-eve/kids": {
     "image": "https://www.flockcorp.com/cards/new-years-eve-kids.png?v=c7da3aaf",
     "alt": "Noon Year's Eve, for kids. Paintings of green slime, an asteroid, a ball of bricks, a zebra ball, a Peep, a ball of handprints, a cake, a fire truck and bouncy balls."
+  },
+  "/new-years-day": {
+    "image": "https://www.flockcorp.com/cards/new-years-day.png?v=253811a8",
+    "alt": "New Year's Day near you. Paintings of hiking boots, a polar bear in a wool hat, a trail sign, a banjo, a pork and sauerkraut dinner, a flask, mittens, a running shoe and a gold parasol."
+  },
+  "/new-years-day/first-day-hikes": {
+    "image": "https://www.flockcorp.com/cards/new-years-day-hikes.png?v=4db0ce7d",
+    "alt": "First Day Hikes 2027. A painting of hiking boots with red laces."
+  },
+  "/new-years-day/polar-plunges": {
+    "image": "https://www.flockcorp.com/cards/new-years-day-plunges.png?v=59b11c37",
+    "alt": "New Year's Day polar plunges. A painting of a polar bear in a wool hat, up to its waist in water."
+  },
+  "/new-years-day/pork-and-sauerkraut": {
+    "image": "https://www.flockcorp.com/cards/new-years-day-dinners.png?v=43e86c70",
+    "alt": "Pork and sauerkraut, January 1. A painting of a plate of roast pork, sauerkraut and mashed potatoes."
+  },
+  "/new-years-day/runs": {
+    "image": "https://www.flockcorp.com/cards/new-years-day-runs.png?v=2ec9af77",
+    "alt": "New Year's Day runs and 5Ks. A painting of a red running shoe."
   }
 }
