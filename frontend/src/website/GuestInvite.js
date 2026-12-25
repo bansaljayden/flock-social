@@ -441,6 +441,7 @@ export default function GuestInvite() {
   const [changing, setChanging] = useState(null);
   const changeRefs = { when: useRef(null), where: useRef(null) };
   const voteHeadRef = useRef(null);
+  const lockRef = useRef(null);
   const closedRef = useRef(null);
   const cancelling = useRef(false);
   // The identity a host link brought to this browser, until its person has said whose it is.
@@ -1521,6 +1522,8 @@ export default function GuestInvite() {
   const lockIn = async (place) => {
     if (await changePlan({ place }, 'vote')) {
       say('vote', place ? 'Locked in. Send the link again so your group sees it.' : 'The vote is open again. Send the link again so your group sees it.');
+      // Of several places offered, the button tapped may be gone.
+      if (lockRef.current) lockRef.current.focus();
     }
   };
 
@@ -1710,7 +1713,9 @@ export default function GuestInvite() {
   // What the host is offered to lock in: the place in the lead, their own vote first among equals.
   // While nobody has voted, only a place that is up alone.
   const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
-  const toLock = inTheLead.find((v) => v.venue_name === myVote) || inTheLead.find(isThePick) || inTheLead[0];
+  const toLock = [
+    ...inTheLead.filter((v) => v.venue_name === myVote), ...inTheLead.filter((v) => v.venue_name !== myVote),
+  ].slice(0, LOCKS_SHOWN);
   const thePick = flock.chosenVenue ? there[flock.chosenVenue] : null;
   const pickDeal = flock.chosenVenue && !closed ? dealOf(flock.deal) || (venues.find(isThePick) || {}).deal : null;
   const pickMaps = closed ? [] : mapsOf(flock.chosenVenue);
@@ -2409,14 +2414,13 @@ export default function GuestInvite() {
           </form>
         )}
 
-        {canChange && venues.length > 0 && (settled || toLock) && (
+        {canChange && venues.length > 0 && (settled || toLock.length > 0) && (
           <p className="gi-row gi-lock">
-            <button
-              type="button" className="gi-btn" aria-disabled={busy !== null}
-              onClick={() => lockIn(settled ? null : toLock.venue_name)}
-            >
-              {settled ? 'Open the vote again' : `Lock in ${toLock.venue_name}`}
-            </button>
+            {(settled ? [null] : toLock.map((v) => v.venue_name)).map((place, i) => (
+              <button key={i} ref={i === 0 ? lockRef : null} type="button" className="gi-btn" aria-disabled={busy !== null} onClick={() => lockIn(place)}>
+                {place ? `Lock in ${place}` : 'Open the vote again'}
+              </button>
+            ))}
           </p>
         )}
 

@@ -364,6 +364,8 @@ describe('the host locks a place in from the vote', () => {
     asHost({ vote: 'Kome' });
     mount(served({}, {}, (flock, body) => ({ chosenVenue: body.place, status: body.place ? 'confirmed' : 'planning' })));
     await loaded();
+    // Two in the lead: either can be, and never one behind them.
+    expect(screen.getAllByRole('button', { name: /^Lock in/ }).map((b) => b.textContent)).toEqual(['Lock in Kome', 'Lock in Bolete']);
     fireEvent.click(button('Lock in Kome'));
     await screen.findByText(`Locked in. ${SEND_AGAIN}`);
     expect(screen.getByText('Locked in')).toBeInTheDocument();
@@ -372,6 +374,10 @@ describe('the host locks a place in from the vote', () => {
     await screen.findByText(`The vote is open again. ${SEND_AGAIN}`);
     expect(button('Lock in Kome')).toBeInTheDocument();
     expect(sent()).toEqual([{ guestToken: HOST, place: 'Kome' }, { guestToken: HOST, place: null }]);
+    fireEvent.click(button('Lock in Bolete'));
+    await screen.findByText(`Locked in. ${SEND_AGAIN}`);
+    expect(facts()).toMatch(/WhereBoleteChange$/);
+    expect(button('Open the vote again')).toHaveFocus();
   });
 
   test('not among several nobody has voted for, and the only one there is', async () => {
