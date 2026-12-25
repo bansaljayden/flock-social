@@ -6,6 +6,11 @@ import { venueMatchesCategory } from '../lib/venueCategory';
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
+const { ResetPasswordScreen } = require('../components/auth/PasswordReset');
+const ProfileSettings = require('../screens/ProfileSettings').default;
+const { profileProps } = require('./helpers/screenProps.cjs');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -64,6 +69,14 @@ describe('a failed typed search', () => {
   });
 });
 
+describe('the older of two reset links', () => {
+  test('says why it does not work', () => {
+    render(React.createElement(ResetPasswordScreen, { onSignIn: jest.fn(), onRequestNew: jest.fn() }));
+    expect(screen.getByRole('heading', { name: 'That link does not work' })).toBeTruthy();
+    expect(screen.getByText('If you asked for more than one link, only the newest one works.')).toBeTruthy();
+  });
+});
+
 describe("the bill's payer", () => {
   test('somebody who did not make the plan is offered themselves for a first bill', () => {
     expect(CHAT).toMatch(/\(billSplit \|\| \(flock\.creatorId && String\(flock\.creatorId\) === String\(authUser\?\.id\)\)\) \? \(flock\.members \|\| \[\]\) : \[\]\)\.filter\(m => typeof m === 'object' && m\.id && String\(m\.id\) !== String\(authUser\?\.id\)/);
@@ -85,5 +98,19 @@ describe('Pro on the web', () => {
 
   test('the paywall tells the app when the account already has Pro', () => {
     expect(SHEET).toMatch(/if \(data\?\.isPremium\) \{\s*setLoadState\('web-pro'\);\s*(\/\/[^\n]*\s*)*onAlreadyProRef\.current\?\.\(\);/);
+  });
+});
+
+describe('a browser that cannot do push', () => {
+  const row = (notifStatus) => {
+    const { unmount } = render(React.createElement(ProfileSettings, profileProps({ notifStatus })));
+    const said = screen.getByText('Push notifications').nextSibling.textContent;
+    unmount();
+    return said;
+  };
+
+  test('is not called blocked', () => {
+    expect(row('unsupported')).toBe('Not available in this browser');
+    expect(row('denied')).toBe('Blocked in browser');
   });
 });
