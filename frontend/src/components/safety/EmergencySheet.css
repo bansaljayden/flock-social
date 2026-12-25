@@ -166,7 +166,7 @@
 /* The stand-down band Sits between the header and the action list, and is the one control
    on this sheet that ENDS an alarm rather than raising one. */
 .es-standdown {
-  margin: 14px 0 0;
+  margin: 0 0 14px;
   padding: 12px;
   border-radius: 14px;
   background: var(--bg-tertiary);
