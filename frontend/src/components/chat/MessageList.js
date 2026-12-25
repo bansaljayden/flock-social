@@ -222,8 +222,11 @@ function MessageList({
     const fromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
     const rest = restRef.current;
     // The list's own way down is not the reader leaving. Only a scroll that goes up is.
-    if (fromBottom <= AT_END_PX) rest.pinned = true;
-    else if (c.scrollTop < rest.top) rest.pinned = false;
+    if (fromBottom <= AT_END_PX) {
+      // A row can grow with no render of the list. Seen at its end, the list knows its end again.
+      rest.pinned = true;
+      rest.end = c.scrollHeight - c.clientHeight;
+    } else if (c.scrollTop < rest.top) rest.pinned = false;
     rest.top = c.scrollTop;
     if (settlingRef.current) {
       // Our own animation: let go once it has arrived.

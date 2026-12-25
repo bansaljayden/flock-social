@@ -145,6 +145,38 @@ describe('an opened chat stays at its newest message', () => {
     expect(page.fromEnd()).toBe(0);
   });
 
+  it('when a row grew by itself, the reader scrolled down to it, and more lands after that', () => {
+    const box = { content: 1400, height: 600 };
+    const { rerender, page } = open(box);
+    page.frame();
+
+    box.content += 14; // the names under a message open onto a second line, with no render of the list
+    page.dragUp(-14);
+    page.frame();
+    expect(page.fromEnd()).toBe(0);
+
+    box.content += 7;
+    rerender(list([row(1), row(2), row(3, { reactions: [{ emoji: 'ok', user_id: 4 }] })]));
+    page.frame();
+    expect(page.fromEnd()).toBe(0);
+    box.height -= 37;
+    page.frame();
+    expect(page.fromEnd()).toBe(0);
+  });
+
+  it('when its last message is taken back and a reaction lands before the scroll is reported', () => {
+    const box = { content: 1400, height: 600 };
+    const { rerender, page } = open(box);
+    page.frame();
+
+    box.content -= 50;
+    rerender(list([row(1), row(2)]));
+    box.content += 7;
+    rerender(list([row(1), row(2, { reactions: [{ emoji: 'ok', user_id: 4 }] })]));
+    page.frame();
+    expect(page.fromEnd()).toBe(0);
+  });
+
   it('when the same chat is asked for again and a strip lands after that', () => {
     const box = { content: 1400, height: 600 };
     const { rerender, page } = open(box);
