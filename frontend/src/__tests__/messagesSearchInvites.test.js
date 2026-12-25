@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, cleanup } = require('@testing-library/react');
+const { render, screen, cleanup, fireEvent } = require('@testing-library/react');
 
 const ChatListScreen = require('../screens/ChatListScreen').default;
 
@@ -127,5 +127,19 @@ test('with no word, every invite shows over the empty inbox', () => {
   expect(invitesCounted()).toBe('2');
   expect(screen.getByTestId('google-maps-attribution')).toBeInTheDocument();
   expect(screen.getByText('No conversations yet')).toBeInTheDocument();
+  expect(screen.queryByText('No results found')).toBeNull();
+});
+
+test('closing the search with its button brings back what the word hid', () => {
+  function Held() {
+    const [chatSearch, setChatSearch] = React.useState('zebra');
+    const [showChatSearch, setShowChatSearch] = React.useState(true);
+    return React.createElement(ChatListScreen, listProps({ chatSearch, setChatSearch, showChatSearch, setShowChatSearch }));
+  }
+  render(React.createElement(Held));
+  expect(screen.queryByText('Sunday hike')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Search chats' }));
+  expect(screen.getByText('Sunday hike')).toBeInTheDocument();
+  expect(screen.getByText('Karaoke')).toBeInTheDocument();
   expect(screen.queryByText('No results found')).toBeNull();
 });
