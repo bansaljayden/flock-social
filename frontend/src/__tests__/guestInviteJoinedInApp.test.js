@@ -71,7 +71,7 @@ const offersNoWayIn = () => {
   expect(document.querySelector('.gi-join')).toBeNull();
   expect(screen.queryByRole('heading', { name: /Get in the chat|This plan is full/ })).toBeNull();
   expect(screen.queryByRole('heading', { name: /Or just answer|Your answer/ })).toBeNull();
-  expect(screen.queryByLabelText('Your name')).toBeNull();
+  expect(screen.queryByLabelText('Your first name')).toBeNull();
   expect(document.querySelector('form')).toBeNull();
   expect(document.querySelector('.gi-venue-btn')).toBeNull();
   expect(text()).not.toMatch(/Answer above first|Say I'm in below first|Answering as|Your vote/);
@@ -193,7 +193,7 @@ describe('everyone else on the same link', () => {
     await act(async () => { await Promise.resolve(); });
     offersBothWaysIn();
     planFacts();
-    expect(screen.getByLabelText('Your name')).toBeTruthy();
+    expect(screen.getByLabelText('Your first name')).toBeTruthy();
     expect(text()).toMatch(/Answer above first, then you can vote\./);
     expect(calls).toEqual(['']);
   });
@@ -218,7 +218,7 @@ describe('everyone else on the same link', () => {
     await screen.findByRole('heading', { level: 1, name: 'Sunday pizza' });
     await waitFor(() => expect(text()).toMatch(/Your earlier answer is not on this plan anymore/));
     offersBothWaysIn();
-    expect(screen.getByLabelText('Your name')).toHaveValue('');
+    expect(screen.getByLabelText('Your first name')).toHaveValue('');
   });
 
 });
@@ -270,12 +270,12 @@ describe('the same browser on a later visit', () => {
     mount({ '': () => reply(200, PLAN), '/me': leftInApp, '/rsvp': () => reply(201, { guestToken: NEW, status: 'in' }) });
     await screen.findByRole('heading', { name: 'Or just answer' });
     offersBothWaysIn();
-    expect(screen.getByLabelText('Your name')).toHaveValue('');
+    expect(screen.getByLabelText('Your first name')).toHaveValue('');
     expect(alerts()).toBe('');
     expect(text()).not.toMatch(/Your earlier answer/);
     expect(window.localStorage.getItem(KEY)).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Dana' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Dana' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
     await waitFor(() => expect(kept()).toMatchObject({ guestToken: NEW, name: 'Dana', status: 'in' }));
     expect(kept()).not.toHaveProperty('joined');

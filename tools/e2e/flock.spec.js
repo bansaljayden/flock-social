@@ -628,7 +628,7 @@ test('a stranger who is not signed in can open the share link and answer', async
 
   // And they can answer without an account, which is the whole growth channel.
   await expect(stranger.getByRole('heading', { name: /or just answer/i })).toBeVisible();
-  await stranger.getByLabel(/your name/i).fill('Maya Stranger');
+  await stranger.getByLabel(/your first name/i).fill('Maya Stranger');
   await stranger.getByRole('button', { name: /i'm in/i }).click();
   await expect(stranger.getByText(/you're in\./i)).toBeVisible({ timeout: 25_000 });
 

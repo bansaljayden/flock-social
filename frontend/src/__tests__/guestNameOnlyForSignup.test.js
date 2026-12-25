@@ -61,7 +61,7 @@ test('a Join tapped while the answer is on its way waits for it and carries its 
   });
   render(React.createElement(GuestInvite));
   await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-  fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Robin' } });
+  fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Robin' } });
   fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
   expect(land).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /join "friday night out"/i }));
@@ -95,7 +95,7 @@ test('a second answer while the first is on its way leaves a waiting Join waitin
   });
   render(React.createElement(GuestInvite));
   await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-  fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Robin' } });
+  fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Robin' } });
   fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
   fireEvent.click(screen.getByRole('button', { name: /join "friday night out"/i }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /can't make it/i })); });
@@ -144,7 +144,7 @@ test('a Join waiting on an answer whose reply was lost carries the identity it w
   });
   render(React.createElement(GuestInvite));
   await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-  fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Robin' } });
+  fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Robin' } });
   fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
   fireEvent.click(screen.getByRole('button', { name: /join "friday night out"/i }));
   await act(async () => { land(); });

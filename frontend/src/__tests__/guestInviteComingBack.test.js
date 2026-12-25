@@ -146,10 +146,10 @@ describe('GuestInvite: somebody coming back to the tab', () => {
   test('a half-typed name survives the read', async () => {
     mount((n) => reply(200, n === 1 ? PLAN : MOVED));
     await title(/friday night out/i);
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Jor' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Jor' } });
     await comeBackAfter(61000);
     await title(/saturday night out/i);
-    expect(screen.getByLabelText(/your name/i)).toHaveValue('Jor');
+    expect(screen.getByLabelText(/your first name/i)).toHaveValue('Jor');
   });
 });
 
@@ -260,7 +260,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     await title(/friday night out/i);
     const reads = global.fetch;
     global.fetch = jest.fn((url, opts) => (/\/rsvp$/.test(url) ? reply(200, { guestToken: ME.guestToken, status: 'in' }) : reads(url, opts)));
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Sam' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Sam' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
     await screen.findByText("You're in. Now say where.");
     await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
@@ -309,7 +309,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     let land;
     const { container } = mount((n) => (n === 1 ? reply(200, PLAN) : new Promise((r) => { land = () => r({ ok: true, status: 200, json: () => Promise.resolve(LATER) }); })));
     await title(/friday night out/i);
-    const box = screen.getByLabelText(/your name/i);
+    const box = screen.getByLabelText(/your first name/i);
     fireEvent.change(box, { target: { value: 'Jor' } });
     box.focus();
     await after(16000, shown);
@@ -319,7 +319,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     expect(screen.getByRole('heading', { level: 1, name: /friday night out/i })).toBeInTheDocument();
     await act(async () => { land(); await Promise.resolve(); });
     await waitFor(() => expect(text()).toMatch(/Kome5 votes/));
-    expect(screen.getByLabelText(/your name/i)).toBe(box);
+    expect(screen.getByLabelText(/your first name/i)).toBe(box);
     expect(box).toHaveValue('Jor');
     expect(document.activeElement).toBe(box);
   });
@@ -328,7 +328,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     const failures = [() => reply(503, {}), () => reply(429, {}), () => Promise.reject(new TypeError('Failed to fetch')), () => reply(200, {})];
     const { container } = mount((n) => (n === 1 ? reply(200, PLAN) : failures[n - 2]()));
     await title(/friday night out/i);
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Jor' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Jor' } });
     for (let i = 0; i < failures.length; i += 1) {
       await after(16000, shown);
       await waitFor(() => expect(asked.preview).toBe(i + 2));
@@ -337,7 +337,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
       expect(text()).toMatch(/Kome2 votes/);
       expect(text()).not.toMatch(/couldn't load|too many tries|took too long/i);
       expect(container.querySelector('.gi-skel')).toBeNull();
-      expect(screen.getByLabelText(/your name/i)).toHaveValue('Jor');
+      expect(screen.getByLabelText(/your first name/i)).toHaveValue('Jor');
     }
   });
 
@@ -355,7 +355,7 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     await title(/friday night out/i);
     await after(16000, focused);
     await screen.findByText('This plan was called off.');
-    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+    expect(screen.queryByLabelText(/your first name/i)).toBeNull();
   });
 
   test('a link taken down while they were away says so', async () => {
@@ -386,10 +386,10 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     await waitFor(() => expect(asked.me).toBe(1));
     await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
     fireEvent.click(screen.getByRole('button', { name: 'Change name' }));
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Samant' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Samant' } });
     await after(61000, shown);
     await waitFor(() => expect(text()).toMatch(/Your earlier answer is not on this plan anymore/));
-    expect(screen.getByLabelText(/your name/i)).toHaveValue('Samant');
+    expect(screen.getByLabelText(/your first name/i)).toHaveValue('Samant');
   });
 
   test('a page that is gone asks nothing', async () => {

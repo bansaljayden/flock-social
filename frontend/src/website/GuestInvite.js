@@ -71,6 +71,14 @@ export const writeStore = (key, value) => {
 // The identity this device already holds for a name, under ANY link's key.
 const sameGuestName = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ')
   === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// The name as the others read it: the first word, and a last initial where two share that
+// (toldApart in backend/routes/guest.js).
+const nameShown = (typed, people) => {
+  const words = String(typed || '').trim().split(/\s+/);
+  const initial = words.length > 1 && words[words.length - 1].match(/[\p{L}\p{N}]/u);
+  const told = initial ? `${words[0].slice(0, 24)} ${initial[0].toUpperCase()}` : '';
+  return people.some((p) => p.name === told) ? told : words[0].slice(0, 24);
+};
 const carriedIdentityFor = (name, exceptKey, tried = []) => {
   try {
     for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -2057,7 +2065,7 @@ export default function GuestInvite() {
           <form onSubmit={(e) => { e.preventDefault(); answer('in'); }}>
             {showNameField ? (
               <span className="gi-field">
-                <label className="gi-label" htmlFor="gi-name">Your name</label>
+                <label className="gi-label" htmlFor="gi-name">Your first name</label>
                 <span className="gi-place-row">
                   <input
                     id="gi-name"
@@ -2071,8 +2079,7 @@ export default function GuestInvite() {
                       e.preventDefault();
                       answer(rsvpStatus);
                     }}
-                    placeholder="Tommy"
-                    autoComplete="name"
+                    autoComplete="given-name"
                     enterKeyHint="go"
                     maxLength={60}
                     aria-invalid={nameProblem ? 'true' : undefined}
@@ -2085,7 +2092,7 @@ export default function GuestInvite() {
               </span>
             ) : (
               <p className="gi-sub">
-                Answering as <strong>{guest.name}</strong>.{' '}
+                Answering as <strong>{nameShown(guest.name, people)}</strong>.{' '}
                 <button
                   type="button"
                   className="gi-btn-quiet"

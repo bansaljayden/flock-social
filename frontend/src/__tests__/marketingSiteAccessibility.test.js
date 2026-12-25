@@ -186,7 +186,7 @@ describe('contrast, computed from the shipped tokens', () => {
       expectRatio(t['--gi-ink-2'], t['--gi-panel'], 4.5, `${name}: .gi-venue text on the panel`);
       expectRatio(t['--gi-ink-3'], t['--gi-paper'], 4.5, `${name}: .gi-sub / .gi-meta`);
       expectRatio(t['--gi-ink-3'], t['--gi-panel'], 4.5, `${name}: .gi-venue-count`);
-      expectRatio(t['--gi-ink-3'], t['--gi-field'], 4.5, `${name}: the "Tommy" placeholder`);
+      expectRatio(t['--gi-ink-3'], t['--gi-field'], 4.5, `${name}: a placeholder`);
       expectRatio(t['--gi-accent'], t['--gi-paper'], 4.5, `${name}: links and .gi-msg`);
       expectRatio(t['--gi-accent'], t['--gi-panel'], 4.5, `${name}: the "Your vote" tag`);
       expectRatio(t['--gi-bad'], t['--gi-paper'], 4.5, `${name}: the error text`);
@@ -563,21 +563,21 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
     const { container } = mount(okPlan);
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
-    const input = screen.getByLabelText(/your name/i);
+    const input = screen.getByLabelText(/your first name/i);
     const label = container.querySelector(`label[for="${input.id}"]`);
     expect(label).not.toBeNull();
     // A visible one: not clipped off-screen the way a utility class would be.
     expect(label.className).toMatch(/gi-label/);
-    expect(label.textContent.trim()).toBe('Your name');
-    // The placeholder is an example, and it is not the name.
-    expect(input.getAttribute('placeholder')).toBe('Tommy');
+    expect(label.textContent.trim()).toBe('Your first name');
+    // An example in the field reads as somebody's answer.
+    expect(input.getAttribute('placeholder')).toBeNull();
   });
 
   test('answering with no name complains in an alert, marks the field, and focuses it', async () => {
     const { container } = mount(okPlan);
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
-    const input = screen.getByLabelText(/your name/i);
+    const input = screen.getByLabelText(/your first name/i);
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
 
     const alert = container.querySelector('#gi-problem-rsvp');
@@ -659,7 +659,7 @@ describe('GuestInvite: the page an invited stranger lands on', () => {
     voteBtn.focus();
     await act(async () => { fireEvent.click(voteBtn); });
 
-    const input = await screen.findByLabelText(/your name/i);
+    const input = await screen.findByLabelText(/your first name/i);
     await waitFor(() => expect(document.activeElement).toBe(input));
     // And the complaint is wired to the field as its description, so landing
     // on it reads the reason rather than racing the alert.

@@ -73,7 +73,7 @@ describe('GuestInvite: the preview says who is reading, and only the preview', (
       '/rsvp': () => reply(201, { guestToken: '11111111-2222-4333-8444-555555555555', status: 'in' }),
     });
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Sam' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Sam' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(calls.some((c) => c.route === '/rsvp')).toBe(true));
     for (const c of calls.filter((x) => x.method === 'POST')) expect(c.auth).toBeNull();
