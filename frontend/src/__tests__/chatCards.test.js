@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-import SystemRow, { formatMoney, CardShell, MemberAvatar } from '../components/chat/cards/SystemRow';
+import { formatMoney, CardShell, MemberAvatar } from '../components/chat/cards/SystemRow';
 import NudgeRow from '../components/chat/cards/NudgeRow';
 import BillCard, { billTally } from '../components/chat/cards/BillCard';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../lib/billShares';
@@ -42,31 +42,6 @@ describe('formatMoney', () => {
 
   test('a negative figure keeps its sign in front of the dollar', () => {
     expect(formatMoney(-12.5)).toBe('-$12.50');
-  });
-});
-
-describe('SystemRow', () => {
-  test('draws the parts it was given and accents the value that changed', () => {
-    const { container } = render(
-      <SystemRow
-        kind="venue_set"
-        parts={[{ text: 'Maya set the venue: ' }, { text: 'Kome', accent: true }]}
-      />
-    );
-    const row = container.querySelector('[data-system-kind="venue_set"]');
-    expect(row).not.toBeNull();
-    expect(textOf(row)).toBe('Maya set the venue: Kome');
-
-    const accented = row.querySelectorAll('[data-accent="true"]');
-    expect(accented).toHaveLength(1);
-    expect(textOf(accented[0])).toBe('Kome');
-  });
-
-  test('no parts means no row, not an empty grey line', () => {
-    const { container: a } = render(<SystemRow kind="event" parts={[]} />);
-    expect(a.firstChild).toBeNull();
-    const { container: c } = render(<SystemRow kind="event" parts={[{ text: '' }]} />);
-    expect(c.firstChild).toBeNull();
   });
 });
 

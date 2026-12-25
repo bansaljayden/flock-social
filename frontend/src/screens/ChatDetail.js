@@ -25,7 +25,6 @@ import {
   runColourFor,
   WhoIsHereCard,
   StatusLine,
-  SystemRow,
   TypingRow,
   VenueCardRow,
 } from '../components/chat';
@@ -1062,24 +1061,6 @@ export default function ChatDetail({
     };
 
     const renderCard = (m) => {
-      /* The plan's own events. */
-      /* Gated on system_kind, not message_type alone: the bill row is a local `system` row with
-         no system_kind. */
-      if (m.message_type === 'system' && m.system_kind) {
-        if (m.system_kind === 'venue_set') {
-          return (
-            <SystemRow
-              kind="venue_set"
-              parts={[
-                { text: `${m.sender === 'You' ? 'You' : m.sender} set the venue: ` },
-                { text: m.text, accent: true },
-              ]}
-            />
-          );
-        }
-        return null;
-      }
-
       if (m.id === WHO_ROW_ID) {
         const who = m.who;
         if (!who) return null;
