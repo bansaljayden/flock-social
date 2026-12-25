@@ -380,7 +380,7 @@ const roundButton = {
 
 const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = false, userLocation, activeVenue, setActiveVenue, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, onRebuild = null, fitRequest = null }) => {
   const mapRef = useRef(null);
-  const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
+  const creditRef = useRef(null);    // the view's last node, where the map credit is moved
   const mapInstanceRef = useRef(null);
   const markersRef = useRef([]);
   // Read by handlers that live outside React's render.
@@ -751,8 +751,8 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
       // The compact credit toggle drops out of the tab sequence but stays clickable.
       try {
         const attrib = mapRef.current && mapRef.current.querySelector('.maplibregl-ctrl-bottom-left');
-        if (attrib && mapRootRef.current) {
-          mapRootRef.current.appendChild(attrib);
+        if (attrib && creditRef.current) {
+          creditRef.current.appendChild(attrib);
           const toggle = attrib.querySelector('.maplibregl-ctrl-attrib-button');
           if (toggle) toggle.setAttribute('tabindex', '-1');
         }
@@ -1423,7 +1423,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
 
   // ---------- render ----------
   return (
-    <div ref={mapRootRef} style={{ position: 'absolute', inset: 0 }}>
+    <div style={{ position: 'absolute', inset: 0 }}>
       {poiNotice && (
         // Kept 64px clear of each side, off the my-location button and the map credit.
         <p role="status" aria-live="polite" ref={poiNoticeRef} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', width: 'max-content', maxWidth: 'calc(100% - 128px)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', textAlign: 'center' }}>{poiNotice}</p>
@@ -1644,6 +1644,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
         {(mapType === 'roadmap' ? Icons.globe : Icons.map)('var(--text-primary)', 22)}
       </button>
       )}
+
+      {/* Last, so the credit's links stay the last tab stops however late a control is drawn. */}
+      <div ref={creditRef} />
     </div>
   );
 });
