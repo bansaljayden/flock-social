@@ -30,6 +30,20 @@ const bottomAfter = (marker) => {
 };
 
 describe('every control is withheld when it would be clipped', () => {
+  test('an unmeasured surface still draws everything, and a measured one only what fits', () => {
+    /* The first paint happens before the observer fires, and on a platform with no
+       ResizeObserver it never fires at all. */
+    const line = SRC.match(/\n\s*const roomFor = [^;\n]+;/);
+    expect(line).toBeTruthy();
+    const roomAt = (surfaceHeight) => new Function('surfaceHeight', `${line[0]}\nreturn roomFor;`)(surfaceHeight);
+    for (const name of ['FITS_MY_LOCATION', 'FITS_SATELLITE', 'FITS_ZOOM']) {
+      const { total } = constant(name);
+      expect(roomAt(null)(total)).toBe(true);
+      expect(roomAt(total)(total)).toBe(true);
+      expect(roomAt(total - 1)(total)).toBe(false);
+    }
+  });
+
   test.each([
     ['FITS_MY_LOCATION', '{/* My Location button', 44],
     ['FITS_SATELLITE', '{/* Map / Satellite toggle', 44],
