@@ -10403,6 +10403,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   useEffect(() => { loadBlockedUsers(); }, [loadBlockedUsers]);
 
+  // A block takes their thread off Messages and counts them out of every plan read while it
+  // stands. Nothing else reads those again before they write or the plan is opened.
+  const rereadAfterUnblock = useCallback(() => {
+    loadDmConversationsRef.current?.();
+    flocksRef.current.forEach((f) => { if (f.hiddenAccepted > 0) refreshFlockRoster(f.id); });
+  }, [refreshFlockRoster]);
+
   const handleUnblock = useCallback(async (user) => {
     const id = String(user.user_id);
     // Null, not a pronoun: a fallback of 'They' reads "They was already unblocked".
@@ -10413,6 +10420,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setBlockedUsers(prev => prev.filter(b => String(b.user_id) !== id));
       blockedIdsRef.current.delete(id);
       contactsBlockedRef.current.delete(id);
+      rereadAfterUnblock();
       setUnblockTarget(null);
       showToast(who ? `${who} can contact you again` : 'Unblocked');
     } catch (err) {
@@ -10421,6 +10429,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setBlockedUsers(prev => prev.filter(b => String(b.user_id) !== id));
         blockedIdsRef.current.delete(id);
         contactsBlockedRef.current.delete(id);
+        rereadAfterUnblock();
         setUnblockTarget(null);
         showToast(who ? `${who} was already unblocked` : 'Already unblocked');
       } else {
@@ -10430,7 +10439,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } finally {
       setUnblockingId(null);
     }
-  }, [showToast]);
+  }, [showToast, rereadAfterUnblock]);
 
   const onUserUpdated = useCallback((patch) => { if (onUserPatch) onUserPatch(patch); }, [onUserPatch]);
 
@@ -11909,8 +11918,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return next;
       });
       if (String(selectedDmId) === String(userId)) loadDmMessages(userId);
+      rereadAfterUnblock();
     });
-  }, [selectedDmId, loadDmMessages]);
+  }, [selectedDmId, loadDmMessages, rereadAfterUnblock]);
 
   // Asks for a fix on the tap, as startSharingLocation does.
   const startDmLocationSharing = useCallback((dmId) => {
