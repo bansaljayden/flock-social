@@ -174,7 +174,7 @@ test('a group budget asked for at create time is there in the flock', async ({ b
 
   // The toggle opens a second row of choices, so this proves it is wired
   // rather than decorative.
-  await page.getByRole('switch', { name: /shared cash pool/i }).click();
+  await page.getByRole('switch', { name: 'Group budget' }).click();
   await expect(page.getByText(/what.s this for\?/i)).toBeVisible();
   await page.getByRole('button', { name: /^drinks$/i }).click();
 
@@ -449,7 +449,7 @@ test('accepting puts the guest on the roster and the headcount agrees everywhere
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
-  await mate.page.getByRole('button', { name: /accept invite/i }).click();
+  await mate.page.getByRole('button', { name: `Join ${name}` }).click();
   await expectToast(mate.page, new RegExp(`joined ${name}`, 'i'));
   await expect(mate.page.getByText(/pending invites/i)).toHaveCount(0);
 
@@ -560,7 +560,7 @@ test('leaving a flock removes you from it and from everyone else', async ({ brow
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
-  await mate.page.getByRole('button', { name: /accept invite/i }).click();
+  await mate.page.getByRole('button', { name: `Join ${name}` }).click();
   await expectToast(mate.page, new RegExp(`joined ${name}`, 'i'));
   // Accepting fetches the full row and then opens the plan's chat (App.js,
   // openChatAfterJoin), so the toast lands a beat before the chat does.
