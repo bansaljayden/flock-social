@@ -1366,6 +1366,12 @@ describe('where the page lives', () => {
     expect(read('public', 'llms.txt')).toContain('(https://www.flockcorp.com/start)');
   });
 
+  test('the line beside the name is one, on the form, the invite and while either loads', () => {
+    const { line } = require('../website/startPlanHead.json');
+    expect(read('src', 'index.js')).toContain(`<span className="gil-line">${line}</span>`);
+    for (const page of ['StartPlan.js', 'GuestInvite.js', 'NightsPage.js']) expect([page, read('src', 'website', page).includes("from './startPlanHead.json';")]).toEqual([page, true]);
+  });
+
   test('its file carries its own title and link preview, and no other route does', () => {
     const { withHead } = require('../../scripts/build-cloudflare.js');
     const head = require('../website/startPlanHead.json');
