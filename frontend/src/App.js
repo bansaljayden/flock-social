@@ -52,7 +52,7 @@ import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, need
 // sells Flock Pro at all (off: no purchase surface), and the same test with
 // `&& process.env.REACT_APP_PURCHASES !== 'iap'` is whether it sells on the web
 // (Stripe, /pro, Roost's billing), which the App Store build (iap) never does.
-import { LOCATION_EMIT_MS, withoutFlockPins, withoutPersonPin, withoutStalePins } from './lib/livePins';
+import { LOCATION_EMIT_MS, PIN_STALE_AFTER_MS, withoutFlockPins, withoutPersonPin, withoutStalePins } from './lib/livePins';
 import { birdieLocationAgeSec } from './lib/birdieLocation';
 import { foldSensorReading } from './lib/sensorHistory';
 import { freshCrowdReadFor } from './lib/crowdReadInHand';
@@ -6340,7 +6340,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [showDmImagePreview, setShowDmImagePreview] = useState(false);
   const dmGalleryInputRef = useRef(null);
   const [dmSharingLocation, setDmSharingLocation] = useState(null); // userId we're sharing with
-  const [dmMemberLocation, setDmMemberLocation] = useState(null); // { lat, lng, name, timestamp }
+  const [dmMemberLocation, setDmMemberLocation] = useState(null); // { lat, lng, name, receivedAt, timestamp }
   const [dmPinnedVenue, setDmPinnedVenue] = useState(null); // { name, addr, place_id, rating, photo_url }
   const dmVenueSlotsForRef = useRef(null);
   const [pickingVenueForDm, setPickingVenueForDm] = useState(false);
@@ -11854,9 +11854,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDmMemberLocation(null);
     const unsubLoc = onDmLocationUpdate((data) => {
       if (!isOpenDm(data.userId)) return;
-      // This pin has no staleness sweep.
       if (blockedIdsRef.current.has(String(data.userId))) return;
-      setDmMemberLocation({ lat: data.lat, lng: data.lng, name: data.name, timestamp: data.timestamp });
+      setDmMemberLocation({ lat: data.lat, lng: data.lng, name: data.name, receivedAt: Date.now(), timestamp: data.timestamp });
     });
     const unsubStop = onDmMemberStoppedSharing((data) => {
       if (!isOpenDm(data?.userId)) return;
@@ -11864,6 +11863,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
     return () => { unsubLoc(); unsubStop(); };
   }, [isOpenDm]);
+
+  // A stop can be missed here as well, so this pin comes off the way a flock's does: six sends
+  // with nothing new.
+  const hasDmPin = !!dmMemberLocation;
+  useEffect(() => {
+    if (!hasDmPin) return undefined;
+    const tick = setInterval(() => {
+      setDmMemberLocation(prev => (prev && Date.now() - prev.receivedAt > PIN_STALE_AFTER_MS ? null : prev));
+    }, LOCATION_EMIT_MS);
+    return () => clearInterval(tick);
+  }, [hasDmPin]);
 
   useEffect(() => {
     const unsub = onDmVenuePinned((data) => {

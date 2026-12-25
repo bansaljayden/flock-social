@@ -174,7 +174,71 @@ describe('App.js drops the pin on every event that ends it', () => {
     dmListener({ userId: 9, lat: 1, lng: 2, name: 'Cy', timestamp: 5 });
     expect(state.dm).toBeNull();
     dmListener({ userId: 8, lat: 1, lng: 2, name: 'Sam', timestamp: 5 });
-    expect(state.dm).toEqual({ lat: 1, lng: 2, name: 'Sam', timestamp: 5 });
+    expect(state.dm).toEqual({ lat: 1, lng: 2, name: 'Sam', receivedAt: expect.any(Number), timestamp: 5 });
+  });
+});
+
+describe('a pin shared in a direct message comes off once it goes quiet', () => {
+  /** What the sweep's effect runs, as source: it hands back its own cleanup. */
+  function liftSweep() {
+    const opener = 'useEffect(() => {';
+    const at = app.indexOf('  const hasDmPin = !!dmMemberLocation;');
+    const end = app.indexOf('}, [hasDmPin]);', at);
+    if (at === -1 || end === -1) throw new Error('direct message pin sweep not found');
+    return app.slice(app.indexOf(opener, at) + opener.length, end);
+  }
+
+  // The server's stamp is far in the past, as a phone clock that runs fast would make it.
+  const landed = () => ({ lat: 1, lng: 2, name: 'Sam', receivedAt: Date.now(), timestamp: 5 });
+
+  function sweeping(held) {
+    const state = { pin: held };
+    const stop = runLifted(liftSweep(), {
+      hasDmPin: !!held,
+      setDmMemberLocation: (update) => { state.pin = update(state.pin); },
+      PIN_STALE_AFTER_MS,
+      LOCATION_EMIT_MS,
+    });
+    return { state, stop };
+  }
+
+  beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(1_000_000); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  test('six sends with nothing new and it is gone, on this device\'s clock', () => {
+    const { state } = sweeping(landed());
+    jest.advanceTimersByTime(PIN_STALE_AFTER_MS);
+    expect(state.pin).not.toBeNull();
+    jest.advanceTimersByTime(LOCATION_EMIT_MS);
+    expect(state.pin).toBeNull();
+  });
+
+  test('a share whose positions keep landing stays', () => {
+    const { state } = sweeping(landed());
+    for (let send = 0; send < 12; send += 1) {
+      jest.advanceTimersByTime(LOCATION_EMIT_MS);
+      expect(state.pin).not.toBeNull();
+      state.pin = landed();
+    }
+  });
+
+  test('a quiet beat hands back the same pin, so it renders nothing', () => {
+    const held = landed();
+    const { state } = sweeping(held);
+    jest.advanceTimersByTime(LOCATION_EMIT_MS);
+    expect(state.pin).toBe(held);
+  });
+
+  test('nothing ticks without a pin, or after it has gone', () => {
+    expect(sweeping(null).stop).toBeUndefined();
+    expect(jest.getTimerCount()).toBe(0);
+    sweeping(landed()).stop();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('the six sends are counted on the beat a direct message share is sent on', () => {
+    const beat = app.match(/if \(loc\) dmShareLocation\(dmSharingLocation, loc\.lat, loc\.lng\);\s*\}, (\d+)\);/);
+    expect(beat && Number(beat[1])).toBe(LOCATION_EMIT_MS);
   });
 });
 
