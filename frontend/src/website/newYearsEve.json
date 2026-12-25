@@ -277,7 +277,7 @@
   ]},
   {"id": "north-jersey", "name": "North and Central Jersey", "short": "North Jersey", "state": "NJ", "towns": "Hoboken, Jersey City and Hackettstown", "near": ["brooklyn", "manhattan", "queens", "south-jersey", "bucks-montgomery"], "places": [
    {"n": "First Night Morris County", "t": "Morristown", "u": "https://firstnightmorris.org/", "k": "drop", "w": "80 performances and a midnight countdown", "at": "16:30", "p": "$30"},
-   {"n": "Hackettstown M&M'S Drop", "t": "Hackettstown", "u": "https://hackettstown.net/219/2027-NYE-Blast", "k": "drop", "w": "Bands, a kids zone, a giant candy at midnight", "at": "20:00", "p": "Free"},
+   {"n": "Hackettstown M&M'S Drop", "t": "Hackettstown", "u": "https://hackettstown.net/219/2027-NYE-Blast", "k": "drop", "w": "A band, a kids zone, a giant M&M at midnight", "at": "20:00", "p": "Free"},
    {"n": "New Brunswick fireworks", "t": "New Brunswick", "u": "https://www.stageleft.com/event/123125-fireworks-in-downtown-new-brunswick/", "k": "drop", "w": "DJ in Monument Square, fireworks at midnight", "at": "23:30"},
    {"n": "Jefferson House", "t": "Lake Hopatcong", "u": "https://thejeffersonhouse.com/newyears.html", "k": "party", "w": "Buffet, live band or DJ, belly dancer", "at": "18:30", "p": "$85"},
    {"n": "iPlay America", "t": "Freehold", "u": "https://www.iplayamerica.com/event/best-nye-family-celebration/", "k": "party", "w": "Rides, a DJ, a ball drop and confetti", "at": "19:00"},
@@ -304,7 +304,7 @@
    {"n": "Marley's Gotham Grill", "t": "Hackettstown", "u": "https://marleysgothamgrill.net/-events?source=pop_up&spot_id=125918&destination=events&promotion=nye_party", "k": "party", "w": "Bobby Valli and Dynamic DJs", "at": "21:30"},
    {"n": "The Living Room at W Hoboken", "t": "Hoboken", "u": "https://www.halifaxhoboken.com/2027-nye/", "k": "party", "w": "Hotel party with two DJs and an open bar", "at": "21:30", "p": "$195"},
    {"n": "The Madison Bar & Grill", "t": "Hoboken", "u": "https://madisonbarandgrill.com/new-years-eve-2026/", "k": "party", "w": "Open bar, midnight toast and bagel buffet", "at": "21:30", "p": "$99.99"},
-   {"n": "Czig Meister Brewing", "t": "Hackettstown", "u": "https://czigmeisterbrewing.com/event/new-years-eve-party-2/", "k": "music", "w": "The Big Fuss live and a lentil drop", "at": "15:00", "p": "$15 after 6"},
+   {"n": "Czig Meister Brewing", "t": "Hackettstown", "u": "https://czigmeisterbrewing.com/event/new-years-eve-party-2/", "k": "music", "w": "The Big Fuss live until 11:30 PM", "at": "15:00", "p": "$15 after 6"},
    {"n": "Triumph Brewing Company", "t": "Princeton", "u": "https://www.triumphbrewing.com/princeton/live-music-events-princeton-calendar/", "k": "music", "w": "Live jazz with the Gabe Plotkin Trio", "at": "18:00"},
    {"n": "Light Horse Tavern", "t": "Jersey City", "u": "https://www.lighthorsetavern.com/events.html", "k": "music", "w": "Live jazz and a special holiday menu", "at": "19:00"},
    {"n": "Artie's Bar & Grill", "t": "Frenchtown", "u": "https://www.artiesbarandgrill.com/events-one/new-years-eve-country-celebration", "k": "music", "w": "Whiskey and Roses, line dancing, buffet", "at": "20:00"},
