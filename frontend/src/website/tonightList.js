@@ -35,10 +35,11 @@ export const nightsWithin = (area, { date, through }) => ({
 /** The kinds an area has: [id, chip]. */
 export const kindsIn = (area) => [...KIND_OF, OTHER].filter(([id]) => countOf(area, id) > 0).map(([id, chip]) => [id, chip]);
 
-/** "19:30" as "7:30 PM", "12:00" as "Noon". */
+/** "19:30" as "7:30 PM", "12:00" as "Noon", "00:00" as "Midnight". */
 export const hourText = (at) => {
   const [hour, minute] = at.split(':').map(Number);
   if (hour === 12 && !minute) return 'Noon';
+  if (!hour && !minute) return 'Midnight';
   return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 
