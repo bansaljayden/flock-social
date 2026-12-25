@@ -138,7 +138,9 @@ export default function NewYearsEveDrop() {
       <p className="ed-day">Thursday, December 31, 2026</p>
       <div className="ed-plate"><img src={`/art/drops/big/${a}.webp`} alt="" width="240" height="240" decoding="async" /></div>
       <Facts page={page} />
-      <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>
+      {isOver(page, now)
+        ? <p className="ed-over">This one is over for this year.</p>
+        : <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
       <ShareButton page={page} />
       {hours.length > 1 && (
         <section className="tn-day" aria-labelledby="ed-hours">

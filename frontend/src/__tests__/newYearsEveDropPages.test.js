@@ -189,6 +189,20 @@ describe('the page', () => {
     expect(served.querySelectorAll('.ed-hour').length).toBe(early.hours.length > 1 ? early.hours.length : 0);
   });
 
+  test('once its own hour has passed it says so and asks for no plan', () => {
+    const early = PAGES.find((page) => page.e < '20:00');
+    const before = open(early);
+    expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
+    expect(screen.queryByText('This one is over for this year.')).toBeNull();
+    before.unmount();
+    open(early, '2027-01-01T01:00:00Z');
+    expect(screen.queryByRole('link', { name: 'Plan it with friends' })).toBeNull();
+    expect(screen.getByText('This one is over for this year.')).toBeInTheDocument();
+    cleanup();
+    open(withNear, '2027-01-01T01:00:00Z');
+    expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
+  });
+
   test('a phone is asked to share the page, and any other browser copies its address', async () => {
     navigator.share = jest.fn(async () => {});
     const first = open(withNear);
