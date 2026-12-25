@@ -92,7 +92,6 @@ The server starts on `http://localhost:5000`.
 | DELETE | `/api/flocks/:id` | Delete flock |
 | POST | `/api/flocks/:id/join` | Join flock |
 | POST | `/api/flocks/:id/leave` | Leave flock |
-| GET | `/api/flocks/:id/members` | Get members |
 
 ### Messages
 | Method | Path | Description |
@@ -148,10 +147,7 @@ const socket = io('http://localhost:5000', {
 | `send_message` | `{ flockId, message_text, ... }` | Send real-time message |
 | `typing` | `flockId` | Typing indicator |
 | `stop_typing` | `flockId` | Stop typing |
-| `vote_venue` | `{ flockId, venue_name, venue_id }` | Vote for venue |
 | `update_location` | `{ flockId, lat, lng }` | Share location |
-| `select_venue` | `{ flockId, venue_name, ... }` | Confirm venue (creator only) |
-| `crowd_update` | `{ venue_id, level }` | Update crowd level |
 
 ### Server to Client
 | Event | Description |
@@ -159,10 +155,7 @@ const socket = io('http://localhost:5000', {
 | `new_message` | New message in flock |
 | `user_typing` | Someone is typing |
 | `user_stopped_typing` | Someone stopped typing |
-| `member_joined` | User came online in flock |
 | `flock_member_left` | Someone left the flock |
 | `new_vote` | New venue vote |
-| `venue_selected` | Venue confirmed |
+| `flock_updated` | Plan details changed, its venue included |
 | `location_update` | Friend location update |
-| `crowd_update` | Live crowd level |
-| `room_members` | Current online members |
