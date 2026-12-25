@@ -1143,6 +1143,8 @@ describe('GuestInvite: a place locked in closes the vote', () => {
     expect(screen.queryAllByRole('button', { name: /\bvotes?\b/ })).toHaveLength(0);
     expect(screen.getByText('Locked in')).toBeInTheDocument();
     expect(screen.queryByText(/Answer above first|only counts people who are going/)).toBeNull();
+    // What is settled is not asked.
+    expect(screen.getByRole('heading', { level: 2, name: 'The vote' })).toBeInTheDocument();
   });
 
   test('a vote turned away because the place was locked meanwhile says so, and the page reads the plan again', async () => {
@@ -1218,6 +1220,15 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
 
   // ── /me on load ─────────────────────────────────────────────────────────
 
+  test('a budget that is set asks nothing of somebody who has not answered', async () => {
+    window.localStorage.clear();
+    const { container } = mount({ '': () => reply(200, { ...PLAN, budget: { ...BUDGET, locked: true, submissionCount: 6, totalMembers: 6 }, reconfirm: null }) });
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    const section = screen.getByRole('heading', { level: 2, name: 'The budget' }).closest('section');
+    expect(section.textContent).toMatch(/^The budget(For [^.]+\.)?The budget is set\.$/);
+    expect(container.textContent).not.toMatch(/The budget only counts people who are going/);
+  });
+
   test('on load, the page asks /me for the identity it holds, and the server\'s word beats the store', async () => {
     // The store remembers $20 from an earlier visit; the server's row says
     // $40 (answered from another device, say), and the row is the server's.
@@ -1239,8 +1250,9 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     // The group's band, in the app's words, and only because /me sent it.
     expect(container.textContent).toMatch(/Group budget: up to \$30 per person\./);
     expect(container.textContent).toMatch(/6 of 6 answered\./);
-    // Locked: their answer stands, with no way to change it offered.
+    // Locked: their answer stands, with no way to change it offered, and nothing is asked.
     expect(screen.queryByRole('button', { name: /^change$/i })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'The budget' })).toBeInTheDocument();
     // A bearer token travels in a POST body and never in a URL.
     expect(sent).toEqual([{ path: '/me', body: { guestToken: 'g-1' } }]);
     for (const [url] of global.fetch.mock.calls) expect(url).not.toMatch(/\?/);
