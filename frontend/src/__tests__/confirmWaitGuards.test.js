@@ -246,4 +246,18 @@ describe('before any link has gone out, the way forward is asking for one', () =
     expect(filled.textContent).toBe('We cannot mail that address');
     expect(filled.disabled).toBe(true);
   });
+
+  it.each([['personal sign-up', toSignupWait], ['venue portal', toVenueWait]])(
+    '%s: a refused address is named even when the check answers first', async (_, open) => {
+      const utils = await open();
+      const checkSays = held();
+      let refuse;
+      api.resendVerificationEmail.mockImplementationOnce(() => new Promise((resolve) => { refuse = resolve; }));
+      fireEvent.click(utils.getByRole('button', { name: OPENED }));
+      fireEvent.click(utils.getByRole('button', { name: 'Send the link again' }));
+      await checkSays({ user: { email_verified: false } });
+      expect(utils.getByRole('status').textContent).toBe(NOT_CONFIRMED);
+      await act(async () => { refuse({ verificationSent: false, mailRefused: true }); await Promise.resolve(); });
+      expect(utils.getByRole('status').textContent).toMatch(/^We cannot mail this address/);
+    });
 });
