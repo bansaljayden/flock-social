@@ -111,7 +111,7 @@ describe('the host of a plan started on the website', () => {
     expect(calls.find((c) => c.route === '/me')).toMatchObject({ method: 'POST', body: { guestToken: HOST } });
 
     expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/i/${TOKEN}`);
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan with an account', 'Copy your host link']);
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Keep this plan with an account', 'Copy a link for my other phone']);
     // The button says what it does, so no line under the heading explains it.
     expect(band().querySelector('.gi-join-lead')).toBeNull();
     expect(band().querySelectorAll('p.gi-sub')).toHaveLength(0);
@@ -194,7 +194,7 @@ describe('the host of a plan started on the website', () => {
     Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
-    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan with an account', 'Copy your host link']);
+    expect([...band().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Share', 'Keep this plan with an account', 'Copy a link for my other phone']);
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share).toHaveBeenCalledWith({ title: 'Dinner Friday', text: "Dinner Friday. Say if you're in, no app needed.", url: LINK });

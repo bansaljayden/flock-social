@@ -77,9 +77,9 @@ test('the host copies it from the band, and is told to keep it', async () => {
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
   window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
   openAt('');
-  fireEvent.click(await screen.findByRole('button', { name: 'Copy your host link' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy a link for my other phone' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${LINK}#host=${HOST}`));
-  await within(band()).findByText('Host link copied. Keep it for yourself: it changes the plan from any phone.');
+  await within(band()).findByText('Copied. Keep this one for yourself: it changes the plan from any phone.');
   expect(question()).toBeNull();
 });
 
@@ -87,7 +87,7 @@ test('a guest is offered no such link', async () => {
   window.localStorage.setItem(KEY, JSON.stringify({ guestToken: OTHER, name: 'Riley', status: 'in' }));
   openAt('', { whoAmI: () => reply(200, { ...me(false), name: 'Riley' }) });
   await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
-  expect(screen.queryByRole('button', { name: 'Copy your host link' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Copy a link for my other phone' })).toBeNull();
 });
 
 test('opened somewhere else, it leaves the address bar and asks whose it is', async () => {
@@ -138,7 +138,7 @@ test('a link the plan no longer knows says so, and the page stays a guest\'s', a
   openAt(`#host=${HOST}`, { whoAmI: () => reply(403, { error: 'RSVP first' }) });
   await waitFor(() => expect(question()).not.toBeNull());
   fireEvent.click(within(question()).getByRole('button', { name: "I'm Sam" }));
-  await screen.findByText("That host link doesn't work anymore.");
+  await screen.findByText("That link for the host doesn't work anymore.");
   expect(question()).toBeNull();
   expect(band()).toBeNull();
   expect(window.localStorage.getItem(KEY)).toBeNull();

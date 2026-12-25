@@ -444,7 +444,7 @@ export default function GuestInvite() {
   const lockRef = useRef(null);
   const closedRef = useRef(null);
   const cancelling = useRef(false);
-  // The identity a host link brought to this browser, until its person has said whose it is.
+  // The identity a link for the host's other phone brought to this browser, until its person has said whose it is.
   const [brought, setBrought] = useState(() => hostIdentityIn(window.location.hash));
   const hostBandRef = useRef(null);
   const cameAsHost = useRef(false);
@@ -1002,7 +1002,7 @@ export default function GuestInvite() {
     }
     if (r.status === 200 || r.status === 403) {
       setBrought(null);
-      complain('rsvp', "That host link doesn't work anymore.");
+      complain('rsvp', "That link for the host doesn't work anymore.");
       return;
     }
     complain('brought', failureText(r, 'That did not open. Try again.'));
@@ -1154,7 +1154,7 @@ export default function GuestInvite() {
       // now offering something the server will refuse the same way.
       setPendingRsvp(null);
       const theirs = data && data.unclaimed === true && sameGuestName(nameShown(typed, []), host);
-      complain('rsvp', `${body.error || 'This plan is not taking answers anymore.'}${body.nameTaken && theirs ? ' If you started this plan, open your host link.' : ''}`);
+      complain('rsvp', `${body.error || 'This plan is not taking answers anymore.'}${body.nameTaken && theirs ? ' Started this plan? On the phone you used, tap "Copy a link for my other phone" and open it here.' : ''}`);
       if (body.nameTaken) {
         setName(typed);
         setEditingName(true);
@@ -1735,7 +1735,7 @@ export default function GuestInvite() {
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copyHostLink = () => putOnClipboard(
     hostLinkFor(planLink, guest.guestToken),
-    'Host link copied. Keep it for yourself: it changes the plan from any phone.',
+    'Copied. Keep this one for yourself: it changes the plan from any phone.',
     'That did not copy. Try it in your own browser.',
   );
   const shareLink = async () => {
@@ -1872,7 +1872,9 @@ export default function GuestInvite() {
               </button>
             )}
             {answered && (
-              <button type="button" className="gi-host-btn" onClick={copyHostLink}>Copy your host link</button>
+              <p className="gi-join-alt">
+                <button type="button" className="gi-join-link hit44" onClick={copyHostLink}>Copy a link for my other phone</button>
+              </p>
             )}
           </div>
         </div>
