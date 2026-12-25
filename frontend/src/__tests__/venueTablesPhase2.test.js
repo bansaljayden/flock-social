@@ -1080,7 +1080,7 @@ describe('App.js reads the rest of the tab for the dashboard and hands it down',
 
   test('everything reaches the dashboard, with the place and the one setter the show-in-app switch writes', () => {
     expect(APP).toMatch(/ownerTableCameraLooks,\s*ownerTableHours,\s*ownerTableIncoming,\s*ownerTableSettings,\s*ownerTableStats,\s*ownerTableWaits,\s*ownerTables,\s*ownerTablesLocked,\s*ownerTablesSeen,\s*ownerVenuePlaceId,\s*ownerVenueTimeZone,/);
-    expect(APP).toMatch(/setOperatingHours,\s*setOwnerTableSettings,\s*setPickingVenueForCreate,/);
+    expect(APP).toMatch(/setOperatingHours,\s*setOwnerTableSettings,\s*setPromotions,/);
     expect(APP).toContain("import { forgetTables, nextIncomingState, nextTablesState, nextWaitsState, rememberTables, startTableCameraLooksReading, startTableHoursReading, startTableIncomingReading, startTableSettingsReading, startTableStatsReading, startTableWaitsReading, startTablesReading, tablesRemembered } from './lib/venueTablesReading';");
   });
 });
