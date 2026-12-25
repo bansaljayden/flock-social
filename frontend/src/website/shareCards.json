@@ -38,5 +38,13 @@
   "/new-years-eve/drops": {
     "image": "https://www.flockcorp.com/cards/new-years-eve-drops.png?v=a04a9c3d",
     "alt": "What drops on New Year's Eve. Paintings of a pickle, a Peep, Lincoln's hat, a strawberry, a chili cheese dog, a blueberry, a mushroom, a doughnut and a wrench."
+  },
+  "/new-years-eve/fireworks": {
+    "image": "https://www.flockcorp.com/cards/new-years-eve-fireworks.png?v=3aecc42b",
+    "alt": "New Year's Eve fireworks near you. Paintings of eight fireworks and a drone."
+  },
+  "/new-years-eve/kids": {
+    "image": "https://www.flockcorp.com/cards/new-years-eve-kids.png?v=c7da3aaf",
+    "alt": "Noon Year's Eve, for kids. Paintings of green slime, an asteroid, a ball of bricks, a zebra ball, a Peep, a ball of handprints, a cake, a fire truck and bouncy balls."
   }
 }
