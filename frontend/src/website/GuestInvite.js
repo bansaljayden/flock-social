@@ -1716,7 +1716,13 @@ export default function GuestInvite() {
     <button
       type="button" ref={changeRefs[what]} className="gi-fact-link hit44" aria-label={name}
       aria-expanded={changing === what} aria-controls="gi-change"
-      onClick={() => { hush('change'); setChanging(changing === what ? null : what); }}
+      aria-disabled={changing !== null && busy !== null}
+      onClick={() => {
+        // The form stays while its save is on the way, to say so if that fails.
+        if (changing && busy) return;
+        hush('change');
+        setChanging(changing === what ? null : what);
+      }}
     >
       Change
     </button>

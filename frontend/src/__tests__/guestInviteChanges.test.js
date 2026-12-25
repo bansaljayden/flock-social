@@ -216,6 +216,36 @@ describe('the host changes the plan', () => {
     expect(facts()).toContain('7:00 PM');
   });
 
+  test('while a save is on its way the form stays, so one that fails is said', async () => {
+    asHost();
+    let answer;
+    mount({ ...served(), '/plan': () => new Promise((done) => { answer = done; }) });
+    const box = await open();
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:30' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Close' }));
+    fireEvent.click(button('Change'));
+    expect(form()).toBe(box);
+    await act(async () => { answer(await reply(500, {})); });
+    await within(box).findByText('Flock is having a problem on our end. Try that again in a second.');
+    fireEvent.click(within(box).getByRole('button', { name: 'Close' }));
+    expect(form()).toBeNull();
+  });
+
+  test('a plan being cancelled is past keeping', async () => {
+    asHost();
+    let answer;
+    mount({ ...served(), '/plan': () => new Promise((done) => { answer = done; }) });
+    const box = await open();
+    fireEvent.click(within(box).getByRole('button', { name: 'Cancel plan' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Cancel plan' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Keep it' }));
+    expect(within(box).getByText("Cancel this plan? You can't undo it.")).toBeInTheDocument();
+    await act(async () => { answer(await reply(500, {})); });
+    fireEvent.click(within(box).getByRole('button', { name: 'Keep it' }));
+    expect(within(box).queryByText("Cancel this plan? You can't undo it.")).toBeNull();
+  });
+
   test('a server that does not know of it yet is not a closed link, and a closed one is', async () => {
     asHost();
     let gone = false;
