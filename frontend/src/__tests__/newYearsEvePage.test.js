@@ -35,6 +35,8 @@ const open = (address, Page = NewYearsEve, now = BEFORE) => {
 };
 const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to plan/ })[n]);
 const bar = () => screen.queryByRole('region', { name: 'Your plan' });
+// Midnight is the end of the night.
+const order = (at) => (at < '06:00' ? `24${at}` : at);
 
 beforeEach(() => {
   document.head.innerHTML = '<meta name="description" content="Before.">';
@@ -105,10 +107,18 @@ describe('the places', () => {
       const groups = groupsOf(area);
       expect([area.id, groups.flatMap((g) => g.places).length]).toEqual([area.id, area.places.length]);
       for (const { places } of groups) {
-        const hours = places.map((p) => p.at);
+        const hours = places.map((p) => order(p.at));
         expect(hours).toEqual([...hours].sort());
       }
     }
+  });
+
+  test('a plan with a midnight drop and something earlier starts at the earlier one', () => {
+    const area = areaOf('south-jersey');
+    const drop = area.places.find((p) => p.at === '00:00');
+    const dinner = area.places.find((p) => p.k === 'dinner');
+    expect(asked(planHref(area, [drop, dinner])).get('at')).toBe(dinner.at);
+    expect(asked(planHref(area, [drop])).get('at')).toBe('00:00');
   });
 
   test('the areas are ones the weekly nights have a page for, and the short list names the same', () => {
@@ -279,7 +289,7 @@ describe('/new-years-eve/<area>', () => {
     expect(screen.getByLabelText('What is the plan?').value).toBe("New Year's Eve");
     const boxes = ['Where', 'Place 2', 'Place 3', 'Place 4'].map((label) => screen.getByLabelText(label).value);
     expect(boxes).toEqual(asked(planHref(area, places)).getAll('where'));
-    const first = places.map((p) => p.at).sort()[0];
+    const first = places.map((p) => p.at).sort((a, b) => order(a).localeCompare(order(b)))[0];
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent.replace(/ ET$/, ''))
       .toBe(new Date(2026, 11, 31, ...first.split(':').map(Number)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
   });
@@ -287,8 +297,6 @@ describe('/new-years-eve/<area>', () => {
 
 describe('/new-years-eve/drops', () => {
   const all = DROPS.parts.flatMap((part) => part.places);
-  // Midnight is the end of the night.
-  const order = (at) => (at < '06:00' ? `24${at}` : at);
   // An hour stays on one line with the word before it.
   const loose = (text) => text.replace(/\u00a0/g, ' ');
 
