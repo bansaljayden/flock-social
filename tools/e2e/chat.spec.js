@@ -247,7 +247,7 @@ test.describe('flock chat, with two people watching it', () => {
       await bo.page.getByRole('button', { name: /^Messages(,|$)/ }).click();
       await expect(invite).toBeVisible({ timeout: 25_000 });
     }
-    await bo.page.getByRole('button', { name: 'Accept invite' }).first().click();
+    await bo.page.getByRole('button', { name: `Join ${flockName}` }).first().click();
     // Accepting opens the plan's chat by itself, once the full row has been fetched
     // (App.js, openChatAfterJoin).
     await expect(bo.page.getByRole('button', { name: 'Open the plan' }))
