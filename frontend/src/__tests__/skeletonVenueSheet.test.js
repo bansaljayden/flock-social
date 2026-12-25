@@ -4,9 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen } from '@testing-library/react';
 import VenueDetailSheet from '../components/overlays/VenueDetailSheet';
+import { liftCallback } from './helpers/liftSource.cjs';
 
 const SRC = path.join(__dirname, '..');
 const SHEET_SRC = fs.readFileSync(path.join(SRC, 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8');
+const APP_SRC = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
 /** The sheet's parameter names, read off its signature. */
 const PARAMS = (() => {
   const start = SHEET_SRC.indexOf('const VenueDetailSheet = ({');
@@ -83,6 +85,28 @@ test('opened with no venue in hand, the header draws the name\'s line in the dar
   expect(bar).not.toBeNull();
   expect(bar.className).toBe('skeleton skeleton-dark');
   expect(heading.textContent).toBe('');
+  expectNoSpinnerOrLoadingText(container);
+});
+
+test('App.js opens that card with an empty name, not the word Loading', () => {
+  // Neither read answers, so the card stays as it was opened.
+  const pending = () => new Promise(() => {});
+  const env = {
+    useCallback: (fn) => fn,
+    venueDetailSeqRef: { current: 0 },
+    venueDetailAskRef: { current: null },
+    setVenueDetailLoading: jest.fn(),
+    setVenueDetailPhotoIdx: jest.fn(),
+    setVenueDetailCrowd: jest.fn(),
+    setVenueDetailModal: jest.fn(),
+    getVenueDetails: pending,
+    getCrowdPrediction: pending,
+  };
+  const open = new Function(...Object.keys(env), `${liftCallback(APP_SRC, 'openVenueDetail')}\nreturn openVenueDetail;`)(...Object.values(env));
+  open('ChIJcopperFinch01');
+  expect(env.setVenueDetailModal).toHaveBeenCalledTimes(1);
+  const { container } = render(<VenueDetailSheet {...props({ venueDetailModal: env.setVenueDetailModal.mock.calls[0][0] })} />);
+  expect(container.querySelector('h2').textContent).toBe('');
   expectNoSpinnerOrLoadingText(container);
 });
 
