@@ -118,6 +118,7 @@ describe('the page', () => {
     expect(container.querySelector('.ed-from a')).toHaveAttribute('href', withNear.u);
     expect(container.querySelector('.ed-plate img')).toHaveAttribute('src', `/art/drops/big/${withNear.a}.webp`);
     expect(document.head.querySelector('meta[property="og:image"]').getAttribute('content')).toBe(`https://www.flockcorp.com/cards/drops/${withNear.id}.jpg?v=${withNear.v}`);
+    expect(document.head.querySelector('meta[property="og:image:type"]').getAttribute('content')).toBe('image/jpeg');
     expect(document.head.querySelector('meta[property="og:url"]').getAttribute('content')).toBe(`https://www.flockcorp.com${pageOf(withNear)}`);
   });
 
