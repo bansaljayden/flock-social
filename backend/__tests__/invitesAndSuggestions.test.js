@@ -11,7 +11,7 @@ const express = require('express');
 const { listen } = require('./helpers/testServer');
 
 const realDb = require('./helpers/realDb');
-const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
+const { fakeIo } = require('./helpers/fakeChatSocket');
 const jsonRequest = require('./helpers/jsonRequest');
 
 const db = realDb('invitesAndSuggestions');
