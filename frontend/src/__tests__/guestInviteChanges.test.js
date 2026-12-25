@@ -497,7 +497,7 @@ describe('a week that is off, and a plan that is', () => {
     const box = await open();
     fireEvent.click(within(box).getByRole('button', { name: 'Cancel plan' }));
     expect(sent()).toEqual([]);
-    expect(within(box).getByText("Cancel this plan? It can't be opened again.")).toBeInTheDocument();
+    expect(within(box).getByText("Cancel this plan? You can't undo it.")).toBeInTheDocument();
     expect(button('Keep it')).toHaveFocus();
     expect(button('Save')).toBeNull();
     fireEvent.click(button('Keep it'));
