@@ -17,6 +17,7 @@ jest.mock('../components/ui/BirdieBird', () => ({
 
 const fs = require('fs');
 const path = require('path');
+const { blockFrom } = require('./helpers/tools.cjs');
 
 const PLACE = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
 const SRC = path.join(__dirname, '..');
@@ -501,6 +502,15 @@ describe('in the app', () => {
     await settle();
     expect(named(app.calls, 'setSelectedVenueForCreate')).toEqual([]);
     expect(named(app.calls, 'setCurrentScreen')).toEqual([]);
+  });
+
+  test('any other tap closes the sheet; a second plan link replaces it itself', () => {
+    const closer = blockFrom(APP, APP.indexOf('  clearTopRef.current = (asked) => {'));
+    expect(closer).toContain("if (asked !== 'plan') closePlanLink();");
+  });
+
+  test('the sheet is drawn over the app with its two answers', () => {
+    expect(APP).toMatch(/<PlanLinkSheet\n\s+DialogBehavior=\{DialogBehavior\}\n\s+sheet=\{planLinkSheet\}\n\s+isDark=\{isDark\}\n\s+onClose=\{closePlanLink\}\n\s+onRetry=\{retryPlanLink\}\n\s+\/>/);
   });
 
   test("Start a flock gets the same fields the place sheet's Start a plan here gives it", () => {
