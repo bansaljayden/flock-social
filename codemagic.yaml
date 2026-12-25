@@ -182,7 +182,7 @@ workflows:
       - name: Capacitor sync iOS
         script: |
           # Pictures only the website shows.
-          rm -rf build/screenshots build/cards build/art/drops
+          rm -rf build/screenshots build/cards build/art/drops build/art/day
           npx cap sync ios
       - name: Write and verify GoogleService-Info.plist (push notifications)
         script: |
@@ -464,7 +464,7 @@ workflows:
       - name: Capacitor sync iOS
         script: |
           # Pictures only the website shows.
-          rm -rf build/screenshots build/cards build/art/drops
+          rm -rf build/screenshots build/cards build/art/drops build/art/day
           npx cap sync ios
       - name: Firebase config for the recording build, optional
         script: |

@@ -434,10 +434,10 @@ describe('where the pages live', () => {
 
   test('the iPhone app is built without their pictures', () => {
     const steps = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/npx cap sync ios/g);
-    const without = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/rm -rf build\/screenshots build\/cards build\/art\/drops\r?\n\s+npx cap sync ios/g);
+    const without = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/rm -rf build\/screenshots build\/cards build\/art\/drops build\/art\/day\r?\n\s+npx cap sync ios/g);
     expect(without).toHaveLength(steps.length);
     const app = ['App.js', 'screens', 'components'].map((name) => path.join(FRONTEND, 'src', name));
     const files = (at) => (fs.statSync(at).isDirectory() ? fs.readdirSync(at).flatMap((name) => files(path.join(at, name))) : [at]);
-    expect(app.flatMap(files).filter((file) => /\.jsx?$/.test(file) && /['"`(]\/(art\/drops|cards)\//.test(fs.readFileSync(file, 'utf8')))).toEqual([]);
+    expect(app.flatMap(files).filter((file) => /\.jsx?$/.test(file) && /['"`(]\/(art\/(drops|day)|cards)\//.test(fs.readFileSync(file, 'utf8')))).toEqual([]);
   });
 });
