@@ -4,7 +4,7 @@
  */
 
 const React = require('react');
-const { render, screen, fireEvent, waitFor, within } = require('@testing-library/react');
+const { render, screen, fireEvent, waitFor, within, act } = require('@testing-library/react');
 
 // Built, never written out.
 const TOKEN = 'c'.repeat(24);
@@ -312,6 +312,57 @@ describe('the host takes a place off the vote', () => {
     expect(stored().lost).toBeUndefined();
   });
 
+  test('every place that takes a vote says so, but for their own', async () => {
+    const tags = () => [...document.querySelectorAll('.gi-venues li')].map((li) => [...li.querySelectorAll('.gi-tag')].map((t) => t.textContent).join());
+    asRiley({ vote: 'Kome' });
+    const first = asGuest(page(), 'Kome');
+    await loaded();
+    expect(tags()).toEqual(['Vote', 'Your vote', 'Vote']);
+    first.unmount();
+    // Not before they say they are in, nor once it is settled.
+    window.localStorage.clear();
+    const stranger = mount({ '': () => reply(200, page()) });
+    await loaded();
+    expect(tags()).toEqual(['', '', '']);
+    stranger.unmount();
+    asRiley({ vote: 'Kome' });
+    asGuest(page({ status: 'confirmed', chosenVenue: 'Bolete' }), 'Kome');
+    await loaded();
+    expect(tags()).toEqual(['Locked in', 'Your vote', '']);
+  });
+
+  describe('the places come up under the answer that asks for one', () => {
+    let seen;
+    beforeEach(() => {
+      seen = [];
+      Element.prototype.scrollIntoView = function scrolled() { seen.push(this.id); };
+      // Below the fold: jsdom gives every box no height at the top.
+      jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 900, bottom: 1400, left: 0, right: 0, width: 0, height: 500 });
+    });
+    afterEach(() => { delete Element.prototype.scrollIntoView; jest.restoreAllMocks(); });
+    const say = async (plan, answer) => {
+      const view = mount({ '': () => reply(200, plan), '/rsvp': () => reply(201, { guestToken: RILEY, status: 'in' }), '/me': () => reply(200, me(false, 'Riley')) });
+      await loaded();
+      fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } });
+      fireEvent.click(button(answer));
+      await waitFor(() => expect(stored()).not.toBeNull());
+      await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+      view.unmount();
+      window.localStorage.clear();
+      return seen;
+    };
+
+    test('after an answer that they are in', async () => {
+      expect(await say(page(), "I'm in")).toEqual(['gi-vote-h']);
+    });
+
+    test('and not where there is nothing to say, or they are not coming', async () => {
+      expect(await say(page({ status: 'confirmed', chosenVenue: 'Kome' }), "I'm in")).toEqual([]);
+      expect(await say(page({ chosenVenue: 'Bolete' }, { venues: [{ venue_name: 'Bolete', votes: 1 }] }), "I'm in")).toEqual([]);
+      expect(await say(page(), "Can't make it")).toEqual([]);
+    });
+  });
+
   test('nobody else is, nor once there is nothing left to pick', async () => {
     // A vote for a place that is up, under another spelling of its name.
     asRiley({ vote: 'kome' });
@@ -419,7 +470,7 @@ describe('a plan with one place on it', () => {
     expect(heading('Somewhere else?')).toBeInTheDocument();
     expect(document.querySelector('.gi-venues')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Lock in/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Suggest a place'), { target: { value: 'Kome' } });
+    fireEvent.change(screen.getByLabelText('Put another place to a vote'), { target: { value: 'Kome' } });
     button('Add').focus();
     fireEvent.click(button('Add'));
     await screen.findByText('Counted. You picked Kome.');
@@ -443,7 +494,7 @@ describe('a plan with one place on it', () => {
     asHost({ vote: 'Bolete' });
     mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, (flock, body) => ({ chosenVenue: body.place, status: 'confirmed' })));
     await open();
-    expect(screen.getByLabelText('Suggest a place')).toBeInTheDocument();
+    expect(screen.getByLabelText('Put another place to a vote')).toBeInTheDocument();
     button('Lock in Bolete').focus();
     fireEvent.click(button('Lock in Bolete'));
     await screen.findByText(`Locked in. ${SEND_AGAIN}`);
@@ -486,6 +537,11 @@ describe('a plan with one place on it', () => {
     // Closed from inside it, and from the button that opened it.
     fireEvent.click(button('Close'));
     expect(form()).toBeNull();
+    expect(button('Change the place')).toHaveFocus();
+    fireEvent.click(button('Change the place'));
+    fireEvent.click(button('Change the place'));
+    expect(form()).toBeNull();
+    expect(sent()).toEqual([]);
   });
 
   test('its host empties the box, and it is nowhere yet; and types one into a plan that has none', async () => {

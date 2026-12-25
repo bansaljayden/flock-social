@@ -810,6 +810,16 @@
   color: var(--gi-accent);
 }
 
+/* What a tap on the row does. The row is the button. */
+.gi-tag--do {
+  padding: 3px 14px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+/* The answer's own line stays in view above it. */
+#gi-vote-h { scroll-margin-top: 104px; }
+
 /* Locked in wears the app's second accent: a blush pill under navy words
    (index.css --accent-blush, 9.63:1), as on the Nest and the plan screen.
    Its 1px above and below is given back, so the row keeps its height. */

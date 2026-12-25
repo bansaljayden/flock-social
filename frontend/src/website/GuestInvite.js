@@ -1202,8 +1202,19 @@ export default function GuestInvite() {
     setPendingRsvp(null);
     setEditingName(false);
     setFeedback({ where: 'rsvp', kind: 'note', text: '', answer: status === 'in' ? 'in' : 'out' });
-    load({ quiet: true });
+    const read = load({ quiet: true });
+    // The read redraws the page, which stops a scroll on its way.
+    if (status === 'in' && !next.vote && !settled && !onePlace && !joinAfterAnswer.current) {
+      Promise.race([read, new Promise((done) => { setTimeout(done, 800); })]).then(() => setTimeout(showPlaces, 60));
+    }
     return next;
+  };
+
+  // On a phone the places are below the answer that asks for one.
+  const showPlaces = () => {
+    const head = voteHeadRef.current;
+    if (!head || !head.scrollIntoView || head.closest('section').getBoundingClientRect().bottom <= window.innerHeight) return;
+    head.scrollIntoView({ block: 'start', behavior: stillness() ? 'auto' : 'smooth' });
   };
 
   const answer = async (status) => {
@@ -1710,7 +1721,7 @@ export default function GuestInvite() {
       Change
     </button>
   );
-  // What the host is offered to lock in: the place in the lead, their own vote first among equals.
+  // What the host is offered to lock in: the places in the lead, their own vote first among equals.
   // While nobody has voted, only a place that is up alone.
   const inTheLead = topVotes > 0 || venues.length === 1 ? venues.filter((v) => v.votes === topVotes) : [];
   const toLock = [
@@ -1927,7 +1938,7 @@ export default function GuestInvite() {
         <div className="gi-notice" role="status">
           <p><strong>{`${lostPlace} was taken off the list. Pick another.`}</strong></p>
           <div className="gi-row">
-            <button type="button" className="gi-btn" onClick={() => voteHeadRef.current && voteHeadRef.current.focus()}>See the places</button>
+            <button type="button" className="gi-btn" onClick={() => { voteHeadRef.current.focus({ preventScroll: true }); showPlaces(); }}>See the places</button>
           </div>
         </div>
       )}
@@ -2354,10 +2365,11 @@ export default function GuestInvite() {
                     <span className="gi-bar" style={{ '--gi-fill': `${pct}%` }} aria-hidden="true">
                       <span />
                     </span>
-                    {(chosen || mine) && (
+                    {(chosen || mine || canVote) && (
                       <span className="gi-tags">
                         {chosen && <span className="gi-tag gi-tag--locked">Locked in</span>}
                         {mine && <span className="gi-tag">Your vote</span>}
+                        {canVote && !mine && <span className="gi-tag gi-tag--do">Vote</span>}
                       </span>
                     )}
                     {what && <span className="gi-venue-what">{what.line}</span>}
@@ -2398,7 +2410,7 @@ export default function GuestInvite() {
 
         {canVote && !inApp && venues.length < VENUES_SENT_MAX && (
           <form className="gi-suggest" onSubmit={suggestPlace} noValidate>
-            <label className="gi-label" htmlFor="gi-place">Suggest a place</label>
+            <label className="gi-label" htmlFor="gi-place">{onePlace ? 'Put another place to a vote' : venues.length > 0 ? 'Add another place to the vote' : 'Add a place to the vote'}</label>
             <span className="gi-place-row">
               <input
                 id="gi-place"
