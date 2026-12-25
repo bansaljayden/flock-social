@@ -21,7 +21,8 @@ body with cream accents.
   under that the Flux wordmark in cream.
 - **Inside**, behind the screen, the battery stands at the left. The Pi sits at
   the right with the 4G board on top of it and the power board above it.
-- **The back** carries the Pi and one opening, CHARGE.
+- **The back** carries the Pi. Eight magnets hold it on, so it pulls off by
+  hand to show the inside, with every cable still plugged in.
 
 It leans back on a cream stand, like a desk display. It can also go on a wall,
 on the CAMVATE arm, by the nut in its base.
@@ -48,11 +49,10 @@ on the CAMVATE arm, by the nut in its base.
 | **4G antenna** (stick-on strip, 95 x 14 mm) | The 4G board's signal | Stuck on end inside the side wall by the sound meter | The 4G board's MAIN connector |
 | **SIM card** | The data plan | The holder underneath the 4G board: put it in before stacking | |
 | **7 inch 1024 x 600 HDMI touchscreen** | Shows the live count, the loudness and the heat view; tap a card to open it | The front | Video ribbon to the Pi; touch USB to the Pi |
-| **Anker Prime 20K 200W power bank (A1336)** | Runs Flux with no wall plug | Standing on its end, left | USB-C to the PD Power board; charges through the back |
+| **Anker Prime 20K 200W power bank (A1336)** | Runs Flux with no wall plug | Standing on its end, left | USB-C to the PD Power board; charge it with the back off |
 | **52Pi RPi5 PD Power board (EP-0225)** | Lets the battery run everything: asks it for 15 V and gives the Pi the 5 V at 5 A it wants, so the camera, the screen and the 4G board never run short. AlwaysON makes Flux start whenever the battery is on | On the back, over the Pi, on four 18 mm brass pillars | Battery into its INPUT, its OUTPUT to the Pi's USB-C |
 | **FLIR Lepton 3.5 on a GroupGets PureThermal 3** | The thermal camera: Owl counts people in what it sees | Behind the eye in the pill | USB-C to the Pi |
 | **PCB Artists I2C Decibel Meter PRO** | Measures loudness in real decibels; no audio ever reaches the Pi | Behind the grille in the pill, in its frame | Pi pins 1, 3, 5 and 6 (5-pin lead, INT left empty) |
-| **CHARGE port** (Adafruit #6069) | Charges the battery without opening the box | Back | The battery's other USB-C |
 
 The meter answers at 0x48: `i2cdetect -y 1` on the Pi shows it.
 
@@ -65,7 +65,6 @@ The meter answers at 0x48: `i2cdetect -y 1` on the Pi shows it.
 | **Video** | Screen's flat HDMI ribbon socket | Pi micro HDMI 0, through a ribbon adapter |
 | **4G** | 4G board's "USB" micro-USB (right-angle) | Pi USB |
 | **Power** | Battery | PD Power board, then the Pi's USB-C |
-| **Charging** | Back's CHARGE port | Battery |
 | **Sound** | The meter's five-pin plug | Pi pins 1, 3, 5 and 6 |
 
 ## The Pi's pins this build uses
@@ -104,7 +103,7 @@ its pocket).
 
 | Part | For |
 |---|---|
-| Brass M3 heat-set inserts | Melted into the body's four corner posts with the soldering iron, so the back's screws grip metal |
+| Disc magnets, 6 x 3 mm (8) | Glued in pairs into the body's four corner posts and the back, so the back pulls off by hand |
 | CAMVATE wall arm (pair, 24007) | A ball head on a post, 120 mm tall. Screws to the wall, post level, head tipped up; Flux sits on it by the nut in its base |
 | 1/4"-20 hex nut | In the base, 1 mm above its outside, so the arm's short screw (or the stand's) takes all of it |
 | Thin double-sided tape | Holds the sensor pill on the front, so no screw shows |
