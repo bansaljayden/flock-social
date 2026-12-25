@@ -9,7 +9,7 @@ const DROPS = require('../website/newYearsEveDrops.json');
 const EVE = require('../website/newYearsEve.json');
 const KIDS = require('../website/newYearsEveKids.json');
 const { hourText } = require('../website/tonightList');
-const { dropHead, eventOf, pageOf, planHref, wordsFor } = require('../website/newYearsEveList');
+const { dropHead, eventOf, fallsWord, pageOf, planHref, startOf, wordsFor } = require('../website/newYearsEveList');
 const NewYearsEveDrop = require('../website/NewYearsEveDrop').default;
 
 const FRONTEND = path.join(__dirname, '..', '..');
@@ -135,7 +135,7 @@ describe('the page', () => {
     const alt = () => document.head.querySelector('meta[property="og:image:alt"]').getAttribute('content');
     const show = PAGES.find((page) => page.list === 'fireworks' && !page.a.startsWith('drone'));
     const first = open(show);
-    expect([fact(first.container, 'What'), fact(first.container, 'Begins')]).toEqual([undefined, hourText(show.falls)]);
+    expect([fact(first.container, 'What'), fact(first.container, 'Fireworks')]).toEqual([undefined, hourText(show.falls)]);
     expect(alt()).toBe(`${show.h}. A painting of fireworks.`);
     first.unmount();
     for (const [page, painted] of [
@@ -148,6 +148,40 @@ describe('the page', () => {
       expect([fact(container, 'What'), alt()]).toEqual([page.d, `${page.h}. A painting of ${painted(page.d)}.`]);
       unmount();
     }
+  });
+
+  test('the hour goes by what happens then, and the day by when it starts', () => {
+    const words = new Set(PAGES.map(fallsWord));
+    expect([...words]).toEqual(expect.arrayContaining(['Drops', 'Goes up', 'Fireworks', 'Drones', 'Parade', 'Lights up', 'Countdown']));
+    const day = (container) => container.querySelector('.ed-day').textContent;
+    const hours = (container) => (container.querySelector('#ed-hours') || {}).textContent;
+    for (const page of PAGES.filter(({ say, first, at, hours: all }) => say || first || at < '06:00' || all.every(([hour]) => hour < '17:00'))) {
+      const { container, unmount } = open(page);
+      const starts = startOf(page);
+      if (page.falls) expect([page.id, fact(container, fallsWord(page))]).toEqual([page.id, hourText(page.falls)]);
+      expect([page.id, fact(container, 'Starts')]).toEqual([page.id, starts === page.falls ? undefined : hourText(starts)]);
+      expect([page.id, day(container)]).toEqual([page.id, starts < '06:00' ? 'The night of Thursday, December 31, 2026' : 'Thursday, December 31, 2026']);
+      if (page.hours.length > 1) expect([page.id, hours(container)]).toEqual([page.id, page.hours.every(([hour]) => hour >= '06:00' && hour < '17:00') ? 'The day' : 'The night']);
+      unmount();
+    }
+  });
+
+  test('the nearest are named without the hour that stands before them, and a neighbor by its town', () => {
+    const near = PAGES.find(({ id }) => id === 'city-view-park-hazleton') || PAGES.find((page) => page.list === 'fireworks' && page.near.length > 1);
+    const first = open(near);
+    expect(first.container.querySelector('#ed-near').textContent).toBe('The nearest drops and fireworks');
+    first.unmount();
+    const names = new Set();
+    const wheres = new Set();
+    for (const page of PAGES.filter(({ near: others }) => others.length > 0)) {
+      const { container, unmount } = open(page);
+      container.querySelectorAll('#near .tn-place').forEach((a) => names.add(a.textContent));
+      container.querySelectorAll('#near .tn-what').forEach((words) => wheres.add(words.textContent));
+      unmount();
+    }
+    expect([...names].filter((name) => /\b(noon|midnight) |^Noon /.test(name))).toEqual([]);
+    expect([...names]).toEqual(expect.arrayContaining(['Ball drop at the Brandywine Zoo', 'Patchogue Midnight on Main Ball Drop']));
+    expect([...wheres].filter((words) => !/^Also (in|on) [A-Z]|, [A-Z]{2}, about \d+ miles? away$/.test(words))).toEqual([]);
   });
 
   test('a map is asked for what it can find', () => {
@@ -362,7 +396,8 @@ describe('what a search engine is told', () => {
   test('each is one event with its hour, its street and its picture', () => {
     for (const { page, event } of events) {
       expect([page.id, event.name, event.location.address.streetAddress, `${event.location.address.addressLocality}, ${event.location.address.addressRegion}`]).toEqual([page.id, page.h, page.spot, page.t]);
-      expect([page.id, event.startDate]).toEqual([page.id, `${page.at < '06:00' ? '2027-01-01' : '2026-12-31'}T${page.at}:00-05:00`]);
+      const starts = startOf(page);
+      expect([page.id, event.startDate]).toEqual([page.id, `${starts < '06:00' ? '2027-01-01' : '2026-12-31'}T${starts}:00-05:00`]);
       expect(event.image).toEqual([`https://www.flockcorp.com/cards/${page.list}/${page.id}.jpg?v=${page.v}`]);
     }
   });

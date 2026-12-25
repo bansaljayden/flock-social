@@ -6,9 +6,9 @@ import NightsPage, { AreaLinks } from './NightsPage';
 import { holdConsentBar } from '../lib/consentBarHold';
 import { copyText } from '../lib/copyText';
 import { mapsChoices } from '../lib/mapsLinks';
-import { hourText } from './tonightList';
+import { hourText, inTown } from './tonightList';
 import { hourOfEve } from './tonightNow';
-import { dropHead, eventOf, EVERYWHERE, fallsWord, isOver, pageOf, planHref, wordsFor } from './newYearsEveList';
+import { dropHead, eventOf, EVERYWHERE, fallsWord, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -19,7 +19,11 @@ const pageAt = (pathname) => {
   const [, , list, id] = pathname.toLowerCase().split('/');
   return PAGES.find((page) => page.id === id && page.list === list);
 };
-const milesAway = (miles) => (miles < 1 ? 'in the same town' : `about ${miles} ${miles === 1 ? 'mile' : 'miles'} away`);
+const townOf = (t) => t.slice(0, -', PA'.length);
+const wayTo = (t, miles) => (miles < 1 ? `Also ${inTown(townOf(t))}` : `${t}, about ${miles} ${miles === 1 ? 'mile' : 'miles'} away`);
+// The hour stands before the name in a list: "Noon", "Ball drop at the Pittsburgh Zoo".
+const lessHour = (h) => h.replace(/^Noon (.)/, (_, letter) => letter.toUpperCase()).replace(/ (noon|midnight)(?= )/, '');
+const inDaylight = ([hour]) => hour >= '06:00' && hour < '17:00';
 // "A giant pickle" reads on as "a giant pickle"; "Lincoln's hat" keeps its capital. "A ball, twice" is a painting of a ball.
 const painted = ({ list, a, d }) => {
   if (list === 'fireworks') return a.startsWith('drone') ? 'a drone show' : 'fireworks';
@@ -34,7 +38,8 @@ const Heading = ({ h }) => {
 };
 
 const Facts = ({ page }) => {
-  const { list, d, falls, at, spot, t, p, m } = page;
+  const { list, d, falls, spot, t, p, m } = page;
+  const starts = startOf(page);
   const where = spot ? `${spot}, ${t}` : t;
   // m is what a map finds where the words for people would lose it.
   const find = m || where;
@@ -56,10 +61,10 @@ const Facts = ({ page }) => {
           <dd>{hourText(falls)}</dd>
         </div>
       )}
-      {at !== falls && (
+      {starts !== falls && (
         <div>
           <dt>Starts</dt>
-          <dd>{hourText(at)}</dd>
+          <dd>{hourText(starts)}</dd>
         </div>
       )}
       <div>
@@ -144,7 +149,6 @@ export default function NewYearsEveDrop() {
   const { h, a, list, t, hours, more, near, also, area, u, official, v } = page;
   const path = pageOf(page);
   const now = hourOfEve();
-  const town = t.replace(/, [A-Z]{2}$/, '');
   const nearby = near.map(([id, miles]) => ({ miles, page: PAGES.find((other) => other.id === id) })).filter((row) => !isOver(row.page, now));
   const parties = also.filter((place) => !isOver(place, now));
   const event = eventOf(page, ORIGIN);
@@ -158,7 +162,7 @@ export default function NewYearsEveDrop() {
       className="pk ed"
     >
       <div ref={top}>
-        <p className="ed-day">Thursday, December 31, 2026</p>
+        <p className="ed-day">{`${startOf(page) < '06:00' ? 'The night of ' : ''}Thursday, December 31, 2026`}</p>
         <div className="ed-plate"><img src={`/art/drops/big/${a}.webp`} alt="" width="240" height="240" decoding="async" /></div>
         <Facts page={page} />
         {isOver(page, now)
@@ -168,7 +172,7 @@ export default function NewYearsEveDrop() {
       <ShareButton page={page} />
       {hours.length > 1 && (
         <section className="tn-day" aria-labelledby="ed-hours">
-          <h2 id="ed-hours">The night</h2>
+          <h2 id="ed-hours">{hours.every(inDaylight) ? 'The day' : 'The night'}</h2>
           <ul>
             {hours.map(([hour, what]) => (
               <li key={`${hour}${what}`} className="ed-hour">
@@ -188,16 +192,16 @@ export default function NewYearsEveDrop() {
       <p className="ed-from"><a href={u}>{official ? `Official page: ${siteOf(u)}` : `Read more: ${siteOf(u)}`}</a></p>
       {nearby.length > 0 && (
         <section className="tn-day" id="near" aria-labelledby="ed-near">
-          <h2 id="ed-near">{list === 'fireworks' ? 'Near it' : 'The nearest other drops'}</h2>
+          <h2 id="ed-near">{list === 'fireworks' ? 'The nearest drops and fireworks' : 'The nearest other drops'}</h2>
           <ul>
             {nearby.map(({ miles, page: other }) => (
               <Row
                 key={other.id}
                 until={other.e}
                 lead={<><Picture page={other} />{hourText(other.falls || other.at)}</>}
-                name={other.h}
+                name={lessHour(other.h)}
                 href={pageOf(other)}
-                words={`${other.t}, ${milesAway(miles)}`}
+                words={wayTo(other.t, miles)}
               />
             ))}
           </ul>
@@ -205,7 +209,7 @@ export default function NewYearsEveDrop() {
       )}
       {parties.length > 0 && (
         <section className="tn-day" id="also" aria-labelledby="ed-also">
-          <h2 id="ed-also">{`Also happening near ${town}`}</h2>
+          <h2 id="ed-also">{`Also happening near ${townOf(t)}`}</h2>
           <ul>
             {parties.map((place) => (
               <Row
@@ -214,7 +218,7 @@ export default function NewYearsEveDrop() {
                 lead={<>{hourText(place.at)}{place.p && <span className="pk-price">{place.p}</span>}</>}
                 name={place.n}
                 href={place.u}
-                words={wordsFor(place, place.t.endsWith(t.slice(-4)) ? place.t.slice(0, -4) : place.t)}
+                words={wordsFor(place, place.t.endsWith(t.slice(-4)) ? townOf(place.t) : place.t)}
               />
             ))}
           </ul>
