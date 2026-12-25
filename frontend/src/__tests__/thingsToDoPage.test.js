@@ -107,7 +107,7 @@ describe('/things-to-do', () => {
     const { container } = open('/things-to-do');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Things to do with friends near you');
     expect(within(container).getAllByRole('region').flatMap((r) => within(r).getAllByRole('link')).map((a) => a.getAttribute('href')).sort())
-      .toEqual([...DATA.areas.map((a) => `/things-to-do/${a.id}`), '/tonight'].sort());
+      .toEqual([...DATA.areas.map((a) => `/things-to-do/${a.id}`), '/tonight', '/new-years-day'].sort());
     expect(container.querySelector('.tn-row')).toBeNull();
     expect(container.querySelector('.tn-eve a').getAttribute('href')).toBe('/new-years-eve');
   });
@@ -229,11 +229,12 @@ describe('the lists lead to each other', () => {
   };
   const TRIVIA = (at) => [`/tonight${at}`, 'Trivia nights'];
   const THINGS = (at) => [`/things-to-do${at}`, 'Things to do with friends'];
+  const DAY = ['/new-years-day', "New Year's Day"];
 
   test.each([['', ''], ['/poconos', '/poconos']])('under %s', (at) => {
-    expect(others(`/things-to-do${at}`, ThingsToDo)).toEqual([TRIVIA(at)]);
-    expect(others(`/tonight${at}`, Tonight)).toEqual([THINGS(at)]);
-    expect(others(`/new-years-eve${at}`, NewYearsEve)).toEqual([TRIVIA(at), THINGS(at)]);
+    expect(others(`/things-to-do${at}`, ThingsToDo)).toEqual([TRIVIA(at), DAY]);
+    expect(others(`/tonight${at}`, Tonight)).toEqual([THINGS(at), DAY]);
+    expect(others(`/new-years-eve${at}`, NewYearsEve)).toEqual([TRIVIA(at), THINGS(at), DAY]);
   });
 
   test('and the footer of the site leads here', () => {
