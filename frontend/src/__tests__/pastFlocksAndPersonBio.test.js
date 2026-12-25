@@ -51,6 +51,22 @@ function screenRegion() {
 
 
 describe('api.js wrappers', () => {
+  // The real client, against a fetch that only keeps what it was asked for.
+  const askedFor = async (read) => {
+    const blocked = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({}), text: async () => '{}' }));
+    try {
+      await read(jest.requireActual('../services/api'));
+      return global.fetch.mock.calls.map(([url, init]) => `${(init && init.method) || 'GET'} ${String(url).replace(/^https?:\/\/[^/]+/, '')}`);
+    } finally {
+      global.fetch = blocked;
+    }
+  };
+
+  it('getFlockHistory hits GET /api/flocks/history', async () => {
+    expect(await askedFor((api) => api.getFlockHistory())).toEqual(['GET /api/flocks/history']);
+  });
+
   it('rerunFlock POSTs /api/flocks/:id/rerun with the same event_time field createFlock sends', () => {
     const at = API.indexOf('export async function rerunFlock');
     expect(at).toBeGreaterThan(-1);
@@ -124,6 +140,13 @@ describe('past flocks screen', () => {
   const loader = region('const [pastFlocks, setPastFlocks] = useState(null)', 'const handleRerunFlock');
   const rerun = region('const handleRerunFlock = useCallback', '// Load trusted contacts on mount');
   const rerunCode = codeOnly(rerun);
+
+  it('the screen is wired into the boundaried switch', () => {
+    const arm = region("if (currentScreen === 'pastFlocks') {", "if (currentScreen === 'detail') {");
+    expect(arm).toContain('const pastFlocksProps = {');
+    expect(arm).toContain('<React.Suspense fallback={<ScreenChunkFallback />}>');
+    expect(arm).toContain('<PastFlocksScreen {...pastFlocksProps} />');
+  });
 
   it('the chunk is re-armable, so one failed fetch is not permanent', () => {
     // React.lazy remembers a rejected import for ever, so a `const` binding would leave
