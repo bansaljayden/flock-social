@@ -14,6 +14,7 @@ const KINDS = [
   ['family', 'With kids', 'events for kids'],
 ];
 const YEAR = NEW_YEARS_EVE.slice(0, 4);
+const NBSP = String.fromCharCode(0xa0);
 // Midnight is the end of the night.
 const inTheNight = (at) => (at < '06:00' ? `24${at}` : at);
 const byHour = (a, b) => inTheNight(a).localeCompare(inTheNight(b));

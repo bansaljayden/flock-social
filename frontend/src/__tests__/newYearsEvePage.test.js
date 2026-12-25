@@ -8,8 +8,8 @@ const AREA_IDS = require('../website/newYearsEveAreas.json');
 const TONIGHT = require('../website/tonight.json');
 const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
-const { PICKS_MAX } = require('../website/PlanPicks');
-const { dropsHead, dropsIn, EVERYWHERE, groupsOf, headOf, kidsHead, planHref, showsHead, showsIn } = require('../website/newYearsEveList');
+const { PICKS_MAX } = require('../website/keptPicks');
+const { dropsHead, dropsIn, EVERYWHERE, groupsOf, headOf, kidsHead, planHour, planHref, showsHead, showsIn, wordsFor } = require('../website/newYearsEveList');
 const { forEve, forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsEve = require('../website/NewYearsEve').default;
 const DROPS = require('../website/newYearsEveDrops.json');
@@ -43,6 +43,8 @@ const order = (at) => (at < '06:00' ? `24${at}` : at);
 
 beforeEach(() => {
   document.head.innerHTML = '<meta name="description" content="Before.">';
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   holdConsentBar.mockClear();
 });
 afterEach(() => {
@@ -81,10 +83,10 @@ describe('a place somebody runs on Flock', () => {
     const { container } = open('/new-years-eve/lehigh-valley');
     fireEvent.click(within(rowOf(container, place.n)).getByRole('button'));
     fireEvent.click(within(rowOf(container, other.n)).getByRole('button'));
-    expect(bar().textContent).toContain('2 of 4');
+    expect(bar().textContent).toContain('2 picked, up to 4');
     await act(async () => { tell({ ok: true, json: async () => ({ places: [says(place, [])] }) }); });
     expect(rowOf(container, place.n)).toBeUndefined();
-    expect(bar().textContent).toContain('1 of 4');
+    expect(bar().textContent).toContain('1 picked, up to 4');
     expect(bar().textContent).not.toContain(place.n);
     fireEvent.click(within(rowOf(container, other.n)).getByRole('button'));
     expect(bar()).toBeNull();
@@ -116,12 +118,27 @@ describe('the places', () => {
     }
   });
 
-  test('a plan with a midnight drop and something earlier starts at the earlier one', () => {
-    const area = areaOf('south-jersey');
-    const drop = area.places.find((p) => p.at === '00:00');
-    const dinner = area.places.find((p) => p.k === 'dinner');
-    expect(asked(planHref(area, [drop, dinner])).get('at')).toBe(dinner.at);
-    expect(asked(planHref(area, [drop])).get('at')).toBe('00:00');
+  test('a plan starts an hour before the thing falls, and not when the street opens', () => {
+    expect(planHour([{ at: '16:00', falls: '00:00' }])).toBe('23:00');
+    expect(planHour([{ at: '15:00', falls: '17:35' }])).toBe('16:30');
+    expect(planHour([{ at: '19:00', falls: '00:10' }])).toBe('23:00');
+    expect(planHour([{ at: '21:00', falls: '21:30' }])).toBe('21:00');
+    // A party for children of two hours or so is for the whole of it.
+    expect(planHour([{ at: '09:30', falls: '12:00' }])).toBe('09:30');
+    expect(planHour([{ at: '11:00', falls: '12:00' }])).toBe('11:00');
+    // One that is all there is: half an hour is enough.
+    expect(planHour([{ at: '00:00', falls: '00:00' }])).toBe('23:30');
+    expect(planHour([{ at: '00:00' }])).toBe('23:30');
+    expect(planHour([{ at: '20:00' }])).toBe('20:00');
+  });
+
+  test('a plan with several places starts when most of them do, else at the first, and in the evening', () => {
+    const at = (...hours) => planHour(hours.map((hour) => ({ at: hour })));
+    expect(at('18:00', '21:00', '21:00', '21:00')).toBe('21:00');
+    expect(at('21:00', '20:00', '22:00')).toBe('20:00');
+    expect(at('12:00', '20:00')).toBe('20:00');
+    expect(at('13:00', '12:00')).toBe('12:00');
+    expect(at('00:30', '22:00')).toBe('22:00');
   });
 
   test('the areas are ones the weekly nights have a page for, and the short list names the same', () => {
@@ -135,8 +152,8 @@ describe('the places', () => {
 
   test('a plan with it fits the start form', () => {
     for (const { area, place } of everyPlace) {
-      const q = asked(planHref(area, [place]));
-      expect([place.n, q.get('plan'), q.get('on'), q.get('at'), q.get('where').length <= 80]).toEqual([place.n, "New Year's Eve", NEW_YEARS_EVE, place.at, true]);
+      const q = asked(planHref([place], area));
+      expect([place.n, q.get('plan'), q.get('on'), q.get('at'), q.get('where').length <= 80]).toEqual([place.n, "New Year's Eve", NEW_YEARS_EVE, planHour([place]), true]);
       expect(q.get('where')).toMatch(/, (PA|NJ|DE|NY|CT|MD|Baltimore)$/);
     }
   });
@@ -176,13 +193,27 @@ describe('/new-years-eve/<area>', () => {
     const inOrder = groupsOf(area).flatMap((g) => g.places);
     rows.forEach((row, i) => {
       const place = inOrder[i];
-      expect(row.querySelector('.tn-hour').textContent).toBe(hourText(place.at) + (place.p || ''));
+      expect(row.querySelector('.tn-hour').textContent).toBe(hourText(place.at) + (place.p || (place.k === 'drop' ? '' : 'Price?')));
       expect(row.querySelector('.tn-place').getAttribute('href')).toBe(place.u);
       const what = row.querySelector('.tn-what').textContent;
       expect(what.startsWith(place.w)).toBe(true);
       // The page is Philadelphia's already.
       expect([place.n, / in Philadelphia/.test(what.slice(place.w.length))]).toEqual([place.n, false]);
       expect([place.n, / and over$/.test(what)]).toEqual([place.n, Boolean(place.o)]);
+    });
+  });
+
+  test('a row says until when and for whom where the place says so, and the price or who to ask', () => {
+    expect(loose(wordsFor({ w: 'Crafts and a noon countdown', to: '14:00', a: 'ages 4 to 10' }, 'Dover'))).toBe('Crafts and a noon countdown in Dover, until 2 PM, ages 4 to 10');
+    expect(loose(wordsFor({ w: 'A DJ and a toast', to: '12:00', o: 21 }))).toBe('A DJ and a toast, until noon, 21 and over');
+    const { container } = open('/new-years-eve/kids', NewYearsEveKids);
+    const places = KIDS.parts.flatMap((part) => part.places);
+    [...container.querySelectorAll('.tn-row')].forEach((row, i) => {
+      const place = places[i];
+      const price = row.querySelector('.pk-price');
+      expect([place.n, loose(row.querySelector('.tn-what').textContent)]).toEqual([place.n, loose(wordsFor(place))]);
+      expect([place.n, price && price.textContent, price && price.getAttribute('href')])
+        .toEqual([place.n, place.p || (place.k === 'drop' ? null : 'Price?'), place.p || place.k === 'drop' ? null : place.u]);
     });
   });
 
@@ -202,17 +233,16 @@ describe('/new-years-eve/<area>', () => {
     open('/new-years-eve/lehigh-valley');
     expect(bar()).toBeNull();
     add(3);
-    expect(within(bar()).getByRole('link').textContent).toBe('Start a plan here');
+    expect(within(bar()).getByRole('link').textContent).toBe('Plan it with friends');
     add(0);
     add(0);
     const go = within(bar()).getByRole('link');
     expect(go.textContent).toBe('Put 3 places to a vote');
     const inOrder = groupsOf(area).flatMap((g) => g.places);
     const picked = [inOrder[3], inOrder[0], inOrder[1]];
-    expect(go.getAttribute('href')).toBe(planHref(area, picked));
+    expect(go.getAttribute('href')).toBe(planHref(picked, area));
     expect(asked(go.getAttribute('href')).getAll('where')).toHaveLength(3);
-    expect(asked(go.getAttribute('href')).get('at')).toBe(picked.map((p) => p.at).sort()[0]);
-    expect(within(bar()).getByRole('status').textContent).toBe(`${picked.map((p) => p.n).join(', ')}3 of 4`);
+    expect(within(bar()).getByRole('status').textContent).toBe(`${picked.map((p) => p.n).join(', ')}3 picked, up to 4`);
 
     add(0);
     expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
@@ -221,8 +251,12 @@ describe('/new-years-eve/<area>', () => {
     fireEvent.click(rest[0]);
     expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
 
+    expect(within(bar()).getByRole('status').textContent).toMatch(/4 picked$/);
     for (const b of screen.getAllByRole('button', { name: /^Added/ })) fireEvent.click(b);
     expect(bar()).toBeNull();
+    add(0);
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Clear' }));
+    expect([bar(), screen.queryAllByRole('button', { name: /^Added/ })]).toEqual([null, []]);
   });
 
   test('another party at a place already in the plan goes in instead of the first', () => {
@@ -242,7 +276,7 @@ describe('/new-years-eve/<area>', () => {
     fireEvent.click(buttons()[second]);
     expect([buttons()[first], buttons()[second]].map((b) => b.textContent)).toEqual(['Add to vote', 'Added']);
     const go = within(bar()).getByRole('link');
-    expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 4 places to a vote', planHref(area, [...elsewhere, second].map((i) => rows[i]))]);
+    expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 4 places to a vote', planHref([...elsewhere, second].map((i) => rows[i]), area)]);
   });
 
   test('Space presses it too, and the picks are there after Back from the start form', () => {
@@ -253,9 +287,7 @@ describe('/new-years-eve/<area>', () => {
     fireEvent.keyDown(button, { key: ' ' });
     expect(bar()).toBeTruthy();
     const said = bar().textContent;
-    const kept = window.history.state;
     unmount();
-    window.history.replaceState(kept, '');
     render(React.createElement(NewYearsEve));
     expect(bar().textContent).toBe(said);
   });
@@ -300,19 +332,18 @@ describe('/new-years-eve/<area>', () => {
     expect(holdConsentBar).toHaveBeenLastCalledWith(false);
   });
 
-  test('the start form opens with them, at the hour of the first', () => {
+  test('the start form opens with them, at the hour of the plan', () => {
     clock(BEFORE);
     const area = areaOf('lehigh-valley');
     const places = groupsOf(area).flatMap((g) => g.places).slice(0, 4);
     const StartPlan = require('../website/StartPlan').default;
-    window.history.pushState(null, '', planHref(area, places));
+    window.history.pushState(null, '', planHref(places, area));
     render(React.createElement(StartPlan));
     expect(screen.getByLabelText('What is the plan?').value).toBe("New Year's Eve");
     const boxes = ['Where', 'Place 2', 'Place 3', 'Place 4'].map((label) => screen.getByLabelText(label).value);
-    expect(boxes).toEqual(asked(planHref(area, places)).getAll('where'));
-    const first = places.map((p) => p.at).sort((a, b) => order(a).localeCompare(order(b)))[0];
+    expect(boxes).toEqual(asked(planHref(places, area)).getAll('where'));
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent.replace(/ ET$/, ''))
-      .toBe(new Date(2026, 11, 31, ...first.split(':').map(Number)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+      .toBe(new Date(2026, 11, 31, ...planHour(places).split(':').map(Number)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
   });
 });
 
@@ -333,8 +364,8 @@ describe('what is dropped that night, and the public shows', () => {
       expect([place.d, hour.test(place.at), place.falls === undefined || hour.test(place.falls), /^https?:\/\/[^\s"<>]+$/.test(place.u), /, (PA|NJ|DE|NY|CT|MD|OH|WV|VA)$/.test(place.t)])
         .toEqual([place.d, true, true, true, true]);
       expect([place.d, /[<>"\u2014!]/.test(place.d + place.n + place.w), place.p === undefined || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(place.p)]).toEqual([place.d, false, true]);
-      const q = asked(planHref(null, [place]));
-      expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, place.at, true]);
+      const q = asked(planHref([place]));
+      expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, planHour([place]), true]);
     }
   });
 
@@ -370,10 +401,12 @@ describe('what is dropped that night, and the public shows', () => {
     expect(files.sort()).toEqual([...new Set(all.map((place) => `${place.a}.webp`))].sort());
   });
 
-  test('a part is in the order things fall, midnight after the evening', () => {
+  test('a part is in the order things fall, midnight after the evening, and the noon ones state by state', () => {
+    const inOrder = (places) => { const fallen = places.filter((p) => p.falls).map((p) => order(p.falls)); return fallen.join() === [...fallen].sort().join(); };
     for (const { id, places } of DROPS.parts) {
-      const fallen = places.filter((p) => p.falls).map((p) => order(p.falls));
-      expect([id, fallen]).toEqual([id, [...fallen].sort()]);
+      const states = id === 'noon' ? [...new Set(places.map((p) => p.t.slice(-2)))] : [];
+      const lists = id === 'noon' ? states.map((state) => places.filter((p) => p.t.endsWith(`, ${state}`))) : [places];
+      expect([id, lists.flat().map((p) => p.n), lists.every(inOrder)]).toEqual([id, places.map((p) => p.n), true]);
     }
   });
 
@@ -408,7 +441,7 @@ describe('/new-years-eve/kids', () => {
     const drops = DROPS.parts.flatMap((part) => part.places);
     for (const kid of kids) {
       const there = [...everyPlace.filter((p) => p.place.n === kid.n && townOf(p) === kid.t).map(({ place }) => place), ...drops.filter((p) => p.n === kid.n && p.t === kid.t)];
-      expect([kid.n, there.some((p) => p.at === kid.at && p.p === kid.p && p.e === kid.e && !p.o)]).toEqual([kid.n, true]);
+      expect([kid.n, there.some((p) => p.at === kid.at && p.p === kid.p && !p.o)]).toEqual([kid.n, true]);
     }
   });
 
@@ -441,11 +474,11 @@ describe('the lists of every area', () => {
     expect([...container.querySelectorAll('.tn-place')].map((a) => a.textContent)).toEqual(places.map(nameFor));
 
     add(0);
-    expect(within(bar()).getByRole('status').textContent).toBe(`${places[0].n}1 of 4`);
-    expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref(null, [places[0]]));
+    expect(within(bar()).getByRole('status').textContent).toBe(`${places[0].d || places[0].n}1 picked, up to 4`);
+    expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref([places[0]]));
     for (const place of places) {
-      const q = asked(planHref(null, [place]));
-      expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, place.at, true]);
+      const q = asked(planHref([place]));
+      expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, planHour([place]), true]);
     }
     expect(within(screen.getByRole('region', { name: "Also on New Year's Eve" })).getAllByRole('link').map((a) => a.getAttribute('href')))
       .toEqual([...EVERYWHERE_PAGES.filter((other) => other !== address), '/new-years-eve']);
