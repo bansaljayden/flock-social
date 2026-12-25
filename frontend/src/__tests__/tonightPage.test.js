@@ -395,6 +395,13 @@ describe('/tonight/<area>/<kind>', () => {
     expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...near.map((id) => `/tonight/${id}/skating`), '/tonight']);
   });
 
+  test('leads to the areas nearby themselves when none of them has the kind', () => {
+    const [area, kind] = DATA.areas.flatMap((a) => a.pages.map((k) => [a, k]))
+      .find(([a, k]) => !a.near.some((id) => DATA.areas.find((b) => b.id === id).pages.includes(k)));
+    open(`/tonight/${area.id}/${kind}`);
+    expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...area.near.map((id) => `/tonight/${id}`), '/tonight']);
+  });
+
   test('a kind the area has no page for shows the area, for a page served without its function', () => {
     for (const address of ['/tonight/delaware/karaoke', '/tonight/delaware/nothing']) {
       const { container, unmount } = open(address);
