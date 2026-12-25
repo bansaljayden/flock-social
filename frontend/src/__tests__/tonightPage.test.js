@@ -173,7 +173,7 @@ describe('the nights themselves', () => {
   });
 
   test('hours read the way people say them', () => {
-    expect(['12:00', '13:30', '19:00', '19:45', '22:00', '09:05'].map(hourText)).toEqual(['Noon', '1:30 PM', '7 PM', '7:45 PM', '10 PM', '9:05 AM']);
+    expect(['12:00', '13:30', '19:00', '19:45', '22:00', '09:05', '00:00'].map(hourText)).toEqual(['Noon', '1:30 PM', '7 PM', '7:45 PM', '10 PM', '9:05 AM', 'Midnight']);
   });
 
   test('a neighborhood has its article', () => {
