@@ -9,7 +9,7 @@ import { getFriends } from '../services/api';
 import * as socketApi from '../services/socket';
 import { io } from 'socket.io-client';
 import { isGooglePhotoLink, withoutGooglePhotoLinks, dropGooglePhotoLinks } from '../lib/avatarImage';
-import { MemberAvatar } from '../components/chat/cards/SystemRow';
+import { MemberAvatar } from '../components/chat/cards/CardShell';
 
 // A socket that delivers an event the way socket.io-client 4 does: the onAny listeners
 // first, then the named ones, all with the same payload objects.

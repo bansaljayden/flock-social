@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-import { formatMoney, CardShell, MemberAvatar } from '../components/chat/cards/SystemRow';
+import { formatMoney, CardShell, MemberAvatar } from '../components/chat/cards/CardShell';
 import NudgeRow from '../components/chat/cards/NudgeRow';
 import BillCard, { billTally } from '../components/chat/cards/BillCard';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../lib/billShares';
@@ -1117,7 +1117,7 @@ describe('the folder as a whole', () => {
   });
 
   test('money becomes a string in exactly one place', () => {
-    // formatMoney in SystemRow.js is the only place allowed to write an AMOUNT.
+    // formatMoney in CardShell.js is the only place allowed to write an AMOUNT.
     CARD_JS.forEach((file) => {
       const code = readCard(file)
         .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -1125,7 +1125,7 @@ describe('the folder as a whole', () => {
         .filter((l) => !l.trim().startsWith('//'))
         .join('\n');
       const bare = (code.match(/\$(?!\{)/g) || []).length;
-      const allowed = { 'SystemRow.js': 1, 'VenueCardRow.js': 1 };
+      const allowed = { 'CardShell.js': 1, 'VenueCardRow.js': 1 };
       expect({ file, bare }).toEqual({ file, bare: allowed[file] || 0 });
     });
   });

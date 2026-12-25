@@ -1,5 +1,5 @@
 import React from 'react';
-import { CardShell } from './SystemRow';
+import { CardShell } from './CardShell';
 import Icons from '../../ui/Icons';
 import VenueDealLine from '../../venue/VenueDealLine';
 import { GoogleMapsMark } from '../../ui/GoogleCredit';

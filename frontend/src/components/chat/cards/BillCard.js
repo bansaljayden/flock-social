@@ -1,5 +1,5 @@
 import React from 'react';
-import { CardShell, MemberAvatar, formatMoney } from './SystemRow';
+import { CardShell, MemberAvatar, formatMoney } from './CardShell';
 import { isEstimateBill, isQuarantinedBill, shellEstimate } from '../../../lib/billShares';
 import './cards.css';
 
