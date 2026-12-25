@@ -343,6 +343,20 @@ describe('the hours fit a phone', () => {
 });
 
 describe('one forecast, wired once', () => {
+  test('App.js hands the sheet its own read, the map card\'s helpers, and the paywall opener that takes a place', () => {
+    const at = APP_SRC.indexOf('<VenueDetailSheet');
+    const end = APP_SRC.indexOf('/>', at);
+    expect(at).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(at);
+    const tag = APP_SRC.slice(at, end);
+    for (const prop of [
+      'HOUR_ORDERING_MIN_GAP={HOUR_ORDERING_MIN_GAP}',
+      'crowdColorFor={crowdColorFor}', 'crowdInkFor={crowdInkFor}', 'venueDetailCrowd={venueDetailCrowd}',
+      'partySize={partySize}', 'setPartySize={setPartySize}', 'setPaywallTrigger={openPaywall}',
+    ]) expect(tag).toContain(prop);
+    for (const prop of ['crowdData={', 'crowdLoading={', 'crowdFetchFailed={']) expect(tag).not.toContain(prop);
+  });
+
   test('no second request: the read the sheet draws is the one openVenueDetail makes beside the details, and Birdie\'s Details goes through it', () => {
     expect(SHEET_SRC).not.toMatch(/getCrowdPrediction|getCrowdBatch/);
     const open = APP_SRC.slice(APP_SRC.indexOf('const openVenueDetail = useCallback'), APP_SRC.indexOf('const handleVenueQueryChange'));
