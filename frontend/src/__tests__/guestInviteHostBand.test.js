@@ -167,6 +167,20 @@ describe('the host of a plan started on the website', () => {
     expect(document.body.textContent).not.toMatch(/Sam can see/);
   });
 
+  test('nor that the host can see they are still in', async () => {
+    asHost();
+    const reconfirm = { open: true, count: 0, total: 2, deadline: null };
+    mount({
+      '': () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, chosenVenue: 'Kome', status: 'confirmed' }, reconfirm }),
+      '/me': () => reply(200, { ...me(true), reconfirm }),
+      '/reconfirm': () => reply(200, { count: 1, total: 2, deadline: null }),
+    });
+    await waitFor(() => expect(band()).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: "I'm still in" }));
+    expect(await screen.findByText('Counted.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Sam can see/);
+  });
+
   test('loses the band with the identity, when the server no longer knows it', async () => {
     asHost();
     let asked = 0;

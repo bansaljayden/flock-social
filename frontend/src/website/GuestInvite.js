@@ -1155,7 +1155,7 @@ export default function GuestInvite() {
       // The page is still showing the flock it loaded, so every control under this one is
       // now offering something the server will refuse the same way.
       setPendingRsvp(null);
-      const theirs = data && data.unclaimed === true && sameGuestName(nameShown(typed, []), host);
+      const theirs = !isHost && data && data.unclaimed === true && sameGuestName(nameShown(typed, []), host);
       complain('rsvp', `${body.error || 'This plan is not taking answers anymore.'}${body.nameTaken && theirs ? ' Started this plan? On the phone you used, tap "Copy a link for my other phone" and open it here.' : ''}`);
       if (body.nameTaken) {
         setName(typed);
@@ -1452,7 +1452,7 @@ export default function GuestInvite() {
           : d.people,
       };
     });
-    say('reconfirm', `Counted. ${host || 'They'} can see you're still in.`);
+    say('reconfirm', `Counted.${seenBy ? ` ${seenBy} can see you're still in.` : ''}`);
     load({ quiet: true });
   };
 
