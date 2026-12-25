@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { liftCallback } = require('./helpers/liftSource.cjs');
 
 // The bio state it seeds from (profileBio) stayed in App.js, so both files are read: the
 // state resolves in the first, the mount in the second.
@@ -63,6 +64,10 @@ describe('api.js wrappers', () => {
     }
   };
 
+  it('getUserCard hits GET /api/users/:id/card', async () => {
+    expect(await askedFor((api) => api.getUserCard(41))).toEqual(['GET /api/users/41/card']);
+  });
+
   it('getFlockHistory hits GET /api/flocks/history', async () => {
     expect(await askedFor((api) => api.getFlockHistory())).toEqual(['GET /api/flocks/history']);
   });
@@ -113,6 +118,27 @@ describe('person card bio', () => {
   const open = region('const openUserProfile = useCallback', 'const closeUserProfile');
   const openCode = codeOnly(open);
   const sheet = region('{userProfileTarget && (', '{paywallTrigger && (');
+
+  it('opening the card lazily fetches the user card', async () => {
+    const state = { card: null };
+    const scope = {
+      useCallback: (fn) => fn,
+      setProfileBlockStep: () => {},
+      setProfileBlocking: () => {},
+      setProfileRemoveStep: () => {},
+      friendStatusesRef: { current: { 41: 'friends' } },
+      settleFromServer: () => {},
+      setUserProfileTarget: () => {},
+      setUserProfileCard: (next) => { state.card = typeof next === 'function' ? next(state.card) : next; },
+      getUserCard: jest.fn(async () => ({ bio: ' Night owl ' })),
+    };
+    const source = `${liftCallback(APP, 'openUserProfile')}\nreturn openUserProfile;`;
+    new Function(...Object.keys(scope), source)(...Object.values(scope))({ id: 41, name: 'Ana' });
+    expect(state.card).toEqual({ forId: 41, status: 'loading', bio: null });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(scope.getUserCard).toHaveBeenCalledWith(41);
+    expect(state.card).toEqual({ forId: 41, status: 'done', bio: 'Night owl' });
+  });
 
   it('a failed or missing card renders nothing extra: no toast, no error state', () => {
     // The catch resolves to bio null and NOTHING else — a missing bio is not
