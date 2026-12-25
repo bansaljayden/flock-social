@@ -11,6 +11,9 @@ import './chat.css';
 const LEAVE_BOTTOM_PX = 600;
 const RETURN_BOTTOM_PX = 200;
 
+/* scrollTop keeps its fraction and the two heights are rounded, so the end is a pixel wide. */
+const AT_END_PX = 1;
+
 /* Shared, so the layout effect is not handed a new reference on every render. */
 const NO_ROWS = [];
 
@@ -105,6 +108,34 @@ function MessageList({
   }, []);
   useEffect(() => clearSettle, [clearSettle]);
 
+  /* Where the list last stood. Pinned: at its end or on its own way there, until a scroll takes
+     it up. */
+  const restRef = useRef({ pinned: false, top: 0, end: 0 });
+  const goToEnd = useCallback((smooth) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    scrollToBottom(el, smooth);
+    restRef.current = { pinned: true, top: el.scrollTop, end: el.scrollHeight - el.clientHeight };
+  }, []);
+  /* A strip above the list, a taller composer or a late card moves the end with no message
+     arriving. Whoever was at the newest message stays at it. */
+  const keepEnd = useCallback(() => {
+    const el = scrollerRef.current;
+    const rest = restRef.current;
+    if (!el) return;
+    const end = el.scrollHeight - el.clientHeight;
+    if (end === rest.end) return;
+    const short = rest.end - el.scrollTop;
+    rest.end = end;
+    // Pinned and still between where it was last seen and its old end, the list is where it put
+    // itself: it goes on to the new end, gliding if it was. Anywhere else, it was moved.
+    const untouched = rest.pinned && short >= -AT_END_PX && el.scrollTop >= rest.top;
+    if (end - el.scrollTop <= AT_END_PX) rest.pinned = true;
+    else if (untouched) scrollToBottom(el, short > AT_END_PX);
+    else rest.pinned = false;
+    rest.top = el.scrollTop;
+  }, []);
+
   const isMineRow = useCallback((m) => (
     !!m && (m.sender === 'You' || (myId != null && m.senderId != null && String(m.senderId) === String(myId)))
   ), [myId]);
@@ -126,7 +157,7 @@ function MessageList({
     const lastId = lastRow ? lastRow.id : null;
     const catchUp = () => {
       beginSettle();
-      scrollToBottom(el, true);
+      goToEnd(true);
       nearBottomRef.current = true;
       setOffBottom(false);
       setNewCount(0);
@@ -135,7 +166,7 @@ function MessageList({
     if (!mountedRef.current) {
       // Opening a thread lands at the newest message with no animation.
       mountedRef.current = true;
-      scrollToBottom(el, false);
+      goToEnd(false);
     } else if (messages.length > 0) {
       const prepended = prev.firstId != null
         && firstId !== prev.firstId
@@ -143,7 +174,7 @@ function MessageList({
 
       if (prev.count === 0) {
         /* The first page landing on an empty list is the thread OPENING. */
-        scrollToBottom(el, false);
+        goToEnd(false);
       } else if (prepended) {
         /* By how far the row that WAS first moved, not by how much the box grew. */
         const moved = rowTop(el, prev.firstId) - prev.firstTop;
@@ -161,10 +192,6 @@ function MessageList({
         }
       } else if (list.length > prev.rows && nearBottomRef.current) {
         catchUp();
-      } else if (prev.height > 0) {
-        // A row grew where it stands. Whoever was at the newest message stays at it.
-        const grew = el.scrollHeight - prev.height;
-        if (grew > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= grew + 1) scrollToBottom(el, false);
       }
     }
 
@@ -177,12 +204,27 @@ function MessageList({
       count: messages.length,
       rows: list.length,
     };
-    // beginSettle is a useCallback with no deps, so it is stable.
-  }, [threadKey, list, messages, isMineRow, beginSettle]);
+    // beginSettle and goToEnd are useCallbacks with no deps, so they are stable.
+  }, [threadKey, list, messages, isMineRow, beginSettle, goToEnd]);
+
+  // After every commit, and after the rules above: a control can come or go with no row changing.
+  useLayoutEffect(keepEnd);
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || typeof ResizeObserver !== 'function') return undefined;
+    const watch = new ResizeObserver(keepEnd);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [keepEnd]);
 
   const onScroll = (e) => {
     const c = e.currentTarget;
     const fromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
+    const rest = restRef.current;
+    // The list's own way down is not the reader leaving. Only a scroll that goes up is.
+    if (fromBottom <= AT_END_PX) rest.pinned = true;
+    else if (c.scrollTop < rest.top) rest.pinned = false;
+    rest.top = c.scrollTop;
     if (settlingRef.current) {
       // Our own animation: let go once it has arrived.
       if (fromBottom <= RETURN_BOTTOM_PX) clearSettle();
@@ -290,7 +332,7 @@ function MessageList({
               nearBottomRef.current = true;
               setOffBottom(false);
               beginSettle();
-              scrollToBottom(scrollerRef.current, true);
+              goToEnd(true);
             }}
             style={{
               pointerEvents: 'auto',
