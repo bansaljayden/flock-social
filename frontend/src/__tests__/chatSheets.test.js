@@ -393,6 +393,26 @@ describe('accessibility floor', () => {
     }
   });
 
+  test('a sheet is a dialog and closes on Escape', () => {
+    // App.js's DialogBehavior answers Escape with the close it was handed.
+    const EscapeDialog = (props) => {
+      React.useEffect(() => {
+        const onKey = (e) => { if (e.key === 'Escape') props.onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      });
+      return <FakeDialogBehavior {...props} />;
+    };
+    const onClose = jest.fn();
+    const { getByRole, unmount } = render(<ComposerPlusSheet {...composerProps({ onClose, DialogBehavior: EscapeDialog })} />);
+    const dialog = getByRole('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.getAttribute('aria-label')).toBe('Send to Friday at Kome');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   test('opening a sheet drops the keyboard by blurring the message field', () => {
     const field = document.createElement('input');
     document.body.appendChild(field);
