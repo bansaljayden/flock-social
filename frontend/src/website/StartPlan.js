@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
 import {
-  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, isDaytimePlan, nextWeekday, nightOf, resolveEventTime, whenSaidIn,
+  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, nextWeekday, nightOf,
+  resolveEventTime, timeChoiceOf, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
@@ -64,7 +65,13 @@ const dayLabel = (key) => {
   const m = DATE_KEY_RE.exec(key);
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 };
-const whenLabel = (at) => at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const whenLabel = (at) => {
+  const day = { weekday: 'short', month: 'short', day: 'numeric' };
+  const choice = timeChoiceOf(at);
+  return hourSaid(choice) === choice
+    ? at.toLocaleString('en-US', { ...day, hour: 'numeric', minute: '2-digit' })
+    : `${nightOf(at).toLocaleDateString('en-US', day)}, ${hourSaid(choice)}`;
+};
 
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
 // chips never say tonight for tomorrow. A picked date that has come round is tonight.
@@ -607,7 +614,7 @@ export default function StartPlan() {
               <p className="gi-msg gi-msg-bad" aria-live="polite">{dayProblem}</p>
               <div className="gi-chips gi-chips-hours">
                 {hourChoicesWith(hours, hour).map((t) => (
-                  <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{t}</ChoiceChip>
+                  <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{hourSaid(t)}</ChoiceChip>
                 ))}
                 <AnotherTime value={hour} onPick={pickHour} style={{ flex: '1 1 auto', fontSize: 'var(--t-label)' }} />
               </div>

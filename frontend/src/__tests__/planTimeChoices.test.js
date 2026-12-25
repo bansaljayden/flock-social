@@ -4,7 +4,7 @@ const { render, screen, fireEvent, cleanup } = require('@testing-library/react')
 
 jest.mock('../services/haptics', () => ({ hapticSelection: jest.fn() }));
 
-const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice, hourGoneAt, nightOf, onNightOf, resolveEventTime, whenSaidIn } = require('../lib/planTime');
+const { timeOfChoice, timeChoiceOf, hourSaid, hourChoicesWith, choiceOfClock, clockOfChoice, hourGoneAt, nightOf, onNightOf, resolveEventTime, whenSaidIn } = require('../lib/planTime');
 const { AnotherTime, FLOCK_HOUR_CHOICES } = require('../components/ui/FormBits');
 
 afterEach(cleanup);
@@ -23,6 +23,10 @@ test('a time is written the way the chips are', () => {
   expect(timeChoiceOf(new Date(2026, 8, 4, 10, 0))).toBe('10 AM');
   expect(timeChoiceOf(new Date(2026, 8, 4, 17, 30))).toBe('5:30 PM');
   expect(timeChoiceOf(new Date(2026, 8, 4, 0, 5))).toBe('12:05 AM');
+});
+
+test('noon and midnight are said as words, and no other time is', () => {
+  expect(['12 PM', '12 AM', '12:30 PM', '9 PM', null].map(hourSaid)).toEqual(['Noon', 'Midnight', '12:30 PM', '9 PM', null]);
 });
 
 test('the clock picker value and the choice turn into each other', () => {

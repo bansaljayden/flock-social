@@ -351,6 +351,24 @@ describe('the card a chat app shows for the link', () => {
     expect(copy.card.when).toBe('Every Tuesday at 7:30 PM');
   });
 
+  test('noon and midnight are said as words, and midnight ends the day before it', () => {
+    const when = (flock) => card(page(flock)).card.when;
+    expect(when({ weekly: { day: 5, time: '00:00' } })).toBe('Every Thursday at midnight');
+    expect(when({ weekly: { day: 0, time: '00:00' } })).toBe('Every Saturday at midnight');
+    expect(when({ weekly: { day: 6, time: '12:00' } })).toBe('Every Saturday at noon');
+    jest.useFakeTimers('modern');
+    try {
+      jest.setSystemTime(new Date('2026-12-25T15:00:00Z'));
+      expect(when({ when: '2027-01-01T05:00:00Z', weekly: null })).toBe('Thu, Dec 31 at midnight EST');
+      expect(when({ when: '2026-12-31T17:00:00Z', weekly: null })).toBe('Thu, Dec 31 at noon EST');
+      // That evening is the next day, and the next year, in London.
+      expect(when({ when: '2027-01-01T01:00:00Z', weekly: null })).toBe('Thu, Dec 31 at 8:00 PM EST');
+      expect(when({ when: '2027-01-01T06:00:00Z', weekly: null })).toBe('Fri, Jan 1, 2027 at 1:00 AM EST');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a broken weekly field falls back to the date', () => {
     for (const weekly of [{ day: 9, time: '19:30' }, { day: 2, time: '25:00' }, { day: 2 }, 'tuesday']) {
       expect(card(page({ weekly })).card.when).not.toMatch(/^Every/);
