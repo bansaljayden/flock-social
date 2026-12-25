@@ -227,7 +227,7 @@ describe('the lists lead to each other', () => {
     unmount();
     return links;
   };
-  const TRIVIA = (at) => [`/tonight${at}`, 'Trivia nights'];
+  const TRIVIA = (at) => [`/tonight${at}${at && '/trivia'}`, 'Trivia nights'];
   const THINGS = (at) => [`/things-to-do${at}`, 'Things to do with friends'];
   const DAY = ['/new-years-day', "New Year's Day"];
 
