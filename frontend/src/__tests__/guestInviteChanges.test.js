@@ -367,7 +367,7 @@ describe('a plan with one place on it', () => {
   test('an answer to it is not asked where', async () => {
     mount({ '': () => reply(200, at()), '/rsvp': () => reply(201, { guestToken: RILEY, status: 'in' }), '/me': () => reply(200, me(false, 'Riley')) });
     await loaded();
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } });
     fireEvent.click(button("I'm in"));
     expect(await screen.findByText("You're in. Sam can see it.")).toBeInTheDocument();
   });
@@ -680,7 +680,7 @@ describe('a name changed after answering', () => {
     });
     await loaded();
     fireEvent.click(button('Change name'));
-    const box = screen.getByLabelText('Your name');
+    const box = screen.getByLabelText('Your first name');
     fireEvent.change(box, { target: { value: 'Riley P' } });
     return box;
   };

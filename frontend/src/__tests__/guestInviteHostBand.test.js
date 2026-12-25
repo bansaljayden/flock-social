@@ -261,7 +261,7 @@ describe('anyone else on a plan nobody has kept', () => {
     expect(document.body.textContent).not.toMatch(/Your name and answer show up here/);
     expect(document.querySelector('[aria-labelledby="gi-rsvp-h"]').querySelectorAll('p.gi-sub')).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY) || 'null')).toMatchObject({ guestToken: OTHER, name: 'Riley' }));
     expect(calls.find((c) => c.route === '/rsvp').body).toMatchObject({ name: 'Riley', status: 'in' });
@@ -274,7 +274,7 @@ describe('anyone else on a plan nobody has kept', () => {
     mount({ '': () => reply(200, WEB_PLAN) });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     expect(joins()).toEqual([]);
-    expect(screen.getByLabelText('Your name')).toBeTruthy();
+    expect(screen.getByLabelText('Your first name')).toBeTruthy();
     expect(calls.map((c) => c.route)).toEqual(['']);
   });
 });
@@ -347,7 +347,7 @@ describe('the plan opened on its /w/ link', () => {
       '/me': () => reply(200, me(false, 'Riley')),
     });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY) || 'null')).toMatchObject({ guestToken: OTHER, name: 'Riley' }));
     expect(band()).toBeNull();
@@ -451,7 +451,7 @@ describe('the page-view question on the guest page', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
     expect(question()).toBeNull();
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Riley' } });
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY)).guestToken).toBe(OTHER));
     await act(async () => { await Promise.resolve(); });
@@ -599,7 +599,7 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Or just answer' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Your answer' })).toBeNull();
-    expect(screen.queryByLabelText('Your name')).toBeNull();
+    expect(screen.queryByLabelText('Your first name')).toBeNull();
     expect(said()).toBe(1);
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign in and open it']);
     expect(document.body.textContent).not.toMatch(/invited you to|Answer above first/);
@@ -610,7 +610,7 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(screen.getByRole('button', { name: 'Join "Dinner Friday"' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in and join' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Or just answer' })).toBeTruthy();
-    expect(screen.getByLabelText('Your name')).toBeTruthy();
+    expect(screen.getByLabelText('Your first name')).toBeTruthy();
     expect(screen.getByRole('button', { name: "I'm in" })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sign in and open it' })).toBeNull();
     expect(document.querySelector('.gi-notice')).toBeNull();
@@ -679,7 +679,7 @@ describe('a plan kept in the app, reopened on its /w/ link', () => {
     expect(document.querySelector('.gi-join')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Get in the chat' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Or just answer' })).toBeNull();
-    expect(screen.queryByLabelText('Your name')).toBeNull();
+    expect(screen.queryByLabelText('Your first name')).toBeNull();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sign in and open it']);
     expect(document.body.textContent).not.toMatch(/Answer above first/);
     expect(JSON.parse(window.localStorage.getItem(KEY))).toEqual({ guestToken: OTHER, name: 'Riley', status: 'in', joined: true });

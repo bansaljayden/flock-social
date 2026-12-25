@@ -113,7 +113,7 @@ test("somebody else it was sent to says so, and answers as themselves", async ()
   await waitFor(() => expect(question()).not.toBeNull());
   fireEvent.click(within(question()).getByRole('button', { name: "I'm not" }));
   expect(question()).toBeNull();
-  expect(screen.getByLabelText('Your name')).toBeInTheDocument();
+  expect(screen.getByLabelText('Your first name')).toBeInTheDocument();
   expect(window.localStorage.getItem(KEY)).toBeNull();
   expect(calls.map((c) => c.route)).toEqual(['']);
 });

@@ -505,7 +505,7 @@ test('a guest RSVP that never reached Flock is not reported back as done', async
 
   // The wifi dies between loading the page and answering it.
   await cutTheWire(stranger);
-  await stranger.getByLabel(/your name/i).fill('Maya Stranger');
+  await stranger.getByLabel(/your first name/i).fill('Maya Stranger');
   await stranger.getByRole('button', { name: /i'm in/i }).click();
 
   // "You're down as coming" is a promise to the host as much as to the guest.

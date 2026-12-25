@@ -533,7 +533,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     ));
 
     await waitFor(() => expect(container.textContent).toMatch(/friday night out/i));
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Maya' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Maya' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: /saving/i })).toBeTruthy());
 
@@ -601,7 +601,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     });
 
     await waitFor(() => expect(container.textContent).toMatch(/who is coming/i));
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Maya' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Maya' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
 
     await waitFor(() => expect(container.textContent).toMatch(/was called off/i));
@@ -634,7 +634,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     });
 
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Maya' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Maya' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(previews).toBe(2));
 
@@ -673,7 +673,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     });
 
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Maya' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Maya' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(previews).toBe(2));
 
@@ -719,7 +719,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     });
 
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Maya' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Maya' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(previews).toBe(2));
 
@@ -1081,7 +1081,7 @@ describe('GuestInvite: a first answer whose reply was lost is the same answer wh
     const { container } = render(React.createElement(GuestInvite));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 
-    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Riley' } });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Riley' } });
     fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
     await waitFor(() => expect(container.querySelector('#gi-problem-rsvp').textContent).toMatch(/did not go through/));
     // Kept, so the tap again is the same person.
@@ -1257,7 +1257,7 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     });
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     // The name field is back and the dead identity is gone from the store.
-    const input = await screen.findByLabelText(/your name/i);
+    const input = await screen.findByLabelText(/your first name/i);
     expect(window.localStorage.getItem(KEY)).toBeNull();
     expect(container.querySelector('#gi-problem-rsvp').textContent).toMatch(/not on this plan anymore/i);
     // Unlike the 403 on a vote, this runs at page open, so nobody's place on
@@ -1283,7 +1283,7 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/not on this plan anymore/i);
     // Nor is there a form left to answer again on.
-    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+    expect(screen.queryByLabelText(/your first name/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /i'm in|can't make it/i })).toBeNull();
   });
 
@@ -1302,7 +1302,7 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     // A note, not a problem: nothing names a removal, and no other name is asked for.
     expect([...container.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join('')).toBe('');
     expect(container.textContent).not.toMatch(/Joined\.|Try a different name|did not go through/);
-    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+    expect(screen.queryByLabelText(/your first name/i)).toBeNull();
   });
 
   test('a server that cannot answer /me leaves the page working on what the preview said', async () => {
