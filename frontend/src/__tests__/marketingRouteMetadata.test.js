@@ -291,8 +291,10 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/new-years-eve/drops', file: 'NewYearsEveDrops.js' },
     { route: '/new-years-eve/fireworks', file: 'NewYearsEveDrops.js' },
     { route: '/new-years-eve/kids', file: 'NewYearsEveKids.js' },
+    { route: '/new-years-day', file: 'NewYearsDay.js' },
+    ...require('../website/newYearsDay.json').lists.map(({ id }) => ({ route: `/new-years-day/${id}`, file: 'NewYearsDay.js' })),
   ];
-  // The area pages of the last three are the same components, with the same pictures
+  // The area pages of the lists are the same components, with the same pictures
   // (tonightPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js), and a drop's page has its
   // own picture (newYearsEveDropPages.test.js).
   const AREA_PAGES = [
