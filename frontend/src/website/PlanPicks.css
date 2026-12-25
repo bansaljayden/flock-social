@@ -26,8 +26,8 @@
 }
 
 /* The plan so far, over the foot of the page. */
-.pk:has(.pk-bar) { padding-bottom: 188px; }
-.pk:has(.pk-bar) .tn-wrap a { scroll-margin-bottom: 128px; }
+.pk:has(.pk-bar) { padding-bottom: 208px; }
+.pk:has(.pk-bar) .tn-wrap a { scroll-margin-bottom: 148px; }
 .pk-bar {
   position: fixed;
   left: 0;
@@ -38,9 +38,23 @@
   background: var(--tn-paper);
   border-top: 1px solid var(--tn-edge);
 }
-.pk-bar-line { display: flex; gap: 12px; margin: 0 0 8px; font-size: 14px; color: var(--tn-ink); }
-.pk-bar-names { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pk-bar-count { flex: none; font-variant-numeric: tabular-nums; color: var(--tn-ink-2); }
+.pk-bar-line { display: flex; align-items: center; gap: 16px; margin: 0 0 8px; font-size: 14px; color: var(--tn-ink); }
+.pk-bar-picks { flex: 1; min-width: 0; margin: 0; }
+.pk-bar-names { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-bar-count { display: block; color: var(--tn-ink-2); }
+.pk-bar-clear {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--tn-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pk-bar-clear:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
 .tn a.pk-bar-go {
   display: flex;
   align-items: center;

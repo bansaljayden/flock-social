@@ -49,8 +49,11 @@ export const inTown = (town) => {
   return /^(East Village|West Village|Financial District)$/.test(town) ? `in the ${town}` : `in ${town}`;
 };
 
+/** A place's town and state, "Bethlehem, PA". A town in its area's own state is listed without it. */
+export const townOf = (area, place) => (/, [A-Z]{2}$/.test(place.t) ? place.t : `${place.t}, ${area.state}`);
+
 /** A place as the start form takes it: "The Copper Finch, Bethlehem, PA". */
-export const whereOf = (area, place) => `${place.n}, ${place.t}${/, [A-Z]{2}$/.test(place.t) ? '' : `, ${area.state}`}`;
+export const whereOf = (area, place) => `${place.n}, ${townOf(area, place)}`;
 
 export const sameSpot = (a) => (b) => a.n === b.n && a.t === b.t;
 
@@ -59,9 +62,9 @@ export const sameSpot = (a) => (b) => a.n === b.n && a.t === b.t;
  * after a # because a crawler reads an address only up to there, and hundreds of filled-in forms are
  * one page to a search engine.
  */
-export const startWith = (area, places, filled) => {
+export const startWith = (wheres, filled) => {
   const q = new URLSearchParams({ ...filled, zone: 'ET' });
-  for (const place of places) q.append('where', whereOf(area, place));
+  for (const where of wheres) q.append('where', where);
   return `/start#${q}`;
 };
 
@@ -69,7 +72,7 @@ export const startWith = (area, places, filled) => {
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
 
 /** The start form filled in with one night. */
-export const startHref = (area, place, [day, at, what]) => startWith(area, [place], { plan: PLAN_NAMES[what] || what, on: day, at });
+export const startHref = (area, place, [day, at, what]) => startWith([whereOf(area, place)], { plan: PLAN_NAMES[what] || what, on: day, at });
 
 /** An area with the nights that owners have changed since the site was built (ownersNights.js). */
 export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {

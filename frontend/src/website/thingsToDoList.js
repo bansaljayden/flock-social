@@ -1,5 +1,5 @@
 // The words and links of /things-to-do (ThingsToDo.js), from the places in thingsToDo.json.
-import { startWith } from './tonightList';
+import { startWith, whereOf } from './tonightList';
 
 // id, its heading, its chip, its word in a description.
 const KINDS = [
@@ -64,9 +64,9 @@ export const planNameOf = (places) => {
 const OPEN = new Map([['museums', 'day'], ['outside', 'day'], ['make', 'afternoon'], ['sports', 'afternoon']]);
 
 /** The start form with these places filled in. */
-export const planHref = (area, places) => {
+export const planHref = (places, area) => {
   const hours = places.map(({ k }) => OPEN.get(k));
-  return startWith(area, places, {
+  return startWith(places.map((place) => whereOf(area, place)), {
     plan: planNameOf(places),
     ...(hours.every(Boolean) ? { open: hours.includes('day') ? 'day' : 'afternoon' } : {}),
   });

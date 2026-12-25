@@ -21,10 +21,12 @@ function AreaPlaces({ area }) {
   return (
     <PlanPicks
       kinds="What kind of place"
+      shelf="things"
+      area={area}
       groups={groups}
       keyOf={keyOf}
       wordsOf={(place) => (place.t === area.name ? place.w : `${place.t} ${DOT} ${place.w}`)}
-      hrefOf={(places) => planHref(area, places)}
+      hrefOf={planHref}
     />
   );
 }
