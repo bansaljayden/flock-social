@@ -423,7 +423,7 @@ const EXPECTED_BAND = 270;
 async function submitBudget(page, amount) {
   await openGroupBudget(page);
   const pool = sheet(page);
-  await expect(pool.getByText(/what's your budget tonight/i)).toBeVisible({ timeout: 20_000 });
+  await expect(pool.getByText(/what.s your budget/i)).toBeVisible({ timeout: 20_000 });
   const field = pool.getByRole('spinbutton', { name: /amount/i });
   await field.fill(String(amount));
   await page.waitForTimeout(600);
@@ -438,7 +438,7 @@ async function submitBudget(page, amount) {
   expect((await posted).status(), 'the budget submission').toBe(200);
   await said;
   // And the form is gone, rather than sitting there still asking.
-  await expect(page.getByText(/what's your budget tonight/i)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByText(/what.s your budget/i)).toHaveCount(0, { timeout: 20_000 });
 }
 
 /** Record every response body and every socket frame this page receives. */
@@ -532,7 +532,7 @@ test('someone who just accepted an invite can set the budget they were invited t
 
   // And the sheet behind it has to be the budget.
   await openGroupBudget(bravo.page);
-  await expect(sheet(bravo.page).getByText(/what's your budget tonight/i))
+  await expect(sheet(bravo.page).getByText(/what.s your budget/i))
     .toBeVisible({ timeout: 25_000 });
 
   expect(errors).toEqual([]);
