@@ -14,6 +14,7 @@ import { holdConsentBar } from '../lib/consentBarHold';
 import { copyText } from '../lib/copyText';
 import useRestoredPage from '../hooks/useRestoredPage';
 import PlanChanges, { PLACE_MAX, RemovePlace } from './PlanChanges';
+import START from './startPlanHead.json';
 import './GuestInvite.css';
 
 const API = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
@@ -328,7 +329,7 @@ function Shell({ children }) {
             <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
             Flock
           </a>
-          <span className="gi-brand-line">Where a group picks the place and the time.</span>
+          <span className="gi-brand-line">{START.line}</span>
         </p>
         <div id="gi-content" tabIndex={-1}>
           {children}

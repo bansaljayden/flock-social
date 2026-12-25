@@ -479,7 +479,7 @@ function GuestInviteLoading() {
       <div className="gil-wrap">
         <p className="gil-brand">
           <a className="gil-mark" href="/">Flock</a>
-          <span className="gil-line">Where a group picks the place and the time.</span>
+          <span className="gil-line">Friends vote by link, no account needed.</span>
         </p>
         <p className="sr-only" role="status">Loading the invite.</p>
         <span className="gil-skel gil-h1" />
