@@ -36,6 +36,10 @@ const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
 const JOIN_NAME_MAX = 18;
 
 const ROSTER_SHOWN = 14;
+// How many of the places up the Where line names.
+const WHERE_SHOWN = 4;
+// Of places that share the lead, how many the host is offered to lock in.
+const LOCKS_SHOWN = 3;
 
 // The most vote rows the server sends: guestTalliesWeighted in backend/routes/guest.js keeps the
 // twelve places with the most votes.
@@ -229,6 +233,10 @@ const money = (n) => {
   if (!Number.isFinite(v)) return null;
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 };
+
+const stillness = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const votesOf = (v) => `${v.votes} ${v.votes === 1 ? 'vote' : 'votes'}`;
 
 // A count the server sent, or the one already on the page.
 const countOf = (sent, was) => (Number.isFinite(Number(sent)) ? Number(sent) : (was || 0));
@@ -1769,9 +1777,13 @@ export default function GuestInvite() {
                 ? `${flock.chosenVenue}${closed || onePlace ? '' : aheadOfThePick ? ` for now. ${aheadOfThePick}` : ', if the vote holds'}`
                 : closed
                   ? 'Never settled'
-                  : venues.length > 0
-                    ? `Up for a vote, ${venues.length} ${venues.length === 1 ? 'place' : 'places'}`
-                    : 'Not decided yet'}</span>
+                  : venues.length > 0 ? 'Up for a vote' : 'Not decided yet'}</span>
+            {!flock.chosenVenue && !closed && venues.slice(0, WHERE_SHOWN).map((v) => (
+              <span key={v.venue_name} className="gi-fact-what">{v.votes > 0 ? `${v.venue_name}, ${votesOf(v)}` : v.venue_name}</span>
+            ))}
+            {!flock.chosenVenue && !closed && venues.length > WHERE_SHOWN && (
+              <span className="gi-fact-what">{`and ${venues.length - WHERE_SHOWN} more`}</span>
+            )}
             {thePick && <span className="gi-fact-what">{thePick.line}</span>}
             {pickDeal && <span className="gi-fact-what"><Deal deal={pickDeal} /></span>}
             {(pickMaps.length > 0 || canChange) && (
@@ -2329,7 +2341,7 @@ export default function GuestInvite() {
                     <span className="gi-venue-top">
                       <span className="gi-venue-name">{v.venue_name}</span>
                       <span className="gi-venue-count">
-                        {`${v.votes} ${v.votes === 1 ? 'vote' : 'votes'}`}
+                        {votesOf(v)}
                       </span>
                     </span>
                     <span className="gi-bar" style={{ '--gi-fill': `${pct}%` }} aria-hidden="true">
