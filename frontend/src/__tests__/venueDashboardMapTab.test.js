@@ -3,10 +3,22 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, fireEvent } = require('@testing-library/react');
 
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
+jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
+jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
+
+const VenueDashboard = require('../screens/VenueDashboard').default;
 const ExploreScreen = require('../screens/ExploreScreen').default;
+const { dashboardProps } = require('./helpers/tools.cjs');
 const { exploreProps } = require('./helpers/screenProps.cjs');
+
+const dashboard = (over) => {
+  const props = dashboardProps(over);
+  return { ...render(<VenueDashboard {...props} />), props };
+};
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8')
@@ -47,6 +59,13 @@ describe('one venue card for every map surface', () => {
     rerender(<ExploreScreen {...exploreProps({ renderConsumerVenueCard: card, showConnectPanel: true })} />);
     expect(screen.queryByText('the venue card')).toBeNull();
   });
+
+  it('the dashboard map tab renders the card as owner view', () => {
+    const card = jest.fn(() => <div>the venue card</div>);
+    dashboard({ venueTab: 'map', venueMapState: { available: true, center: { lat: 40, lng: -75 } }, renderConsumerVenueCard: card });
+    expect(screen.getByText('the venue card')).toBeTruthy();
+    expect(card).toHaveBeenLastCalledWith({ venueOwnerView: true });
+  });
 });
 
 
@@ -65,6 +84,13 @@ describe('the map tab reads what users read', () => {
     expect(loader).not.toContain('getVenueIntelligence');
     expect(loader).not.toContain('getVenueStrip');
     expect(loader).not.toContain('venue-dashboard');
+  });
+
+  it('a failed lookup says so and offers a real retry', () => {
+    const { props } = dashboard({ venueTab: 'map', venueMapState: { available: false, reason: 'load_failed' } });
+    expect(screen.getByText("The map couldn't load")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(props.loadVenueMap).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -137,6 +163,23 @@ describe('slider-to-pin update loop', () => {
 
 
 describe('dashboard map behavior', () => {
+  it('the tab bar carries the Map tab and scrolls instead of overflowing 320px', () => {
+    const { props } = dashboard({ venueTab: 'events' });
+    const tab = screen.getByRole('button', { name: 'Map' });
+    fireEvent.click(tab);
+    expect(props.setVenueTab).toHaveBeenCalledWith('map');
+    expect(tab.style.flex).toBe('1 0 auto');
+    expect(tab.parentElement.style.overflowX).toBe('auto');
+  });
+
+  it("the owner's own pin is marked, permanently, not zoom-gated", () => {
+    expect(APP).toContain("chip.textContent = 'Your venue';");
+    expect(APP).toContain('.mlb-owner-chip');
+    // The chip class must not appear inside the zoom-tier gate that hides
+    // ordinary labels below the "hi" tier.
+    expect(APP).not.toContain('[data-zoom-tier="hi"] .mlb-owner-chip');
+  });
+
   it('the dashboard map never asks for the phone location', () => {
     // The venue's position is the venue's listing, not the owner's phone. A
     // geolocation prompt on a dashboard tab would be permission theater.
