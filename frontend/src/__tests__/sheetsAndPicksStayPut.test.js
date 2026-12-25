@@ -1,6 +1,9 @@
 /** Things that showed in the wrong place, or under something else. */
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent } = require('@testing-library/react');
+const EditProfileForm = require('../components/EditProfileForm').default;
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -95,6 +98,22 @@ test('a search answered from the cache clears an earlier failure line', () => {
 
 describe('Edit profile shows what a save came back with', () => {
   const FORM = read('components', 'EditProfileForm.js');
+
+  test('the answer is scrolled into view when it is set', () => {
+    const scrollIntoView = jest.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(React.createElement(EditProfileForm, { authUser: { email: 'sam@example.com' }, colors: {}, styles: {}, profileBio: '', profileName: '', profilePhone: '' }));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Save changes'));
+      expect(screen.getByRole('alert').textContent).toBe('Name is required');
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      // The element scrolled to is the marker just above the answer.
+      expect(scrollIntoView.mock.instances[0].nextSibling).toBe(screen.getByRole('alert'));
+    } finally {
+      delete window.HTMLElement.prototype.scrollIntoView;
+    }
+  });
 
   test('Save no longer flashes a check before the server has answered', () => {
     expect(FORM).not.toMatch(/confirmClick/);
