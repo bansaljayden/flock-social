@@ -101,6 +101,8 @@ function clean(value, max) {
 }
 
 
+const yearIn = (at) => new Intl.DateTimeFormat('en-US', { timeZone: DISPLAY_TZ, year: 'numeric' }).format(at);
+
 // Returns '' for a missing or unparseable time, which every caller treats as "no time
 // yet" rather than as an error.
 function whenLabel(iso) {
@@ -108,18 +110,20 @@ function whenLabel(iso) {
   const at = new Date(iso);
   if (isNaN(at.getTime())) return '';
   try {
-    const dayOpts = { timeZone: DISPLAY_TZ, weekday: 'short', month: 'short', day: 'numeric' };
-    // A plan five months out reading "Fri, Jan 9" with no year is the kind of small
-    // ambiguity that makes someone answer for the wrong night.
-    if (at.getUTCFullYear() !== new Date().getUTCFullYear()) dayOpts.year = 'numeric';
-    const day = new Intl.DateTimeFormat('en-US', dayOpts).format(at);
     const time = new Intl.DateTimeFormat('en-US', {
       timeZone: DISPLAY_TZ,
       hour: 'numeric',
       minute: '2-digit',
       timeZoneName: 'short',
     }).format(at);
-    return day + ' at ' + time;
+    // Midnight is the end of the day before it, as the page has it (website/GuestInvite.js).
+    const on = /^12:00\sAM/.test(time) ? new Date(at.getTime() - 60000) : at;
+    const dayOpts = { timeZone: DISPLAY_TZ, weekday: 'short', month: 'short', day: 'numeric' };
+    // A plan five months out reading "Fri, Jan 9" with no year is the kind of small
+    // ambiguity that makes someone answer for the wrong night.
+    if (yearIn(on) !== yearIn(new Date())) dayOpts.year = 'numeric';
+    const day = new Intl.DateTimeFormat('en-US', dayOpts).format(on);
+    return day + ' at ' + time.replace(/^12:00\sAM/, 'midnight').replace(/^12:00\sPM/, 'noon');
   } catch (err) {
     // A Node build without full ICU throws RangeError on a named timezone. The
     // date alone still beats saying nothing, and never throws.
@@ -135,6 +139,8 @@ function weeklyLabel(weekly) {
   const clock = weekly ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(weekly.time)) : null;
   if (!day || !clock) return '';
   const hour = Number(clock[1]);
+  if (weekly.time === '00:00') return 'Every ' + WEEKDAYS[(weekly.day + 6) % 7] + ' at midnight';
+  if (weekly.time === '12:00') return 'Every ' + day + ' at noon';
   return 'Every ' + day + ' at ' + (((hour + 11) % 12) + 1) + ':' + clock[2] + (hour < 12 ? ' AM' : ' PM');
 }
 

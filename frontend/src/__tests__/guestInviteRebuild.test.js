@@ -395,6 +395,35 @@ describe('GuestInvite: the rebuilt screen', () => {
     await waitFor(() => expect(c2.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Good Dog Bar'));
   });
 
+  test('midnight is the end of the day before it, and noon is said as a word', async () => {
+    const year = new Date().getFullYear();
+    const lastDay = new Date(year, 11, 31).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    const whenLine = async (at) => {
+      const { container, unmount } = mount(okWith({ ...PLAN, flock: { ...PLAN.flock, when: at.toISOString() } }));
+      await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+      const words = container.querySelectorAll('.gi-fact-v')[0].textContent;
+      unmount();
+      return words;
+    };
+    expect(await whenLine(new Date(year + 1, 0, 1, 0, 0))).toMatch(new RegExp(`^${lastDay} . Midnight `));
+    expect(await whenLine(new Date(year, 11, 31, 12, 0))).toMatch(new RegExp(`^${lastDay} . Noon `));
+    expect(await whenLine(new Date(year, 11, 31, 12, 30))).toMatch(new RegExp(`^${lastDay} . 12:30\\sPM `));
+  });
+
+  test('the places up are named beside Where, the first few of a long list', async () => {
+    const whereLine = async (venues) => {
+      const { container, unmount } = mount(okWith({ ...PLAN, venues }));
+      await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+      const lines = [...container.querySelectorAll('.gi-fact-v')[1].children].map((el) => el.textContent);
+      unmount();
+      return lines;
+    };
+    const up = (n) => Array.from({ length: n }, (_, i) => ({ venue_name: `Place ${i + 1}`, votes: i === 0 ? 1 : 0 }));
+    expect(await whereLine(up(4))).toEqual(['Up for a vote', 'Place 1, 1 vote', 'Place 2', 'Place 3', 'Place 4']);
+    expect(await whereLine(up(6))).toEqual(['Up for a vote', 'Place 1, 1 vote', 'Place 2', 'Place 3', 'Place 4', 'and 2 more']);
+    expect(await whereLine([])).toEqual(['Not decided yet']);
+  });
+
   // The Where line of a plan still open, whose host picked Good Dog Bar, over these vote rows.
   const where = async (venues) => {
     const { container, unmount } = mount(okWith({

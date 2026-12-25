@@ -932,8 +932,9 @@ describe('a link that fills the form in', () => {
       jest.useFakeTimers('modern');
       jest.setSystemTime(new Date(2026, 11, 31, 23, 40));
       open(search);
-      expect([pressed('Tonight'), pressed('12 AM')]).toEqual(['true', 'true']);
-      expect(readout()).toBe(readoutOf(new Date(2027, 0, 1, 0, 0)));
+      expect([pressed('Tonight'), pressed('Midnight')]).toEqual(['true', 'true']);
+      // The midnight that ends Thursday, not one a day on.
+      expect(readout()).toBe('Thu, Dec 31, Midnight');
       cleanup();
       jest.useRealTimers();
     }

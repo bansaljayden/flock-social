@@ -38,6 +38,9 @@ const chipOrder = (label) => {
   return (h + 24 * daysLate(h)) * 60 + min;
 };
 
+// A chosen hour in words. Not everybody reads "12 AM" the same way.
+export const hourSaid = (choice) => ({ '12 PM': 'Noon', '12 AM': 'Midnight' }[choice] || choice);
+
 export const hourChoicesWith = (choices, own) => (
   own && !choices.includes(own) ? [...choices, own].sort((a, b) => chipOrder(a) - chipOrder(b)) : choices
 );

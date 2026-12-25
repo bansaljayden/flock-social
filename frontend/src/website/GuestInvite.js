@@ -7,7 +7,7 @@ import VenueDealLine, { dealOf } from '../components/venue/VenueDealLine';
 import { lsGet } from '../lib/storage';
 import { guestKeyFor, guestLinkAt, hostIdentityIn, hostLinkFor, startedPlanHere } from '../lib/guestLink';
 import { inAppBrowser } from '../lib/inAppBrowser';
-import { choiceOfClock, nightOf } from '../lib/planTime';
+import { choiceOfClock, hourSaid, nightOf, timeChoiceOf } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
 import { mapsChoices } from '../lib/mapsLinks';
 import { holdConsentBar } from '../lib/consentBarHold';
@@ -173,10 +173,12 @@ const dayLabel = (d) => {
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
   return d.toLocaleDateString('en-US', opts);
 };
+// Midnight is the end of the day before it.
+const planDay = (d) => dayLabel(timeChoiceOf(d) === '12 AM' ? nightOf(d) : d);
 const whenLabel = (d) => {
   if (!d) return null;
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  return `${dayLabel(d)} ${DOT} ${time}`;
+  return `${planDay(d)} ${DOT} ${time.replace(/^12:00\s[AP]M/, hourSaid(timeChoiceOf(d)))}`;
 };
 
 // A plan that is on every week, as the server sends it: { day: 0-6 from Sunday, time: 'HH:MM' }
@@ -1496,7 +1498,7 @@ export default function GuestInvite() {
     const plan = await changePlan({ change: 'skip', when: flock.when }, 'change');
     if (!plan) return;
     closeChanges();
-    say('host', `The next one is ${dayLabel(parseWhen(plan.when))}. Everybody answers again.`);
+    say('host', `The next one is ${planDay(parseWhen(plan.when))}. Everybody answers again.`);
   };
   const cancelPlan = async () => {
     cancelling.current = true;
@@ -1541,7 +1543,7 @@ export default function GuestInvite() {
     setData((d) => (d && d.flock ? { ...d, flock: { ...d.flock, weekly: next } } : d));
     say('host', next
       ? `This link is good for every ${WEEKDAYS[next.day]} now. Everybody answers again each week.`
-      : `On ${dayLabel(eventDate)} only.`);
+      : `On ${planDay(eventDate)} only.`);
     load({ quiet: true });
   };
 
@@ -1787,7 +1789,7 @@ export default function GuestInvite() {
           <PlanChanges
             id="gi-change"
             eventDate={eventDate}
-            day={dayLabel(eventDate)}
+            day={planDay(eventDate)}
             about={changing}
             typed={venues.length === 0 || (venues.length === 1 && isThePick(venues[0]))}
             at={flock.chosenVenue || ''}
@@ -1841,7 +1843,7 @@ export default function GuestInvite() {
                 aria-disabled={busy !== null}
                 onClick={submitWeekly}
               >
-                Repeat every {WEEKDAYS[weekly ? weekly.day : eventDate.getDay()]}
+                <span>{`Repeat every ${WEEKDAYS[weekly ? weekly.day : eventDate.getDay()]}`}</span>
                 <span className="gi-switch" aria-hidden="true" />
               </button>
             )}
@@ -1882,8 +1884,8 @@ export default function GuestInvite() {
           <p>
             <strong>
               {(askedAgain ? [
-                weekOff && weekOff > new Date() && weekOff < eventDate && `${dayLabel(weekOff)} is off.`,
-                `Are you in${eventDate ? ` for ${dayLabel(eventDate)}` : ''}?`,
+                weekOff && weekOff > new Date() && weekOff < eventDate && `${planDay(weekOff)} is off.`,
+                `Are you in${eventDate ? ` for ${planDay(eventDate)}` : ''}?`,
               ] : [
                 timeMoved && (when ? `The time is now ${when}.` : 'This plan has no set time now.'),
                 placeMoved && `It's at ${settledPlace} now.`,
