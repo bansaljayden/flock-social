@@ -520,17 +520,17 @@ describe('the title and description each page is found by', () => {
 describe('the copy the app reads (backend/data/listedDays.json)', () => {
   const [eve, ...others] = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'listedDays.json'), 'utf8')).days;
 
-  test('it is for the same night, one listing a place, in a town between Washington and Hartford', () => {
+  test('it is for the same night, one listing a place, in a town between Ocean City and Hartford', () => {
     expect([eve.date, others]).toEqual([NEW_YEARS_EVE, []]);
     expect(eve.places.length).toBeGreaterThan(300);
     expect(new Set(eve.places.map(([id]) => id)).size).toBe(eve.places.length);
     eve.places.forEach(([id, name, , lat, lng]) => {
-      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.5 && lat < 42.5, lng > -78 && lng < -71.5]).toEqual([name, true, true, true]);
+      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.2 && lat < 42.5, lng > -78 && lng < -71.5]).toEqual([name, true, true, true]);
     });
   });
 
   test('all it says is on the page, with the age limit in the name', () => {
-    const rowsOf = { SteelStacks: ['PeepsFest at SteelStacks', 'Musikfest Café'], 'Minerals Hotel': ['Canyon Buffet at Minerals Hotel'], 'Times Square': ['Times Square Ball Drop'], 'Central Park': ['Central Park midnight fireworks'] };
+    const rowsOf = { SteelStacks: ['PeepsFest at SteelStacks', 'Musikfest Café'], 'Minerals Hotel': ['Canyon Buffet at Minerals Hotel'], 'Times Square': ['Times Square Ball Drop'], 'Central Park': ['Central Park midnight fireworks'], 'The Valley Tavern': ['Valley Tavern Chicken Drop'], 'Ship Bottom Brewery': ['Ship Bottom Brewery', 'Ship Bottom Brewery Keg Drop'] };
     eve.places.forEach(([, name, town, , , on]) => {
       const rows = everyPlace.map(({ place }) => place).filter((p) => p.t === town && (rowsOf[name] || [name]).includes(p.n));
       expect([name, on.length]).toEqual([name, rows.length]);
