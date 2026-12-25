@@ -42,7 +42,8 @@ export const AreasByState = ({ base, areas }) => PARTS
   .filter(({ here }) => here.length > 0)
   .map(({ id, title, here }) => <AreaLinks key={id} id={`tn-${id}`} title={title} base={base} areas={here} />);
 
-const LISTS = [['/tonight', 'Trivia nights'], ['/things-to-do', 'Things to do with friends']];
+// Every area has a page of its trivia nights (tonight.json).
+const LISTS = [['/tonight', 'Trivia nights', '/trivia'], ['/things-to-do', 'Things to do with friends', '']];
 // The two dated ones lead to each other. functions/_lib/tonight.js takes the link out of the served
 // files once its day is over.
 const EVE = ['/new-years-eve', "New Year's Eve"];
@@ -56,8 +57,8 @@ export const OtherLists = ({ area, here }) => {
     <section className="tn-more" aria-labelledby="tn-lists">
       <h2 id="tn-lists">{`More ${area ? nameIn(area) : 'near you'}`}</h2>
       <ul className="tn-areas">
-        {LISTS.filter(([base]) => base !== here).map(([base, name]) => (
-          <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}` : base}><span className="tn-area-name">{name}</span></a></li>
+        {LISTS.filter(([base]) => base !== here).map(([base, name, under]) => (
+          <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}${under}` : base}><span className="tn-area-name">{name}</span></a></li>
         ))}
         {dated && <li className="tn-dated"><a className="tn-area" href={dated[0]}><span className="tn-area-name">{dated[1]}</span></a></li>}
       </ul>
