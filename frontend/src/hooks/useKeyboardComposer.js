@@ -109,6 +109,8 @@ export default function useKeyboardComposer(options = {}) {
   // The fall waiting for its layout: how far, how long, and where the thread was scrolled to.
   const dropRef = useRef(null);
   const dragStartRef = useRef(null);
+  // A drag put the keys away from a held newest message, and its own scroll took the mark off.
+  const heldDragRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -190,7 +192,9 @@ export default function useKeyboardComposer(options = {}) {
     // message at the top, and the room the keys give back shows what is under it.
     const list = listRef.current;
     const holds = list && list.dataset ? list.dataset.holds : '';
-    if (list && !(holds === 'row' && growingRef.current)) {
+    const held = holds === 'row' || heldDragRef.current;
+    heldDragRef.current = false;
+    if (list && !(held && growingRef.current)) {
       const target = list.scrollHeight - list.clientHeight - (holds === 'end' ? 0 : distanceRef.current);
       list.scrollTop = Math.max(0, target);
     }
@@ -331,7 +335,9 @@ export default function useKeyboardComposer(options = {}) {
       const startList = listRef.current;
       const atBottom = !!startList
         && startList.scrollHeight - startList.scrollTop - startList.clientHeight <= BOTTOM_EPSILON;
-      dragStartRef.current = y == null ? null : { y, atBottom };
+      // MessageList's mark: short of the end, with its newest message held at the top of the view.
+      const held = !!startList && !!startList.dataset && startList.dataset.holds === 'row';
+      dragStartRef.current = y == null ? null : { y, atBottom, held };
       return false;
     }
     if (
@@ -343,10 +349,11 @@ export default function useKeyboardComposer(options = {}) {
     }
     const start = dragStartRef.current;
     if (start == null || y == null) return false;
-    if (!start.atBottom) return false;
+    if (!start.atBottom && !start.held) return false;
     if (y - start.y <= DRAG_DISMISS_PX) return false;
 
     dragStartRef.current = null;
+    heldDragRef.current = start.held;
     hideKeyboard();
     return true;
   }, [hideKeyboard]);
