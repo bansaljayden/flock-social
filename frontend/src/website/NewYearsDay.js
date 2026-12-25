@@ -6,7 +6,7 @@ import PlanPicks, { Price } from './PlanPicks';
 import { hourText } from './tonightList';
 import { hourOn, NEW_YEARS_DAY } from './tonightNow';
 import { stillOn } from './newYearsEveList';
-import { dayHead, dayHref, dayWords, ELSE, listLinks, LISTS } from './newYearsDayList';
+import { dayHead, dayHref, dayWords, ELSE, listLinks, LISTS, STATE_LISTS } from './newYearsDayList';
 
 const BASE = '/new-years-day';
 const ALL = "Everything on New Year's Day";
@@ -29,6 +29,7 @@ export default function NewYearsDay() {
     <NightsPage head={dayHead(list)} path={path} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
       {!list && links}
       <PlanPicks kinds="Where" shelf="day" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={dayWords} hrefOf={dayHref} />
+      {list && list.id === 'first-day-hikes' && <AreaLinks id="tn-states" title="More from the state parks" areas={STATE_LISTS} />}
       {list && links}
       <OtherLists here={BASE} />
     </NightsPage>

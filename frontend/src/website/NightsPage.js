@@ -18,14 +18,14 @@ const PARTS = [
   ['md', 'Maryland', ['MD']],
 ];
 
-/** Links to the pages under `base`, one an area (or the page `under` each), and with `all` the list of them, under its own name if it has one. */
+/** Links to the pages under `base`, one an area (or the page `under` each, or its own `href`), and with `all` the list of them, under its own name if it has one. */
 export const AreaLinks = ({ id, title, base, under = '', areas, all }) => (
   <section className="tn-more" aria-labelledby={id}>
     <h2 id={id}>{title}</h2>
     <ul className="tn-areas">
       {areas.map((a) => (
         <li key={a.id}>
-          <a className="tn-area" href={`${base}/${a.id}${under}`}>
+          <a className="tn-area" href={a.href || `${base}/${a.id}${under}`}>
             {a.pic && <img className="pk-pic" src={a.pic} alt="" width="56" height="56" />}
             <span className="tn-area-name">{a.name}</span>
             <span className="tn-what">{a.towns}</span>

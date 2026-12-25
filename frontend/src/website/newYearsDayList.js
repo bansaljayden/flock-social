@@ -49,6 +49,14 @@ const KINDS = {
   },
 };
 
+/** Where the states that keep a list of their parks' hikes keep it. They add to it until the day. */
+export const STATE_LISTS = [
+  { id: 'pa', name: 'Pennsylvania', href: 'https://events.dcnr.pa.gov/first-day-hikes' },
+  { id: 'nj', name: 'New Jersey', href: 'https://dep.nj.gov/parksandforests/first-day-hikes/' },
+  { id: 'md', name: 'Maryland', href: 'https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx' },
+  { id: 'ny', name: 'New York', href: 'https://parks.ny.gov/events/first-day-hikes' },
+];
+
 export const MORE = 'more';
 const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
 // A pick carries its list with it, which names the plan.
