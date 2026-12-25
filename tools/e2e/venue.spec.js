@@ -355,7 +355,7 @@ test('a place a guest finds on Discover is suggested with their vote, and one th
   // The guest. The panel has nothing to offer, so it sends them to Discover.
   await answerVenueSearch(bravo.page);
   await openVotePanel(bravo.page);
-  await sheet(bravo.page).getByRole('button', { name: /browse venues on discover/i }).click();
+  await sheet(bravo.page).getByRole('button', { name: 'Search for a place' }).click();
   await pickRookery(bravo.page, 'Suggest to flock');
   await expectToast(bravo.page, /Rookery Coffee is on the table, with your vote\./);
 
