@@ -289,6 +289,8 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/things-to-do', file: 'ThingsToDo.js' },
     { route: '/new-years-eve', file: 'NewYearsEve.js' },
     { route: '/new-years-eve/drops', file: 'NewYearsEveDrops.js' },
+    { route: '/new-years-eve/fireworks', file: 'NewYearsEveDrops.js' },
+    { route: '/new-years-eve/kids', file: 'NewYearsEveKids.js' },
   ];
   // The area pages of the last three are the same components, with the same pictures
   // (tonightPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js).
@@ -342,7 +344,9 @@ describe('the prerendered pages carry their own link card', () => {
   });
 
   test.each(PRERENDERED.map((p) => [p.route, p]))('%s', (route, { file }) => {
+    window.history.pushState(null, '', route);
     const { unmount } = mount(file);
+    window.history.pushState(null, '', '/');
 
     expect(document.title).not.toBe(DEFAULT_CARD.title);
     expect(card()).toEqual({

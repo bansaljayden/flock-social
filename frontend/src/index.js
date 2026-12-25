@@ -828,6 +828,18 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    id: 'new-years-eve-drops',
+    test: (p) => p === '/new-years-eve/fireworks' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearsevedrops" */ './website/NewYearsEveDrops'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'new-years-eve-kids',
+    test: (p) => p === '/new-years-eve/kids' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearsevekids" */ './website/NewYearsEveKids'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'new-years-eve',
     test: (p) => p.startsWith('/new-years-eve/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "newyearseve" */ './website/NewYearsEve'),

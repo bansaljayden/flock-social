@@ -17,7 +17,7 @@ const PARTS = [
   ['md', 'Maryland', ['MD']],
 ];
 
-/** Links to the pages under `base`, one an area, and with `all` the list of them. */
+/** Links to the pages under `base`, one an area, and with `all` the list of them, under its own name if it has one. */
 export const AreaLinks = ({ id, title, base, areas, all }) => (
   <section className="tn-more" aria-labelledby={id}>
     <h2 id={id}>{title}</h2>
@@ -30,7 +30,7 @@ export const AreaLinks = ({ id, title, base, areas, all }) => (
           </a>
         </li>
       ))}
-      {all && <li><a className="tn-area" href={base}><span className="tn-area-name">All areas</span></a></li>}
+      {all && <li><a className="tn-area" href={base}><span className="tn-area-name">{all === true ? 'All areas' : all}</span></a></li>}
     </ul>
   </section>
 );

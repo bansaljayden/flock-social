@@ -48,9 +48,14 @@ Updated: December 24, 2026.
   concerts, dinners, midnight drops and early countdowns for kids on December 31,
   2026, in the same six states, by area. Each lists its start hour and links the
   page that announces it. Pick up to four and friends vote on one link.
-- [New Year's Eve drops and fireworks](https://www.flockcorp.com/new-years-eve/drops):
-  What towns drop or raise that night (a pickle, a bologna, a 400-pound Peep), the
-  hour each one falls, and the public fireworks.
+- [New Year's Eve drops](https://www.flockcorp.com/new-years-eve/drops): What towns
+  drop or raise that night (a pickle, a bologna, a 400-pound Peep) and the hour each
+  one falls.
+- [New Year's Eve fireworks](https://www.flockcorp.com/new-years-eve/fireworks): The
+  public fireworks and drone shows of that night by state, with their hours.
+- [Noon Year's Eve for kids](https://www.flockcorp.com/new-years-eve/kids): Noon
+  countdowns, balloon drops and early parties for children on December 31, 2026, by
+  area, with hours and prices.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

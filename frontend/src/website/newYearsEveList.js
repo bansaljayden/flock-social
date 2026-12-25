@@ -1,4 +1,4 @@
-// The words and links of /new-years-eve (NewYearsEve.js), from the places in newYearsEve.json.
+// The words and links of /new-years-eve (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveKids.js).
 import { NEW_YEARS_EVE } from './tonightNow';
 import { ownerOf } from './ownersNights';
 import { sameSpot, startWith } from './tonightList';
@@ -71,12 +71,44 @@ export const headOf = (area) => {
   };
 };
 
-/** The same for the list of what is dropped (NewYearsEveDrops.js). */
-export const dropsHead = (parts) => {
-  const count = parts.filter((part) => part.id !== 'fireworks').reduce((n, part) => n + part.places.length, 0);
-  return {
-    title: `New Year's Eve ${YEAR} drops in Pennsylvania and nearby | Flock`,
-    description: `A 400-pound Peep, a 16-foot bologna and ${count - 2} more things that drop on New Year's Eve, and when. ${LINK}`,
-    heading: `New Year's Eve ${YEAR} drops and fireworks`,
-  };
+/** The lists of one thing in every area, as links beside the areas. */
+export const EVERYWHERE = [
+  { id: 'drops', name: 'Drops', towns: 'A 400-pound Peep, a 16-foot bologna and more' },
+  { id: 'fireworks', name: 'Fireworks and drone shows', towns: 'The first at 5 PM, the last at ten past midnight' },
+  { id: 'kids', name: "Noon Year's Eve for kids", towns: 'Countdowns at noon and before bedtime' },
+];
+
+const countIn = (groups) => groups.reduce((n, group) => n + group.places.length, 0);
+const SHOWS = 'fireworks';
+const STATES = [['PA', 'Pennsylvania'], ['NJ', 'New Jersey'], ['NY', 'New York'], ['CT', 'Connecticut'], ['DE', 'Delaware'], ['MD', 'Maryland']];
+
+/** What is dropped or raised, from the parts of newYearsEveDrops.json. */
+export const dropsIn = (parts) => parts.filter(({ id }) => id !== SHOWS);
+
+/** The fireworks and drone shows by state, with the drops that have them too. */
+export const showsIn = (parts) => {
+  const shows = parts.flatMap(({ id, places }) => (id === SHOWS ? places : places.filter(({ w }) => /fireworks|drone/i.test(w))));
+  return STATES.map(([state, title]) => ({
+    id: title.toLowerCase().replace(' ', '-'),
+    title,
+    places: shows.filter(({ t }) => t.endsWith(`, ${state}`)).sort((a, b) => byHour(a.falls || a.at, b.falls || b.at)),
+  }));
 };
+
+export const dropsHead = (groups) => ({
+  title: `New Year's Eve ${YEAR} drops in Pennsylvania and nearby | Flock`,
+  description: `A 400-pound Peep, a 16-foot bologna and ${countIn(groups) - 2} more things that drop on New Year's Eve, and when. ${LINK}`,
+  heading: `New Year's Eve ${YEAR} drops`,
+});
+
+export const showsHead = (groups) => ({
+  title: `New Year's Eve ${YEAR} fireworks near you, by state | Flock`,
+  description: `Where ${countIn(groups)} fireworks and drone shows are on New Year's Eve, from Pittsburgh to Connecticut, and when. ${LINK}`,
+  heading: `New Year's Eve ${YEAR} fireworks`,
+});
+
+export const kidsHead = (groups) => ({
+  title: `Noon Year's Eve ${YEAR} near you, for kids | Flock`,
+  description: `Noon ball drops, skates and early countdowns for kids on New Year's Eve in ${groups.length} areas, with hours and prices. ${LINK}`,
+  heading: `Noon Year's Eve ${YEAR}, for kids`,
+});

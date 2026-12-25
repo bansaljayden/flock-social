@@ -24,6 +24,8 @@ const img = {
   forecast: uri('scripts/card-art/forecast-paper-p1.png', 'image/png'),
   owl: uri('scripts/card-art/owl-paper-p1.png', 'image/png'),
   drops: uri('scripts/card-art/drops-nine.webp', 'image/webp'),
+  fireworks: uri('scripts/card-art/fireworks-nine.webp', 'image/webp'),
+  kids: uri('scripts/card-art/kids-nine.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
@@ -140,6 +142,22 @@ const CARDS = [
     line: 'A 400-pound Peep, a 16-foot bologna. Find the one near you, and when it falls.',
     alt: "What drops on New Year's Eve. Paintings of a pickle, a Peep, Lincoln's hat, a strawberry, a chili cheese dog, a blueberry, a mushroom, a doughnut and a wrench.",
     panel: `<div class="panel"><img class="whole" src="${img.drops}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-eve/fireworks',
+    name: 'new-years-eve-fireworks',
+    title: "New&nbsp;Year's&nbsp;Eve fireworks near&nbsp;you",
+    line: 'Public shows by state, and when each one starts.',
+    alt: "New Year's Eve fireworks near you. Paintings of eight fireworks and a drone.",
+    panel: `<div class="panel"><img class="whole" src="${img.fireworks}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-eve/kids',
+    name: 'new-years-eve-kids',
+    title: "Noon&nbsp;Year's&nbsp;Eve, for&nbsp;kids",
+    line: 'A slime drop, an asteroid, balloons at noon. Find the one near you.',
+    alt: "Noon Year's Eve, for kids. Paintings of green slime, an asteroid, a ball of bricks, a zebra ball, a Peep, a ball of handprints, a cake, a fire truck and bouncy balls.",
+    panel: `<div class="panel"><img class="whole" src="${img.kids}" alt=""></div>`,
   },
 ];
 
