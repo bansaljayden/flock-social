@@ -23,6 +23,14 @@ const CHIPS = {
   noon: 'At noon',
 };
 
+// Everything a state drops in one picture, to post or to print.
+const POSTERS = [
+  { id: 'pennsylvania.jpg', name: 'Pennsylvania', towns: 'From the pickle in Dillsburg to the Peep in Bethlehem' },
+  { id: 'new-jersey-delaware.jpg', name: 'New Jersey and Delaware', towns: 'From a giant blueberry to a giant orange crush' },
+  { id: 'new-york-connecticut.jpg', name: 'New York and Connecticut', towns: 'From the ball in Times Square to one in Mystic' },
+  { id: 'maryland.jpg', name: 'Maryland', towns: 'From a rockfish to a giant donut' },
+];
+
 const keyOf = (place) => `${place.n}|${place.t}`;
 const oneLine = (words) => words.replace(/\b(from|at) (?=\d)/g, `$1${NBSP}`);
 // The hour it falls, or the hour the night starts where nobody prints one.
@@ -66,6 +74,7 @@ export default function NewYearsEveDrops() {
   return (
     <NightsPage head={headOf(groups)} path={path} card={path} fix={{ label: fix, subject: `For flockcorp.com${path}` }} className="pk">
       <PlanPicks kinds="Where" shelf="eve" groups={left} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={planHref} />
+      {id === 'drops' && <AreaLinks id="tn-posters" title="Posters to share" base="/cards/posters" areas={POSTERS} />}
       <AreaLinks id="tn-near" title="Also on New Year's Eve" base={BASE} areas={EVERYWHERE.filter((list) => list.id !== id)} all="Parties, dinners and live music" />
       <OtherLists />
     </NightsPage>

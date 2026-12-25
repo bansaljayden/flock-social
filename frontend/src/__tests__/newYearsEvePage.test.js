@@ -432,6 +432,16 @@ describe('what is dropped that night, and the public shows', () => {
     expect(drops.map((p) => p.d)).toEqual(expect.arrayContaining(['A 400-pound Peep', 'A 16-foot bologna']));
   });
 
+  test('each state has a poster of what it drops, and the shows have none', () => {
+    const first = open('/new-years-eve/drops', NewYearsEveDrops);
+    const posters = within(screen.getByRole('region', { name: 'Posters to share' })).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(posters.map((href) => href.replace('/cards/posters/', '')).sort()).toEqual(fs.readdirSync(path.join(FRONTEND, 'public', 'cards', 'posters')).sort());
+    for (const href of posters) expect([href, fs.readFileSync(path.join(FRONTEND, 'public', href)).slice(0, 3).toString('hex')]).toEqual([href, 'ffd8ff']);
+    first.unmount();
+    open('/new-years-eve/fireworks', NewYearsEveDrops);
+    expect(screen.queryByRole('region', { name: 'Posters to share' })).toBeNull();
+  });
+
   test('every public show is on the fireworks page in its state, by the hour, with the drops that have fireworks', () => {
     const { container } = open('/new-years-eve/fireworks', NewYearsEveDrops);
     expect(shows).toEqual(expect.arrayContaining(DROPS.parts.find(({ id }) => id === 'fireworks').places));
