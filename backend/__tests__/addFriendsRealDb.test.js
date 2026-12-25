@@ -621,6 +621,15 @@ test('/accept takes a request the caller declined (the Undo), and nothing else i
   assert.ok(!(await pairRows(ada, gus)).some((r) => r.status === 'accepted'), 'a friendship was made across a block');
 });
 
+test('a decline that arrives after the request was accepted leaves the friendship alone', async () => {
+  const ada = await user('Ada');
+  const cy = await user('Cy');
+  await row(ada, cy, 'accepted');
+  const late = await call('POST', '/api/friends/decline', cy, { user_id: ada.id });
+  assert.deepStrictEqual([late.status, late.body], [404, { error: 'No pending request from this user' }]);
+  assert.deepStrictEqual((await pairRows(ada, cy)).map((r) => r.status), ['accepted']);
+});
+
 test('a decline still never shows to the person declined', async () => {
   const ada = await user('Ada');
   const bo = await user('Bo');
