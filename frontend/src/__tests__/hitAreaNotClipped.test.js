@@ -77,9 +77,9 @@ test("a deal's or event's Edit sits a full tap box from its Delete", () => {
   pairs.forEach((pair) => expect(pair).toContain("gap: '18px'"));
 });
 
-test("the guest page's sign-in links and both wordmarks carry the box", () => {
+test("the guest page's small links in its bands and both wordmarks carry the box", () => {
   const guest = fs.readFileSync(path.join(SRC, 'website', 'GuestInvite.js'), 'utf8');
-  expect(guest.match(/className="gi-join-link hit44"/g)).toHaveLength(2);
+  expect(guest.match(/className="gi-join-link hit44"/g)).toHaveLength(3);
   expect(guest).not.toContain('className="gi-join-link"');
   expect(guest).toContain('<a className="gi-mark hit44" href="/">');
   expect(fs.readFileSync(path.join(SRC, 'website', 'PlanLink.js'), 'utf8')).toContain('<a className="pl-mark hit44" href="/">Flock</a>');
