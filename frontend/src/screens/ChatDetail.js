@@ -1833,7 +1833,7 @@ export default function ChatDetail({
                         setBudgetSubmitting(false);
                         dropHold(budgetPendingRef, setBudgetPending, hold);
                       }
-                    }} className="hit44 glass-btn glass-secondary" style={{ width: '100%', padding: '12px', marginTop: '8px', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: budgetSubmitting || budgetBusy ? 'default' : 'pointer', opacity: budgetSubmitting || budgetBusy ? 0.6 : 1 }}>
+                    }} className="hit44 glass-btn glass-secondary" style={{ width: '100%', padding: '12px', marginTop: '8px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: budgetSubmitting || budgetBusy ? 'default' : 'pointer', opacity: budgetSubmitting || budgetBusy ? 0.6 : 1 }}>
                       {budgetBusy === 'skip' ? 'Skipping...' : 'Skip, any budget works'}
                     </button>
                     </div>
@@ -2157,13 +2157,13 @@ export default function ChatDetail({
                         } finally {
                           dropHold(billPendingRef, setBillPending, hold);
                         }
-                      }} style={{ width: '100%', padding: '10px', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
+                      }} style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
                         Mark as Paid (cash or other)
                       </button>
                     )}
                     {billSplit.shares?.find(s => String(s.userId) === String(authUser?.id) && s.settled && !coveredByCredit(s))
                       && String(billSplit.paidBy?.id ?? '') !== String(authUser?.id ?? '') && billSplit.hasPayer !== false && (
-                      <button className="hit44 glass-btn glass-secondary" disabled={!!billBusy} onClick={undoMySettle} style={{ width: '100%', padding: '10px', border: 'none', backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
+                      <button className="hit44 glass-btn glass-secondary" disabled={!!billBusy} onClick={undoMySettle} style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
                         That was a mistake, I have not paid
                       </button>
                     )}
