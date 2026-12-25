@@ -490,7 +490,7 @@ test.describe('flock chat, with two people watching it', () => {
 
   test('new messages land at the bottom and the thread is already scrolled there', async () => {
     const before = errors.length;
-    const FILLER_LINES = 18;
+    const FILLER_LINES = 19;
     test.setTimeout(120_000);
     await requireLive(ada, bo);
     const began = Date.now();
