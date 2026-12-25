@@ -111,6 +111,12 @@ describe('a photo sent while replying', () => {
     expect(fn).toMatch(/message_type: 'image',\s*image_url: image,\s*\.\.\.quoteFields\(quoting\),/);
     expect(fn).toMatch(/\}, \[pendingImage, transmitFlockMessage, setChatInput, flockReplyingTo\]\);/);
   });
+
+  test('the DM no longer asks for the quote to be left off', () => {
+    expect(DM).toContain("sendDmMessage({ text: caption, message_type: 'image', image_url: image });");
+    // The venue cards sent from the pin row still leave it off; a photo does not.
+    expect(DM).not.toMatch(/message_type: 'image', image_url: image, noReply: true/);
+  });
 });
 
 describe('a message longer than the server takes', () => {
