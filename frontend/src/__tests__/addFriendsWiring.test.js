@@ -1102,7 +1102,7 @@ describe('6. the wiring that is only source', () => {
     const boot = APP.slice(APP.indexOf('// Load real user stats on mount (streak, friends)'), APP.indexOf('// Availability pulse: load my current'));
     expect(boot).toMatch(/const countRead = \+\+friendCountSeqRef\.current;/);
     expect(boot).toMatch(/if \(countRead === friendCountSeqRef\.current\) setFriendCount\(/);
-    const unblocked = APP.slice(APP.indexOf('return onUnblockedBy(({ userId }) => {'), APP.indexOf('}, [selectedDmId, loadDmMessages]);'));
+    const unblocked = APP.slice(APP.indexOf('return onUnblockedBy(({ userId }) => {'), APP.indexOf('}, [selectedDmId, loadDmMessages, rereadAfterUnblock]);'));
     expect(unblocked).toMatch(/contactsBlockedRef\.current\.delete\(String\(userId\)\);/);
   });
 
