@@ -5,6 +5,21 @@ const path = require('path');
 const { renderToStaticMarkup } = require('react-dom/server');
 const Icons = require('../components/ui/Icons').default;
 const { sw, EGG_D } = require('../components/ui/Icons');
+const React = require('react');
+const { render, screen, act } = require('@testing-library/react');
+
+jest.mock('../services/api', () => require('./helpers/tools.cjs').profileApi);
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: () => 'granted',
+  requestNotificationPermission: () => Promise.resolve(),
+}));
+jest.mock('@react-oauth/google', () => ({
+  useGoogleLogin: () => () => {},
+  GoogleOAuthProvider: ({ children }) => children,
+}));
+jest.mock('@capacitor-community/apple-sign-in', () => ({
+  SignInWithApple: { authorize: () => Promise.resolve({}) },
+}));
 
 const SRC = path.join(__dirname, '..');
 // \r\n folded to \n: a Windows checkout holds the sources with \r\n, and the
@@ -447,6 +462,19 @@ describe('where the set is drawn', () => {
     expect(callers).toEqual([]);
     expect(read('screens', 'ProfileSettings.js')).toContain('{Icons.pro(colors.navy, 18)}');
     expect(read('screens', 'RevenueScreen.js')).toMatch(/lever: 'Premium Upsells'[^\n]*icon: Icons\.pro \}/);
+  });
+
+  test('the settings rows: Birdie and Google Gemini wears Birdie, Support wears help', async () => {
+    const ProfileSettings = require('../screens/ProfileSettings').default;
+    const { profileProps } = require('./helpers/tools.cjs');
+    const drawn = (glyph) => render(glyph).container.innerHTML;
+    await act(async () => { render(React.createElement(ProfileSettings, profileProps())); });
+    const mark = (label) => screen.getByText(label, { selector: 'button > span' }).closest('button').firstElementChild.innerHTML;
+    expect(mark('Birdie and Google Gemini')).toBe(drawn(Icons.birdie(undefined, 16)));
+    expect(mark('Support')).toBe(drawn(Icons.helpCircle(undefined, 18)));
+    const rows = [...document.querySelectorAll('button.press-row')];
+    expect(rows.length).toBeGreaterThan(5);
+    for (const row of rows) expect(row.firstElementChild.querySelector('svg, img')).not.toBeNull();
   });
 
   // The smallest size each egg glyph holds at: startFlock's plus and nestEgg's

@@ -4,6 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { liftCallback } = require('./helpers/liftSource.cjs');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -64,5 +65,23 @@ describe('the line over the greeting', () => {
     expect(DAYLINE).toMatch(/const line = useNow\(60000, dayLine\);/);
     // The words are swapped when the part of the day changes, never animated.
     expect(DAYLINE).not.toMatch(/animation|transition/);
+  });
+});
+
+describe('the header scrolls with the page', () => {
+  test('the top edge draws its hairline only while something is scrolled under it', () => {
+    const line = { style: { opacity: '0' } };
+    const feedScroll = { home: { onScroll: jest.fn() } };
+    // Only the names the handler reads are in scope: it sets no state, so it renders nothing.
+    const handleScroll = new Function('useCallback', 'feedScroll', 'headerRef', 'nestDockLineRef', 'contentBelow',
+      `${liftCallback(APP, 'handleScroll')}\nreturn handleScroll;`)((fn) => fn, feedScroll, { current: line }, { current: null }, () => false);
+    const scrolled = { currentTarget: { scrollTop: 240 } };
+    handleScroll(scrolled);
+    // The tab's own store hears every scroll, which is how the Nest comes back where it was left.
+    expect(feedScroll.home.onScroll).toHaveBeenCalledWith(scrolled);
+    expect(line.style.opacity).toBe('1');
+    handleScroll({ currentTarget: { scrollTop: 0 } });
+    expect(line.style.opacity).toBe('0');
+    expect(HOME).toMatch(/<div ref=\{headerRef\} aria-hidden="true" style=\{\{ height: '1px'[^}]*opacity: \(TAB_SCROLL\.get\('home'\) \|\| 0\) > 0 \? 1 : 0, transition: 'opacity 120ms ease' \}\} \/>/);
   });
 });

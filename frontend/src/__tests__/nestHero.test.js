@@ -165,6 +165,17 @@ describe('the names line', () => {
     expect(heroFaces(sams, 99).map((p) => p.key)).toEqual([7, 3]);
     expect(heroFaces(sams).map((p) => p.key)).toEqual([7, 3]);
   });
+
+  test('the Nest hands the reader to every face row it draws', () => {
+    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
+    const from = APP.indexOf('const HomeScreen = () => {');
+    const to = APP.indexOf('const renderConsumerVenueCard = ', from);
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const calls = APP.slice(from, to).match(/heroFaces\([^\n]*\)/g) || [];
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const c of calls) expect(c).toMatch(/, authUser\?\.id\)$/);
+  });
 });
 
 describe('the one button', () => {
