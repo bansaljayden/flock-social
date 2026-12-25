@@ -1456,7 +1456,7 @@ export default function VenueDashboard({
                     <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {Icons.eye(colors.textSecondary, 12)}
-                        <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{promo.views || 0} views</span>
+                        <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{promo.views || 0} {Number(promo.views) === 1 ? 'view' : 'views'}</span>
                       </div>
                     </div>
                   </div>
