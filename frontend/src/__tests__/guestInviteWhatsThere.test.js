@@ -101,7 +101,7 @@ describe('what the lists say of a place', () => {
       }
     }
     expect(lines['First Night Bradford']).toBe('At midnight \u00b7 A gazebo');
-    expect(lines["Krumpe's Donut Drop"]).toBe('Starts at 5 PM \u00b7 A giant doughnut \u00b7 Free');
+    expect(lines["Krumpe's Donut Drop"]).toBe('Starts at 5 PM \u00b7 A giant donut \u00b7 Free');
     expect(lines['First Night Oil City']).toMatch(/^At 6:30 PM \u00b7 Fireworks with a bonfire/);
   });
 
