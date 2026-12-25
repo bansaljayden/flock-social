@@ -258,6 +258,31 @@ test('socket paths leave an unsniffable payload exactly as sent', async () => {
   assert.strictEqual(wrote('messages')[0].params[5], junk);
 });
 
+test('every chat photo and thumbnail is stored without the place it was taken', async () => {
+  const GPS = 'GPSLatitudeRef=N;40.0193,-75.2952';
+  const exif = Buffer.from(`Exif\0\0${GPS}`, 'latin1');
+  const photo = asDataUrl('image/jpeg', Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, exif.length + 2]), exif, Buffer.from([0xff, 0xda, 0, 2, 0, 0xff, 0xd9]),
+  ]));
+  const body = { message_type: 'image', image_url: photo, thumb_url: photo };
+  const socket = connectSocket();
+  const doors = [
+    ['plan chat by request', scriptFlockSend, 'messages', () => call('POST', '/api/flocks/42/messages', body)],
+    ['DM by request', scriptDmSend, 'direct_messages', () => call('POST', '/api/dm/2', body)],
+    ['plan chat by socket', scriptFlockSend, 'messages', () => fire(socket, 'send_message', { flockId: 3, ...body })],
+    ['DM by socket', scriptDmSend, 'direct_messages', () => fire(socket, 'send_dm', { receiverId: 2, ...body })],
+  ];
+  for (const [door, script, table, send] of doors) {
+    handlers = []; log = [];
+    script();
+    await send();
+    const stored = wrote(table).flatMap((q) => q.params.filter((p) => /^data:image/.test(p)));
+    assert.strictEqual(stored.length, 2, `${door}: a photo and its thumbnail are stored`);
+    stored.forEach((url, i) => assert.ok(!Buffer.from(payloadOf(url), 'base64').includes(GPS),
+      `${door}: ${i ? 'the thumbnail' : 'the photo'} kept its position`));
+  }
+});
+
 const scriptVenueUpdate = () => on(/UPDATE venue_profiles SET/i, (p) => ({ rows: [{ user_id: p[p.length - 1] }] }));
 const venueUpdates = () => log.filter((q) => /UPDATE venue_profiles SET/i.test(q.sql));
 const PHOTO_PARAM = 9; // $10 in the UPDATE
