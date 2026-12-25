@@ -194,7 +194,7 @@ test('a group budget asked for at create time is there in the flock', async ({ b
   await expectInFlockChat(page, name);
 
   await page.getByRole('button', { name: 'More to send', exact: true }).click();
-  await page.getByRole('button', { name: 'Cash pool', exact: true }).click();
+  await page.getByRole('button', { name: 'Group budget', exact: true }).click();
   await expect(page.getByRole('heading', { name: /group budget/i })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/what.s your budget tonight\?/i)).toBeVisible();
   // The context, which is what picks the preset amounts everyone is offered.
