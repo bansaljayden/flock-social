@@ -411,6 +411,17 @@ describe('what a search engine is told', () => {
     for (const { page, event } of events.filter(({ page: { p } }) => !p)) expect([page.id, event.offers, event.isAccessibleForFree]).toEqual([page.id, undefined, undefined]);
   });
 
+  test('whoever runs it is named, as an organization with a name of its own', () => {
+    const hosted = events.filter(({ page }) => page.by);
+    expect(hosted.length).toBeGreaterThan(50);
+    for (const { page, event } of hosted) {
+      const names = event.organizer.map(({ name }) => name);
+      expect([page.id, names]).toEqual([page.id, [].concat(page.by)]);
+      expect([page.id, names.filter((name) => !/^[A-Z]/.test(name) || name.length > 60 || /,| and the /.test(name))]).toEqual([page.id, []]);
+    }
+    expect(events.filter(({ page, event }) => !page.by && 'organizer' in event)).toEqual([]);
+  });
+
   test('it is in the page as it is served', () => {
     const { container } = open(withNear);
     const tag = container.querySelector('script[type="application/ld+json"]');

@@ -215,7 +215,7 @@ export const eventOf = (page, origin) => {
       address: { '@type': 'PostalAddress', streetAddress: spot, addressLocality: t.replace(/, [A-Z]{2}$/, ''), addressRegion: t.slice(-2), addressCountry: 'US' },
     },
     ...(p && { isAccessibleForFree: price === 0, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: u, availability: 'https://schema.org/InStock' } }),
-    ...(by && { organizer: { '@type': 'Organization', name: by, ...(official && { url: u }) } }),
+    ...(by && { organizer: [].concat(by).map((name) => ({ '@type': 'Organization', name, ...(official && { url: u }) })) }),
   };
 };
 
