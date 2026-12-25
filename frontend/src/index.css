@@ -681,6 +681,32 @@ code {
 .birdie-compose-box input:focus {
   box-shadow: none !important;
 }
+/* The crowd word and dial on Birdie's place card: the word sits under the dial, and beside it
+   where the card is as wide as a phone's page. */
+.birdie-crowd {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.birdie-crowd-word {
+  max-width: 64px;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-secondary);
+}
+@media (min-width: 350px) {
+  .birdie-crowd-page {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .birdie-crowd-page .birdie-crowd-word {
+    text-align: right;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .nest-lock-fade { animation-duration: 200ms !important; }
   .nest-lock-settle { animation-name: nestLockFade !important; animation-duration: 200ms !important; }

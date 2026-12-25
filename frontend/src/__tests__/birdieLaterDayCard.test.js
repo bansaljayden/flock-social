@@ -1,6 +1,6 @@
 /**
  * The card draws it as one line with small bars, "Usually busiest 7-9 PM Fri", when it
- * has no number for now; a live number keeps its row.
+ * has no number for now; a live number has the dial.
  */
 const React = require('react');
 const { render, screen, fireEvent, within } = require('@testing-library/react');
@@ -110,11 +110,12 @@ describe('the card', () => {
     expect(card.textContent).not.toMatch(/\d+%/);
   });
 
-  test('a live number keeps its row, and no usual line is drawn beside it', () => {
-    const { container } = render(<BirdiePanel {...panelProps(answer([venue({ crowd: 62, crowd_label: 'Steady', usual: USUAL })]))} />);
+  test('a live number is on the dial, and no usual line is drawn beside it', () => {
+    const { container } = render(<BirdiePanel {...panelProps(answer([venue({ is_open: true, crowd: 62, crowd_label: 'Steady', usual: USUAL })]))} />);
     expect(container.querySelector('[data-usual-night]')).toBeNull();
-    expect(screen.getByText('62%')).toBeTruthy();
-    expect(screen.getByText('Steady')).toBeTruthy();
+    const dial = screen.getByRole('img', { name: 'Steady. 62% of capacity.' });
+    expect(within(dial).getByText('62%')).toBeTruthy();
+    expect(within(dial).getByText('Steady')).toBeTruthy();
   });
 
   // The server sends a card about another day with no number for now (the cards of a
@@ -123,8 +124,9 @@ describe('the card', () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 10, 5, 15, 44));
     try {
       render(<BirdiePanel {...panelProps(answer([venue({ is_open: null, for_date: '2026-11-13', crowd: 62, crowd_label: 'Steady' })]))} />);
-      expect(screen.getByText('Right now · Steady')).toBeTruthy();
-      expect(screen.getByText('62%')).toBeTruthy();
+      const dial = screen.getByRole('img', { name: 'Right now: Steady. 62% of capacity.' });
+      expect(within(dial).getByText('Right now')).toBeTruthy();
+      expect(within(dial).getByText('62%')).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }

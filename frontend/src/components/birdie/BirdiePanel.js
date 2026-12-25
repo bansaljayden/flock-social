@@ -12,6 +12,8 @@ import VenueDealLine from '../venue/VenueDealLine';
 import { eventWhenLine } from '../../lib/venueEvents';
 import { nightIcon } from '../../lib/nightsNear';
 import UsualNightStrip from '../venue/UsualNightStrip';
+import AnimatedDial from '../venue/AnimatedDial';
+import { crowdDialFor, crowdLabelFor } from '../../lib/crowd';
 import { cardOpenPill } from '../../lib/cardOpenPill';
 import { isLaterDay } from '../../lib/usualNight';
 import { venueCardFor } from '../../lib/planAsDm';
@@ -431,15 +433,15 @@ export default function BirdiePanel({
                   {msg.venues && msg.venues.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
                       {venuesByMention(msg.venues, msg.text).map((v, vi) => {
-                        // No crowd row unless Birdie checked this venue.
-                        const crowd = typeof v.crowd === 'number' ? v.crowd : null;
-                        const crowdColor = crowd == null ? null : crowd > 84 ? 'var(--accent-red-text)' : crowd > 39 ? 'var(--accent-amber-text)' : 'var(--accent-green-text)';
-                        const crowdBar = crowd == null ? null : crowd > 84 ? '#EF4444' : crowd > 39 ? '#F59E0B' : '#22C55E';
                         // photo_url is a proxy path from the backend (?ref=).
                         const photoUrl = v.photo_url ? `${BASE_URL}${v.photo_url}` : null;
                         // Nothing about now on a card about another day (lib/cardOpenPill.js).
                         const pill = cardOpenPill(v);
                         const pillHue = pill && (pill.tone === 'later' ? 'amber' : 'red');
+                        // Only a place Birdie checked has a number, and a closed one shows its tag instead.
+                        const crowd = typeof v.crowd === 'number' && !pill ? v.crowd : null;
+                        const crowdWord = v.crowd_label || crowdLabelFor(crowd);
+                        const nowOnLaterDay = isLaterDay(v.for_date);
                         return (
                         <div key={vi} style={{ borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxShadow: 'var(--card-shadow-sm, 0 1px 3px rgba(0,0,0,0.05))', maxWidth: venueCardMax, animation: `fadeSlideIn 0.35s ease-out ${vi * 0.08}s both`, ...venueCardSurface }}>
                           {photoUrl && (
@@ -447,22 +449,32 @@ export default function BirdiePanel({
                           )}
 
                           <div style={{ padding: '12px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                              <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.25, minWidth: 0, overflowWrap: 'anywhere' }}>{v.name}</h4>
-                              {pill && (
-                                <span data-open-pill={pill.tone} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', padding: '2px 7px', borderRadius: 'var(--r-pill)', backgroundColor: `var(--accent-${pillHue}-bg)`, color: `var(--accent-${pillHue}-text)`, flexShrink: 0, whiteSpace: 'nowrap' }}>{pill.text}</span>
-                              )}
-                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                                  <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.25, minWidth: 0, overflowWrap: 'anywhere' }}>{v.name}</h4>
+                                  {pill && (
+                                    <span data-open-pill={pill.tone} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', padding: '2px 7px', borderRadius: 'var(--r-pill)', backgroundColor: `var(--accent-${pillHue}-bg)`, color: `var(--accent-${pillHue}-text)`, flexShrink: 0, whiteSpace: 'nowrap' }}>{pill.text}</span>
+                                  )}
+                                </div>
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', minWidth: 0 }}>
-                              {v.price_level > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>{'$'.repeat(v.price_level)}</span>}
-                              {v.rating && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>
-                                  {Icons.starFilled('#d97706', 12)}{v.rating}
-                                </span>
-                              )}
-                              {v.address && (
-                                <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.address.split(',')[0]}</span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', minWidth: 0 }}>
+                                  {v.price_level > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>{'$'.repeat(v.price_level)}</span>}
+                                  {v.rating && (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>
+                                      {Icons.starFilled('#d97706', 12)}{v.rating}
+                                    </span>
+                                  )}
+                                  {v.address && (
+                                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.address.split(',')[0]}</span>
+                                  )}
+                                </div>
+                              </div>
+                              {crowd != null && (
+                                <div data-crowd-dial="" className={`birdie-crowd${isInline ? ' birdie-crowd-page' : ''}`} role="img" aria-label={`${nowOnLaterDay ? 'Right now: ' : ''}${crowdWord}. ${crowd}% of capacity.`}>
+                                  <span className="birdie-crowd-word">{nowOnLaterDay && <span style={{ display: 'block' }}>Right now</span>}{crowdWord}</span>
+                                  <AnimatedDial score={crowd} {...crowdDialFor(crowd)} />
+                                </div>
                               )}
                             </div>
 
@@ -478,18 +490,6 @@ export default function BirdiePanel({
                             )}
 
                             {crowd == null && v.usual && <UsualNightStrip usual={v.usual} style={{ marginTop: '10px' }} />}
-
-                            {crowd != null && (
-                              <div style={{ marginTop: '10px' }}>
-                                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                  <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500' }}>{isLaterDay(v.for_date) ? (v.crowd_label ? `Right now · ${v.crowd_label}` : 'Crowd right now') : (v.crowd_label || 'Crowd right now')}</span>
-                                  <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: crowdColor }}>{crowd}%</span>
-                                </div>
-                                <div style={{ width: '100%', height: '4px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '2px', overflow: 'hidden' }}>
-                                  <div style={{ height: '100%', width: `${crowd}%`, backgroundColor: crowdBar, borderRadius: '2px', transition: 'width 0.5s cubic-bezier(0.22,1,0.36,1)' }} />
-                                </div>
-                              </div>
-                            )}
 
                             <div style={{ display: 'flex', gap: '6px', marginTop: '12px' }}>
                               {v.place_id && (

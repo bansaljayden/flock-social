@@ -18,9 +18,19 @@ export const crowdArcFor = (score) => {
   return '#4ADE80';
 };
 
+const crowdHueFor = (score) => (score > 84 ? 'red' : score > 39 ? 'amber' : 'green');
+
 export const crowdChipFor = (score) => {
-  const hue = score > 84 ? 'red' : score > 39 ? 'amber' : 'green';
+  const hue = crowdHueFor(score);
   return { backgroundColor: `var(--accent-${hue}-bg)`, color: `var(--accent-${hue}-text)` };
+};
+
+const DIAL_RING = { red: '#EF4444', amber: '#F59E0B', green: '#22C55E' };
+
+/** The 60px dial's ring and the figure inside it (components/venue/AnimatedDial.js). */
+export const crowdDialFor = (score) => {
+  const hue = crowdHueFor(score);
+  return { color: DIAL_RING[hue], ink: `var(--accent-${hue}-text)` };
 };
 
 /** "10 PM" is "10p", "9:30 PM" is "9:30p". */
