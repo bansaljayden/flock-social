@@ -9,9 +9,9 @@
 .ed-facts { margin: 0 0 22px; border-top: 1px solid var(--tn-rule); }
 .ed-facts > div { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--tn-rule); }
 .ed-facts dt { flex: 0 0 76px; font-size: 15px; color: var(--tn-ink-3); line-height: 1.45; }
-.ed-facts dd { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--tn-ink); overflow-wrap: anywhere; }
+.ed-facts dd { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--tn-ink); overflow-wrap: anywhere; text-wrap: pretty; }
 .ed-maps { display: flex; flex-wrap: wrap; gap: 0 20px; margin-bottom: -8px; }
-.ed-maps a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ed-maps a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 .ed-btn {
   display: flex;
@@ -37,7 +37,14 @@
 .ed-over { margin: 0 0 14px; font-size: 17px; font-weight: 700; color: var(--tn-ink); }
 
 .ed-hour, .ed-line { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--tn-rule); font-size: 16px; line-height: 1.4; }
-.ed-hour .tn-hour { flex-basis: 76px; line-height: 1.5; }
+.ed .tn-hour { flex-basis: 76px; }
+.ed-hour .tn-hour { line-height: 1.5; }
+/* An hour, with its price under it, stands beside the name. */
+.ed .tn-row:not(:has(.pk-pic)) { align-items: flex-start; }
+.ed .tn-row:not(:has(.pk-pic)) .tn-hour { padding: 10px 0; }
+/* A tap on a painting opens the drop it shows. */
+.ed .tn-row:has(.pk-pic) { position: relative; }
+.ed .tn-row:has(.pk-pic) .tn-place::after { content: ''; position: absolute; inset: 0; }
 .ed-from { margin: -14px 0 30px; }
-.ed-from a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ed-from a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
 @media (hover: hover) { .ed-btn:not(.ed-go):hover { border-color: var(--tn-ink); } }
