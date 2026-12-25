@@ -107,8 +107,10 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
       }
       const sent = data?.verificationSent !== false;
       setLinkSent((was) => was || sent);
-      if (data?.mailRefused) setMailRefused(true);
-      else {
+      if (data?.mailRefused) {
+        setMailRefused(true);
+        setNote('');
+      } else {
         setNote(sent
           ? 'Sent. Check your inbox, and your spam folder.'
           : 'That one did not go out either. Nothing is wrong with your account, and the link is still worth asking for.');
