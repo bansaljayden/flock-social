@@ -282,15 +282,16 @@ test('the owner\'s list says which events people can see, by the card\'s own rul
     past: (await event(owner, place, 'Gone by', dayAhead(-10))).id,
     hidden: (await event(owner, place, 'Taken down', dayAhead(6), { hidden: true })).id,
     otherPlace: (await event(owner, newPlace(), 'Old listing', dayAhead(6))).id,
+    over21: (await event(owner, place, 'Masked ball, 21 and over', dayAhead(6))).id,
   };
   const mine = await call('GET', '/api/venue-dashboard/events', owner);
   assert.strictEqual(mine.status, 200, JSON.stringify(mine.body));
   const status = Object.fromEntries(mine.body.events.map((e) => [e.id, e.public_status]));
   assert.deepStrictEqual(
-    [status[ids.shown], status[ids.needsDate], status[ids.past], status[ids.hidden], status[ids.otherPlace]],
-    ['shown', 'needs_date', 'past', 'hidden', 'other_place']
+    [status[ids.shown], status[ids.needsDate], status[ids.past], status[ids.hidden], status[ids.otherPlace], status[ids.over21]],
+    ['shown', 'needs_date', 'past', 'hidden', 'other_place', 'shown_over21']
   );
-  // And the card agrees with the one it calls shown.
+  // And the card agrees with the one it calls shown, for somebody whose age it does not know.
   const viewer = await user('Viewer6');
   assert.deepStrictEqual(titles(await card(viewer, place)), ['Shown']);
 

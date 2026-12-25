@@ -146,7 +146,7 @@ describe('the dates read on the reader\'s own calendar', () => {
   });
 
   test('the owner\'s status lines are plain and carry no em dash', () => {
-    expect(Object.keys(EVENT_STATUS_LINE).sort()).toEqual(['needs_date', 'other_place', 'past', 'shown']);
+    expect(Object.keys(EVENT_STATUS_LINE).sort()).toEqual(['needs_date', 'other_place', 'past', 'shown', 'shown_over21']);
     for (const line of Object.values(EVENT_STATUS_LINE)) expect(line).not.toMatch(/—/);
   });
 });

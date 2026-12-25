@@ -209,7 +209,8 @@ function eventPublicStatus(e, venue, now = new Date()) {
   if (!isUpcoming(day, now)) return 'past';
   if (!venue || e.google_place_id !== venue.google_place_id) return 'other_place';
   if (venue.verified !== true) return 'unverified';
-  return 'shown';
+  // Its card keeps one of these from anybody not known to be 21 (GET /public-events).
+  return venueEventIsOver21(e) ? 'shown_over21' : 'shown';
 }
 
 router.get('/events', async (req, res) => {
