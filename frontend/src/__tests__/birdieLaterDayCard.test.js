@@ -218,13 +218,13 @@ describe('the open pill', () => {
     expect(cardOpenPill({ is_open: false, opens_at: fivePm }, now)).toEqual({ text: 'Opens 5 PM', tone: 'later' });
   });
 
-  test('closed now and opening tomorrow, or with no opening time, is Closed; open is Open', () => {
+  test('closed now and opening tomorrow, or with no opening time, is Closed; open now has no pill', () => {
     const tomorrow = new Date(2026, 10, 6, 11, 0).toISOString();
     expect(opensLaterToday(tomorrow, now)).toBeNull();
     expect(cardOpenPill({ is_open: false, opens_at: tomorrow }, now)).toEqual({ text: 'Closed', tone: 'closed' });
     expect(cardOpenPill({ is_open: false }, now)).toEqual({ text: 'Closed', tone: 'closed' });
     expect(cardOpenPill({ is_open: false, opens_at: new Date(2026, 10, 5, 15, 0).toISOString() }, now)).toEqual({ text: 'Closed', tone: 'closed' });
-    expect(cardOpenPill({ is_open: true }, now)).toEqual({ text: 'Open', tone: 'open' });
+    expect(cardOpenPill({ is_open: true }, now)).toBeNull();
     expect(cardOpenPill({ is_open: null }, now)).toBeNull();
   });
 
