@@ -744,6 +744,7 @@ export default function GuestInvite() {
   // it, and a block that does not say open is read as null too.
   const reconfirm = (data && data.reconfirm && typeof data.reconfirm === 'object' && data.reconfirm.open === true)
     ? data.reconfirm : null;
+  const budgetAnswers = budget ? `${Number(budget.submissionCount) || 0} of ${Number(budget.totalMembers) || 0} answered.` : '';
   const reconfirmDeadline = useMemo(() => parseWhen(reconfirm && reconfirm.deadline), [reconfirm]);
 
   // The time this guest answered to, kept with the answer, against the plan's time now.
@@ -2152,13 +2153,13 @@ export default function GuestInvite() {
           the one a person can answer here with no account. */}
       {!closed && budget && (
         <section className="gi-sec" aria-labelledby="gi-budget-h">
-          <h2 id="gi-budget-h">{budgetQuestionFor(eventDate) || "What's your budget tonight?"}</h2>
+          <h2 id="gi-budget-h">{budget.locked ? 'The budget' : budgetQuestionFor(eventDate) || "What's your budget tonight?"}</h2>
           {budget.context && <p className="gi-sub">For {budget.context}.</p>}
 
           {!said ? (
-            inApp ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
+            inApp || budget.locked ? null : <p className="gi-sub">Answer above first. The budget only counts people who are going.</p>
           ) : rsvpStatus !== 'in' ? (
-            <p className="gi-sub">This only counts people who are going. Tap I'm in above if that changes.</p>
+            budget.locked ? null : <p className="gi-sub">This only counts people who are going. Tap I'm in above if that changes.</p>
           ) : guest.budget && (!budgetEditing || budget.locked) ? (
             <p className="gi-sub">
               {guest.budget.skipped ? 'You skipped.' : `You said ${money(guest.budget.amount)}.`}
@@ -2240,17 +2241,16 @@ export default function GuestInvite() {
             <>
               <p><strong>Group budget: up to {money(ceiling)} per person.</strong></p>
               <p className="gi-sub">
-                {Number(budget.submissionCount) || 0} of {Number(budget.totalMembers) || 0} answered.
+                {budgetAnswers}
               </p>
             </>
           ) : (
             <p className="gi-sub">
-              {Number(budget.submissionCount) || 0} of {Number(budget.totalMembers) || 0} answered.
               {budget.locked
-                ? ' The budget is set.'
-                : ((Number(budget.totalMembers) || 0) < 3 || budget.isReady !== true)
+                ? 'The budget is set.'
+                : `${budgetAnswers}${(Number(budget.totalMembers) || 0) < 3 || budget.isReady !== true
                   ? ' It takes three amounts from people in the group chat before Flock can show one. Answers from this link go into the number but do not count toward the three.'
-                  : ''}
+                  : ''}`}
             </p>
           )}
         </section>
@@ -2260,7 +2260,7 @@ export default function GuestInvite() {
       {/* One place is in the Where line already. Whoever is in can put another up beside it. */}
       {(!onePlace || (!closed && (canVote || canChange))) && (
       <section className="gi-sec" aria-labelledby="gi-vote-h">
-        <h2 id="gi-vote-h" ref={voteHeadRef} tabIndex={-1}>{onePlace ? 'Somewhere else?' : closed ? 'The vote' : 'Where should it be?'}</h2>
+        <h2 id="gi-vote-h" ref={voteHeadRef} tabIndex={-1}>{onePlace ? 'Somewhere else?' : closed || settled ? 'The vote' : 'Where should it be?'}</h2>
 
         {!onePlace && (venues.length === 0 ? (
           <p className="gi-sub">
