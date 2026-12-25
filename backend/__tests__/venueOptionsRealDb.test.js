@@ -140,6 +140,16 @@ test('a host puts three places up one after another and all three are on every l
   assert.deepEqual(held.rows, [{ venue_name: 'Corvid' }], 'one vote a person');
 });
 
+test('a refused place name on a vote is never recorded', async () => {
+  const host = await mkUser('Hana');
+  const { flockId } = await mkPlan(host);
+  const r = await call('POST', `/api/flocks/${flockId}/vote`, { token: host.token, body: { venue_name: 'Fuck This Bar' } });
+  assert.equal(r.status, 400, r.text);
+  assert.deepEqual(await recorded(flockId), []);
+  await vote(flockId, host, 'Kome');
+  assert.deepEqual(await recorded(flockId), ['Kome']);
+});
+
 test('a guest on the link picks a place nobody votes for, and a vote alone never adds one', async () => {
   const host = await mkUser('Hana');
   const { flockId, link } = await mkPlan(host);
