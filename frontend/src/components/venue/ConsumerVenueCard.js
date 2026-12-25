@@ -627,7 +627,7 @@ export function CrowdForecastPanel({
                   isClosed ? (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>No crowd read for this spot right now.</p>
                   ) : null
-                ) : (
+                ) : cd && chartBars.length < 2 ? null : (
                 <m.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.4, ease: 'easeOut' }} style={{ marginBottom: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                     {/* The hours are the venue's, not the phone's. */}
