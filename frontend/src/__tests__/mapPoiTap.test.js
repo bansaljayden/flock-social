@@ -120,6 +120,11 @@ describe('the map wires it', () => {
     expect(VIEW).toMatch(/import \{ resolveMapPlace, userMessage \} from '\.\.\/\.\.\/services\/api';/);
   });
 
+  test('what the map says while it looks, or why it did not open, is announced', () => {
+    expect(VIEW).toMatch(/\{poiNotice && \(/);
+    expect(VIEW).toMatch(/<p role="status" aria-live="polite"[^>]*>\{poiNotice\}<\/p>/);
+  });
+
   test('the lookup is never retried automatically, because an uncached one spends a unit', () => {
     expect(API).toMatch(/export async function resolveMapPlace\(\{ name, lat, lng \}\) \{[\s\S]*?request\(`\/api\/venues\/resolve-poi\?\$\{qs\}`, \{ retry: false \}\)/);
   });

@@ -31,6 +31,35 @@ function region(startMarker, endMarker, source = APP) {
 
 
 describe('first-load heat', () => {
+  it('search paths go through the same scorer (cache hit included)', async () => {
+    const venues = [{ place_id: 'p1', name: 'Hoppers' }];
+    const set = () => {};
+    const scope = {
+      useCallback: (fn) => fn,
+      venueQueryRef: { current: 'tacos' },
+      venueSearchSeqRef: { current: 0 },
+      venueSearchAbortRef: { current: null },
+      pendingPinsCommitRef: { current: null },
+      searchResultsOpenRef: { current: false },
+      searchCacheRef: { current: { 'tacos|': { data: venues, timestamp: Date.now() } } },
+      enhanceQuery: (q) => q,
+      userLocation: null,
+      showToast: set,
+      commitSearchPins: set,
+      setVenueSearching: set,
+      setVenueResults: set,
+      setVenueResultsFor: set,
+      setVenueLoadError: set,
+      setShowSearchDropdown: set,
+      searchVenues: jest.fn(),
+      requestCrowdScores: jest.fn(),
+    };
+    const source = `${liftCallback(APP, 'doVenueSearch')}\nreturn doVenueSearch;`;
+    await new Function(...Object.keys(scope), source)(...Object.values(scope))('tacos');
+    expect(scope.searchVenues).not.toHaveBeenCalled();
+    expect(scope.requestCrowdScores).toHaveBeenCalledWith(venues);
+  });
+
   it('scoring is one batch call per list, never one call per pin', () => {
     const scorer = codeOnly(region('const requestCrowdScores = useCallback', 'const venuesToMapPins = useCallback('));
     expect(scorer).toContain('getCrowdBatch(');
