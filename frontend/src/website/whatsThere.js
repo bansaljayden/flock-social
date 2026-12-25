@@ -4,11 +4,12 @@
 import { dateKeyOf, nightOf } from '../lib/planTime';
 import { DAYS, NEW_YEARS_EVE, nightNow } from './tonightNow';
 import { asOwnersSay as nightsAsOwnersSay, hourText, whereOf } from './tonightList';
-import { asOwnersSay as eveAsOwnersSay } from './newYearsEveList';
+import { asOwnersSay as eveAsOwnersSay, wordsFor } from './newYearsEveList';
 import { ownersNow } from './ownersNights';
 
 const inMinutes = (at) => at.split(':').reduce((hours, minutes) => hours * 60 + Number(minutes), 0);
 const siteOf = (url) => new URL(url).hostname.replace(/^www\./, '');
+const inWords = (at) => hourText(at).replace(/^[NM]/, (first) => first.toLowerCase()).replace(' ', '\u00a0');
 
 // Everything a list has under each name a plan can give a place.
 const byName = (areas, rowsOf) => {
@@ -26,10 +27,20 @@ async function onThatNight(night) {
   const date = dateKeyOf(night);
   const owners = await ownersNow();
   if (date === NEW_YEARS_EVE) {
-    const { default: list } = await import('./newYearsEve.json');
-    return byName(list.areas.map((area) => eveAsOwnersSay(area, owners)), (place) => [
-      { at: place.at, url: place.u, words: [place.w, place.p, place.o && `${place.o}+`] },
+    const [{ default: list }, { default: drops }] = await Promise.all([import('./newYearsEve.json'), import('./newYearsEveDrops.json')]);
+    const found = byName(list.areas.map((area) => eveAsOwnersSay(area, owners)), (place) => [
+      { at: place.at, url: place.u, words: [wordsFor({ ...place, o: 0 }), place.p, place.o && `${place.o}+`] },
     ]);
+    // What falls in a town without an area page: "A gazebo", or of a show the words about it.
+    for (const { id, places } of drops.parts) {
+      for (const place of places) {
+        const name = `${place.n}, ${place.t}`;
+        const words = place.w.split(' \u00b7 ')[1];
+        const what = id === 'fireworks' ? `${/drone/i.test(place.d) ? 'Drones' : 'Fireworks'} ${words}` : place.d;
+        if (!found.has(name)) found.set(name, [{ at: place.falls || place.at, falls: Boolean(place.falls), url: place.u, words: [what, place.p] }]);
+      }
+    }
+    return found;
   }
   // A weekly night is most likely not on when its day is a holiday.
   const day = DAYS[(night.getDay() + 6) % 7][0];
@@ -56,8 +67,10 @@ export async function whatsThere(names, when) {
   return Object.fromEntries(names.flatMap((name) => {
     const row = nearest(on.get(name) || []) || (toDo.get(name) || [])[0];
     if (!row) return [];
+    // The plan's own hour is over the places already, and another one says what it is the hour of.
+    const lead = row.at && inMinutes(row.at) !== start && `${row.falls ? 'At' : 'Starts at'} ${inWords(row.at)}`;
     // The dot stays on the line of the words before it.
-    const line = [row.at && hourText(row.at), ...row.words].filter(Boolean).join('\u00a0\u00b7 ');
+    const line = [lead, ...row.words].filter(Boolean).join('\u00a0\u00b7 ');
     return [[name, { line, site: siteOf(row.url), href: row.url }]];
   }));
 }

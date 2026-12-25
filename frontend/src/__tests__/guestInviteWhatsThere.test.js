@@ -3,9 +3,11 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import NIGHTS from '../website/tonight.json';
 import EVE from '../website/newYearsEve.json';
+import DROPS from '../website/newYearsEveDrops.json';
 import THINGS from '../website/thingsToDo.json';
 import { DAYS } from '../website/tonightNow';
 import { hourText, whereOf } from '../website/tonightList';
+import { wordsFor } from '../website/newYearsEveList';
 import { whatsThere } from '../website/whatsThere';
 import GuestInvite from '../website/GuestInvite';
 
@@ -37,7 +39,13 @@ afterEach(() => { jest.restoreAllMocks(); window.history.pushState({}, '', '/');
 describe('what the lists say of a place', () => {
   test('its weekly night, on a plan for that day', async () => {
     const found = await whatsThere([listed.name], planAt(dayFor(weekday), hour));
-    expect(found).toEqual({ [listed.name]: { line: `${hourText(hour)}${SEP}${what}`, site: siteOf(listed.place.u), href: listed.place.u } });
+    expect(found).toEqual({ [listed.name]: { line: what, site: siteOf(listed.place.u), href: listed.place.u } });
+  });
+
+  test('its hour too where the plan has another one, and what it is the hour of', async () => {
+    const [h, m] = hour.split(':').map(Number);
+    const early = new Date(2027, 0, dayFor(weekday), h - 1, m);
+    expect(shown((await whatsThere([listed.name], early))[listed.name].line)).toBe(shown(`Starts at ${hourText(hour)}${SEP}${what}`));
   });
 
   test('not on another day, nor on a holiday', async () => {
@@ -54,8 +62,24 @@ describe('what the lists say of a place', () => {
     for (const place of here) {
       const [h, m] = place.at.split(':').map(Number);
       const { line } = (await whatsThere([name], new Date(2026, 11, 31, h, m)))[name];
-      expect(here.filter((p) => p.at === place.at).map((p) => [hourText(p.at), p.w, p.p, p.o && `${p.o}+`].filter(Boolean).join(SEP))).toContain(line);
+      expect(here.filter((p) => p.at === place.at).map((p) => [wordsFor({ ...p, o: 0 }), p.p, p.o && `${p.o}+`].filter(Boolean).join(SEP))).toContain(line);
     }
+  });
+
+  test('what falls that night in a town without a page of its own', async () => {
+    const onAreas = new Set(every(EVE).map((row) => row.name));
+    const lines = {};
+    for (const { places } of DROPS.parts) {
+      for (const place of places) {
+        const name = `${place.n}, ${place.t}`;
+        const { line, href } = (await whatsThere([name], new Date(2026, 11, 31, 17, 1)))[name];
+        expect([name, line.length > 10]).toEqual([name, true]);
+        if (!onAreas.has(name)) { lines[place.n] = shown(line); expect([name, href]).toEqual([name, place.u]); }
+      }
+    }
+    expect(lines['First Night Bradford']).toBe('At midnight \u00b7 A gazebo');
+    expect(lines["Krumpe's Donut Drop"]).toBe('Starts at 5 PM \u00b7 A giant doughnut \u00b7 Free');
+    expect(lines['First Night Oil City']).toMatch(/^At 6:30 PM \u00b7 Fireworks with a bonfire/);
   });
 
   test('what there is to do at a place with nothing on that night, until its season ends', async () => {
@@ -71,7 +95,7 @@ describe('what the lists say of a place', () => {
   test('what its owner has changed since', async () => {
     owners = [{ name: listed.place.n, town: listed.place.t, same: [], nights: [[weekday, '20:15', 'Open mic night', '2027-01-04']] }];
     const found = await whatsThere([listed.name], planAt(dayFor(weekday), hour));
-    expect(found[listed.name].line).toBe(`8:15 PM${SEP}Open mic night`);
+    expect(found[listed.name].line).toMatch(/^Starts at 8:15\sPM\s\u00b7 Open mic night$/);
   });
 
   test('a place on no list has nothing', async () => {
@@ -105,7 +129,7 @@ describe('the plan page', () => {
   test('each place in the vote says what is on there and links to its own site, beside the button that votes', async () => {
     window.localStorage.setItem(`flock_guest_${TOKEN}`, JSON.stringify({ guestToken: '11111111-2222-4333-8444-555555555555', name: 'Sam', status: 'in' }));
     const sent = open(planOf({}, [listed.name, other.name, 'Our Kitchen']));
-    expect(await screen.findByText(shown(`${hourText(hour)}${SEP}${what}`))).toBeInTheDocument();
+    expect(await screen.findByText(what)).toBeInTheDocument();
     expect(within(row(other.name)).getByText(other.place.w)).toBeInTheDocument();
     const link = within(row(listed.name)).getByRole('link');
     expect(link).toHaveAttribute('href', listed.place.u);
@@ -118,7 +142,7 @@ describe('the plan page', () => {
 
   test('a place that is picked says it once, by the maps apps in the Where line', async () => {
     open(planOf({ status: 'confirmed', chosenVenue: listed.name }, [listed.name, other.name]));
-    const line = await screen.findByText(shown(`${hourText(hour)}${SEP}${what}`));
+    const line = await screen.findByText(what);
     const where = line.closest('.gi-fact');
     expect(within(where).getByRole('link', { name: 'Google Maps' })).toHaveAttribute('href', `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(listed.name)}`);
     expect(within(where).getByRole('link', { name: 'Apple Maps' })).toHaveAttribute('href', `https://maps.apple.com/?q=${encodeURIComponent(listed.name)}`);
