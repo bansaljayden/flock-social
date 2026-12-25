@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CardShell } from './SystemRow';
+import { CardShell } from './CardShell';
 import Icons from '../../ui/Icons';
 import { crowdLabelFor, crowdArcFor } from '../../../lib/crowd';
 import TableAvailability, { tableCompactText } from '../../venue/TableAvailability';

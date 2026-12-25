@@ -1,6 +1,6 @@
 // Who has arrived, as one card that updates through the night.
 import React from 'react';
-import { CardShell, MemberAvatar } from './SystemRow';
+import { CardShell, MemberAvatar } from './CardShell';
 import { MODE_LABEL } from '../../../lib/travel';
 import './cards.css';
 
