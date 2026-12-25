@@ -1,4 +1,4 @@
-/** The last step of Start a Flock: where its doors go. */
+/** The last step of Start a Flock: where its doors go, and the words it shares. */
 const React = require('react');
 const { render, screen, fireEvent, act } = require('@testing-library/react');
 
@@ -45,4 +45,24 @@ test('Escape on the made step goes where its other doors go, to the chat', async
   expect(p.setCurrentScreen).not.toHaveBeenCalled();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(p.setCurrentScreen.mock.calls).toEqual([['chatDetail']]);
+});
+
+describe('the share text is one line: the name, the time only when one is set, and what the link does', () => {
+  // jsdom has no share sheet, so each case gives the browser its own.
+  const shared = async (time) => {
+    const share = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
+    await madeStep({ formatEventTime: () => time });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Send the link/ })); });
+    delete window.navigator.share;
+    return share.mock.calls;
+  };
+
+  test('a plan with a time says it', async () => {
+    expect(await shared('Fri 8:00 PM')).toEqual([[{ title: 'Friday', text: "Friday, Fri 8:00 PM. Say if you're in, no app needed.", url: LINK }]]);
+  });
+
+  test('a plan with no time set is not shared as TBD', async () => {
+    expect(await shared('TBD')).toEqual([[{ title: 'Friday', text: "Friday. Say if you're in, no app needed.", url: LINK }]]);
+  });
 });

@@ -56,6 +56,10 @@ test('a signed-out install says what the invite tap was for', () => {
   expect(app).toMatch(/setCheckinNote\(''\); setInviteNote\(''\);/);
 });
 
+test('the host is told what the link grants and that it expires', () => {
+  expect(chat).toMatch(/Copied\. Anyone with this link can see the plan, answer, vote, and join this flock\. It stops working two weeks from now or a week after the plan, whichever is later\./);
+});
+
 test('the two capacity bands no longer contradict each other', () => {
   expect(guestPage).toMatch(/\{guestsFull\s*\? ' It has taken as many guest answers as it can, too\. Ask them to add you from the app\.'/);
 });
