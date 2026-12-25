@@ -1,9 +1,9 @@
 // What the public lists share: the brand line, the plan somebody started here, the heading, the lists
-// of areas and the links at the foot (Tonight.js, NewYearsEve.js, ThingsToDo.js).
+// of areas and the links at the foot (Tonight.js, NewYearsEve.js, NewYearsDay.js, ThingsToDo.js).
 import React, { useEffect } from 'react';
 import EVE_AREAS from './newYearsEveAreas.json';
 import START from './startPlanHead.json';
-import { eveAhead } from './tonightNow';
+import { dayAhead, eveAhead } from './tonightNow';
 import { shareThisPage } from './shareCard';
 import YourPlans from './YourPlans';
 import './Tonight.css';
@@ -43,19 +43,27 @@ export const AreasByState = ({ base, areas }) => PARTS
   .map(({ id, title, here }) => <AreaLinks key={id} id={`tn-${id}`} title={title} base={base} areas={here} />);
 
 const LISTS = [['/tonight', 'Trivia nights'], ['/things-to-do', 'Things to do with friends']];
+// The two dated ones lead to each other. functions/_lib/tonight.js takes the link out of the served
+// files once its day is over.
+const EVE = ['/new-years-eve', "New Year's Eve"];
+const DAY = ['/new-years-day', "New Year's Day"];
 const nameIn = (area) => `in ${area.short || area.in || area.name}`;
 
 /** The other lists of the same area, or with no area the other lists. */
-export const OtherLists = ({ area, here }) => (
-  <section className="tn-more" aria-labelledby="tn-lists">
-    <h2 id="tn-lists">{`More ${area ? nameIn(area) : 'near you'}`}</h2>
-    <ul className="tn-areas">
-      {LISTS.filter(([base]) => base !== here).map(([base, name]) => (
-        <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}` : base}><span className="tn-area-name">{name}</span></a></li>
-      ))}
-    </ul>
-  </section>
-);
+export const OtherLists = ({ area, here }) => {
+  const dated = here === DAY[0] ? eveAhead() && EVE : dayAhead() && DAY;
+  return (
+    <section className="tn-more" aria-labelledby="tn-lists">
+      <h2 id="tn-lists">{`More ${area ? nameIn(area) : 'near you'}`}</h2>
+      <ul className="tn-areas">
+        {LISTS.filter(([base]) => base !== here).map(([base, name]) => (
+          <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}` : base}><span className="tn-area-name">{name}</span></a></li>
+        ))}
+        {dated && <li className="tn-dated"><a className="tn-area" href={dated[0]}><span className="tn-area-name">{dated[1]}</span></a></li>}
+      </ul>
+    </section>
+  );
+};
 
 // The way to New Year's Eve's own page until the night is over. The served file has it whatever
 // the day, and functions/_lib/tonight.js takes it out afterwards.
