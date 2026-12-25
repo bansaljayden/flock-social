@@ -698,13 +698,15 @@ export default function GuestInvite() {
   const settledPlace = placeOf(flock) || (onePlace ? flock.chosenVenue : null);
 
   // An answer's line is read off the plan as it is now, so a place locked in later ends its ask to say where.
+  // The host is not told what the host can see.
+  const seenBy = isHost ? '' : host || 'They';
   const rsvpFeedback = !feedback.answer ? feedback : {
     ...feedback,
     text: feedback.answer !== 'in'
-      ? `Answered. ${host || 'They'} can see you can't make it.`
+      ? `Answered. ${seenBy ? `${seenBy} can see you can't make it.` : "You're down as out."}`
       : !settled && !onePlace && !(guest && guest.vote)
         ? "You're in. Now say where."
-        : `You're in. ${host || 'They'} can see it.`,
+        : `You're in.${seenBy ? ` ${seenBy} can see it.` : ''}`,
   };
 
   // The roster, defended against a payload that is not the shape it should be.
