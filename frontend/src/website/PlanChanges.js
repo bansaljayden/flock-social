@@ -53,7 +53,7 @@ export function RemovePlace({ name, votes, busy, onRemove }) {
 // one locked in. `onSave` is given what differs: { eventTime }, and { place } (null for a vote left
 // open), { newPlace } or { remove }.
 export default function PlanChanges({
-  id, eventDate, day: dayIs, places, pick, at, typed: typedNow, about, weekly, busy, onSave, onSkip, onCancel, onProblem, children,
+  id, eventDate, day: dayIs, places, pick, at, typed: typedNow, about, weekly, busy, onSave, onClose, onSkip, onCancel, onProblem, children,
 }) {
   const [day, setDay] = useState(() => dayOf(nightOf(eventDate)));
   const [clock, setClock] = useState(() => clockOf(eventDate));
@@ -164,13 +164,18 @@ export default function PlanChanges({
         </p>
       )}
       {!asking ? (
-        <p className="gi-row">
-          <button type="submit" className="gi-btn gi-btn-strong" aria-disabled={busy}>Save</button>
-          {weekly && (
-            <button type="button" ref={skipRef} className="gi-btn-quiet" onClick={() => setAsking('skip')}>Skip this week</button>
-          )}
-          <button type="button" ref={cancelRef} className="gi-btn-quiet" onClick={() => setAsking('off')}>Cancel plan</button>
-        </p>
+        <>
+          <p className="gi-row">
+            <button type="submit" className="gi-btn gi-btn-strong" aria-disabled={busy}>Save</button>
+            <button type="button" className="gi-btn gi-btn-close" onClick={onClose}>Close</button>
+          </p>
+          <p className="gi-change-off">
+            {weekly && (
+              <button type="button" ref={skipRef} className="gi-btn-quiet" onClick={() => setAsking('skip')}>Skip this week</button>
+            )}
+            <button type="button" ref={cancelRef} className="gi-btn-quiet" onClick={() => setAsking('off')}>Cancel plan</button>
+          </p>
+        </>
       ) : asking === 'skip' ? (
         <Sure
           question={`Skip ${dayIs}? Everybody answers again for the week after.`} yes="Skip it" busy={busy}
