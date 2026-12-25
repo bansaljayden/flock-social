@@ -1435,6 +1435,80 @@ function registerHandlers(io, socket) {
     }
   });
 
+  // App Store version 1.0 reacts to a DM only through these two events; later versions use REST.
+  // The same is_hidden rule as POST /api/dm/messages/:id/react.
+  socket.on('dm_react', async (data) => {
+    try {
+      if (!allowEvent(socket, 'dm_react', 30, 10_000)) return;
+      const dmId = asId(data?.dmId);
+      const emoji = normalizeEmoji(data?.emoji);
+      if (dmId === null || !emoji) return;
+
+      const dm = await pool.query(
+        `SELECT sender_id, receiver_id FROM direct_messages
+         WHERE id = $1 AND COALESCE(is_hidden, false) = false
+           AND sender_deleted_at IS NULL`,
+        [dmId]
+      );
+      if (dm.rows.length === 0) return;
+      if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
+      const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
+      if (await isBlockedBetween(user.id, counterpart)) return;
+      // A banned counterpart ends the thread here too. Uncached, because this writes a row.
+      if (!(await hasDmRelationship(user.id, counterpart))) return;
+
+      await pool.query(
+        `INSERT INTO dm_emoji_reactions (dm_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [dmId, user.id, emoji]
+      );
+
+      // The account room and not this socket, so the reactor's other devices hear it too.
+      const payload = { dmId, emoji, userId: user.id, userName: user.name };
+      socket.to(`user:${counterpart}`).emit('dm_reaction_added', payload);
+      io.to(`user:${user.id}`).emit('dm_reaction_added', payload);
+    } catch (err) {
+      console.error('dm_react error:', err);
+    }
+  });
+
+  // Not filtered on is_hidden, like the DELETE twin in routes/messages.js: a reaction made
+  // before a takedown can still be taken back.
+  socket.on('dm_remove_react', async (data) => {
+    try {
+      if (!allowEvent(socket, 'dm_react', 30, 10_000)) return;
+      const dmId = asId(data?.dmId);
+      const emoji = normalizeEmoji(data?.emoji);
+      if (dmId === null || !emoji) return;
+
+      const dm = await pool.query('SELECT sender_id, receiver_id FROM direct_messages WHERE id = $1', [dmId]);
+      if (dm.rows.length === 0) return;
+      if (dm.rows[0].sender_id !== user.id && dm.rows[0].receiver_id !== user.id) return;
+      const counterpart = dm.rows[0].sender_id === user.id ? dm.rows[0].receiver_id : dm.rows[0].sender_id;
+      // Blocks end all interaction, removals included (same as dm_react).
+      if (await isBlockedBetween(user.id, counterpart)) return;
+
+      const removed = await pool.query(
+        'DELETE FROM dm_emoji_reactions WHERE dm_id = $1 AND user_id = $2 AND emoji = $3 RETURNING dm_id',
+        [dmId, user.id, emoji]
+      );
+      if (removed.rows.length === 0) return;
+
+      const payload = { dmId, emoji, userId: user.id };
+      // The removal is cleanup and stays allowed; the event is contact, and a banned
+      // counterpart gets none (the REST twin's rule).
+      let counterpartHears = false;
+      try {
+        counterpartHears = await hasDmRelationship(user.id, counterpart);
+      } catch (audienceErr) {
+        console.error('dm_remove_react audience check failed:', audienceErr.message);
+      }
+      if (counterpartHears) socket.to(`user:${counterpart}`).emit('dm_reaction_removed', payload);
+      io.to(`user:${user.id}`).emit('dm_reaction_removed', payload);
+    } catch (err) {
+      console.error('dm_remove_react error:', err);
+    }
+  });
+
   // DM venue voting (real-time)
   socket.on('dm_vote_venue', async (data) => {
     try {
