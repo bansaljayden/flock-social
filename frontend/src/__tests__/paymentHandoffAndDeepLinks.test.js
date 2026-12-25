@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, fireEvent } = require('@testing-library/react');
 const { liftConst, skipInert, dashboardProps } = require('./helpers/tools.cjs');
 const VenueDashboard = require('../screens/VenueDashboard').default;
 
@@ -993,6 +993,26 @@ describe('the moderation console has a way in', () => {
     // Through the guarded helper: isLoggedIn() runs at boot and a storage that
     // throws has to read as signed out rather than a blank screen.
     expect(api).toMatch(/lsGet\('flockToken'\)/);
+  });
+});
+
+describe('list keys on the venue dashboard', () => {
+  test('the operating-hours rows do not key on a value the editor can duplicate', () => {
+    const props = dashboardProps({ venueTab: 'events', showHoursModal: true });
+    function Editor() {
+      const [operatingHours, setOperatingHours] = React.useState([{ days: 'Mon', open: '9 AM', close: '5 PM' }]);
+      return <VenueDashboard {...props} operatingHours={operatingHours} setOperatingHours={setOperatingHours} />;
+    }
+    render(<Editor />);
+    const days = screen.getByLabelText('Days for hours row 1');
+    fireEvent.change(days, { target: { value: 'Mon to' } });
+    // The same box after a letter, so the keyboard stays up.
+    expect(screen.getByLabelText('Days for hours row 1')).toBe(days);
+    expect(days.value).toBe('Mon to');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Hours' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Hours' }));
+    expect(screen.getByLabelText('Days for hours row 3').value).toBe('');
+    expect(screen.getAllByPlaceholderText('Mon to Fri')).toHaveLength(3);
   });
 });
 
