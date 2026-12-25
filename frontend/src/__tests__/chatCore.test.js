@@ -1343,9 +1343,12 @@ describe('MessageList: the scroller', () => {
         Object.assign(view, { scroller, readTop });
         let box = 300;
         Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => box });
-        scroller.scrollTo = () => {};                    // a glide that has not moved yet
+        let glide = null;
+        scroller.scrollTo = ({ top }) => { glide = top; }; // asked for, and not moved yet
         const resize = (to) => {
           box = to;
+          glide = null;
+          if (readTop() > 1000 - to) scroller.scrollTop = 1000 - to; // the browser stops it at the end
           act(() => { watching.forEach((w) => w.report([])); });
           return readTop();
         };
@@ -1354,13 +1357,14 @@ describe('MessageList: the scroller', () => {
         return {
           resize,
           unmount,
+          glidesTo: () => glide,
           send: () => rerender(<MessageList {...listProps} syntheticIds={SYNTHETIC} rows={[a, b, poll]} />),
         };
       };
 
-      // At the end: more room moves nobody, less room keeps the end in view.
+      // At the end, with more room and with less: the end stays in view.
       let chat = open(700);
-      expect(chat.resize(334)).toBe(700);
+      expect(chat.resize(334)).toBe(666);
       expect(chat.resize(266)).toBe(1000); // 266 tall: the browser stops it at 734, the end
       chat.unmount();
 
@@ -1372,7 +1376,8 @@ describe('MessageList: the scroller', () => {
       Object.assign(tops, { 'run:1': 710, b: 730 });
       chat = open(650);
       chat.send();
-      expect(chat.resize(266)).toBe(1000);
+      expect(chat.resize(266)).toBe(650);
+      expect(chat.glidesTo()).toBe(1000);
       chat.unmount();
 
       // Holding a message at the top, over a card too tall to share the view: left on it.
