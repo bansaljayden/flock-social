@@ -471,7 +471,7 @@ describe('the wiring', () => {
   });
 
   test('the rows under the box are drawn nearest first, the place named in full leading', () => {
-    expect(EXPLORE_SRC).toMatch(/nearestFirst\(venueResults\.filter\(withinBudget\), userLocation, venueResultsFor\)\.slice\(0, 4\)/);
+    expect(EXPLORE_SRC).toMatch(/nearestFirst\(shownResults, userLocation, venueResultsFor\)\.slice\(0, 4\)/);
   });
 
   test('every way the pins change says which words they answer', () => {
