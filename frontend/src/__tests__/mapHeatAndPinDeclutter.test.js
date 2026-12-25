@@ -55,9 +55,17 @@ describe('first-load heat', () => {
       requestCrowdScores: jest.fn(),
     };
     const source = `${liftCallback(APP, 'doVenueSearch')}\nreturn doVenueSearch;`;
-    await new Function(...Object.keys(scope), source)(...Object.values(scope))('tacos');
+    const search = new Function(...Object.keys(scope), source)(...Object.values(scope));
+    await search('tacos');
     expect(scope.searchVenues).not.toHaveBeenCalled();
     expect(scope.requestCrowdScores).toHaveBeenCalledWith(venues);
+
+    const fresh = [{ place_id: 'p2', name: 'Slice' }];
+    scope.venueQueryRef.current = 'pizza';
+    scope.searchVenues.mockResolvedValue({ venues: fresh });
+    await search('pizza');
+    expect(scope.searchVenues).toHaveBeenCalledTimes(1);
+    expect(scope.requestCrowdScores).toHaveBeenLastCalledWith(fresh);
   });
 
   it('scoring is one batch call per list, never one call per pin', () => {
