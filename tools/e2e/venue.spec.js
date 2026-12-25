@@ -328,8 +328,8 @@ async function answerVenueSearch(page) {
   await page.route((url) => url.pathname.startsWith('/api/crowd/'), (route) => json(route, { error: 'No crowd data for this venue' }, 404));
 }
 
-async function pickRookery(page, button) {
-  await expect(page.getByText('Tap venue to select')).toBeVisible({ timeout: 20_000 });
+async function pickRookery(page, says, button) {
+  await expect(page.getByText(says)).toBeVisible({ timeout: 20_000 });
   await page.getByRole('textbox', { name: /search venues/i }).fill('rookery');
   await page.getByRole('button', { name: /^Rookery Coffee/ }).first().click({ timeout: 20_000 });
   await page.getByRole('button', { name: button, exact: true }).click({ timeout: 20_000 });
@@ -356,7 +356,7 @@ test('a place a guest finds on Discover is suggested with their vote, and one th
   await answerVenueSearch(bravo.page);
   await openVotePanel(bravo.page);
   await sheet(bravo.page).getByRole('button', { name: 'Search for a place' }).click();
-  await pickRookery(bravo.page, 'Suggest to flock');
+  await pickRookery(bravo.page, 'Tap a venue to suggest', 'Suggest to flock');
   await expectToast(bravo.page, /Rookery Coffee is on the table, with your vote\./);
 
   await expect.poll(async () => (await plan()).votes, { timeout: 20_000 })
@@ -371,7 +371,7 @@ test('a place a guest finds on Discover is suggested with their vote, and one th
   await answerVenueSearch(alpha.page);
   await alpha.page.getByRole('button', { name: 'Open the plan' }).click();
   await alpha.page.getByRole('button', { name: /^pick a venue$/i }).click({ timeout: 20_000 });
-  await pickRookery(alpha.page, 'Add to Flock');
+  await pickRookery(alpha.page, 'Tap venue to select', 'Add to Flock');
   await expect.poll(async () => (await plan()).venueId, { timeout: 20_000 }).toBe(ROOKERY.place_id);
 
   expect(errors).toEqual([]);
