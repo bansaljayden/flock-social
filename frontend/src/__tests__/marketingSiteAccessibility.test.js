@@ -868,9 +868,6 @@ describe('copy rules', () => {
     expect(forecastRow('Exact crowd level').us).toBe(pw.band_exact);
     expect(forecastRow('Within 10 points').us).toBe(pw.within_10);
     expect(pw.rows).toBe(s.rows);
-    // The lead's figures are the same study's, and the chart's own row.
-    const chartExact = forecastRow('Exact crowd level').them;
-    const hour = s.reading_one_hour_earlier;
     // The hero asks the research question, then the lead gives the answer in
     // plain words.
     expect(text).toContain('Can AI tell how busy a place is right now?');

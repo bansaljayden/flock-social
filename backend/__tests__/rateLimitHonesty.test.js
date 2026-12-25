@@ -274,11 +274,6 @@ const express = require('express');
 
 test('a throttled badge answers with a readable SVG and a Retry-After', async () => {
   const pool = require('../config/database');
-  // Nothing here should reach Postgres: the per-address meter refuses before
-  // the venue lookup, which is the point of metering the MISS.
-  let dbCalls = 0;
-  const realQuery = pool.query;
-  pool.query = (...a) => { dbCalls += 1; return realQuery.apply(pool, a); };
 
   const badge = require('../routes/badge');
   badge.__test.resetBadgeBudget();
@@ -313,7 +308,6 @@ test('a throttled badge answers with a readable SVG and a Retry-After', async ()
     assert.match(body, /aria-label=/, 'including for a screen reader');
   } finally {
     badge.__test.resetBadgeBudget();
-    pool.query = realQuery;
     await new Promise((r) => server.close(r));
     await pool.end?.().catch(() => {});
   }

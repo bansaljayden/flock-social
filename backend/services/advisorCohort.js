@@ -163,7 +163,7 @@ async function cohortBaselineCell({ city, category, day, hour, you }) {
   };
 }
 
-async function buildCohortStanding(ctx, { now = new Date() } = {}) {
+async function buildCohortStanding(ctx) {
   const facts = F();
   const placeId = ctx.profile.google_place_id;
 

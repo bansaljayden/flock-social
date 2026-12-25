@@ -1457,8 +1457,8 @@ async function buildReadingsVsServed(ctx) {
 
 // Half A (typicals from the frozen corpus) answers today for any venue with a baseline
 // curve.
-function buildCohortStanding(ctx, opts) {
-  return require('./advisorCohort').buildCohortStanding(ctx, opts);
+function buildCohortStanding(ctx) {
+  return require('./advisorCohort').buildCohortStanding(ctx);
 }
 function buildCohortSameNight(ctx, opts) {
   return require('./advisorCohort').buildCohortSameNight(ctx, opts);

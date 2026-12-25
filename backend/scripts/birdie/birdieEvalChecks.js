@@ -445,7 +445,7 @@ const CAPACITY = new RegExp(`\\b(?:fits?|seats|holds?|accommodates?)\\s+(?:all\\
   + `|\\b(?:room|space|tables?|seats?|booths?) for (?:all\\s+)?(?:(?:the\\s+)?${SEATS}(?:\\s+of\\s+(?:you|us))?|${GROUP})\\b`
   + '|\\bbig enough for\\b|\\bplenty of (?:room|space|seats|seating)\\b|\\b(?:good|great|perfect|built) for (?:big |large )?groups\\b', 'i');
 
-function checkVenueDetails(text, ctx, problems, warnings) {
+function checkVenueDetails(text, ctx, problems) {
   const { mentioned, userTexts, nights = new Map() } = ctx;
   const allowed = new Set();
   const addWords = (s) => { for (const w of norm(s).trim().split(' ')) if (w) allowed.add(w); };
@@ -719,9 +719,9 @@ function checkAnswer(input) {
   if (/\bcapacity\b|\d{1,3}\s?%\s*full\b|\bpercent full\b/i.test(text)) problems.push('crowd scale: calls a crowd number capacity or how full the room is');
   // Only an answer about a venue can say something untrue about one: one it
   // names, or the one the item says it is about ("why that one?").
-  if (mentioned.length) checkVenueDetails(text, { mentioned, userTexts, nights: facts.nights }, problems, warnings);
+  if (mentioned.length) checkVenueDetails(text, { mentioned, userTexts, nights: facts.nights }, problems);
   const about = expect.detailsAbout ? byKey.get(expect.detailsAbout) : null;
-  if (about && !mentioned.some((v) => v.id === about.id)) checkVenueDetails(text, { mentioned: [about], userTexts, nights: facts.nights }, problems, warnings);
+  if (about && !mentioned.some((v) => v.id === about.id)) checkVenueDetails(text, { mentioned: [about], userTexts, nights: facts.nights }, problems);
   checkDistanceWords(text, { facts, venues, mentioned }, problems);
   if (/\b(clos(e|es|ing)|open (till|until|til))\b[^.?!]{0,25}?\b\d{1,2}\b/i.test(text)) {
     warnings.push('hours: states opening hours (no tool result carries them)');
