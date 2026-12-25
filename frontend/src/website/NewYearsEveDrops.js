@@ -34,7 +34,6 @@ const leadOf = (place) => (
     {place.p && <span className="pk-price">{place.p}</span>}
   </>
 );
-const hrefOf = (places) => planHref(null, places);
 
 // A drop goes by what falls, "A giant pickle", and a show by its own name.
 const LISTS = {

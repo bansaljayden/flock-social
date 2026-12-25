@@ -2,19 +2,18 @@
 import React, { useMemo } from 'react';
 import KIDS from './newYearsEveKids.json';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
-import PlanPicks from './PlanPicks';
+import PlanPicks, { Price } from './PlanPicks';
 import { hourText } from './tonightList';
 import { hourOfEve } from './tonightNow';
-import { EVERYWHERE, kidsHead, planHref, stillOn } from './newYearsEveList';
+import { EVERYWHERE, kidsHead, planHref, stillOn, wordsFor } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
 const PATH = `${BASE}/kids`;
 const FIX = { label: 'Add or fix a place', subject: `For flockcorp.com${PATH}` };
 
 const keyOf = (place) => `${place.n}|${place.t}|${place.at}|${place.w}`;
-const leadOf = (place) => <>{hourText(place.at)}{place.p && <span className="pk-price">{place.p}</span>}</>;
-const wordsOf = (place) => place.w;
-const hrefOf = (places) => planHref(null, places);
+const leadOf = (place) => <>{hourText(place.at)}<Price place={place} /></>;
+const wordsOf = (place) => wordsFor(place);
 
 export default function NewYearsEveKids() {
   const groups = useMemo(() => stillOn(KIDS.parts, hourOfEve()), []);

@@ -2,18 +2,18 @@
 import React, { useMemo } from 'react';
 import DATA from './newYearsEve.json';
 import NightsPage, { AreaLinks, AreasByState, OtherLists } from './NightsPage';
-import PlanPicks from './PlanPicks';
-import { hourText, inTown } from './tonightList';
+import PlanPicks, { Price } from './PlanPicks';
+import { hourText } from './tonightList';
 import { useOwners } from './ownersNights';
 import { hourOfEve } from './tonightNow';
-import { asOwnersSay, EVERYWHERE, groupsOf, headOf, planHref } from './newYearsEveList';
+import { asOwnersSay, EVERYWHERE, groupsOf, headOf, planHref, wordsFor } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
 const FIX = { label: 'Add or fix a place', subject: 'A place for flockcorp.com/new-years-eve' };
 
 const areaAt = (pathname) => DATA.areas.find((a) => pathname.toLowerCase().replace(/\/+$/, '') === `${BASE}/${a.id}`) || null;
 const keyOf = (place) => `${place.n}|${place.t}|${place.at}|${place.w}`;
-const leadOf = (place) => <>{hourText(place.at)}{place.p && <span className="pk-price">{place.p}</span>}</>;
+const leadOf = (place) => <>{hourText(place.at)}<Price place={place} /></>;
 
 function AreaPlaces({ area }) {
   const owners = useOwners();
@@ -26,8 +26,8 @@ function AreaPlaces({ area }) {
       groups={groups}
       keyOf={keyOf}
       leadOf={leadOf}
-      wordsOf={(place) => `${place.w}${place.t === area.name ? '' : ` ${inTown(place.t)}`}${place.o ? `, ${place.o} and over` : ''}`}
-      hrefOf={(places) => planHref(area, places)}
+      wordsOf={(place) => wordsFor(place, place.t === area.name ? '' : place.t)}
+      hrefOf={planHref}
     />
   );
 }

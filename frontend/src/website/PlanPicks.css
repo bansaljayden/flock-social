@@ -5,6 +5,7 @@
 .pk-pic { display: block; width: 56px; height: 56px; margin-bottom: 6px; }
 @media (prefers-color-scheme: dark) { .pk-pic { padding: 4px; border-radius: 12px; background: #f1ede0; } }
 .pk-price { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--tn-ink-2); }
+.tn a.pk-price { width: fit-content; margin-top: 0; padding: 2px 8px 2px 0; color: var(--tn-ink-2); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .tn a.pk-add { justify-content: center; align-self: center; min-width: 84px; min-height: 44px; border-radius: 10px; }
 .tn a.pk-add[aria-disabled] { color: var(--tn-ink-3); text-decoration: none; cursor: default; }
