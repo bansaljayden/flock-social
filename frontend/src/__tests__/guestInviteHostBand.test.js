@@ -67,6 +67,41 @@ afterEach(() => {
   if (realClipboard) Object.defineProperty(window.navigator, 'clipboard', realClipboard); else delete window.navigator.clipboard;
 });
 
+describe('the host of a plan whose page does not open', () => {
+  const markedAsHost = () => window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+  const dropped = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  test('a first read that drops is asked again, so a plan just made opens', async () => {
+    markedAsHost();
+    let reads = 0;
+    mount({ '': () => { reads += 1; return reads === 1 ? dropped() : reply(200, WEB_PLAN); }, '/me': () => reply(200, me(true)) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' })).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
+  test('has the link to send all the same, and a way to try again', async () => {
+    markedAsHost();
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
+    let up = false;
+    mount({ '': () => (up ? reply(200, WEB_PLAN) : dropped()), '/me': () => reply(200, me(true)) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your plan is saved' })).toBeInTheDocument();
+    expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/i/${TOKEN}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Link copied.'));
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    up = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' })).toBeInTheDocument();
+  });
+
+  test('a friend whose page does not open is told so', async () => {
+    mount({ '': dropped });
+    expect(await screen.findByRole('heading', { level: 1, name: "We couldn't load this invite" })).toBeInTheDocument();
+    expect(band()).toBeNull();
+  });
+});
+
 describe('the host of a plan started on the website', () => {
   test('sees the band once /me says this browser is the host, in place of the join', async () => {
     asHost();

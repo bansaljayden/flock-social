@@ -352,6 +352,14 @@ function Fact({ glyph, label, children }) {
   );
 }
 
+// The plan's link, which a tap selects. Too long for a phone's line: it breaks after its last slash,
+// not a few letters from the end.
+function PlanLinkText({ link }) {
+  const shown = link.replace(/^https?:\/\//, '');
+  const cut = shown.lastIndexOf('/') + 1;
+  return <p className="gi-host-link">{shown.slice(0, cut)}<wbr />{shown.slice(cut)}</p>;
+}
+
 // A verified venue's deal: the line the app draws, in this page's size and inks, and in full.
 function Deal({ deal }) {
   return <VenueDealLine deal={deal} className="gi-deal" style={{ display: 'block', fontSize: 'inherit', lineHeight: 'inherit' }} />;
@@ -472,7 +480,8 @@ export default function GuestInvite() {
       viewer = undefined;
       r = await ask(url);
     }
-    if (r.status === TOO_SLOW && current()) r = await ask(url, viewer);
+    const dropped = r.status === NO_REACH && !opts.quiet && !opts.back;
+    if ((r.status === TOO_SLOW || dropped) && current()) r = await ask(url, viewer);
 
     if (r.status === 404) { fail('gone'); return; }
     if (r.status === 400) { fail('badlink'); return; }
@@ -1511,6 +1520,18 @@ export default function GuestInvite() {
     load({ quiet: true });
   };
 
+  // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
+  const planLink = `${window.location.origin}/${linkPath}/${encodeURIComponent(token)}`;
+  const putOnClipboard = async (link, done, refused) => {
+    try {
+      await copyText(link);
+      say('host', done);
+    } catch {
+      complain('host', refused);
+    }
+  };
+  const copyLink = () => putOnClipboard(planLink, 'Link copied.', 'That did not copy. Select the link above and copy it.');
+
   // ---------------------------------------------------------------- states
 
   if (phase === 'loading') {
@@ -1565,6 +1586,31 @@ export default function GuestInvite() {
         retry: true,
       },
     }[phase];
+
+    // Whoever just started the plan has a link to send, whether or not its page opens.
+    if (startedHere && copy.retry) {
+      return (
+        <Shell>
+          <header className="gi-header">
+            <h1 ref={deadEndRef} tabIndex={-1}>Your plan is saved</h1>
+            <p className="gi-meta">{`It did not open here just now. ${copy.lead}`}</p>
+            <p className="gi-row">
+              <button type="button" className="gi-btn gi-btn-strong" onClick={() => load({ showLoading: true })}>Try again</button>
+            </p>
+          </header>
+          <div className="gi-join gi-host" role="region" aria-labelledby="gi-host-h">
+            <div className="gi-join-body">
+              <h2 id="gi-host-h">Send this link to your group</h2>
+              <PlanLinkText link={planLink} />
+              <div className="gi-host-row">
+                <button type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
+              </div>
+              <Feedback where="host" feedback={feedback} />
+            </div>
+          </div>
+        </Shell>
+      );
+    }
 
     return (
       <Shell>
@@ -1646,23 +1692,8 @@ export default function GuestInvite() {
   const shown = allNames ? people : people.slice(0, ROSTER_SHOWN);
   const hidden = people.length - shown.length;
 
-  // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
-  const planLink = `${window.location.origin}/${linkPath}/${encodeURIComponent(token)}`;
-  // Too long for a phone's line: it breaks after its last slash, not a few letters from the end.
-  const shownLink = planLink.replace(/^https?:\/\//, '');
-  const linkCut = shownLink.lastIndexOf('/') + 1;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-  const copy = async (link, done, refused) => {
-    try {
-      await copyText(link);
-      say('host', done);
-    } catch {
-      complain('host', refused);
-    }
-  };
-  // The plan's link is on the page, and a tap selects it.
-  const copyLink = () => copy(planLink, 'Link copied.', 'That did not copy. Select the link above and copy it.');
-  const copyHostLink = () => copy(
+  const copyHostLink = () => putOnClipboard(
     hostLinkFor(planLink, guest.guestToken),
     'Host link copied. Keep it for yourself: it changes the plan from any phone.',
     'That did not copy. Try it in your own browser.',
@@ -1768,7 +1799,7 @@ export default function GuestInvite() {
         <div className="gi-join gi-host" role="region" aria-labelledby="gi-host-h">
           <div className="gi-join-body">
             <h2 id="gi-host-h" ref={hostBandRef} tabIndex={-1}>Send this link to your group</h2>
-            <p className="gi-host-link">{shownLink.slice(0, linkCut)}<wbr />{shownLink.slice(linkCut)}</p>
+            <PlanLinkText link={planLink} />
             <div className="gi-host-row">
               <button type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
               {canShare && (
