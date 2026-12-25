@@ -5,7 +5,7 @@ const { Pool } = require('pg');
 function corpusPool(options = {}) {
   const env = process.env;
   if (!env.DATABASE_URL && env.PGHOST) {
-    env.DATABASE_URL = `postgresql://${env.PGUSER || 'postgres'}:${env.PGPASSWORD || ''}@${env.PGHOST}:`
+    env.DATABASE_URL = `postgresql://${encodeURIComponent(env.PGUSER || 'postgres')}:${encodeURIComponent(env.PGPASSWORD || '')}@${env.PGHOST}:`
       + `${env.PGPORT || 5432}/${env.PGDATABASE || 'railway'}`;
   }
   return new Pool({
