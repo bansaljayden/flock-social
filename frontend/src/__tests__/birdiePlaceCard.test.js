@@ -112,3 +112,33 @@ describe('the drawing', () => {
     expect(read('components', 'venue', 'AnimatedDial.js')).toContain('border: `${RING}px solid var(--border-default)`');
   });
 });
+
+describe('the lines beside it', () => {
+  test('a rating keeps its decimal, so 4 does not run into the street number', () => {
+    show({ rating: 4, address: '3 Elm St, Easton, PA' });
+    expect(screen.getByText('4.0')).toBeInTheDocument();
+  });
+
+  test('a place with no rating shows no star', () => {
+    const { container } = show({ rating: null, crowd: null });
+    expect(container.textContent).not.toMatch(/NaN|0\.0/);
+  });
+
+  test('a long street takes more lines and is never cut', () => {
+    show();
+    const street = screen.getByText('1109 Walnut St');
+    expect(street.parentElement.style.flexWrap).toBe('wrap');
+    expect(street.style.whiteSpace).toBe('');
+    expect(street.style.textOverflow).toBe('');
+  });
+
+  test('a deal line keeps its hours together', () => {
+    const { container } = show({ deal: { title: 'Free churros', time_slot: '5 to 7pm', days: 'Tue' } });
+    expect(container.querySelector('[data-deal-line]').textContent).toBe('Free churros\u00a0· 5\u00a0to\u00a07pm\u00a0· Tue');
+  });
+
+  test('a night line never leaves PM alone on a line', () => {
+    const { container } = show({ on: { title: 'Open mic', date: null, time: '6:30 PM' } });
+    expect(container.querySelector('[data-night-line]').textContent).toBe('Open mic\u00a0· 6:30\u00a0PM');
+  });
+});

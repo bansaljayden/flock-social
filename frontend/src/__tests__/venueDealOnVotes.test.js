@@ -66,7 +66,7 @@ const WINGS = { title: 'Half-price wings', time_slot: 'Happy Hour', days: 'Weekd
 const CHURROS = { title: 'Free churros with any entree', time_slot: '5 to 7pm', days: 'Tuesday to Thursday' };
 const WINGS_TEXT = 'Half-price wings · Happy Hour · Weekdays';
 // As it is drawn: a dot stays on the line of the words before it.
-const drawn = (text) => text.replace(/ · /g, '\u00a0· ');
+const drawn = (text) => text.replace('5 to 7', '5\u00a0to\u00a07').replace(/ · /g, '\u00a0· ');
 const WINGS_LINE = drawn(WINGS_TEXT);
 const WINGS_SAID = 'Deal: Half-price wings, Happy Hour, Weekdays';
 

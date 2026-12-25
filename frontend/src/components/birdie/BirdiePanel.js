@@ -8,7 +8,7 @@ import { GoogleMapsMark } from '../ui/GoogleCredit';
 import { birdieBackText } from '../../lib/meterResets';
 import { venuesByMention } from '../../lib/birdieCardOrder';
 import { landingTop, awayFromEnd } from '../../lib/threadLanding';
-import VenueDealLine from '../venue/VenueDealLine';
+import VenueDealLine, { wrapsWell } from '../venue/VenueDealLine';
 import { eventWhenLine } from '../../lib/venueEvents';
 import { nightIcon } from '../../lib/nightsNear';
 import UsualNightStrip from '../venue/UsualNightStrip';
@@ -442,6 +442,7 @@ export default function BirdiePanel({
                         const crowd = typeof v.crowd === 'number' && !pill ? v.crowd : null;
                         const crowdWord = v.crowd_label || crowdLabelFor(crowd);
                         const nowOnLaterDay = isLaterDay(v.for_date);
+                        const rating = Number(v.rating);
                         return (
                         <div key={vi} style={{ borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxShadow: 'var(--card-shadow-sm, 0 1px 3px rgba(0,0,0,0.05))', maxWidth: venueCardMax, animation: `fadeSlideIn 0.35s ease-out ${vi * 0.08}s both`, ...venueCardSurface }}>
                           {photoUrl && (
@@ -458,15 +459,15 @@ export default function BirdiePanel({
                                   )}
                                 </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', minWidth: 0 }}>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', marginTop: '4px', minWidth: 0 }}>
                                   {v.price_level > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>{'$'.repeat(v.price_level)}</span>}
-                                  {v.rating && (
+                                  {rating > 0 && (
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', flexShrink: 0 }}>
-                                      {Icons.starFilled('#d97706', 12)}{v.rating}
+                                      {Icons.starFilled('#d97706', 12)}{rating.toFixed(1)}
                                     </span>
                                   )}
                                   {v.address && (
-                                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.address.split(',')[0]}</span>
+                                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', minWidth: 0, overflowWrap: 'anywhere' }}>{v.address.split(',')[0]}</span>
                                   )}
                                 </div>
                               </div>
@@ -485,7 +486,7 @@ export default function BirdiePanel({
                               <p data-night-line="" style={{ margin: '6px 0 0', fontSize: 'var(--t-meta)', lineHeight: 1.3, color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
                                 <span aria-hidden="true" style={{ display: 'inline-flex', verticalAlign: '-2px', marginRight: '4px' }}>{Icons[nightIcon(v.on.title)](colors.steel, 12)}</span>
                                 <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{v.on.title}</span>
-                                {`\u00a0· ${eventWhenLine(v.on.date, v.on.time)}`}
+                                {`\u00a0· ${wrapsWell(eventWhenLine(v.on.date, v.on.time))}`}
                               </p>
                             )}
 
