@@ -397,7 +397,7 @@ describe('what is dropped that night, and the public shows', () => {
       expect([...container.querySelectorAll('.tn-row .pk-pic')].map((img) => img.getAttribute('src'))).toEqual(places.map((place) => `/art/drops/${place.a}.webp`));
       unmount();
     }
-    const files = fs.readdirSync(path.join(FRONTEND, 'public', 'art', 'drops'));
+    const files = fs.readdirSync(path.join(FRONTEND, 'public', 'art', 'drops')).filter((name) => name !== 'big');
     expect(files.sort()).toEqual([...new Set(all.map((place) => `${place.a}.webp`))].sort());
   });
 
