@@ -5,6 +5,18 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent, act } = require('@testing-library/react');
+
+jest.mock('../services/api', () => ({
+  __esModule: true,
+  isOffline: () => false,
+  addDmReaction: jest.fn(() => Promise.resolve()),
+  removeDmReaction: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('../services/socket', () => ({ __esModule: true, getSocket: () => ({ connected: true }) }));
+
+const { dmDefaults } = require('./helpers/screenProps.cjs');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -28,6 +40,20 @@ describe('chat message actions are reachable without a pointer', () => {
     expect(CHAT).toMatch(/const stableLongPress = useStableFn\(\(m, detail\) => openMessageActions\(m, detail\)\)/);
     expect(DM).toMatch(/onLongPress=\{stableDmLongPress\}/);
     expect(DM).toMatch(/const stableDmLongPress = useStableFn\(\(m, detail\) => openDmActions\(m, detail\)\)/);
+  });
+
+  test('reaction pills are labeled buttons with pressed state, on both surfaces', async () => {
+    const api = require('../services/api');
+    const DmDetail = require('../screens/DmDetail').default;
+    const theirs = { id: 31, sender: 'Alex', senderId: 7, text: 'see you at 9', sentAt: '2026-09-05T20:00:00', message_type: 'text', reactions: [{ emoji: '🔥', user_id: 7 }] };
+    render(<DmDetail {...dmDefaults()} colors={{}} selectedDm={{ id: 7, userId: 7, name: 'Alex', messages: [theirs] }} />);
+    const pill = screen.getByRole('button', { name: '🔥 1 reaction. Tap to react' });
+    expect(pill).toHaveAttribute('aria-pressed', 'false');
+    // Both screens hand the row a tap handler, which is what earns the pill
+    // the words "Tap to react" in the first place.
+    await act(async () => { fireEvent.click(pill); });
+    expect(api.addDmReaction).toHaveBeenCalledWith(31, '🔥');
+    expect(CHAT).toMatch(/onReactionTap=\{/);
   });
 });
 
