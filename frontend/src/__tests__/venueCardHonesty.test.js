@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, within } = require('@testing-library/react');
 const { default: VenueDetailSheet } = require('../components/overlays/VenueDetailSheet');
 
 const sheetProps = (over) => ({
@@ -66,6 +66,20 @@ test('the reality check thanks by what the report will do, and says when it did 
   expect(rc).toMatch(/setSent\(saved && saved\.verified \? 'verified' : 'unverified'\);/);
   expect(rc).toMatch(/this one is noted\./);
   expect(rc).toMatch(/That did not send\. Try again\./);
+});
+
+test('the review gate is said before the form, not after it', () => {
+  const gate = /You can review a venue after you have been there with a flock\./;
+  const { rerender } = render(<VenueDetailSheet {...sheetProps({ showReviewForm: 'p_finch' })} />);
+  const reviews = screen.getByText(/Flock reviews/).parentElement.parentElement;
+  const said = within(reviews).getByText(gate);
+  expect(said.compareDocumentPosition(within(reviews).getByText('Your Rating')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Not to somebody whose flock of two went there, and not before the form is asked for.
+  rerender(<VenueDetailSheet {...sheetProps({ showReviewForm: 'p_finch', flocks: [{ id: 1, venueId: 'p_finch', memberCount: 2 }] })} />);
+  expect(screen.queryByText(gate)).toBeNull();
+  rerender(<VenueDetailSheet {...sheetProps()} />);
+  expect(screen.queryByText(gate)).toBeNull();
 });
 
 test("Birdie's meter is seeded from entitlements, not from the first reply", () => {
