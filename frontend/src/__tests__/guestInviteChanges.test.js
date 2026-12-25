@@ -267,12 +267,73 @@ describe('the host takes a place off the vote', () => {
 
     fireEvent.click(button('Remove Kome'));
     fireEvent.click(within(screen.getByRole('group', { name: /^Remove Kome/ })).getByRole('button', { name: 'Remove' }));
-    await screen.findByText('Kome is off the list.');
+    await screen.findByText(`Kome is off the list. ${SEND_AGAIN}`);
     expect(sent()).toEqual([{ guestToken: HOST, remove: 'Kome' }]);
     expect([...document.querySelectorAll('.gi-venue-name')].map((el) => el.textContent)).toEqual(['Bolete', 'Tulum']);
     expect(screen.getByRole('heading', { level: 2, name: 'Where should it be?' })).toHaveFocus();
     fireEvent.click(button('Remove Tulum'));
     expect(screen.getByRole('group', { name: 'Remove Tulum?' })).toBeInTheDocument();
+  });
+
+  test('with nobody else on the plan there is nobody to send it to', async () => {
+    asHost();
+    mount(served({}, { people: [{ name: 'Sam', rsvp: 'in', kind: 'guest', isHost: true }] }, remove));
+    await loaded();
+    fireEvent.click(button('Remove Kome'));
+    fireEvent.click(within(screen.getByRole('group', { name: /^Remove Kome/ })).getByRole('button', { name: 'Remove' }));
+    await screen.findByText('Kome is off the list.');
+  });
+
+  const gone = () => screen.queryByText(/was taken off the list/);
+  const without = (name) => page({}, { venues: THREE.filter((v) => v.venue_name !== name) });
+  const asGuest = (plan, vote, more = {}) => mount({
+    '': () => reply(200, plan), '/me': () => reply(200, { ...me(false, 'Riley'), ...(vote === undefined ? {} : { vote }) }), ...more,
+  });
+
+  test('whoever had picked it is told, until they pick another', async () => {
+    asRiley({ vote: 'Kome' });
+    const plan = without('Kome');
+    const first = asGuest(plan, null);
+    await loaded();
+    expect(gone().textContent).toBe('Kome was taken off the list. Pick another.');
+    await waitFor(() => expect(stored()).toMatchObject({ lost: 'Kome' }));
+    expect(stored().vote).toBeUndefined();
+    first.unmount();
+    // On the next visit too, when the vote itself is long gone.
+    asGuest(plan, null, { '/vote': () => reply(201, { venues: plan.venues, venueName: 'Tulum' }) });
+    await loaded();
+    expect(gone()).not.toBeNull();
+    fireEvent.click(button('See the places'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Where should it be?' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /^Tulum/ }));
+    await screen.findByText('Counted. You picked Tulum.');
+    expect(gone()).toBeNull();
+    expect(stored()).toMatchObject({ vote: 'Tulum' });
+    expect(stored().lost).toBeUndefined();
+  });
+
+  test('nobody else is, nor once there is nothing left to pick', async () => {
+    // A vote for a place that is up, under another spelling of its name.
+    asRiley({ vote: 'kome' });
+    const spelled = asGuest(page(), 'kome');
+    await loaded();
+    expect(gone()).toBeNull();
+    spelled.unmount();
+    asRiley();
+    const none = asGuest(without('Kome'), null);
+    await loaded();
+    expect(gone()).toBeNull();
+    none.unmount();
+    asRiley({ vote: 'Kome' });
+    const settled = asGuest({ ...without('Kome'), flock: { ...page().flock, status: 'confirmed', chosenVenue: 'Tulum' } }, null);
+    await loaded();
+    expect(gone()).toBeNull();
+    settled.unmount();
+    // The server names twelve places, and a thirteenth may still be up.
+    asRiley({ vote: 'Kome' });
+    asGuest(page({}, { venues: Array.from({ length: 12 }, (_, i) => ({ venue_name: `Place ${i}`, votes: 1 })) }), 'Kome');
+    await loaded();
+    expect(gone()).toBeNull();
   });
 
   test('not once a place is locked in, and nobody else does', async () => {
