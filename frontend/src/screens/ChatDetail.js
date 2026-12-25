@@ -53,6 +53,7 @@ import { hapticSuccess, hapticSelection } from '../services/haptics';
 
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
+import { copyText } from '../lib/copyText';
 import { samePlace, withMyVoteOn, withoutMyVote, withPlansPlace } from '../lib/venuePick';
 import { initialOf } from '../lib/initialOf';
 
@@ -2473,7 +2474,7 @@ export default function ChatDetail({
                     }
                     // Copying can fail on an insecure origin or a denied permission.
                     let copied = false;
-                    try { await navigator.clipboard.writeText(url); copied = true; } catch { copied = false; }
+                    try { await copyText(url); copied = true; } catch { copied = false; }
                     showToast(copied ? 'Invite link copied' : 'Link ready. Copy it below');
                     // On show because of this tap, not because it was just
                     // replaced, so the panel goes back to an ordinary sentence.

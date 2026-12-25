@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import AppStoreBadge from './AppStoreBadge';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import { friendCodeFrom, rememberFriendCode } from '../lib/friendCode';
+import { copyText } from '../lib/copyText';
 import { lsGet } from '../lib/storage';
 
 // The app's own session key (services/api.js), read directly so this page
@@ -161,7 +162,7 @@ export default function FriendLink() {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await copyText(code);
       setCopied(true);
     } catch {
       // The code is on the screen in large type either way.

@@ -8,6 +8,7 @@ import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard, { revealInBox } from '../hooks/useScrollBoxKeyboard';
 import { localeTime } from '../lib/localeFormat';
 import { friendCodeFrom, friendQrText } from '../lib/friendCode';
+import { copyText } from '../lib/copyText';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
 import { initialOf } from '../lib/initialOf';
@@ -380,7 +381,7 @@ export default function AddFriends({
 
     const copyCode = async () => {
       try {
-        await navigator.clipboard.writeText(myFriendCode);
+        await copyText(myFriendCode);
         showToast('Code copied.');
       } catch (err) {
         showToast('Could not copy. Read it off the button instead.', 'error');

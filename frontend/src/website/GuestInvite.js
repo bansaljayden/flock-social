@@ -11,6 +11,7 @@ import { choiceOfClock, nightOf } from '../lib/planTime';
 import { wasCalledOff } from '../lib/planNight';
 import { mapsChoices } from '../lib/mapsLinks';
 import { holdConsentBar } from '../lib/consentBarHold';
+import { copyText } from '../lib/copyText';
 import useRestoredPage from '../hooks/useRestoredPage';
 import PlanChanges, { PLACE_MAX, RemovePlace } from './PlanChanges';
 import './GuestInvite.css';
@@ -1642,7 +1643,7 @@ export default function GuestInvite() {
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copy = async (link, done, refused) => {
     try {
-      await navigator.clipboard.writeText(link);
+      await copyText(link);
       say('host', done);
     } catch {
       complain('host', refused);
