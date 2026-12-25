@@ -288,6 +288,7 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/tonight', file: 'Tonight.js' },
     { route: '/things-to-do', file: 'ThingsToDo.js' },
     { route: '/new-years-eve', file: 'NewYearsEve.js' },
+    { route: '/new-years-eve/drops', file: 'NewYearsEveDrops.js' },
   ];
   // The area pages of the last three are the same components, with the same pictures
   // (tonightPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js).

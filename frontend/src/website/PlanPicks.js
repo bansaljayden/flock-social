@@ -1,5 +1,5 @@
 // A list of places to add to one plan. Up to four go to the start form together, and the group votes
-// between them (NewYearsEve.js, ThingsToDo.js).
+// between them (NewYearsEve.js, NewYearsEveDrops.js, ThingsToDo.js).
 import React, { useEffect, useMemo, useState } from 'react';
 import { holdConsentBar } from '../lib/consentBarHold';
 import { sameSpot } from './tonightList';
@@ -9,6 +9,7 @@ import './PlanPicks.css';
 /** The start form's own limit (StartPlan.js). */
 export const PICKS_MAX = 4;
 const NONE = [];
+const itsName = (place) => place.n;
 
 // Kept on the page's own entry in the browser's history, so Back from the start form finds them.
 const keptPicks = (places, keyOf) => {
@@ -16,7 +17,7 @@ const keptPicks = (places, keyOf) => {
   return Array.isArray(kept) ? places.filter((p) => kept.includes(keyOf(p))).slice(0, PICKS_MAX) : NONE;
 };
 
-function Row({ place, lead, words, href, added, full, onToggle }) {
+function Row({ place, name, lead, words, href, added, full, onToggle }) {
   const off = full && !added;
   // A link to the start form with this one place until the scripts are here, then a button.
   const toggle = (e) => {
@@ -28,14 +29,14 @@ function Row({ place, lead, words, href, added, full, onToggle }) {
     <li className="tn-row" data-until={place.e}>
       {lead && <span className="tn-hour">{lead}</span>}
       <span className="tn-words">
-        <a className="tn-place" href={place.u}>{place.n}</a>
+        <a className="tn-place" href={place.u}>{name}</a>
         <span className="tn-what">{words}</span>
       </span>
       <a
         className={added ? 'tn-go pk-add pk-added' : 'tn-go pk-add'}
         role="button"
         href={href}
-        aria-label={`${added ? 'Added' : 'Add to plan'}: ${place.n}`}
+        aria-label={`${added ? 'Added' : 'Add to plan'}: ${name}`}
         aria-disabled={off || undefined}
         onClick={toggle}
         onKeyDown={(e) => { if (e.key === ' ') toggle(e); }}
@@ -47,7 +48,7 @@ function Row({ place, lead, words, href, added, full, onToggle }) {
 }
 
 /** `groups` is [{ id, title, chip, places }]. The functions say how a place reads and where places lead. */
-export default function PlanPicks({ kinds, groups, keyOf, leadOf, wordsOf, hrefOf }) {
+export default function PlanPicks({ kinds, groups, keyOf, nameOf = itsName, leadOf, wordsOf, hrefOf }) {
   const places = useMemo(() => groups.flatMap((group) => group.places), [groups]);
   const [picked, setPicks] = useState(() => keptPicks(places, keyOf));
   const picks = useMemo(() => picked.filter((place) => places.includes(place)), [picked, places]);
@@ -90,6 +91,7 @@ export default function PlanPicks({ kinds, groups, keyOf, leadOf, wordsOf, hrefO
               <Row
                 key={keyOf(place)}
                 place={place}
+                name={nameOf(place)}
                 lead={leadOf && leadOf(place)}
                 words={wordsOf(place)}
                 href={hrefOf([place])}

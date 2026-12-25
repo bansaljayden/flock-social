@@ -1,0 +1,79 @@
+{"parts": [
+  {"id": "central-pa", "title": "Harrisburg, York and Carlisle", "places": [
+    {"d": "A six-foot chili cheese dog", "falls": "21:00", "at": "18:00", "n": "Carlisle Hot-Chee Dog Drop", "t": "Carlisle, PA", "u": "https://www.lovecarlisle.com/news/84-Celebrate-HOTCHEE-NEW-YEAR-2027-in-Downtown-Carlisle", "w": "Carlisle · a band from 6, a hot dog eating contest at 8", "p": "Free"},
+    {"d": "A seven-foot Hershey's Kiss", "falls": "23:59", "at": "19:30", "n": "Hershey Kiss Raise", "t": "Hershey, PA", "u": "https://www.hersheynewyearseve.org/", "w": "Hershey · this one goes up, family hour at 7:30", "p": "Free"},
+    {"d": "A giant pickle", "falls": "00:00", "at": "16:00", "n": "Dillsburg Pickle Drop", "t": "Dillsburg, PA", "u": "https://www.yorkpa.org/blog/new-years-eve-york-county-pa/", "w": "Dillsburg · baby pickle at 7, then a band and fireworks"},
+    {"d": "A strawberry", "falls": "00:00", "at": "20:00", "n": "Harrisburg Strawberry Drop", "t": "Harrisburg, PA", "u": "https://www.harrisburgpa.gov/events/new_years_eve.php", "w": "Harrisburg · with fireworks, and a kids' glow party before", "p": "Free"},
+    {"d": "A shoe", "falls": "00:00", "at": "19:00", "n": "Hellam Shoe Drop", "t": "Hellam, PA", "u": "https://www.yorkpa.org/blog/new-years-eve-york-county-pa/", "w": "Hellam · a block party from 7"},
+    {"d": "A steel wrench", "falls": "00:00", "at": "21:00", "n": "Mechanicsburg Wrench Drop", "t": "Mechanicsburg, PA", "u": "https://www.wrenchdrop.org/", "w": "Mechanicsburg · singers and glass blowing from 9"},
+    {"d": "Giant yellow breeches", "falls": "00:00", "at": "21:00", "n": "Yellow Breeches Drop", "t": "Mechanicsburg, PA", "u": "https://lowerallennewyearsdrop.wordpress.com/", "w": "Lower Allen · five feet tall, baby breeches at 10", "p": "Free"},
+    {"d": "A white rose", "falls": "00:00", "at": "22:00", "n": "York White Rose Drop", "t": "York, PA", "u": "https://www.yorkpa.org/blog/new-years-eve-york-county-pa/", "w": "York · music from 10, fireworks after"},
+    {"d": "An anchor", "at": "20:00", "n": "Shippensburg Anchor Drop", "t": "Shippensburg, PA", "u": "https://www.visitpa.com/article/new-years-eve-drops-and-celebrations", "w": "Shippensburg · a DJ, food trucks and bounce houses from 8", "p": "Free"},
+    {"d": "A lion", "at": "22:00", "n": "Red Lion Square", "t": "Red Lion, PA", "u": "https://www.yorkpa.org/blog/new-years-eve-york-county-pa/", "w": "Red Lion · raised over the Square, a DJ from 10"}
+  ]},
+  {"id": "river", "title": "Susquehanna and Juniata valleys", "places": [
+    {"d": "A homemade beaver", "falls": "00:00", "at": "22:00", "n": "Beavertown Beaver Drop", "t": "Beavertown, PA", "u": "https://www.visitcentralpa.org/event/new-years-eve-in-beavertown-the-beaver-drop!/25870/", "w": "Beavertown · his name is Bucky, with hot dogs and cocoa"},
+    {"d": "A lighted sled", "falls": "00:00", "at": "22:30", "n": "Duncannon Sled Drop", "t": "Duncannon, PA", "u": "https://perrycountyeda.com/event/new-years-eve-sled-drop/", "w": "Duncannon · a campfire and door prizes at the old tavern"},
+    {"d": "A giant bag of potato chips", "falls": "00:00", "at": "20:00", "n": "Lewistown Chip Drop", "t": "Lewistown, PA", "u": "https://lewistownborough.com/announcements/new-years-eve-chip-drop-shirts-pre-order-available/", "w": "Lewistown · nine feet tall, also at 9 for kids"},
+    {"d": "A plywood bridge", "falls": "00:00", "at": "22:00", "n": "Mifflintown Bridge Drop", "t": "Mifflintown, PA", "u": "https://www.lewistownsentinel.com/news/local-news/2026/12/three-towns-three-traditions-one-big-new-years-eve/", "w": "Mifflintown · off a crane, with Dolly Parton songs", "p": "Free"},
+    {"d": "A lump of coal", "falls": "00:00", "at": "22:30", "n": "Shamokin Coal Drop", "t": "Shamokin, PA", "u": "https://www.visitcentralpa.org/event/new-years-eve-coal-drop-in-shamokin/25871/", "w": "Shamokin · giant and lit up, at the city flag pole"},
+    {"d": "A giant light bulb", "falls": "00:00", "at": "19:00", "n": "Sunbury Light Bulb Drop", "t": "Sunbury, PA", "u": "https://www.thinksunbury.com/2026/12/31/711992/new-years-eve-celebrations/", "w": "Sunbury · also at 7 for kids, fireworks both times"},
+    {"d": "A huckleberry", "at": "22:30", "n": "New Bloomfield Huckleberry Drop", "t": "New Bloomfield, PA", "u": "https://perrycountyeda.com/event/new-years-eve-huckleberry-drop/", "w": "New Bloomfield · off the courthouse clock tower, free hot dogs"}
+  ]},
+  {"id": "lancaster", "title": "Lancaster and Lebanon", "places": [
+    {"d": "A star", "falls": "19:00", "at": "16:00", "n": "Elizabethtown Star Raise", "t": "Elizabethtown, PA", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "w": "Elizabethtown · goes up at midnight in Ireland, fireworks too"},
+    {"d": "A glowing red rose", "falls": "00:00", "at": "20:00", "n": "Lancaster Red Rose Drop", "t": "Lancaster, PA", "u": "https://www.discoverlancaster.com/blog/things-to-do-on-new-years-eve-in-lancaster-pa", "w": "Lancaster · a DJ and dancing from 8, then fireworks", "p": "Free"},
+    {"d": "A 16-foot bologna", "falls": "00:00", "at": "22:00", "n": "Lebanon Bologna Drop", "t": "Lebanon, PA", "u": "https://www.lebanonpa.org/news/2026/new-year-s-eve-bologna-drop", "w": "Lebanon · on a disco ball, with free samples"},
+    {"d": "A car", "at": "20:00", "n": "Buck Motorsports Park", "t": "Quarryville, PA", "u": "https://app.showslinger.com/ticket_payment/32022/checkout_ticket", "w": "Quarryville · after a demolition derby at 8, with fireworks", "p": "From $18"},
+    {"d": "A shoe", "at": "21:00", "n": "Akron Shoe Drop", "t": "Akron, PA", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "w": "Akron · a bonfire from 9, bring shoes to donate"}
+  ]},
+  {"id": "lehigh-valley", "title": "Lehigh Valley and Poconos", "places": [
+    {"d": "A 400-pound Peep", "falls": "17:35", "at": "15:00", "n": "PeepsFest at SteelStacks", "t": "Bethlehem, PA", "u": "https://www.artsquest.org/festivals/more-festivals-and-experiences/peepsfest/", "w": "Bethlehem · games and shows from 3, fireworks after", "p": "$7"},
+    {"d": "A beer keg", "falls": "21:00", "at": "18:30", "n": "Barley Creek Brewing", "t": "Tannersville, PA", "u": "https://discovernepa.com/events/new-years-eve-events-celebrations/", "w": "Tannersville · live music from 6:30, a balloon drop too"},
+    {"d": "A ball", "falls": "22:00", "at": "22:00", "n": "Desaki", "t": "Swiftwater, PA", "u": "https://www.poconomountains.com/event/new-years-eve-golden-gala/29228/", "w": "Swiftwater · early, for families, at the restaurant", "p": "Free"},
+    {"d": "A giant hockey puck", "falls": "00:00", "at": "22:00", "n": "Downtown Allentown", "t": "Allentown, PA", "u": "https://www.discoverlehighvalley.com/blog/new-years-eve-celebrations-in-lehigh-valley/", "w": "Allentown · a drone show and a DJ from 10", "p": "Free"},
+    {"d": "A moon", "falls": "00:00", "at": "20:00", "n": "Moon Tavern", "t": "Dickson City, PA", "u": "https://www.ticketathon.com/dist/tickets.php?id=129", "w": "Dickson City · in the lot behind Moon Tavern, party from 8", "p": "From $10"}
+  ]},
+  {"id": "philadelphia", "title": "Philadelphia and its suburbs", "places": [
+    {"d": "A square", "falls": "18:00", "at": "17:00", "n": "Franklin Square", "t": "Philadelphia, PA", "u": "https://historicphiladelphia.org/events/kids-new-years-eve-countdown/", "w": "Philadelphia · for kids, with the river fireworks in view", "p": "Free"},
+    {"d": "A 700-pound mushroom", "falls": "23:59", "at": "19:00", "n": "Midnight in the Square", "t": "Kennett Square, PA", "u": "https://midnightinthesquare.com/", "w": "Kennett Square · bands from 7, bring a can of food to get in"},
+    {"d": "A glowing orb", "falls": "00:00", "at": "23:00", "n": "Media Ball Drop", "t": "Media, PA", "u": "https://visitmediapa.com/events/", "w": "Media · 100 feet over State Street, a DJ from 11", "p": "Free"},
+    {"d": "A hat", "at": "16:00", "n": "Hatboro Hat Drop", "t": "Hatboro, PA", "u": "https://myhatboro.org/event/new-years-eve-hat-drop-2/", "w": "Hatboro · early on purpose, 4 to 6"}
+  ]},
+  {"id": "new-jersey", "title": "New Jersey", "places": [
+    {"d": "An asteroid", "falls": "12:00", "at": "10:00", "n": "Edelman Fossil Park", "t": "Mantua, NJ", "u": "https://mommypoppins.com/new-jersey-kids/event/events/noon-years-eve-asteroid-drop-at-edelman-fossil-park-museum-0", "w": "Mantua · at noon, into a real fossil quarry", "p": "From $30"},
+    {"d": "A giant M&M", "falls": "23:59", "at": "20:00", "n": "Hackettstown M&M'S Drop", "t": "Hackettstown, NJ", "u": "https://hackettstown.net/219/2027-NYE-Blast", "w": "Hackettstown · a band from 8, Red and Yellow in person"},
+    {"d": "A giant blueberry", "falls": "00:00", "at": "22:30", "n": "Hammonton Blueberry Drop", "t": "Hammonton, NJ", "u": "https://www.downtownhammonton.com/event-details-registration/hammonton-nye-bash-giant-blueberry-drop-2027", "w": "Hammonton · live music from 10:30, then fireworks", "p": "Free"}
+  ]},
+  {"id": "new-york", "title": "New York and Connecticut", "places": [
+    {"d": "The ball", "falls": "23:59", "at": "18:00", "n": "Times Square Ball Drop", "t": "Times Square, NY", "u": "https://www.timessquarenyc.org/nye/nye-faq", "w": "Times Square · goes up at 6, viewing areas open at 3", "p": "Free"},
+    {"d": "A ball", "falls": "00:00", "at": "22:00", "n": "Peekskill ball drop", "t": "Peekskill, NY", "u": "https://mommypoppins.com/westchester-kids/event/free/new-years-eve-ball-drop", "w": "Peekskill · a street party from 10, then fireworks", "p": "Free"},
+    {"d": "A ball", "falls": "00:00", "at": "22:00", "n": "White Plains ball drop and fireworks", "t": "White Plains, NY", "u": "https://www.cityofwhiteplains.com/CivicAlerts.aspx?AID=2263", "w": "White Plains · an Irish band and fireworks, a DJ from 10"},
+    {"d": "A ball for kids", "at": "18:30", "n": "Cornwall-on-Hudson Junior Ball Drop", "t": "Cornwall-on-Hudson, NY", "u": "https://cornwall-on-hudson.org/", "w": "Cornwall-on-Hudson · early, 6:30 to 8, another late at 11:30"}
+  ]},
+  {"id": "delmarva", "title": "Delaware and Maryland", "places": [
+    {"d": "A giant disco hop", "falls": "17:15", "at": "12:00", "n": "Dogfish Head Brewery", "t": "Milton, DE", "u": "https://delawarebeaches.online/dogfish-head-new-years-eve-2026-in-coastal-delaware/", "w": "Milton, DE · off the fermenters, face painting from 1"},
+    {"d": "A ship's anchor", "falls": "19:00", "at": "19:00", "n": "Lightship Overfalls", "t": "Lewes, DE", "u": "https://www.capegazette.com/article/new-year-s-eve-anchor-drops/357917", "w": "Lewes, DE · early for families, again at midnight"},
+    {"d": "A beach ball", "falls": "20:00", "at": "20:00", "n": "Bethany Beach Ocean Suites", "t": "Bethany Beach, DE", "u": "https://visitsoutherndelaware.com/event/new-years-eve-beach-ball-drop-at-bethany-beach-ocean-suites", "w": "Bethany Beach, DE · on the boardwalk for kids, again at midnight", "p": "Free"},
+    {"d": "A giant orange crush", "falls": "00:00", "at": "23:30", "n": "Dewey Crush Drop", "t": "Dewey Beach, DE", "u": "https://www.deweybeach.com/events/dewey-crush-drop", "w": "Dewey Beach, DE · the drink, at Route 1 and New Orleans Avenue"},
+    {"d": "A duck", "falls": "00:00", "at": "22:00", "n": "Havre de Grace Duck Drop", "t": "Havre de Grace, MD", "u": "https://explorehavredegrace.com/days/december-31/", "w": "Havre de Grace, MD · a DJ from 10, then fireworks"}
+  ]},
+  {"id": "fireworks", "title": "Fireworks", "places": [
+    {"d": "Seaside Heights beach", "falls": "17:00", "at": "16:30", "n": "First Night Ocean County", "t": "Seaside Heights, NJ", "u": "https://njmom.com/12-family-friendly-new-years-eve-celebrations-nj/", "w": "Seaside Heights, NJ · after a balloon drop and kids' shows"},
+    {"d": "Battleship New Jersey", "falls": "18:00", "at": "18:00", "n": "Battleship New Jersey", "t": "Camden, NJ", "u": "https://battleshipnewjersey.org/event/new-years-eve-fireworks-6pm-show/", "w": "Camden, NJ · from the deck of a warship", "p": "$10"},
+    {"d": "Bushnell Park", "falls": "18:00", "at": "14:00", "n": "First Night Hartford", "t": "Hartford, CT", "u": "https://firstnighthartford.org/", "w": "Hartford, CT · again at midnight, music and art from 2", "p": "$15"},
+    {"d": "Over the Delaware", "falls": "18:00", "at": "18:00", "n": "Waterfront fireworks", "t": "Philadelphia, PA", "u": "https://www.visitphilly.com/things-to-do/events/new-years-eve-fireworks/", "w": "Philadelphia · a tribute to Rocky, and another at midnight", "p": "Free"},
+    {"d": "Riverfront Wilmington", "falls": "18:00", "at": "18:00", "n": "Riverfront Wilmington", "t": "Wilmington, DE", "u": "https://riverfrontwilm.com/holiday-magic/", "w": "Wilmington, DE · drones over the Christina River"},
+    {"d": "Hunter Mountain", "falls": "18:30", "at": "14:00", "n": "Hunter Mountain", "t": "Hunter, NY", "u": "https://www.iloveny.com/blog/post/top-ways-to-spend-new-years-eve-in-new-york/", "w": "Hunter, NY · after a parade of groomers and torches", "p": "Free"},
+    {"d": "Symphony Woods", "falls": "19:00", "at": "17:30", "n": "Symphony of Lights", "t": "Columbia, MD", "u": "https://www.visithowardcounty.com/blog/post/new-years-eve-in-howard-county/", "w": "Columbia, MD · a walk through holiday lights, food trucks", "p": "$15"},
+    {"d": "Over the coal mountain", "falls": "19:00", "at": "19:00", "n": "City View Park", "t": "Hazleton, PA", "u": "https://discovernepa.com/events/new-years-eve-events-for-kids-in-nepa/", "w": "Hazleton, PA · the last year here, watch from the car"},
+    {"d": "Jefferson Park", "falls": "20:00", "at": "17:00", "n": "Illumination at Jefferson Park", "t": "Allentown, PA", "u": "https://www.gofevo.com/group/2026illumination", "w": "Allentown, PA · two million holiday lights from 5", "p": "$15"},
+    {"d": "JFK Boulevard beach", "falls": "20:00", "at": "20:00", "n": "JFK Boulevard beach", "t": "Sea Isle City, NJ", "u": "https://www.phillyvoice.com/sea-isle-city-new-years-eve-beach-fireworks-2026/", "w": "Sea Isle City, NJ · a ball drops for kids there in the afternoon", "p": "Free"},
+    {"d": "Spa Creek", "falls": "21:00", "at": "21:00", "n": "Fireworks over Spa Creek", "t": "Annapolis, MD", "u": "https://www.annapolis.gov/Calendar.aspx?EID=11770&month=12&year=2026&day=24&calType=0", "w": "Annapolis, MD · over the water at 9"},
+    {"d": "Inner Harbor", "falls": "00:00", "at": "18:00", "n": "Inner Harbor fireworks", "t": "Baltimore, MD", "u": "https://baltimore.org/event/new-years-eve-in-baltimore/", "w": "Baltimore · live music from 6", "p": "Free"},
+    {"d": "Central Park", "falls": "00:00", "at": "23:59", "n": "Central Park midnight fireworks", "t": "Central Park, NY", "u": "https://www.centralpark.com/events/nyrr-midnight-run-and-fireworks/", "w": "Manhattan · 20 minutes of them over the midnight run"},
+    {"d": "Monument Square", "falls": "00:00", "at": "23:30", "n": "New Brunswick fireworks", "t": "New Brunswick, NJ", "u": "https://www.stageleft.com/event/123125-fireworks-in-downtown-new-brunswick/", "w": "New Brunswick, NJ · off a hotel roof, a DJ from 11:30"},
+    {"d": "Ocean City beach", "falls": "00:00", "at": "16:00", "n": "First Night Ocean City", "t": "Ocean City, NJ", "u": "https://www.firstnightocnj.com/", "w": "Ocean City, NJ · two drone shows and 70 events first", "p": "$25"},
+    {"d": "Grand Army Plaza", "falls": "00:00", "at": "22:00", "n": "Grand Army Plaza", "t": "Prospect Park, NY", "u": "https://www.prospectpark.org/nye", "w": "Brooklyn · live music from 10, then over Prospect Park", "p": "Free"}
+  ]}
+]}

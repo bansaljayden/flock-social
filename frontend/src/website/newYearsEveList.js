@@ -62,3 +62,13 @@ export const headOf = (area) => {
     heading: `New Year's Eve ${YEAR} in ${area.in || area.name}`,
   };
 };
+
+/** The same for the list of what is dropped (NewYearsEveDrops.js). */
+export const dropsHead = (parts) => {
+  const count = parts.filter((part) => part.id !== 'fireworks').reduce((n, part) => n + part.places.length, 0);
+  return {
+    title: `New Year's Eve ${YEAR} drops in Pennsylvania and nearby | Flock`,
+    description: `A 400-pound Peep, a 16-foot bologna and ${count - 2} more things towns drop on New Year's Eve, and when. ${LINK}`,
+    heading: `New Year's Eve ${YEAR} drops and fireworks`,
+  };
+};

@@ -189,6 +189,7 @@ const PRERENDER = [
   { route: '/things-to-do', file: 'things-to-do.html' },
   ...require('../src/website/thingsToDo.json').areas.map(({ id }) => ({ route: '/things-to-do/' + id, file: 'things-to-do/' + id + '.html' })),
   { route: '/new-years-eve', file: 'new-years-eve.html' },
+  { route: '/new-years-eve/drops', file: 'new-years-eve/drops.html' },
   ...require('../src/website/newYearsEveAreas.json').map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
 ];
 

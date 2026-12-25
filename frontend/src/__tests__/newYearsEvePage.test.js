@@ -9,9 +9,11 @@ const TONIGHT = require('../website/tonight.json');
 const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
 const { PICKS_MAX } = require('../website/PlanPicks');
-const { groupsOf, headOf, planHref } = require('../website/newYearsEveList');
+const { dropsHead, groupsOf, headOf, planHref } = require('../website/newYearsEveList');
 const { forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsEve = require('../website/NewYearsEve').default;
+const DROPS = require('../website/newYearsEveDrops.json');
+const NewYearsEveDrops = require('../website/NewYearsEveDrops').default;
 const Tonight = require('../website/Tonight').default;
 const SiteFooter = require('../website/SiteFooter').default;
 
@@ -131,13 +133,13 @@ describe('/new-years-eve', () => {
   test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/new-years-eve');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("New Year's Eve 2026 near you");
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...AREA_IDS.map((id) => `/new-years-eve/${id}`), '/things-to-do', '/tonight'].sort());
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...AREA_IDS.map((id) => `/new-years-eve/${id}`), '/new-years-eve/drops', '/things-to-do', '/tonight'].sort());
     expect(container.querySelector('.tn-row')).toBeNull();
   });
 
   test('so does an area that is not one', () => {
     const { container } = open('/new-years-eve/atlantis');
-    expect(container.querySelectorAll('.tn-area[href^="/new-years-eve/"]')).toHaveLength(AREA_IDS.length);
+    expect(container.querySelectorAll('.tn-area[href^="/new-years-eve/"]')).toHaveLength(AREA_IDS.length + 1);
   });
 });
 
@@ -149,7 +151,7 @@ describe('/new-years-eve/<area>', () => {
       const kinds = within(screen.getByRole('navigation', { name: 'What kind of night' })).getAllByRole('link');
       expect(kinds.map((a) => a.getAttribute('href').slice(1))).toEqual([...container.querySelectorAll('.tn-day')].map((s) => s.id));
       expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href')))
-        .toEqual([...area.near.map((id) => `/new-years-eve/${id}`), '/new-years-eve']);
+        .toEqual([...area.near.map((id) => `/new-years-eve/${id}`), '/new-years-eve/drops', '/new-years-eve']);
       unmount();
     }
   });
@@ -283,6 +285,75 @@ describe('/new-years-eve/<area>', () => {
   });
 });
 
+describe('/new-years-eve/drops', () => {
+  const all = DROPS.parts.flatMap((part) => part.places);
+  // Midnight is the end of the night.
+  const order = (at) => (at < '06:00' ? `24${at}` : at);
+  // An hour stays on one line with the word before it.
+  const loose = (text) => text.replace(/\u00a0/g, ' ');
+
+  test('each thing has a town, an hour, a page that says so and a name for the plan', () => {
+    expect(all.length).toBeGreaterThan(40);
+    expect(new Set(all.map((p) => `${p.n}|${p.t}`)).size).toBe(all.length);
+    for (const place of all) {
+      const hour = /^([01]\d|2[0-3]):[0-5]\d$/;
+      expect([place.d, hour.test(place.at), place.falls === undefined || hour.test(place.falls), /^https?:\/\/[^\s"<>]+$/.test(place.u), /, (PA|NJ|DE|NY|CT|MD|OH|WV|VA)$/.test(place.t)])
+        .toEqual([place.d, true, true, true, true]);
+      expect([place.d, /[<>"\u2014!]/.test(place.d + place.n + place.w), place.p === undefined || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(place.p)]).toEqual([place.d, false, true]);
+      const q = asked(planHref(null, [place]));
+      expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, place.at, true]);
+    }
+  });
+
+  test('an event starts at the same hour and costs the same on the page of its area', () => {
+    const onItsArea = all.map((place) => [place, everyPlace.filter(({ area, place: p }) => p.n === place.n && `${p.t}, ${area.state}` === place.t).map(({ place: p }) => [p.at, p.p])])
+      .filter(([, there]) => there.length);
+    expect(onItsArea.length).toBeGreaterThan(40);
+    for (const [place, there] of onItsArea) expect([place.n, there]).toEqual([place.n, expect.arrayContaining([[place.at, place.p]])]);
+  });
+
+  test('a row leads with the hour it falls, or with the start of the night where nobody prints one', () => {
+    const { container } = open('/new-years-eve/drops', NewYearsEveDrops);
+    const rows = [...container.querySelectorAll('.tn-row')];
+    expect(rows).toHaveLength(all.length);
+    rows.forEach((row, i) => {
+      const place = all[i];
+      expect(loose(row.querySelector('.tn-hour').textContent)).toBe((place.falls ? hourText(place.falls) : `From ${hourText(place.at)}`) + (place.p || ''));
+      expect(row.querySelector('.tn-place').textContent).toBe(place.d);
+      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(place.u);
+      expect(loose(row.querySelector('.tn-what').textContent)).toBe(place.w);
+    });
+    expect(all.some((p) => p.falls === '00:00')).toBe(true);
+    expect(hourText('00:00')).toBe('Midnight');
+  });
+
+  test('a part is in the order things fall, midnight after the evening', () => {
+    for (const { id, places } of DROPS.parts) {
+      const fallen = places.filter((p) => p.falls).map((p) => order(p.falls));
+      expect([id, fallen]).toEqual([id, [...fallen].sort()]);
+    }
+  });
+
+  test('a plan names the event, and the page leads back to the areas', () => {
+    open('/new-years-eve/drops', NewYearsEveDrops);
+    add(0);
+    expect(within(bar()).getByRole('status').textContent).toBe(`${all[0].n}1 of 4`);
+    expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref(null, [all[0]]));
+    expect(within(screen.getByRole('region', { name: 'Parties, dinners and live music' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/new-years-eve']);
+  });
+
+  test('its title and description are its own, with its own picture', () => {
+    const { PAGE_CARDS } = require('../website/shareCard');
+    open('/new-years-eve/drops', NewYearsEveDrops);
+    const { title, description, heading } = dropsHead(DROPS.parts);
+    expect([document.title, screen.getByRole('heading', { level: 1 }).textContent]).toEqual([title, heading]);
+    expect([title, title.length <= 60, description, description.length <= 155]).toEqual([title, true, description, true]);
+    expect(document.head.querySelector('meta[property="og:image"]').getAttribute('content')).toBe(PAGE_CARDS['/new-years-eve/drops'].image);
+    // What the description promises is on the page.
+    expect(all.map((p) => p.d)).toEqual(expect.arrayContaining(['A 400-pound Peep', 'A 16-foot bologna']));
+  });
+});
+
 describe('the title and description each page is found by', () => {
   test('every area has its own, true to what is on there', () => {
     const titles = new Set();
@@ -393,7 +464,7 @@ describe('where the pages live', () => {
     for (const route of ['/new-years-eve', ...AREA_IDS.map((id) => `/new-years-eve/${id}`)]) {
       expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, true, true]);
     }
-    expect(sitemap.match(/\/new-years-eve/g)).toHaveLength(AREA_IDS.length + 1);
+    expect(sitemap.match(/\/new-years-eve/g)).toHaveLength(AREA_IDS.length + 2);
     const headers = read('cloudflare', '_headers');
     expect(headers).toContain('\n/new-years-eve\n  Link: <https://www.flockcorp.com/new-years-eve>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
     expect(headers).toContain('\n/new-years-eve/:area\n  Link: <https://www.flockcorp.com/new-years-eve/:area>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
