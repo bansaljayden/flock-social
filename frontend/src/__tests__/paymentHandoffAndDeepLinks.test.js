@@ -5,7 +5,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { liftConst, skipInert } = require('./helpers/tools.cjs');
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
+const { liftConst, skipInert, dashboardProps } = require('./helpers/tools.cjs');
+const VenueDashboard = require('../screens/VenueDashboard').default;
 
 // The name has to start with "mock" or jest's hoisting refuses the reference.
 const mockCap = {
@@ -990,5 +993,13 @@ describe('the moderation console has a way in', () => {
     // Through the guarded helper: isLoggedIn() runs at boot and a storage that
     // throws has to read as signed out rather than a blank screen.
     expect(api).toMatch(/lsGet\('flockToken'\)/);
+  });
+});
+
+describe('the reviews tab on the venue dashboard', () => {
+  test('a review the owner answered shows the answer', () => {
+    const reviews = [{ id: 3, name: 'Sam', rating: 4, text: 'Good night out', venue_reply: 'Thanks for coming' }];
+    render(<VenueDashboard {...dashboardProps({ venueTab: 'reviews', venueReviewsData: { reviews, stats: null, loaded: true } })} />);
+    expect(screen.getByText('Owner reply').nextElementSibling.textContent).toBe('Thanks for coming');
   });
 });

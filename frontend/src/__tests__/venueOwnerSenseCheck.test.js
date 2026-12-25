@@ -33,11 +33,16 @@ jest.mock('../components/auth/PasswordReset', () => ({
   isPasswordResetRoute: () => false,
 }));
 
+jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
+jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
+
 process.env.REACT_APP_GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || 'web-client.apps.googleusercontent.com';
 process.env.REACT_APP_GOOGLE_IOS_CLIENT_ID = process.env.REACT_APP_GOOGLE_IOS_CLIENT_ID || 'ios-client.apps.googleusercontent.com';
 
 const LoginScreen = require('../components/auth/LoginScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
+const VenueDashboard = require('../screens/VenueDashboard').default;
+const { dashboardProps } = require('./helpers/tools.cjs');
 
 const WEB_HINT = 'Signed up with Google? Use that button.';
 const IOS_HINT = 'Signed up with Google or Apple? Use that button.';
@@ -78,5 +83,15 @@ describe('the sign-in screens name no button they do not have', () => {
       expect(container.textContent).not.toContain(WEB_HINT);
       unmount();
     }
+  });
+});
+
+describe('the dashboard says what its words mean', () => {
+  const dashboard = (over) => render(React.createElement(VenueDashboard, dashboardProps(over)));
+
+  test('the check-in count is labelled, with no line explaining the tag', () => {
+    const { container, getByText } = dashboard({ venueTab: 'analytics', ownerSensorData: { sensor_data: null, recent_checkins: 4 } });
+    expect(getByText('Last hour check-ins').nextElementSibling.textContent).toBe('4');
+    expect(container.textContent).not.toMatch(/People who (tapped|checked in)/);
   });
 });
