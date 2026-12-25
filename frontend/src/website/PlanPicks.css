@@ -3,6 +3,10 @@
 /* A small painting over the hour, on its own paper in the dark. */
 .tn-hour:has(.pk-pic) { padding: 10px 0; }
 .pk-pic { display: block; width: 56px; height: 56px; margin-bottom: 6px; }
+/* Or beside the name of a whole list (NewYearsDay.js), which stands before the places. */
+.tn-more + .tn-day, .tn-more + .tn-kinds { margin-top: 28px; }
+.tn a.tn-area:has(.pk-pic) { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 14px; align-content: center; }
+.tn-area .pk-pic { grid-row: span 2; align-self: center; margin: 0; }
 @media (prefers-color-scheme: dark) { .pk-pic { padding: 4px; border-radius: 12px; background: #f1ede0; } }
 .pk-price { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--tn-ink-2); }
 .tn a.pk-price { width: fit-content; margin-top: 0; padding: 2px 8px 2px 0; color: var(--tn-ink-2); text-decoration-thickness: 1px; text-underline-offset: 3px; }
