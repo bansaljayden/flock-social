@@ -56,10 +56,11 @@ describe('a deal the card posted before this reads once too', () => {
     expect(SHEET).toMatch(/\{p\.description && p\.description !== p\.title && <p /);
   });
 
-  test("a deal seen once has 1 view in the owner's list", () => {
+  test("a deal seen once has 1 view in the owner's list, and one not seen has no count", () => {
     const deal = (id, title, views) => ({ id, title, time_slot: 'Happy Hour', days: 'Daily', views });
     const { container } = render(<VenueDashboard {...dashboardProps({ promotions: [deal(1, 'Half-price wings', 1), deal(2, 'Two-dollar tacos', 0), deal(3, 'Free nachos', 12)] })} />);
-    expect(container.textContent.match(/\d+ views?/g)).toEqual(['1 view', '0 views', '12 views']);
+    expect(container.textContent.match(/\d+ views? in the app/g)).toEqual(['1 view in the app', '12 views in the app']);
+    expect(container.textContent).not.toMatch(/\b0 views/);
   });
 
   test("the owner's own list does the same", () => {
