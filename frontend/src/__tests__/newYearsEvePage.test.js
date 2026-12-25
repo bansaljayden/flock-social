@@ -10,7 +10,7 @@ const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
 const { PICKS_MAX } = require('../website/PlanPicks');
 const { dropsHead, groupsOf, headOf, planHref } = require('../website/newYearsEveList');
-const { forTonight } = require('../../functions/_lib/tonight.js');
+const { forEve, forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsEve = require('../website/NewYearsEve').default;
 const DROPS = require('../website/newYearsEveDrops.json');
 const NewYearsEveDrops = require('../website/NewYearsEveDrops').default;
@@ -420,6 +420,52 @@ describe('the copy the app reads (backend/data/listedDays.json)', () => {
       expect(on.map(([at, title]) => [at, (/, (\d\d)\+$/.exec(title) || [])[1]]).sort()).toEqual(rows.map((p) => [p.at, p.o && String(p.o)]).sort());
       on.forEach(([, title]) => expect(title).toMatch(/^New Year's Eve [a-z ]+(, (18|21)\+)?$/));
     });
+  });
+});
+
+describe('on the day itself', () => {
+  const AT_NOON = '2026-12-31T17:00:00Z';
+  const AT_THREE = '2026-12-31T20:00:00Z';
+  const AT_NINE = '2027-01-01T02:00:00Z';
+  const drops = DROPS.parts.flatMap((part) => part.places);
+  const rows = (container) => [...container.querySelectorAll('.tn-row')].map((row) => `${row.querySelector('.tn-hour').textContent} ${row.querySelector('.tn-place').textContent}`);
+
+  test('only what starts early has an end, after it starts and before the night', () => {
+    const ends = [...everyPlace.map(({ place }) => place), ...drops].filter((place) => place.e);
+    expect(ends.length).toBeGreaterThan(150);
+    for (const place of ends) {
+      expect([place.n, /^([01]\d|2[0-3]):[0-5]\d$/.test(place.e), place.e > (place.falls || place.at), place.e < '23:00']).toEqual([place.n, true, true, true]);
+    }
+  });
+
+  test.each(['lehigh-valley', 'main-line'])('%s loses what is over as the day goes on, and nothing before that day', (id) => {
+    const area = areaOf(id);
+    const left = (now) => { const { container, unmount } = open(`/new-years-eve/${id}`, NewYearsEve, now); const n = rows(container); unmount(); return n; };
+    const after = (hour) => area.places.filter((p) => !(p.e <= hour)).length;
+    expect(left('2026-12-30T23:00:00Z')).toHaveLength(area.places.length);
+    expect(left(AT_THREE)).toHaveLength(after('15:00'));
+    expect(left(AT_NINE)).toHaveLength(after('21:00'));
+    expect(after('15:00')).toBeLessThan(area.places.length);
+  });
+
+  test('the noon drops leave the page with their heading and its link once they have all fallen', () => {
+    const shows = (now) => {
+      const { container, unmount } = open('/new-years-eve/drops', NewYearsEveDrops, now);
+      const is = [Boolean(container.querySelector('#noon')), Boolean(container.querySelector('[href="#noon"]')), rows(container).length];
+      unmount();
+      return is;
+    };
+    expect(shows(AT_NOON)).toEqual([true, true, drops.filter((p) => !(p.e <= '12:00')).length]);
+    expect(shows(AT_NINE)).toEqual([false, false, drops.filter((p) => !(p.e <= '21:00')).length]);
+  });
+
+  test('the served file loses the same ones', () => {
+    for (const [address, Page] of [['/new-years-eve/lehigh-valley', NewYearsEve], ['/new-years-eve/drops', NewYearsEveDrops]]) {
+      const page = (now) => { const { container, unmount } = open(address, Page, now); const html = container.innerHTML; unmount(); return html; };
+      const file = page(BEFORE);
+      expect(forEve(file, new Date(BEFORE))).toBe(file);
+      for (const now of [AT_NOON, AT_THREE, AT_NINE]) expect(forEve(file, new Date(now))).toBe(page(now));
+    }
   });
 });
 

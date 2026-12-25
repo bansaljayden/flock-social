@@ -2,8 +2,8 @@
 // the weekly nights (website/Tonight.js) today, the holidays ahead, the nights that have begun or
 // ended since and the kind of night the link names go in here; from the things to do
 // (website/ThingsToDo.js) a place whose season is over comes out. New Year's Eve's pages
-// (website/NewYearsEve.js) are served as they are until the night is over.
-import { eveAhead, nightNow } from '../../src/website/tonightNow.js';
+// (website/NewYearsEve.js) are served as they are until that day, and on it what is over comes out.
+import { eveAhead, hourOfEve, nightNow } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
@@ -13,6 +13,9 @@ const SHOWN = /<li class="tn-row" data-kind="([a-z -]*)"(?![^>]* hidden="")/g;
 const CHIP = /(<a class="tn-kind" data-kind="([a-z-]+)" href="[^"]*")(?: hidden="")?/g;
 const SEASON = /<li class="tn-row" data-until="([\d-]+)">.*?<\/li>/g;
 const EVE = /<p class="tn-eve">.*?<\/p>/;
+const ENDS = /<li class="tn-row" data-until="(\d\d:\d\d)">.*?<\/li>/g;
+const EMPTY = /<section class="tn-day" id="([a-z-]+)"[^>]*><h2[^>]*>[^<]*<\/h2><ul><\/ul><\/section>/g;
+const PART = /<a class="tn-kind" href="#([a-z-]+)">[^<]*<\/a>/g;
 
 export function forTonight(html, show, now = new Date()) {
   const { day, date, through, notes } = nightNow(now);
@@ -31,6 +34,13 @@ export function forToday(html, now = new Date()) {
   return html
     .replace(SEASON, (row, until) => (until < date ? '' : row))
     .replace(EVE, (all) => (eveAhead(now) ? all : ''));
+}
+
+export function forEve(html, now = new Date()) {
+  const hour = hourOfEve(now);
+  const left = html.replace(ENDS, (row, until) => (until <= hour ? '' : row));
+  const gone = [...left.matchAll(EMPTY)].map(([, id]) => id);
+  return left.replace(EMPTY, '').replace(PART, (link, id) => (gone.includes(id) ? '' : link));
 }
 
 const leadTo = (path) => new Response(null, { status: 302, headers: { Location: path, 'Cache-Control': 'no-store' } });
@@ -62,7 +72,8 @@ export const tonightPage = (context, request, url) => writtenPage(context, reque
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
-  if (eveAhead(now)) return areaFile(context, request, url, '/new-years-eve');
+  if (!hourOfEve(now)) return areaFile(context, request, url, '/new-years-eve');
+  if (eveAhead(now)) return writtenPage(context, request, url, '/new-years-eve', (html) => forEve(html, now));
   // After the night, an area's address goes to its weekly nights.
   const area = url.pathname.toLowerCase().split('/')[2];
   return leadTo(EVE_AREAS.includes(area) ? `/tonight/${area}` : '/tonight');
