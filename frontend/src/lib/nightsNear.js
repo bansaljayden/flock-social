@@ -1,6 +1,7 @@
 // What is on near a person in the coming week (GET /api/venues/nights), for the Nest.
 import { choiceOfClock } from './planTime';
-import { eventPlanWhen, localDayString } from './venueEvents';
+import { eventPlanWhen } from './venueEvents';
+import { dateKeyOf } from './planTime';
 
 const tenth = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
@@ -23,7 +24,7 @@ export const nightRows = (nights, now = new Date()) => {
 };
 
 /** The hour the nights are read in. The list is cut short, so a page left open reads it again on the next one. */
-export const nightsHour = (now = new Date()) => `${localDayString(now)} ${now.getHours()}`;
+export const nightsHour = (now = new Date()) => `${dateKeyOf(now)} ${now.getHours()}`;
 
 const ICONS = [
   ['mic', /karaoke|open mic|comedy|poetry/i],

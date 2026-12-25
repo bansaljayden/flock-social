@@ -33,7 +33,7 @@ import VenueOnboarding from '../screens/VenueOnboarding';
 import { PromoModal, EventModal } from '../App';
 import { venueKeepsNights, venueClosingAsks } from '../lib/venueTime';
 import { VENUE_CATEGORIES, venueWords, venueGoalLabel, venueSeatingAsks, listingCategory } from '../lib/venueWords';
-import { localDayString } from '../lib/venueEvents';
+import { dateKeyOf } from '../lib/planTime';
 import { PROMO_CUSTOM } from '../lib/promoChoice';
 
 const BAR = 'Bar / Nightclub';
@@ -294,7 +294,7 @@ describe('the dashboard', () => {
 
   test("yesterday's event reads Yesterday to a cafe and Last night to a bar", async () => {
     const now = new Date();
-    const yesterday = localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const yesterday = dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
     const events = [{ id: 1, title: 'Latte art class', date: yesterday, time: '10 AM', public_status: 'past' }];
     const cafe = dashboard(CAFE, { venueTab: 'events', venueEventsList: events });
     await settle();

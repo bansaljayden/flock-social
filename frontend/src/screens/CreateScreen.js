@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
-import { hourChoicesWith, hourGoneAt, whenSaidIn } from '../lib/planTime';
+import { dateKeyOf, hourChoicesWith, hourGoneAt, whenSaidIn } from '../lib/planTime';
 import { EVENING_HOURS, hoursForVenue } from '../lib/planHours';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
@@ -15,7 +15,6 @@ import { planDmSends } from '../lib/planAsDm';
 import { nameList } from '../components/chat/StatusLine';
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const laterDayKeys = (now = new Date()) => Array.from({ length: 6 }, (_, i) => dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2 + i)));
 const dayKeyLabel = (key) => {
   const m = DATE_KEY_RE.exec(key);
