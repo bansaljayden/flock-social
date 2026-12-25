@@ -1,5 +1,10 @@
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, fireEvent } = require('@testing-library/react');
+const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').default;
+const EventDetailOverlay = require('../components/EventDetailOverlay').default;
+const SearchResultsOverlay = require('../components/SearchResultsOverlay').default;
 
 const SRC = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(SRC, p), 'utf8');
@@ -551,6 +556,48 @@ describe('every overlay that covers the app manages focus', () => {
 
   it('the offline gate really is in the set, so the exception is not a dead branch', () => {
     expect(overlays.filter((o) => o.isOfflineGate).length).toBe(1);
+  });
+});
+
+describe('Escape closes the sheet it is pressed on', () => {
+  // Stands in for App.js's DialogBehavior, which each of these is handed.
+  const DialogBehavior = ({ onClose }) => {
+    React.useEffect(() => {
+      const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    });
+    return null;
+  };
+  const none = () => null;
+  const pressEscapeOn = (sheet, props) => {
+    const { unmount } = render(React.createElement(sheet, { DialogBehavior, colors: {}, httpUrl: none, ...props }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    unmount();
+  };
+
+  it('the place sheet', () => {
+    const setVenueDetailModal = jest.fn();
+    pressEscapeOn(VenueDetailSheet, {
+      SearchInputLocal: none, crowdColorFor: none, crowdInkFor: none, venueDetailModal: { place_id: 'p_finch', name: 'The Copper Finch' },
+      venueDetailPromos: [], venueDetailEvents: [], venueDetailReviews: [], flocks: [], setVenueDetailModal,
+    });
+    expect(setVenueDetailModal.mock.calls).toEqual([[null]]);
+  });
+
+  it('the event screen', () => {
+    const setEventDetail = jest.fn();
+    pressEscapeOn(EventDetailOverlay, { fmtMoney: String, eventDetail: { id: 'e1', name: 'Test Show' }, eventDetailError: '', setEventDetail });
+    expect(setEventDetail.mock.calls).toEqual([[null]]);
+  });
+
+  it('the search results list', () => {
+    const setShowSearchResults = jest.fn();
+    pressEscapeOn(SearchResultsOverlay, {
+      EmptyMark: none, ListSkeleton: none, SearchInputLocal: none, allVenues: [], budgetFilteredVenues: [], crowdPredictions: {},
+      searchResultsInputRef: { current: null }, searchResultsSort: 'rating', venueQuery: '', setShowSearchResults,
+    });
+    expect(setShowSearchResults.mock.calls).toEqual([[false]]);
   });
 });
 
