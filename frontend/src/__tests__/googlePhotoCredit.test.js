@@ -463,7 +463,7 @@ describe('every list that names Google places ends on the mark', () => {
 
   test('the chat list\'s invites, when an invite names a venue (an invite card carries no place id)', () => {
     const list = readSrc('screens', 'ChatListScreen.js');
-    expect(list).toMatch(/\{pendingFlockInvites\.some\(\(f\) => f\.venue && f\.venue !== 'TBD'\) && \(\s*<div[^>]*>\s*<GoogleMapsMark \/>/);
+    expect(list).toMatch(/\{filteredPendingInvites\.some\(\(f\) => f\.venue && f\.venue !== 'TBD'\) && \(\s*<div[^>]*>\s*<GoogleMapsMark \/>/);
     // The invites list's mark and the Flocks list's.
     expect((list.match(/<GoogleMapsMark\b/g) || []).length).toBe(2);
   });

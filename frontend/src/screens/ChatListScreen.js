@@ -83,7 +83,10 @@ export default function ChatListScreen({
 
     const filteredDms = directMessages.filter(dm => !chatSearch || dm.name.toLowerCase().includes(chatSearch.toLowerCase()));
     const filteredFlocks = sortedFlocks.filter(f => !chatSearch || f.name.toLowerCase().includes(chatSearch.toLowerCase()));
+    const filteredPendingInvites = pendingFlockInvites.filter(f => !chatSearch || f.name.toLowerCase().includes(chatSearch.toLowerCase()));
     const filteredDeclinedInvites = declinedFlockInvites.filter(f => !chatSearch || f.name.toLowerCase().includes(chatSearch.toLowerCase()));
+    // An invite the search found is a result. With no search it is still not a conversation.
+    const searchFoundInvite = !!chatSearch && (filteredPendingInvites.length > 0 || filteredDeclinedInvites.length > 0);
 
     const swapInFullOrder = (flockId, otherId) => {
       const full = sortedFlocks.map(f => f.id);
@@ -197,14 +200,14 @@ export default function ChatListScreen({
             </>
           )}
 
-          {pendingFlockInvites.length > 0 && (
+          {filteredPendingInvites.length > 0 && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 4px 8px' }}>
                 <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)' }}>Pending invites</span>
                 <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--pill-bg)' }} />
-                <span style={{ width: '18px', height: '18px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--accent-amber-bg)', color: 'var(--accent-amber-text)', fontSize: 'var(--t-meta)', fontWeight: '500', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{pendingFlockInvites.length}</span>
+                <span style={{ width: '18px', height: '18px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--accent-amber-bg)', color: 'var(--accent-amber-text)', fontSize: 'var(--t-meta)', fontWeight: '500', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{filteredPendingInvites.length}</span>
               </div>
-              {pendingFlockInvites.map((f) => {
+              {filteredPendingInvites.map((f) => {
                 const tapped = highlightedInviteId === f.id;
                 const joining = acceptingInviteId === f.id;
                 const inviteBusy = acceptingInviteId != null;
@@ -252,7 +255,7 @@ export default function ChatListScreen({
                 );
               })}
               {/* Most of these venues are Google places. */}
-              {pendingFlockInvites.some((f) => f.venue && f.venue !== 'TBD') && (
+              {filteredPendingInvites.some((f) => f.venue && f.venue !== 'TBD') && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '2px 2px 0' }}>
                   <GoogleMapsMark />
                 </div>
@@ -396,7 +399,7 @@ export default function ChatListScreen({
             </div>
           )}
 
-          {!conversationsLoading && !conversationsError && filteredDms.length === 0 && filteredFlocks.length === 0 && (
+          {!conversationsLoading && !conversationsError && filteredDms.length === 0 && filteredFlocks.length === 0 && !searchFoundInvite && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '8px 20px 24px', minHeight: chatSearch ? '0' : 'calc(100vh - 300px)' }}>
               {/* A search that found nothing gets the small icon, not the empty inbox's mark. */}
               {chatSearch ? <BirdieStill bird={WARM_BIRD} size={72} /> : <EmptyMark name="crowd" />}
