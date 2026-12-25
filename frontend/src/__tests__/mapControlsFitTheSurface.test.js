@@ -17,8 +17,9 @@ const mockMaps = [];
 const mockEngine = { gate: null, refuses: false };
 jest.mock('../components/map/mapEngine', () => {
   class FakeMap {
-    constructor() {
+    constructor(options) {
       if (mockEngine.refuses) throw new Error('no drawing surface');
+      this.container = options.container;
       this.handlers = {};
       this.sources = {};
       this.layers = {};
@@ -31,7 +32,13 @@ jest.mock('../components/map/mapEngine', () => {
     getSource(id) { return this.sources[id]; }
     addLayer(layer) { this.layers[layer.id] = layer; }
     getLayer(id) { return this.layers[id]; }
-    addControl() {}
+    // As MapLibre does: the credit goes in a corner of the map's own box.
+    addControl() {
+      const corner = this.container.ownerDocument.createElement('div');
+      corner.className = 'maplibregl-ctrl-bottom-left';
+      corner.innerHTML = '<a href="#credit">Map credit</a>';
+      this.container.appendChild(corner);
+    }
     getZoom() { return 12; }
     resize() {}
     remove() {}
@@ -176,6 +183,21 @@ describe('what the map offers on the screen', () => {
     expect(offered()).toEqual([]);
     act(() => { mockMaps[0].fire('load'); });
     expect(offered()).toEqual(ALL);
+    unmount();
+  });
+
+  test('the map credit comes after every control in the tab order', async () => {
+    const { unmount } = render(view());
+    await waitFor(() => expect(mockMaps).toHaveLength(1));
+    act(() => { mockMaps[0].fire('load'); });
+    const beforeCredit = () => screen.getAllByRole('button').map((b) => (
+      (b.compareDocumentPosition(screen.getByRole('link', { name: 'Map credit' })) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    ));
+    expect(beforeCredit()).toEqual([true, true, true, true]);
+    // Controls that come back after a short spell are drawn after the credit was moved, too.
+    measured(131);
+    measured(480);
+    expect(beforeCredit()).toEqual([true, true, true, true]);
     unmount();
   });
 
