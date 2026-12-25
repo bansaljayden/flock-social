@@ -1,5 +1,7 @@
 /* One drop or show (NewYearsEveDrop.js), on the paper of the lists (Tonight.css). */
 .ed h1 { margin-bottom: 6px; }
+.ed-name { font-family: inherit; }
+@media (min-width: 700px) { .ed-name { display: inline-block; } }
 .ed-day { margin: 0 0 18px; font-size: 17px; font-weight: 600; color: var(--tn-ink-2); }
 .ed-plate { margin: 0 0 18px; border-radius: 24px; }
 .ed-plate img { display: block; width: 240px; height: 240px; margin: 0 auto; }
