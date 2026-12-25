@@ -298,7 +298,7 @@ describe('the prerendered pages carry their own link card', () => {
   // (tonightPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js), and a drop's page has its
   // own picture (newYearsEveDropPages.test.js).
   const AREA_PAGES = [
-    ...require('../website/tonight.json').areas.map((a) => `/tonight/${a.id}`),
+    ...require('../website/tonight.json').areas.flatMap((a) => [`/tonight/${a.id}`, ...a.pages.map((kind) => `/tonight/${a.id}/${kind}`)]),
     ...require('../website/thingsToDo.json').areas.map((a) => `/things-to-do/${a.id}`),
     ...require('../website/newYearsEveAreas.json').map((id) => `/new-years-eve/${id}`),
     ...require('../website/newYearsEveDropPages.json').map(({ list, id }) => `/new-years-eve/${list}/${id}`),

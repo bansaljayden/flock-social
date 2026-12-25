@@ -185,7 +185,7 @@ const PRERENDER = [
   { route: '/flux', file: 'flux.html' },
   { route: '/ai', file: 'ai.html' },
   { route: '/tonight', file: 'tonight.html' },
-  ...require('../src/website/tonight.json').areas.map(({ id }) => ({ route: '/tonight/' + id, file: 'tonight/' + id + '.html' })),
+  ...require('../src/website/tonight.json').areas.flatMap(({ id, pages }) => [id, ...pages.map((kind) => id + '/' + kind)]).map((page) => ({ route: '/tonight/' + page, file: 'tonight/' + page + '.html' })),
   { route: '/things-to-do', file: 'things-to-do.html' },
   ...require('../src/website/thingsToDo.json').areas.map(({ id }) => ({ route: '/things-to-do/' + id, file: 'things-to-do/' + id + '.html' })),
   { route: '/new-years-eve', file: 'new-years-eve.html' },

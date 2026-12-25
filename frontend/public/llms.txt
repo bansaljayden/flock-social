@@ -40,7 +40,8 @@ Updated: December 25, 2026.
   Weekly trivia, karaoke, open mics, bingo and live music at bars and
   restaurants in Pennsylvania, New York, New Jersey, Maryland, Delaware and
   Connecticut, by area and by day. Each night links the page that lists it and
-  opens the planner with the place, the day and the hour filled in.
+  opens the planner with the place, the day and the hour filled in. Every area
+  has a page of its trivia nights alone, at /tonight/<area>/trivia.
 - [Things to do with friends near you](https://www.flockcorp.com/things-to-do):
   Bowling, skating, climbing, escape rooms, mini golf, pottery, board game cafes,
   movies and shows in the same six states, by area. Each links the place's own
