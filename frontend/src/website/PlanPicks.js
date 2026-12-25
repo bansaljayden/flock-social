@@ -36,12 +36,12 @@ function Row({ place, name, lead, words, href, added, full, onToggle }) {
         className={added ? 'tn-go pk-add pk-added' : 'tn-go pk-add'}
         role="button"
         href={href}
-        aria-label={`${added ? 'Added' : 'Add to plan'}: ${name}`}
+        aria-label={`${added ? 'Added' : 'Add to vote'}: ${name === place.n ? name : `${name}, ${place.n}`}`}
         aria-disabled={off || undefined}
         onClick={toggle}
         onKeyDown={(e) => { if (e.key === ' ') toggle(e); }}
       >
-        {added ? 'Added' : 'Add to plan'}
+        {added ? 'Added' : 'Add to vote'}
       </a>
     </li>
   );
