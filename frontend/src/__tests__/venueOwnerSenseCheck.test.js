@@ -88,10 +88,37 @@ describe('the sign-in screens name no button they do not have', () => {
 
 describe('the dashboard says what its words mean', () => {
   const dashboard = (over) => render(React.createElement(VenueDashboard, dashboardProps(over)));
+  const profile = (over) => ({ business_name: 'Hoppers', verification_status: 'verified', ...over });
+
+  test('the Events tab opens on the list with something in it, flocks first when both have', () => {
+    const first = (over) => {
+      const text = dashboard({ venueTab: 'events', ...over }).container.textContent;
+      return text.indexOf('Your events (') < text.indexOf('Flocks with you in their vote') ? 'events' : 'flocks';
+    };
+    const venueEventsList = [{ id: 5, title: 'Quiz night', date: '2027-01-08', time: '19:00' }];
+    expect(first({ venueEventsList })).toBe('events');
+    expect(first({ venueEventsList, realIncomingFlocks: [{ id: 7, title: 'Friday crew', status: 'voting' }] })).toBe('flocks');
+    expect(first({})).toBe('flocks');
+  });
+
+  test('the Events tab says who sees an event, and still no cheer', () => {
+    const page = (status) => dashboard({ venueTab: 'events', venueProfile: profile({ verification_status: status }) }).container.textContent;
+    const note = 'Your events show on your venue page in Flock once your venue is verified.';
+    expect(page('pending')).toContain(note);
+    const verified = page('verified');
+    expect(verified).not.toContain(note);
+    expect(verified).toContain('No events yet.');
+    expect(verified).not.toContain('Create your first one!');
+  });
 
   test('the check-in count is labelled, with no line explaining the tag', () => {
     const { container, getByText } = dashboard({ venueTab: 'analytics', ownerSensorData: { sensor_data: null, recent_checkins: 4 } });
     expect(getByText('Last hour check-ins').nextElementSibling.textContent).toBe('4');
     expect(container.textContent).not.toMatch(/People who (tapped|checked in)/);
+  });
+
+  test('the logo tile skips a leading "The"', () => {
+    const { getByTestId } = dashboard({ venueTab: 'events', venueProfile: profile({ business_name: 'The Copper Finch' }) });
+    expect(getByTestId('venue-dashboard-title').parentElement.previousElementSibling.textContent).toBe('C');
   });
 });
