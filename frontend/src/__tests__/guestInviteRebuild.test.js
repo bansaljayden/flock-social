@@ -275,6 +275,21 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(container.querySelectorAll('.gi-who-row')).toHaveLength(5);
   });
 
+  test('a plan that is over heads its vote as a record, and an open one still asks where', async () => {
+    const voteHeading = (name) => screen.queryByRole('heading', { level: 2, name });
+    const { unmount } = mount(okWith(PLAN));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    expect(voteHeading('Where should it be?')).toBeInTheDocument();
+    expect(voteHeading('The vote')).toBeNull();
+    unmount();
+
+    const { container } = mount(okWith({ ...PLAN, flock: { ...PLAN.flock, status: 'cancelled' } }));
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    expect(voteHeading('The vote')).toBeInTheDocument();
+    expect(voteHeading('Where should it be?')).toBeNull();
+    expect(container.querySelector('.gi-venues').textContent).toContain('The Bookstore Speakeasy2 votes');
+  });
+
   test('a full plan does not offer a join that the server will refuse', async () => {
     const { container } = mount(okWith({ ...PLAN, full: true }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
