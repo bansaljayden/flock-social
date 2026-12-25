@@ -385,6 +385,23 @@ test('one that reached their open app says Delivered', async () => {
   assert.ok((await pool.query('SELECT delivered_at FROM direct_messages WHERE sender_id = $1', [ann.id])).rows[0].delivered_at);
 });
 
+test('Delivered and Opened are written only on what this person sent this reader', async () => {
+  const { markDmDelivered, markDmOpened } = require('../sockets/handlers');
+  const [ann, bob, cy] = [await user('Ann'), await user('Bob'), await user('Cy')];
+  for (const [from, to] of [[ann, bob], [cy, bob], [ann, cy]]) {
+    await pool.query("INSERT INTO direct_messages (sender_id, receiver_id, message_text) VALUES ($1, $2, 'hi')", [from.id, to.id]);
+  }
+  const marked = async (column) => (await pool.query(
+    `SELECT sender_id, receiver_id FROM direct_messages WHERE sender_id = ANY($1) AND ${column} IS NOT NULL`, [[ann.id, cy.id]]
+  )).rows;
+  const annToBob = [{ sender_id: ann.id, receiver_id: bob.id }];
+  await markDmDelivered(io, bob.id, ann.id, null);
+  assert.deepStrictEqual(await marked('delivered_at'), annToBob);
+  await markDmOpened(io, bob.id, ann.id, null);
+  assert.deepStrictEqual(await marked('opened_at'), annToBob);
+  assert.deepStrictEqual(await marked('delivered_at'), annToBob);
+});
+
 test('Sent and the message carry one time between them, whatever is under the request', async () => {
   const gaps = async (ann) => {
     const sent = new Map((await sentOf(ann)).map((x) => [x.id, x.created_at]));
