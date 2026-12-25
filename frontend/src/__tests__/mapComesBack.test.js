@@ -254,6 +254,15 @@ describe('the map on the screen', () => {
     unmount();
   });
 
+  test("the owner's map, which has no search beside it, does not mention one", async () => {
+    mockRefuseToStart.times = 1;
+    const { findByText, getByRole, queryByText, unmount } = render(view({ ownerPlaceId: 'mine' }));
+    await findByText('The map could not load.');
+    expect(queryByText(FAILED)).toBeNull();
+    expect(getByRole('button', { name: 'Reload the map' })).toBeTruthy();
+    unmount();
+  });
+
   test('it is also built again by itself when the connection returns', async () => {
     mockRefuseToStart.times = 1;
     const { findByText, queryByText, unmount } = render(view());
