@@ -1951,7 +1951,8 @@ export default function ChatDetail({
                     {/* The same rule as the composer tile (billFormOffered), so the two
                         ways into the form cannot disagree. */}
                     {billFormOffered && (
-                      <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px' }}>Split the bill</button>
+                      /* A payerless bill is drawn right under the button; with none it ends the sheet. */
+                      <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px', marginBottom: billSplit ? '14px' : 0 }}>Split the bill</button>
                     )}
                   </div>
                 )}
@@ -1964,7 +1965,7 @@ export default function ChatDetail({
                 )}
                 {!moneyError && !hasBudget && !showCreateBill && (!billSplit || billSplitIsShell) && (
                   <div>
-                    <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px' }}>Split the bill</button>
+                    <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px', marginBottom: billSplit ? '14px' : 0 }}>Split the bill</button>
                   </div>
                 )}
 
