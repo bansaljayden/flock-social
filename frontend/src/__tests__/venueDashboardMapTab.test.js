@@ -2,6 +2,11 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
+
+const ExploreScreen = require('../screens/ExploreScreen').default;
+const { exploreProps } = require('./helpers/screenProps.cjs');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueDashboard.js'), 'utf8')
@@ -31,6 +36,18 @@ function region(startMarker, endMarker) {
   expect(end).toBeGreaterThan(start);
   return APP.slice(start, end);
 }
+
+
+describe('one venue card for every map surface', () => {
+  it('Discover renders the card through the shared function', () => {
+    const card = jest.fn(() => <div>the venue card</div>);
+    const { rerender } = render(<ExploreScreen {...exploreProps({ renderConsumerVenueCard: card })} />);
+    expect(screen.getByText('the venue card')).toBeTruthy();
+    expect(card).toHaveBeenLastCalledWith();
+    rerender(<ExploreScreen {...exploreProps({ renderConsumerVenueCard: card, showConnectPanel: true })} />);
+    expect(screen.queryByText('the venue card')).toBeNull();
+  });
+});
 
 
 describe('the map tab reads what users read', () => {
