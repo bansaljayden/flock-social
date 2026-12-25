@@ -26,6 +26,7 @@ export const AreaLinks = ({ id, title, base, areas, all }) => (
       {areas.map((a) => (
         <li key={a.id}>
           <a className="tn-area" href={`${base}/${a.id}`}>
+            {a.pic && <img className="pk-pic" src={a.pic} alt="" width="56" height="56" />}
             <span className="tn-area-name">{a.name}</span>
             <span className="tn-what">{a.towns}</span>
           </a>
