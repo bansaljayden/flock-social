@@ -373,6 +373,26 @@ describe('the layout floors that only fail on a phone', () => {
     }
   });
 
+  test('the pricing columns share rows: every plan has the same parts in the same order', () => {
+    // Side by side the plans are one subgrid, each part pinned to its row, which only
+    // holds while every plan keeps the order name, price, list, button.
+    expect(CSS).toMatch(/@supports \(grid-template-rows: subgrid\)/);
+    expect(CSS).toMatch(/grid-row: span 5; grid-template-rows: subgrid;/);
+    const plans = visible.split('<div className="lp-plan">').slice(1);
+    expect(plans.length).toBe(3);
+    for (const p of plans) {
+      const at = (re) => p.search(re);
+      const order = [/<h3>/, /className="lp-plan-price"/, /className="lp-list"/, /className="lp-btn /];
+      const idx = order.map(at);
+      expect(idx.every((i) => i > -1)).toBe(true);
+      expect([...idx].sort((a, b) => a - b)).toEqual(idx);
+    }
+    expect(visible).not.toMatch(/className="lp-plan-note"/);
+    expect(visible).toMatch(/<div className="lp-plan-price">\$0<\/div>\s*<ul className="lp-list">/);
+    // Flock Pro is a subscription, so its price line keeps the billing period and how to cancel.
+    expect(visible).toMatch(/\{tax\}\. Cancel online any time\.\s*<\/small>/);
+  });
+
   test('display headings can break inside a word rather than overflow', () => {
     const block = /\.lp h1, \.lp h2, \.lp h3 \{([\s\S]*?)\}/.exec(CSS);
     expect(block).not.toBeNull();
