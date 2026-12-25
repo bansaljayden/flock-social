@@ -5,6 +5,46 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, waitFor, act, screen } = require('@testing-library/react');
+
+process.env.REACT_APP_MAPTILER_KEY = 'test-maptiler-key';
+
+jest.mock('../context/ThemeContext', () => ({ useTheme: () => ({ isDark: false }) }));
+jest.mock('../services/userSettings', () => ({ queueSync: () => {} }));
+
+const mockMaps = [];
+const mockEngine = { gate: null, refuses: false };
+jest.mock('../components/map/mapEngine', () => {
+  class FakeMap {
+    constructor() {
+      if (mockEngine.refuses) throw new Error('no drawing surface');
+      this.handlers = {};
+      this.sources = {};
+      this.layers = {};
+      mockMaps.push(this);
+    }
+    on(evt, fn) { (this.handlers[evt] = this.handlers[evt] || []).push(fn); return this; }
+    fire(evt) { (this.handlers[evt] || []).forEach((fn) => fn()); }
+    getStyle() { return { layers: [] }; }
+    addSource(id) { this.sources[id] = { setData() {} }; }
+    getSource(id) { return this.sources[id]; }
+    addLayer(layer) { this.layers[layer.id] = layer; }
+    getLayer(id) { return this.layers[id]; }
+    addControl() {}
+    getZoom() { return 12; }
+    resize() {}
+    remove() {}
+  }
+  const lib = { Map: FakeMap, Marker: class {}, AttributionControl: class {}, LngLatBounds: class {} };
+  const engine = { kind: 'sdk', lib, Map: FakeMap, options: {}, locateByIp: null };
+  return {
+    __esModule: true,
+    loadMapEngine: () => (mockEngine.gate ? mockEngine.gate.then(() => engine) : Promise.resolve(engine)),
+  };
+});
+
+const MapLibreMapView = require('../components/map/MapLibreMapView').default;
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'components', 'map', 'MapLibreMapView.js'), 'utf8'
@@ -73,5 +113,79 @@ describe('every control is withheld when it would be clipped', () => {
     for (const name of ['FITS_MY_LOCATION', 'FITS_SATELLITE', 'FITS_ZOOM']) {
       expect(constant(name).total).toBeLessThan(ordinary);
     }
+  });
+});
+
+describe('what the map offers on the screen', () => {
+  const ALL = ['My Location', 'Zoom in', 'Zoom out', 'Switch to satellite view'];
+  const offered = () => screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent);
+  const view = () => (
+    <MapLibreMapView
+      venues={[]}
+      filterCategory="All"
+      userLocation={null}
+      activeVenue={null}
+      setActiveVenue={() => {}}
+      openVenueDetail={() => {}}
+      calcDistance={() => ''}
+      resolveVenuePhoto={(u) => u}
+      NO_LOCATION_VIEW={{ lat: 40, lng: -75, zoom: 11.5 }}
+      initialCenter={{ lat: 40, lng: -75 }}
+      locationAllowed={false}
+    />
+  );
+
+  let observers;
+  let realObserver;
+  beforeEach(() => {
+    mockMaps.length = 0;
+    mockEngine.gate = null;
+    mockEngine.refuses = false;
+    observers = [];
+    realObserver = window.ResizeObserver;
+    window.ResizeObserver = class {
+      constructor(report) { this.report = report; observers.push(this); }
+      observe() {}
+      disconnect() {}
+    };
+  });
+  afterEach(() => { window.ResizeObserver = realObserver; });
+  const measured = (height) => act(() => { observers.forEach((o) => o.report([{ contentRect: { height } }])); });
+
+  test('an open map offers each control only where it fits', async () => {
+    const { unmount } = render(view());
+    await waitFor(() => expect(mockMaps).toHaveLength(1));
+    act(() => { mockMaps[0].fire('load'); });
+    measured(480);
+    expect(offered()).toEqual(ALL);
+    measured(272);
+    expect(offered()).toEqual(['My Location', 'Switch to satellite view']);
+    measured(131);
+    expect(offered()).toEqual([]);
+    unmount();
+  });
+
+  // The surface is measured once the engine has built the map, and a cover is up until it opens.
+  test('nothing is offered before the map opens', async () => {
+    let arrive;
+    mockEngine.gate = new Promise((resolve) => { arrive = resolve; });
+    const { unmount } = render(view());
+    expect(offered()).toEqual([]);
+    await act(async () => { arrive(); });
+    await waitFor(() => expect(mockMaps).toHaveLength(1));
+    expect(offered()).toEqual([]);
+    act(() => { mockMaps[0].fire('load'); });
+    expect(offered()).toEqual(ALL);
+    unmount();
+  });
+
+  test('a map that could not start offers its reload and nothing under the panel', async () => {
+    mockEngine.refuses = true;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { unmount } = render(view());
+    await screen.findByText('The map could not load. Search still works.');
+    expect(offered()).toEqual(['Reload the map']);
+    warn.mockRestore();
+    unmount();
   });
 });
