@@ -43,6 +43,7 @@ const {
   onContentRestored,
 } = require('../services/socket');
 const { extractDeclaration } = require('./helpers/liftSource.cjs');
+const { liftFrom } = require('./helpers/tools.cjs');
 
 const instances = socketIoClient.__instances;
 const has = (instance, event, cb) => !!instance.handlers.get(event)?.has(cb);
@@ -533,6 +534,30 @@ describe('the client is in step with routes/admin.js', () => {
 });
 
 describe('venue dashboard list reads', () => {
+  test('neither incoming flocks nor reviews swallows a failure into an empty list', async () => {
+    const failedRead = async (name, setList) => {
+      const down = () => Promise.reject(new Error('offline'));
+      const env = {
+        React: { useCallback: (fn) => fn },
+        incomingFlocksSeqRef: { current: 0 },
+        getIncomingFlocks: down,
+        getVenueReviews: down,
+        setRealIncomingFlocks: jest.fn(),
+        setVenueReviewsData: jest.fn(),
+        setVenueListLoaded: jest.fn(),
+        setVenueListErrors: jest.fn(),
+      };
+      const at = appSource.indexOf(`  const ${name} = React.useCallback(`);
+      expect(at).toBeGreaterThan(-1);
+      const reader = new Function(...Object.keys(env), `${liftFrom(appSource, at)}\nreturn ${name};`)(...Object.values(env));
+      expect(await reader()).toBe(false);
+      expect(env[setList]).not.toHaveBeenCalled();
+      return env.setVenueListErrors.mock.calls[0][0]({});
+    };
+    expect(await failedRead('loadIncomingFlocks', 'setRealIncomingFlocks')).toMatchObject({ incomingFlocks: true });
+    expect(await failedRead('loadVenueReviews', 'setVenueReviewsData')).toMatchObject({ reviews: true });
+  });
+
   test('both load through a shared reader that raises a per-list error flag', () => {
     for (const name of ['loadIncomingFlocks', 'loadVenueReviews']) {
       expect(appSource).toMatch(new RegExp(`const ${name} = React\\.useCallback`));
