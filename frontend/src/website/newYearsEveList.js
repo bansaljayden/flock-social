@@ -14,6 +14,9 @@ const KINDS = [
   ['family', 'With kids', 'events for kids'],
 ];
 const YEAR = NEW_YEARS_EVE.slice(0, 4);
+// Midnight is the end of the night.
+const inTheNight = (at) => (at < '06:00' ? `24${at}` : at);
+const byHour = (a, b) => inTheNight(a).localeCompare(inTheNight(b));
 
 /** An area with the parties that owners have changed since the site was built (ownersNights.js). */
 export const asOwnersSay = (area, owners) => {
@@ -32,12 +35,12 @@ export const groupsOf = (area) => KINDS.map(([id, title]) => ({
   title,
   places: area.places
     .filter((place) => place.k === id)
-    .sort((a, b) => a.at.localeCompare(b.at) || a.n.localeCompare(b.n)),
+    .sort((a, b) => byHour(a.at, b.at) || a.n.localeCompare(b.n)),
 })).filter((group) => group.places.length > 0);
 
 /** The start form with these places filled in, at the hour of the first of them. */
 export const planHref = (area, places) => startWith(area, places, {
-  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort()[0],
+  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort(byHour)[0],
 });
 
 const LINK = 'Pick up to four and friends vote on one link.';
