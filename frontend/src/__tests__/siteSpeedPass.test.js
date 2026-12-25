@@ -9,12 +9,6 @@ const React = require('react');
 const { render, act } = require('@testing-library/react');
 
 jest.mock('../website/LiveDemo', () => ({ __esModule: true, default: () => null }));
-jest.mock('../components/ui/BirdieBird', () => ({
-  __esModule: true,
-  default: () => null,
-  WARM_BIRD: { body: '', head: '', flap: null, neck: '0 0' },
-  BIRDIE: { body: '', head: '', flap: null, neck: '0 0' },
-}));
 
 const FRONTEND = path.join(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(FRONTEND, rel), 'utf8');
