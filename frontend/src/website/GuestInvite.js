@@ -1638,13 +1638,14 @@ export default function GuestInvite() {
       },
     }[phase];
 
-    // Whoever just started the plan has a link to send, whether or not its page opens.
-    if (startedHere && copy.retry) {
+    // Whoever started a plan that is still ahead has a link to send, whether or not its page opens.
+    const { plan: started } = readStore(storageKey) || {};
+    if (startedHere && copy.retry && started && parseWhen(started.when) > Date.now() - OVER_AFTER_MS) {
       return (
         <Shell>
           <header className="gi-header">
             <h1 ref={deadEndRef} tabIndex={-1}>Your plan is saved</h1>
-            <p className="gi-meta">{`It did not open here just now. ${copy.lead}`}</p>
+            <p className="gi-meta">{`It did not open here just now. ${copy.lead} ${copy.help}`}</p>
             <p className="gi-row">
               <button type="button" className="gi-btn gi-btn-strong" onClick={() => load({ showLoading: true })}>Try again</button>
             </p>
