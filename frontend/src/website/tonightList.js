@@ -46,7 +46,7 @@ export const hourText = (at) => {
 /** "in Bethlehem", "on the Upper East Side". */
 export const inTown = (town) => {
   if (/^(Upper|Lower) .+ Side$/.test(town)) return `on the ${town}`;
-  return /^(East Village|West Village|Financial District)$/.test(town) ? `in the ${town}` : `in ${town}`;
+  return /^(East Village|West Village|Financial District|Garment District)$/.test(town) ? `in the ${town}` : `in ${town}`;
 };
 
 /** A place's town and state, "Bethlehem, PA". A town in its area's own state is listed without it. */

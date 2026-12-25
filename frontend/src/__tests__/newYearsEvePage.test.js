@@ -7,9 +7,9 @@ const DATA = require('../website/newYearsEve.json');
 const AREA_IDS = require('../website/newYearsEveAreas.json');
 const TONIGHT = require('../website/tonight.json');
 const { eveAhead, NEW_YEARS_EVE } = require('../website/tonightNow');
-const { hourText } = require('../website/tonightList');
+const { hourText, inTown } = require('../website/tonightList');
 const { PICKS_MAX } = require('../website/keptPicks');
-const { dropsHead, dropsIn, EVERYWHERE, groupsOf, headOf, kidsHead, planHour, planHref, showsHead, showsIn, wordsFor } = require('../website/newYearsEveList');
+const { dropsHead, dropsIn, EVERYWHERE, groupsOf, headOf, kidsHead, planHour, planHref, showsHead, showsIn, withTown, wordsFor } = require('../website/newYearsEveList');
 const { forEve, forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsEve = require('../website/NewYearsEve').default;
 const DROPS = require('../website/newYearsEveDrops.json');
@@ -205,15 +205,31 @@ describe('/new-years-eve/<area>', () => {
     });
   });
 
+  test('a town stands with what is on there, and what holds for all of it after the town', () => {
+    for (const [words, town, said] of [
+      ['Comedy with Dov Davidoff, two shows', 'Rutherford', 'Comedy with Dov Davidoff in Rutherford, two shows'],
+      ['Live jazz trio, no cover, $75 minimum spend', 'Harlem', 'Live jazz trio in Harlem, no cover, $75 minimum spend'],
+      ['Dinner and Arpeggio Jazz, 6:30 and 9:30', 'Reading', 'Dinner and Arpeggio Jazz in Reading, 6:30 and 9:30'],
+      ['Live band, buffet and open bar, 8 PM to 1 AM', 'North Wildwood', 'Live band, buffet and open bar in North Wildwood, 8 PM to 1 AM'],
+      ['Bowling parties at 1, 3:30, 6:30 and 9:30', 'York', 'Bowling parties at 1, 3:30, 6:30 and 9:30 in York'],
+      ['Buffet, live band or DJ, belly dancer', 'Lake Hopatcong', 'Buffet, live band or DJ, belly dancer in Lake Hopatcong'],
+      ['Kids get pizza, face painting and balloons', 'North Wildwood', 'Kids get pizza, face painting and balloons in North Wildwood'],
+    ]) expect(withTown(words, town)).toBe(said);
+    for (const { place } of everyPlace) expect(withTown(place.w, place.t).replace(` ${inTown(place.t)}`, '')).toBe(place.w);
+  });
+
   test('a row says until when and for whom where the place says so, and the price or who to ask', () => {
     expect(loose(wordsFor({ w: 'Crafts and a noon countdown', to: '14:00', a: 'ages 4 to 10' }, 'Dover'))).toBe('Crafts and a noon countdown in Dover, until 2 PM, ages 4 to 10');
     expect(loose(wordsFor({ w: 'A DJ and a toast', to: '12:00', o: 21 }))).toBe('A DJ and a toast, until noon, 21 and over');
     const { container } = open('/new-years-eve/kids', NewYearsEveKids);
     const places = KIDS.parts.flatMap((part) => part.places);
+    // Philadelphia's own list does not name Philadelphia, and only Delaware's has towns of another state.
+    const towns = KIDS.parts.flatMap(({ title, state, places: here }) => here.map(({ t }) => (t === `${title}, ${state}` ? '' : t.replace(`, ${state}`, ''))));
+    expect([...new Set(towns.filter((town) => town.includes(',')))].sort()).toEqual(['Berlin, MD', 'Salisbury, MD']);
     [...container.querySelectorAll('.tn-row')].forEach((row, i) => {
       const place = places[i];
       const price = row.querySelector('.pk-price');
-      expect([place.n, loose(row.querySelector('.tn-what').textContent)]).toEqual([place.n, loose(wordsFor(place))]);
+      expect([place.n, loose(row.querySelector('.tn-what').textContent)]).toEqual([place.n, loose(wordsFor(place, towns[i]))]);
       expect([place.n, price && price.textContent, price && price.getAttribute('href')])
         .toEqual([place.n, place.p || (place.k === 'drop' ? null : 'Price?'), place.p || place.k === 'drop' ? null : place.u]);
     });
@@ -430,7 +446,10 @@ describe('what is dropped that night, and the public shows', () => {
       const { n, t, w } = shows[i];
       const words = loose(row.querySelector('.tn-what').textContent);
       expect([row.querySelector('.tn-place').textContent, loose(row.querySelector('.tn-hour').textContent)]).toEqual([n, leadOf(shows[i])]);
-      expect([n, words.toLowerCase().startsWith(w.split(' \u00b7 ')[1].toLowerCase()), `${n} ${words}`.includes(t.slice(0, -4))]).toEqual([n, true, true]);
+      const town = t.slice(0, -4);
+      const less = words.replace(` ${inTown(town)}`, '').toLowerCase();
+      expect([n, less, `${n} ${words}`.includes(town)]).toEqual([n, w.split(' \u00b7 ')[1].replace(` ${inTown(town)}`, '').toLowerCase(), true]);
+      expect([n, words.split(town).length <= 2]).toEqual([n, true]);
     });
   });
 });

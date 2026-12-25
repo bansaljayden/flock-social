@@ -13,7 +13,13 @@ const FIX = { label: 'Add or fix a place', subject: `For flockcorp.com${PATH}` }
 
 const keyOf = (place) => `${place.n}|${place.t}|${place.at}|${place.w}`;
 const leadOf = (place) => <>{hourText(place.at)}<Price place={place} /></>;
-const wordsOf = (place) => wordsFor(place);
+const partOf = new Map(KIDS.parts.flatMap((part) => part.places.map((place) => [place, part])));
+// A town goes without its state in its area's own, and without its name where the area has the same.
+const wordsOf = (place) => {
+  const { title, state } = partOf.get(place);
+  const town = place.t.endsWith(`, ${state}`) ? place.t.slice(0, -4) : place.t;
+  return wordsFor(place, town === title ? '' : town);
+};
 
 export default function NewYearsEveKids() {
   const groups = useMemo(() => stillOn(KIDS.parts, hourOfEve()), []);

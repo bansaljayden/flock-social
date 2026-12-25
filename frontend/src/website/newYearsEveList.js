@@ -48,9 +48,27 @@ export const groupsOf = (area, hour) => stillOn(KINDS.map(([id, title]) => ({
     .sort((a, b) => byHour(a.at, b.at) || a.n.localeCompare(b.n)),
 })), hour);
 
+// What holds for the whole party stands after its town: "Tasting menu in Princeton, two seatings".
+const HOUR = '(noon|\\d\\d?(:\\d\\d)?( [AP]M)?)';
+const ASIDE = new RegExp([
+  `^${HOUR}((,| to| and| or) ${HOUR})*$`,
+  '^(ages|until|over by|ending with|free (in|by)|(cover|shows|VIP) from|open (to|until|bar (if|until|tickets))|last seating|seatings at|each with|for midnight|more shows|come early|wear|bring|dress in|a new hour|the last year|the run itself|midnight German|\\$\\d+ minimum)\\b',
+  '^((two|three|four) (shows|seatings|sessions|slots)|late seatings|no cover|BYOB|shoes included|standing room|rain or shine|pajamas encouraged|a la carte)$',
+].join('|'), 'i');
+// "Bowling parties at 1, 3:30, 6:30 and 9:30" ends in hours of its own.
+const AT_HOURS = / at \d[\d:]*(, \d[\d:]*)+ (and|or) \d[\d:]*$/;
+
+/** The words of a row with its town in them. */
+export const withTown = (words, town) => {
+  const parts = words.split(', ');
+  let n = parts.length;
+  while (n > 1 && ASIDE.test(parts[n - 1]) && !AT_HOURS.test(words)) n -= 1;
+  return [`${parts.slice(0, n).join(', ')} ${inTown(town)}`, ...parts.slice(n)].join(', ');
+};
+
 /** What a row says: what is on, in which town, until when and for whom, as far as the place itself says so. */
 export const wordsFor = (place, town = '') => [
-  town ? `${place.w} ${inTown(town)}` : place.w,
+  town ? withTown(place.w, town) : place.w,
   place.to && `until ${hourText(place.to).replace(/^[NM]/, (first) => first.toLowerCase()).replace(' ', NBSP)}`,
   place.a,
   place.o && `${place.o} and over`,
