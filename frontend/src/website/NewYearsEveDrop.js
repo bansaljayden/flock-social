@@ -116,17 +116,16 @@ const Picture = ({ page }) => <img className="pk-pic" src={`/art/drops/${page.a}
 
 export default function NewYearsEveDrop() {
   const page = pageAt(window.location.pathname);
-  const go = useRef(null);
-  // The page-view question would lie over the button to plan, so it waits while any of that is in the window.
+  const top = useRef(null);
+  // The page-view question would lie over the hour, the place and the button to plan, so it waits until those have left the window.
   useEffect(() => {
-    const button = go.current;
-    if (!button || typeof IntersectionObserver !== 'function') {
+    if (!top.current || typeof IntersectionObserver !== 'function') {
       holdConsentBar(false);
       return undefined;
     }
     holdConsentBar(true);
     const watch = new IntersectionObserver((entries) => holdConsentBar(entries[entries.length - 1].isIntersecting));
-    watch.observe(button);
+    watch.observe(top.current);
     return () => {
       watch.disconnect();
       holdConsentBar(false);
@@ -152,12 +151,14 @@ export default function NewYearsEveDrop() {
       owners={false}
       className="pk ed"
     >
-      <p className="ed-day">Thursday, December 31, 2026</p>
-      <div className="ed-plate"><img src={`/art/drops/big/${a}.webp`} alt="" width="240" height="240" decoding="async" /></div>
-      <Facts page={page} />
-      {isOver(page, now)
-        ? <p className="ed-over">This one is over for this year.</p>
-        : <a ref={go} className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
+      <div ref={top}>
+        <p className="ed-day">Thursday, December 31, 2026</p>
+        <div className="ed-plate"><img src={`/art/drops/big/${a}.webp`} alt="" width="240" height="240" decoding="async" /></div>
+        <Facts page={page} />
+        {isOver(page, now)
+          ? <p className="ed-over">This one is over for this year.</p>
+          : <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
+      </div>
       <ShareButton page={page} />
       {hours.length > 1 && (
         <section className="tn-day" aria-labelledby="ed-hours">
