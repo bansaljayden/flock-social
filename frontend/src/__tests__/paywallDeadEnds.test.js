@@ -1,5 +1,8 @@
 /** Source contracts, plus the return helper run for real. */
 import { rememberReturnAfterSignIn, takeReturnAfterSignIn } from '../lib/returnAfterSignIn';
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { CrowdForecastPanel } from '../components/venue/ConsumerVenueCard';
 
 const fs = require('fs');
 const path = require('path');
@@ -8,6 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').r
 const birdie = read('components/birdie/BirdiePanel.js');
 const profile = read('screens/ProfileSettings.js');
 const app = read('App.js');
+const landing = read('website/LandingPage.js');
 describe('Birdie at the daily cap', () => {
   test('says when the messages come back and offers Pro', () => {
     expect(birdie).toMatch(/\{outOfChirps \? \(/);
@@ -34,6 +38,38 @@ describe('Birdie at the daily cap', () => {
     expect(home).toMatch(/onGetPro=\{process\.env\.REACT_APP_PURCHASES !== 'off' \? \(\) => setPaywallTrigger\('birdie'\) : null\}/);
     const send = app.slice(app.indexOf('const nestBirdieSend = () => {'), app.indexOf('const nestBirdieChip'));
     expect(send).toMatch(/if \(outOfChirps\) return;/);
+  });
+});
+
+describe('the locked venue card', () => {
+  test('one row names what is behind it instead of a heading over nothing', () => {
+    // jsdom has no 2D canvas for the dial.
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const setPaywallTrigger = jest.fn();
+    render(<CrowdForecastPanel
+      venue={{ place_id: 'ChIJfinch', name: 'The Copper Finch' }}
+      crowdData={{ forPlaceId: 'ChIJfinch', score: 30, label: 'Not Busy', isOpen: true, hourly: [], forecastAccess: { locked: true } }}
+      crowdLoading={false}
+      crowdFetchFailed={false}
+      HOUR_ORDERING_MIN_GAP={10}
+      crowdColorFor={() => '#22C55E'}
+      crowdInkFor={() => '#15803d'}
+      colors={{}}
+      partySize={null}
+      setPartySize={jest.fn()}
+      setPaywallTrigger={setPaywallTrigger}
+    />);
+    const row = screen.getByRole('button', { name: /The hour-by-hour chart is part of Flock Pro\./ });
+    expect(screen.queryByText(/Expected crowd by hour/)).toBeNull();
+    fireEvent.click(row);
+    expect(setPaywallTrigger).toHaveBeenCalledWith('forecast', 'ChIJfinch');
+    getContext.mockRestore();
+  });
+});
+
+describe('the homepage pricing row', () => {
+  test('three cards get three columns', () => {
+    expect(landing).toContain("<div className={proOffer ? 'lp-plans lp-plans-3' : 'lp-plans'}>");
   });
 });
 
