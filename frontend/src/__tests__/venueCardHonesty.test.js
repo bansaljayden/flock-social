@@ -2,6 +2,15 @@
 // ahead of it would cut them short.
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
+const { default: VenueDetailSheet } = require('../components/overlays/VenueDetailSheet');
+
+const sheetProps = (over) => ({
+  DialogBehavior: () => null, SearchInputLocal: () => null, httpUrl: () => null, colors: {}, crowdColorFor: () => null, crowdInkFor: () => null,
+  venueDetailModal: { place_id: 'p_finch', name: 'The Copper Finch' }, venueDetailPlaceId: 'p_finch', venueDetailPhotoIdx: 0,
+  venueDetailPromos: [], venueDetailEvents: [], venueDetailReviews: [], venueDetailReviewsError: null, flocks: [], showReviewForm: false, ...over,
+});
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'components', 'overlays', 'VenueDetailSheet.js'), 'utf8')
@@ -62,4 +71,32 @@ test('the reality check thanks by what the report will do, and says when it did 
 test("Birdie's meter is seeded from entitlements, not from the first reply", () => {
   // The reset time is seeded beside it (birdieWindowAndDemoLock.test.js).
   expect(app).toMatch(/if \(typeof data\?\.birdie\?\.remaining === 'number'\) \{\s*setAiRemaining\(data\.birdie\.remaining\);/);
+});
+
+// The sheet's buttons have to be ON the sheet.
+describe('the venue sheet fits its own buttons', () => {
+  const drawn = () => {
+    render(<VenueDetailSheet {...sheetProps({ venueDetailPromos: [{ id: 1, title: 'Half-price wings', time_slot: 'All Day' }] })} />);
+    const footer = screen.getByRole('button', { name: /Add to Flock/ }).parentElement;
+    return { footer, scroller: footer.previousElementSibling };
+  };
+
+  test('one scroll region wraps the details, the promotions and the reviews', () => {
+    const { footer, scroller } = drawn();
+    expect(scroller.style.overflowY).toBe('auto');
+    expect(scroller).toContainElement(screen.getByText(/Deals and promotions/));
+    expect(scroller).toContainElement(screen.getByText(/Flock reviews/));
+    expect(scroller).not.toContainElement(footer);
+  });
+
+  test('the scroll region can actually shrink', () => {
+    // Without minHeight 0 a column flex item refuses to go below its content,
+    // so the region would hold full height and push the footer back out.
+    const { scroller } = drawn();
+    expect([scroller.style.flexGrow, scroller.style.minHeight]).toEqual(['1', '0']);
+  });
+
+  test('the footer still refuses to shrink, so it keeps its full height', () => {
+    expect(drawn().footer.style.flexShrink).toBe('0');
+  });
 });
