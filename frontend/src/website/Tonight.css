@@ -136,7 +136,7 @@
 .tn-row[hidden] { display: none; }
 .tn-hour { flex: 0 0 64px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tn-ink); }
 .tn-words { flex: 1; min-width: 0; padding: 10px 0; }
-.tn a.tn-place { display: inline-block; margin: -6px 0; padding: 6px 0; font-size: 16px; font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+.tn a.tn-place { display: inline-block; margin: -6px -4px; padding: 6px 4px; font-size: 16px; font-weight: 600; line-height: 1.3; text-decoration: underline; text-decoration-color: var(--tn-edge); text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .tn-what { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--tn-ink-2); }
 .tn a.tn-go {
   flex: none;
@@ -217,12 +217,14 @@
 .tn-footer a { color: var(--tn-ink-3); }
 
 @media (hover: hover) {
-  .tn a.tn-place:hover, .tn a.tn-area:hover .tn-area-name { text-decoration: underline; text-underline-offset: 3px; }
+  .tn a.tn-place:hover { text-decoration-color: currentcolor; }
+  .tn a.tn-area:hover .tn-area-name { text-decoration: underline; text-underline-offset: 3px; }
   .tn a.tn-btn:hover, .tn a.tn-kind:hover { border-color: var(--tn-ink); }
 }
 /* Clear of the day's heading, which stays at the top. */
 .tn-row a { scroll-margin-top: 64px; }
 .tn a:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
+.tn a.tn-place:focus-visible { outline-offset: -2px; }
 @media (max-width: 359px) {
   .tn-row { gap: 8px; }
   .tn-hour { flex-basis: 56px; font-size: 14px; }
