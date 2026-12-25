@@ -175,7 +175,7 @@ test('saving a new display name says so, and the new name sticks', async ({ page
 
   // Something has to confirm it. A form that answers a tap with no message at
   // all is indistinguishable from a broken one.
-  await expect(page.getByText(/profile updated successfully/i)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Profile updated', { exact: true })).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
   await openSettings(page);

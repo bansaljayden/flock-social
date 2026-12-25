@@ -391,7 +391,7 @@ test('saving the first profile edit tells the person whether it saved', async ({
   // The save really does land, so this is not a failed request being reported
   // badly. It is a successful request being reported not at all.
   await expect.poll(() => putStatus, { timeout: 20_000 }).toBe(200);
-  await expect(page.getByText(/updated successfully|saved/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Profile updated', { exact: true })).toBeVisible({ timeout: 10_000 });
 
   expect(errors).toEqual([]);
 });
