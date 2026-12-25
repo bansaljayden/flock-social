@@ -5,6 +5,16 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, act } = require('@testing-library/react');
+
+jest.mock('../website/LiveDemo', () => ({ __esModule: true, default: () => null }));
+jest.mock('../components/ui/BirdieBird', () => ({
+  __esModule: true,
+  default: () => null,
+  WARM_BIRD: { body: '', head: '', flap: null, neck: '0 0' },
+  BIRDIE: { body: '', head: '', flap: null, neck: '0 0' },
+}));
 
 const FRONTEND = path.join(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(FRONTEND, rel), 'utf8');
@@ -186,5 +196,23 @@ describe('the demo map waits for the scroll to pause', () => {
   test('the wait is capped, so a visitor who never stops scrolling still gets a map', () => {
     expect(demo).toMatch(/function whenScrollSettles\(quietMs = \d+, maxMs = \d+\)/);
     expect(demo).toMatch(/const cap = setTimeout\(finish, maxMs\);/);
+  });
+});
+
+describe('the hero film starts as a still', () => {
+  test('the video carries the first frame as its poster and shows from the start', async () => {
+    const { default: LandingPage, HERO_STILL } = require('../website/LandingPage');
+    const { container, unmount } = render(React.createElement(LandingPage));
+    await act(async () => {});
+    const video = container.querySelector('video.lp-hero-video');
+    expect(HERO_STILL).toBe('/hero-city-still.webp');
+    expect(video.getAttribute('poster')).toBe(HERO_STILL);
+    unmount();
+    const css = read('src/website/LandingPage.css');
+    const at = css.indexOf('.lp-hero-video {');
+    const end = css.indexOf('}', at);
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(at, end)).toMatch(/opacity: 0\.32;/);
+    expect(fs.statSync(path.join(FRONTEND, 'public', 'hero-city-still.webp')).size).toBeLessThan(40000);
   });
 });

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, waitFor } = require('@testing-library/react');
+const { render, waitFor, fireEvent, act } = require('@testing-library/react');
 
 // Same stubs as marketingSiteAccessibility.test.js: LiveDemo pulls maplibre-gl (a 1 MB
 // WebGL bundle jest cannot parse) and BirdieBird runs a rAF loop over photographs.
@@ -11,6 +11,7 @@ jest.mock('../website/LiveDemo', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('maplibre-gl', () => { throw new Error('no WebGL'); });
 jest.mock('../components/ui/BirdieBird', () => ({
   __esModule: true,
   default: () => null,
@@ -233,6 +234,27 @@ describe('LandingPage: the App Store badges are named links, and no form is left
 // ───────────────────────────────────────────────────────────────────────────
 describe('source scans across the whole of src/website/', () => {
   const files = fs.readdirSync(WEBSITE).filter((f) => f.endsWith('.js'));
+
+  test('LiveDemo names its search field and asks for the location once, however often the button is tapped', async () => {
+    const RealDemo = jest.requireActual('../website/LiveDemo').default;
+    const realFetch = global.fetch;
+    global.fetch = jest.fn(() => new Promise(() => {}));
+    const getCurrentPosition = jest.fn();
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    const { getByLabelText, getByRole, unmount } = render(React.createElement(RealDemo));
+    await act(async () => {});
+    expect(getByLabelText('What kind of place').tagName).toBe('INPUT');
+    const locate = getByRole('button', { name: 'Use my location' });
+    fireEvent.click(locate);
+    // Never the disabled attribute: it drops focus to <body> while the permission prompt is up.
+    expect(locate.getAttribute('aria-disabled')).toBe('true');
+    expect(locate.disabled).toBe(false);
+    fireEvent.click(locate);
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    unmount();
+    delete navigator.geolocation;
+    global.fetch = realFetch;
+  });
 
   test('no positive tabindex anywhere, admin console included', () => {
     for (const f of files) {
