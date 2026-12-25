@@ -4,9 +4,9 @@ import React, { useMemo } from 'react';
 import DROPS from './newYearsEveDrops.json';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import PlanPicks from './PlanPicks';
-import { hourText, inTown } from './tonightList';
+import { hourText } from './tonightList';
 import { hourOfEve } from './tonightNow';
-import { dropsHead, dropsIn, EVERYWHERE, planHref, showsHead, showsIn, stillOn } from './newYearsEveList';
+import { dropsHead, dropsIn, EVERYWHERE, planHref, showsHead, showsIn, stillOn, withTown } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
 const NBSP = String.fromCharCode(0xa0);
@@ -51,7 +51,8 @@ const LISTS = {
     wordsOf: (place) => {
       const [, words] = place.w.split(MIDDOT);
       const town = place.t.slice(0, -', PA'.length);
-      return oneLine(`${words[0].toUpperCase()}${words.slice(1)}${place.n.includes(town) ? '' : ` ${inTown(town)}`}`);
+      const said = words[0].toUpperCase() + words.slice(1);
+      return oneLine((place.n + words).includes(town) ? said : withTown(said, town));
     },
     fix: 'Add or fix a show',
   },
