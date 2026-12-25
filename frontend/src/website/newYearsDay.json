@@ -1,0 +1,279 @@
+{"lists": [
+  {"id": "first-day-hikes", "parts": [
+    {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
+      {"n": "Marsh Creek State Park", "t": "Downingtown, PA", "u": "https://events.dcnr.pa.gov/event/marsh-creek-first-day-hike", "w": "3 easy miles round the West Side", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "Ridley Creek State Park", "t": "Media, PA", "u": "https://events.dcnr.pa.gov/event/first_day_hikes_854", "w": "3.5 miles by the creek, 350 feet of climbing", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
+      {"n": "Coventry Woods", "t": "Pottstown, PA", "u": "https://valleyforgeaudubon.org/events/first-day-hike-and-yoga/", "w": "5 to 6 miles, rocky and steep, yoga at 10:30", "at": "11:00", "e": "11:00"},
+      {"n": "Washington Crossing, Ten Crucial Days", "t": "New Hope, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hikes-ten-crucial-days-7716", "w": "2 mostly flat miles, farmstead and towpath", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
+      {"n": "Fort Washington State Park", "t": "Fort Washington, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-fort-washington", "w": "Under 2 miles, easy with some rough bits", "at": "12:30", "p": "Free", "e": "12:30"},
+      {"n": "Tyler State Park", "t": "Newtown, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-moderate-recommended-for-ages-10-and-up", "w": "2 easy paved miles or 3.5 moderate ones", "at": "12:30", "e": "12:30"},
+      {"n": "White Clay Creek Preserve", "t": "Landenberg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-9598", "w": "Flat creekside trail, good for beginners", "at": "13:00", "p": "Free", "e": "13:00"}
+    ]},
+    {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Beltzville State Park, Christman Trail", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-388", "w": "2 miles, moderately easy", "at": "08:00", "p": "Free", "e": "08:00"},
+      {"n": "Jacobsburg Environmental Education Center", "t": "Nazareth, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4180", "w": "3 miles with a naturalist, again at 1", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
+      {"n": "Promised Land State Park", "t": "Greentown, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-promised-land-state-park", "w": "1 easy mile with a volunteer guide", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Lacawac Sanctuary", "t": "Lake Ariel, PA", "u": "https://secure.qgiv.com/for/pafe/event/firstdayhike2027/", "w": "An hour with an educator, wildlife signs", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
+      {"n": "Beltzville State Park, Dam Tower", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-810", "w": "About 4 miles, views from the dam breast", "at": "13:00", "p": "Free", "e": "13:00"}
+    ]},
+    {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
+      {"n": "French Creek State Park", "t": "Elverson, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-hopewell-lake-loop", "w": "2.5 very easy miles round Hopewell Lake", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "William Penn State Forest, Buck Hollow", "t": "Birdsboro, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5291", "w": "1.5 miles with moderate climbing", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "Nolde Forest", "t": "Reading, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-1659", "w": "Wide gravel trail, some big climbs, dogs fine", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"}
+    ]},
+    {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
+      {"n": "Codorus State Park", "t": "Hanover, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-9898", "w": "An hour on the horse trails, wildlife signs", "at": "08:00", "e": "08:00"},
+      {"n": "Caledonia State Park", "t": "Fayetteville, PA", "u": "https://events.dcnr.pa.gov/event/1st-day-hike-4265", "w": "1.8 miles on the Ramble Trail with staff", "at": "09:00", "e": "09:00"},
+      {"n": "Kings Gap Environmental Education Center", "t": "Carlisle, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-563", "w": "2 miles, moderate, one long rocky hill", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Susquehanna Cliffs State Park", "t": "Hellam, PA", "u": "https://events.dcnr.pa.gov/event/1st-day-hike-6469", "w": "Just under 2 rocky miles with overlooks", "at": "10:00", "e": "10:00"},
+      {"n": "Colonel Denning State Park", "t": "Newville, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-6110", "w": "1.5 miles with a ranger, free hot chocolate", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Gifford Pinchot State Park", "t": "Wellsville, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4944", "w": "1 to 1.5 miles, easy to moderate", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Little Buffalo State Park", "t": "Newport, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5238", "w": "A little over 3 miles, ridge and creek", "at": "11:00", "e": "11:00"},
+      {"n": "Boyd Big Tree Preserve", "t": "Harrisburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-boyd-big-tree-preserve-2027", "w": "2.5 moderate miles with steep rock steps", "at": "13:00", "e": "13:00"},
+      {"n": "Cowans Gap State Park", "t": "Fort Loudon, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-lakeside-trail-session-1-9515", "w": "1.5 easy miles at 1 and 2, or 2.5 hard at 1", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Pine Grove Furnace State Park", "t": "Gardners, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-3796", "w": "Flat accessible trail, longer if you like", "at": "13:00", "e": "13:00"}
+    ]},
+    {"id": "northern-pa", "title": "Scranton to State College", "chip": "North and center", "places": [
+      {"n": "Lackawanna State Park, Turkey Hill", "t": "Dalton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-3697", "w": "About 2 miles, moderate, rocks and climbs", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "Bald Eagle State Park", "t": "Howard, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-9444", "w": "1 to 2 miles with stops, stroller friendly", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Lyman Run State Park", "t": "Galeton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2026-7055", "w": "About a mile, mostly level, one short hill", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Mt Pisgah State Park", "t": "Troy, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5543", "w": "About 3.5 miles, a loop on wooded trails", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
+      {"n": "Raymond B. Winter State Park", "t": "Mifflinburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2218", "w": "Nature and overlook trails, then hot dogs", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Shikellamy State Park", "t": "Sunbury, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4757", "w": "2 hilly miles on the Deer Trail, harder", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Sinnemahoning State Park", "t": "Austin, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2500", "w": "4 miles, all ages, rain or shine", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Vosburg Neck State Park", "t": "Tunkhannock, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-6089", "w": "1.5 miles by river and canal, again at 1", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Hills Creek State Park", "t": "Wellsboro, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5k-fun-run-1360", "w": "Slow family walk under 2 miles, or a 5K run", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Lackawanna State Park, paved walk", "t": "Dalton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-7074", "w": "About a mile, flat and paved", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Lehigh Gorge State Park", "t": "White Haven, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-8933", "w": "2 easy miles on the rail trail to Tannery", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"},
+      {"n": "Black Moshannon State Park, Lake Loop", "t": "Philipsburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-lake-loop-trail-6933", "w": "1 mile, mostly flat with roots and rocks", "at": "14:00", "e": "14:00"},
+      {"n": "Black Moshannon State Park, night hike", "t": "Philipsburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-uv-night-hike", "w": "Glowing plants by UV light, again at 7", "at": "18:00", "r": 1, "e": "18:00"}
+    ]},
+    {"id": "western-pa", "title": "Pittsburgh and the west", "chip": "Pittsburgh", "places": [
+      {"n": "Blue Knob State Park", "t": "Imler, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-1181", "w": "2 miles, good for beginners, snack stop", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Forbes State Forest, Laurel Summit", "t": "Rector, PA", "u": "https://events.dcnr.pa.gov/event/1st-day-with-a-ranger-preregistration-required", "w": "4 miles, moderately hard, ages 9 and up", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Prince Gallitzin State Park, Lakeshore", "t": "Patton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-plessinger-lakeshore-loop", "w": "2 miles along Glendale Lake, some up and down", "at": "10:00", "e": "10:00"},
+      {"n": "Kinzua Bridge State Park", "t": "Mount Jewett, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-6176", "w": "1 mile loop, easiest grade, wear orange", "at": "11:00", "e": "11:00"},
+      {"n": "Maurice K. Goddard State Park", "t": "Sandy Lake, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-9350", "w": "2 miles by the lake, good for beginners", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "McGinnis Reserve", "t": "Murrysville, PA", "u": "https://www.westmorelandconservancy.org/", "w": "Conservancy walk through a wooded reserve", "at": "11:00", "e": "11:00"},
+      {"n": "Warriors Path State Park", "t": "Saxton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-warriors-path-state-park-9587", "w": "Two hikes by the river, one of 2 miles", "at": "12:30", "e": "12:30"},
+      {"n": "Canoe Creek State Park", "t": "Hollidaysburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-celebration-4325", "w": "Long or short hike, fire and hot drinks", "at": "13:00", "e": "13:00"},
+      {"n": "Cook Forest State Park", "t": "Cooksburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-9270", "w": "4 miles through old growth, roots and rocks", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Pymatuning State Park", "t": "Linesville, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hiking-series", "w": "3 miles in Ohio, then 3 more at the Spillway", "at": "13:00", "e": "13:00"},
+      {"n": "Prince Gallitzin State Park, Bollinger", "t": "Flinton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-bollinger-trail", "w": "Loop through fields and woods by a creek", "at": "13:30", "e": "13:30"},
+      {"n": "Laurel Hill State Park", "t": "Somerset, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4529", "w": "2.5 easy miles", "at": "14:00", "e": "14:00"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Cape Henlopen State Park, Pinelands Trail", "t": "Lewes, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "Outlying remains of Fort Miles with a guide", "at": "09:30", "p": "Free", "e": "09:30"},
+      {"n": "Brandywine Park, with the zoo", "t": "Wilmington, DE", "u": "https://brandywinezoo.org/events-collection-page/special-events/first-day-hikes/", "w": "An hour on the park, the zoo and wildlife", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Cape Henlopen State Park, the Point", "t": "Lewes, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "Round the Point, ages 7 and up, no pets", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
+      {"n": "Carousel Farm County Park", "t": "Wilmington, DE", "u": "https://wilmingtontrailclub.org/events/holiday-hike-first-hike-in-the-first-state/", "w": "3 to 4 hilly miles, rocks and roots", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Holts Landing State Park", "t": "Dagsboro, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "1.3 miles through woods, meadow and marsh", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "McCabe Preserve", "t": "Milton, DE", "u": "https://www.nature.org/en-us/get-involved/how-to-help/events/first-day-hike-delaware/", "w": "Leisurely walk with a guide, winter wildlife", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Cape Henlopen State Park, Fort Miles", "t": "Lewes, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "The guns of a WWII fort, up to an overlook", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Killens Pond State Park", "t": "Felton, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "2.5 miles of the Cross Country Trail, dogs ok", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Indian River Inlet Bridge", "t": "Rehoboth Beach, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "The story of the inlet and its bridges", "at": "14:00", "p": "Free", "e": "14:00"},
+      {"n": "Port Penn Wetland Trail", "t": "Port Penn, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "Wetland walk, how the village made a living", "at": "14:00", "e": "14:00"}
+    ]},
+    {"id": "baltimore", "title": "Baltimore and the northeast", "chip": "Baltimore", "places": [
+      {"n": "Loch Raven Reservoir bird walk", "t": "Phoenix, MD", "u": "https://www.baltimorebirdclub.org/event-details/new-years-day-loch-raven-old-picnic-area", "w": "Flat unpaved trail, waterfowl and raptors", "at": "08:00", "r": 1, "e": "08:00"},
+      {"n": "Piney Run Park", "t": "Sykesville, MD", "u": "https://www.carrollcountymd.gov/government/directory/recreation-parks/events-programs-and-rental-opportunities/first-day-hike-january-1-2027/", "w": "2.5 easy miles with a naturalist, then cocoa", "at": "08:30", "r": 1, "e": "08:30"},
+      {"n": "North Point State Park", "t": "Edgemere, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 miles in Black Marsh, from $3 a car", "at": "09:00", "e": "09:00"},
+      {"n": "Bohemia River State Park", "t": "Chesapeake City, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2.5 miles to see waterfowl, plus a park fee", "at": "10:00", "e": "10:00"},
+      {"n": "Elk Neck State Park", "t": "North East, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "Up to 3.75 steep miles, from $3 a car", "at": "10:00", "e": "10:00"},
+      {"n": "Fair Hill Natural Resources Management Area", "t": "Elkton, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "3.3 or 6.1 miles, then cocoa, from $3 a car", "at": "10:00", "e": "10:00"},
+      {"n": "Rocks State Park", "t": "Jarrettsville, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1.5 miles to a rock lookout, from $3 a person", "at": "10:00", "e": "10:00"},
+      {"n": "Susquehanna State Park", "t": "Darlington, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "A leisurely 4.4 miles by the river, strollers", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Patapsco Valley State Park, adaptive hike", "t": "Halethorpe, MD", "u": "https://friendspvsp.wildapricot.org/event-6907218", "w": "2 level paved miles, wheelchairs welcome", "at": "12:00", "p": "$5", "r": 1, "e": "12:00"}
+    ]},
+    {"id": "annapolis", "title": "Annapolis, the DC suburbs and the south", "chip": "Annapolis", "places": [
+      {"n": "Fort Smallwood Park bird walk", "t": "Pasadena, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/bird-watching", "w": "An hour's bird walk with a ranger, $8 a car", "at": "08:00", "e": "08:00"},
+      {"n": "Lois Y. Green Conservation Park bird walk", "t": "Gaithersburg, MD", "u": "https://www.montgomerybirdclub.org/calendar/", "w": "Two hours of birds round ponds and fields", "at": "08:00", "e": "08:00"},
+      {"n": "Beachwood Park", "t": "Pasadena, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-beachwood-park", "w": "Hike above the Magothy River, plus a gate fee", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Downs Park", "t": "Pasadena, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-downs-park", "w": "1.8 easy paved miles, plus a gate fee", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Flag Ponds Nature Park", "t": "Lusby, MD", "u": "https://www.calvertparks.org/event-6793424", "w": "2 miles with a naturalist, $8 a family", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Jug Bay Wetlands Sanctuary", "t": "Lothian, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-jug-bay-wetlands-sanctuary", "w": "2 slow miles or 4 brisk ones, plus a gate fee", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Locust Grove Nature Center", "t": "Bethesda, MD", "u": "https://montgomeryparks.org/events/campfire-programs-first-day-hike-and-campfire/", "w": "Hike with some stairs, campfire, marshmallows", "at": "10:00", "p": "$7", "r": 1, "e": "10:00"},
+      {"n": "Merkle Natural Resources Management Area", "t": "Upper Marlboro, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2.8 mostly flat miles, wear bright clothes", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Quiet Waters Park, morning hike", "t": "Annapolis, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-quiet-waters-park-am", "w": "2 paved miles, hot chocolate, plus a gate fee", "at": "10:00", "r": 1, "e": "10:00"},
+      {"n": "Sandy Point State Park", "t": "Annapolis, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 flat miles by the Bay at 10 and 1, $3 a car", "at": "10:00", "e": "13:00"},
+      {"n": "Smallwood State Park", "t": "Marbury, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 miles, some steep, no pets, from $3 a car", "at": "10:00", "e": "10:00"},
+      {"n": "St. Mary's River State Park", "t": "Leonardtown, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 slightly hilly miles, from $3 a car", "at": "10:00", "e": "10:00"},
+      {"n": "Cedarville State Forest", "t": "Brandywine, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "3.5 easy miles under pines, from $3 a car", "at": "11:00", "e": "11:00"},
+      {"n": "Beverly Triton Nature Park", "t": "Edgewater, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-beverly-triton-nature-park", "w": "2 miles by the Bay, cocoa, plus a gate fee", "at": "12:00", "r": 1, "e": "12:00"},
+      {"n": "Great Falls, Gold Mine Trail", "t": "Potomac, MD", "u": "https://www.meetup.com/goombay/events/317669441/", "w": "4 to 5 miles, intermediate, rolling hills", "at": "12:00", "r": 1, "e": "12:00"},
+      {"n": "Ward Farm Park", "t": "Dunkirk, MD", "u": "https://www.calvertparks.org/event-6798496", "w": "2 miles, leashed dogs welcome, $8 a family", "at": "13:00", "r": 1, "e": "13:00"},
+      {"n": "Harry and Jeanette Weinberg Park", "t": "Pasadena, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-harry-and-jeanette-weinberg-park", "w": "1.5 miles, hot chocolate, plus a gate fee", "at": "14:00", "r": 1, "e": "14:00"},
+      {"n": "Quiet Waters Park, afternoon hike", "t": "Annapolis, MD", "u": "https://www.aacounty.org/recreation-parks/parks/parks-calendar/first-day-hikes-quiet-waters-park-pm", "w": "2 easy miles, then s'mores, plus a gate fee", "at": "14:00", "r": 1, "e": "14:00"},
+      {"n": "Gatewood Preserve", "t": "Prince Frederick, MD", "u": "https://www.calvertparks.org/event-6805429", "w": "2 miles to see the first sunset, $8 a family", "at": "16:00", "r": 1, "e": "16:00"}
+    ]},
+    {"id": "eastern-shore", "title": "The Eastern Shore", "chip": "Eastern Shore", "places": [
+      {"n": "Wye Island", "t": "Queenstown, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1.8 miles in old woods, naming winter trees", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "Assateague State Park", "t": "Berlin, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1 mile of beach, family walk at 11, $5 a car", "at": "10:00", "e": "11:00"},
+      {"n": "Harriet Tubman Underground Railroad Park", "t": "Church Creek, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2.5 flat paved miles by the river, no pets", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Janes Island State Park, Irish Grove birds", "t": "Marion Station, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1.5 miles of pine woods and salt marsh", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Martinak State Park", "t": "Denton, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "An easy mile for kids, tracks and plant clues", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Tuckahoe State Park, junior rangers", "t": "Ridgely, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1 mile for kids, then a nature craft", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Tuckahoe State Park, Sand Town Trail", "t": "Hillsboro, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "5 miles with the history of the land", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Tuckahoe State Park, Anna's Trail", "t": "Ridgely, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2.5 miles, the story of Anna Murray Douglass", "at": "14:00", "p": "Free", "e": "14:00"}
+    ]},
+    {"id": "western-maryland", "title": "Western Maryland", "chip": "Western Maryland", "places": [
+      {"n": "Deep Creek Lake State Park", "t": "Swanton, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "An easy mile by the lake, with its history", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "C&O Canal, Killiansburg Cave", "t": "Sharpsburg, MD", "u": "https://www.meetup.com/sierra-club-eastern-panhandle/events/317502879/", "w": "3 easy flat miles on the towpath, dogs fine", "at": "10:30", "p": "Free", "r": 1, "e": "10:30"},
+      {"n": "Fort Frederick State Park", "t": "Big Pool, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 miles, Civil War history, from $3 a person", "at": "10:30", "e": "10:30"},
+      {"n": "Sideling Hill Creek State Park", "t": "Hancock, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 miles, uphill on gravel to an overlook", "at": "10:30", "p": "Free", "e": "10:30"},
+      {"n": "New Germany State Park, novice hike", "t": "Grantsville, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "A short easy mile, fine with young children", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Rocky Gap State Park, nature walk", "t": "Flintstone, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "About a mile, slow stroll, flat and paved", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Swallow Falls State Park", "t": "Oakland, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1.5 miles to find fossils, from $3 a car", "at": "11:00", "e": "11:00"},
+      {"n": "Deep Creek Lake State Park, Brant Mine", "t": "Swanton, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "3 miles to an old mine, refreshments", "at": "12:00", "p": "Free", "e": "12:00"},
+      {"n": "Gathland State Park", "t": "Jefferson, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "About 2 wooded miles, good for beginners", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"},
+      {"n": "Herrington Manor State Park", "t": "Oakland, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "3 miles round the lake, fire, from $3 a car", "at": "13:00", "e": "13:00"},
+      {"n": "Rocky Gap State Park, fitness hike", "t": "Flintstone, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "3.2 miles, rocky ground, up and down hills", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "New Germany State Park", "t": "Grantsville, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "4.5 miles, moderate to hard, hot drinks after", "at": "14:00", "p": "Free", "e": "14:00"},
+      {"n": "New Germany State Park, sunset hike", "t": "Grantsville, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "1.1 easy miles, bring a flashlight", "at": "16:30", "p": "Free", "e": "16:30"}
+    ]}
+  ]},
+  {"id": "polar-plunges", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Pittsburgh Polar Bear Plunge", "t": "Pittsburgh, PA", "u": "https://projectbundleup.org/howtohelp/polar-plunge/", "w": "Monongahela River, T-shirts for coats", "at": "09:30", "p": "Free", "e": "09:30"},
+      {"n": "Pottstown Polar Plunge", "t": "Pottstown, PA", "u": "https://runsignup.com/Race/PA/Pottstown/PottstownPolarRun", "w": "Schuylkill River, then a hot dog and a 5K", "at": "10:30", "e": "10:30"},
+      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, quarter hour time slots", "at": "11:00", "p": "$25", "r": 1, "e": "11:00"},
+      {"n": "Penguin Plunge", "t": "Harrisburg, PA", "u": "https://www.humanesocietyhbg.org/penguin-plunge", "w": "Susquehanna River, food trucks and music", "at": "12:00", "g": "10:00", "p": "$40", "r": 1, "e": "12:00"},
+      {"n": "Parker Polar Plunge", "t": "Parker, PA", "u": "https://www.myprogressnews.com/post/parker-polar-plunge-returns-kicks-off-2027", "w": "Allegheny River, with a DJ and a raffle", "at": "13:00", "g": "09:00", "p": "$15", "e": "13:00"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Brigantine Polar Bear Plunge", "t": "Brigantine, NJ", "u": "https://brigantinebeach.org/event/2027-polar-bear-plunge/", "w": "Atlantic Ocean at the 16th Street beach", "at": "11:00", "e": "11:00"},
+      {"n": "Atlantic City Polar Bear Plunge", "t": "Atlantic City, NJ", "u": "https://resortsac.com/events-and-promotions/polar-bear-plunge/", "w": "Atlantic Ocean, beach yoga and coffee first", "at": "12:00", "g": "10:00", "p": "$25", "e": "12:00"},
+      {"n": "Margate Polar Bear Plunge", "t": "Margate, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at Essex Avenue", "at": "12:00", "e": "12:00"},
+      {"n": "Mays Landing Polar Bear Plunge", "t": "Mays Landing, NJ", "u": "https://mayslanding.org/plunge/", "w": "Lake Lenape, gather by the wooden lighthouse", "at": "12:00", "g": "11:00", "p": "Free", "e": "12:00"},
+      {"n": "Ventnor Polar Plunge and Winter Festival", "t": "Ventnor, NJ", "u": "https://visitventnor.com/ventnor-polar-plunge-2027/", "w": "Atlantic Ocean, chili and food trucks after", "at": "13:00", "g": "11:00", "e": "13:00"},
+      {"n": "Sons of Ireland Polar Bear Plunge", "t": "Asbury Park, NJ", "u": "https://www.sonsofireland.org/new-page", "w": "Atlantic Ocean, bagpipes lead the way down", "at": "13:05", "g": "10:00", "e": "13:05"},
+      {"n": "Ocean City First Day Plunge", "t": "Ocean City, NJ", "u": "https://www.ocnj.us/FirstDayPlunge", "w": "Atlantic Ocean, after the 1:00 boardwalk 5K", "at": "14:00", "p": "Free", "e": "14:00"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Atlantic Ocean, then bonfire and hot chocolate", "at": "10:30", "g": "09:00", "e": "10:30"},
+      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://www.eventbrite.com/e/2027-dewey-dunk-tickets-2006374990607", "w": "Atlantic Ocean, with a DJ and bonfire", "at": "12:00", "g": "11:30", "e": "12:00"},
+      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Atlantic Ocean, lifeguards on the beach", "at": "12:00", "g": "08:30", "p": "$35", "e": "12:00"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Atlantic Ocean, for the local hospital", "at": "12:00", "g": "09:00", "p": "From $30", "e": "12:00"},
+      {"n": "Freezin' for a Reason", "t": "Brunswick, MD", "u": "https://barcmd.com/events/freezin-for-a-reason/", "w": "Potomac River, wear water shoes", "at": "13:00", "g": "12:30", "e": "13:00"},
+      {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay, from the town beach", "at": "13:00", "p": "Free", "e": "13:00"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, go in any time until 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "11:00"},
+      {"n": "Rye Polar Plunge", "t": "Rye, NY", "u": "https://runsignup.com/Race/NY/Rye/RyePolarPlunge", "w": "Long Island Sound at the town beach", "at": "11:00", "p": "From $60", "r": 1, "e": "11:00"},
+      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the 14th and last one", "at": "12:00", "r": 1, "e": "12:00"},
+      {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Atlantic Ocean, neighbors at four beaches", "at": "12:00", "e": "12:00"},
+      {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "at": "12:00", "g": "11:30", "p": "$25", "e": "12:00"},
+      {"n": "East Hampton Polar Bear Plunge", "t": "East Hampton, NY", "u": "https://hamptons.com/brave-the-cold-for-a-good-cause-east-hampton-food-pantrys-annual-polar-bear-plunge/", "w": "Atlantic Ocean, hot soup and a costume contest", "at": "13:00", "g": "11:30", "e": "13:00"},
+      {"n": "Wainscott Polar Bear Plunge", "t": "Wainscott, NY", "u": "https://sagharborfoodpantry.org/events/", "w": "Atlantic Ocean at Beach Lane, beanie included", "at": "14:30", "g": "13:45", "p": "$40", "e": "14:30"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Surfside Hotel Polar Plunge", "t": "Stratford, CT", "u": "https://wish.org/ct/7th-annual-surfside-hotel-polar-plunge", "w": "Long Island Sound, just show up with a towel", "at": "09:30", "e": "09:30"}
+    ]}
+  ]},
+  {"id": "pork-and-sauerkraut", "parts": [
+    {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Trinity Lutheran Church", "t": "Lehighton, PA", "u": "https://www.tlclehighton.com/index.php", "w": "Pork and sauerkraut, two seatings, eat in only", "at": "12:00", "p": "Free", "r": 1, "e": "15:00"},
+      {"n": "Zion Evangelical Lutheran Church", "t": "Tamaqua, PA", "u": "https://www.ziontamaqua.com/culinary-event/", "w": "Pork and sauerkraut, eat in or take out", "at": "12:00", "to": "14:00", "p": "Free", "e": "14:00"}
+    ]},
+    {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
+      {"n": "Heidelberg Family Restaurant", "t": "Robesonia, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "All you can eat pork and sauerkraut", "at": "06:00", "to": "20:30", "e": "20:30"},
+      {"n": "Ruscombmanor Fire Company", "t": "Fleetwood, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "All you can eat pork and sauerkraut, or to go", "at": "10:30", "to": "15:30", "p": "$18", "e": "15:30"},
+      {"n": "Bear Creek Mountain Resort", "t": "Macungie, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Brunch, pork and sauerkraut, eggs, salmon", "at": "11:00", "to": "13:00", "r": 1, "e": "13:00"},
+      {"n": "Bird-in-Hand Family Restaurant", "t": "Bird-in-Hand, PA", "u": "https://bird-in-hand.com/event/new-years-day-grand-smorgasbord/", "w": "Smorgasbord with pork and sauerkraut, turkey", "at": "11:00", "to": "18:00", "p": "$28.39", "e": "18:00"},
+      {"n": "Brecknock Township Volunteer Fire Department", "t": "Mohnton, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Family style pork and sauerkraut, or take out", "at": "11:00", "to": "15:00", "p": "$15", "e": "15:00"},
+      {"n": "Deitsch Eck", "t": "Lenhartsville, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut beside the usual menu", "at": "11:00", "to": "15:00", "e": "15:00"},
+      {"n": "Henry P. Robeson House", "t": "Robesonia, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut as the day's special", "at": "11:00", "to": "23:00", "e": "23:00"},
+      {"n": "Kempton Hotel", "t": "Kempton, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut special", "at": "11:00", "to": "21:00", "e": "21:00"},
+      {"n": "Shartlesville Fire Company", "t": "Shartlesville, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut dinners", "at": "11:00", "to": "18:00", "e": "18:00"},
+      {"n": "St. John's Evangelical Lutheran Church", "t": "Sinking Spring, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Slow roasted pork, sauerkraut and dessert", "at": "11:00", "to": "14:00", "e": "14:00"},
+      {"n": "United Church of Christ of Robesonia", "t": "Robesonia, PA", "u": "https://www.uccrwe.org/events/pork-and-sauerkraut-dinner-89gs5-9fs6b", "w": "Pork and sauerkraut, cake, eat in or take out", "at": "11:00", "to": "14:00", "p": "$12", "e": "14:00"},
+      {"n": "Van Reed Inn", "t": "Leinbachs, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Homemade pork and sauerkraut on the menu", "at": "11:00", "to": "02:00", "e": "24:00"},
+      {"n": "St. John's Evangelical Lutheran Church", "t": "Hamburg, PA", "u": "https://stjohnshamburg.org/20th-annual-new-years-day-pork-sauerkraut-dinner/", "w": "Pork and sauerkraut, dessert, eat in or to go", "at": "11:30", "to": "14:00", "p": "$15", "e": "14:00"},
+      {"n": "Mohnton VFW Post 9045", "t": "Mohnton, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut dinner", "at": "12:00", "to": "18:00", "p": "$15", "e": "18:00"},
+      {"n": "West Reading Tavern", "t": "West Reading, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut, the daily special", "at": "12:00", "to": "20:00", "e": "20:00"},
+      {"n": "Austin's Restaurant & Bar", "t": "West Lawn, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut, eat in or take out", "at": "15:00", "to": "20:30", "p": "$18.90", "e": "20:30"},
+      {"n": "Coastal Grille", "t": "Wyomissing, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut, green beans, potatoes", "at": "15:00", "to": "20:30", "p": "$18.90", "e": "20:30"}
+    ]},
+    {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
+      {"n": "Fayetteville Volunteer Fire Department", "t": "Fayetteville, PA", "u": "https://fcfreepresspa.com/fayetteville-fire-department-to-host-new-years-day-meal/", "w": "Pork and sauerkraut, meatloaf, cake and pie", "at": "11:00", "to": "14:00", "p": "$20", "e": "14:00"}
+    ]}
+  ]},
+  {"id": "runs", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "New Year Run Challenge", "t": "Mechanicsburg, PA", "u": "https://runsignup.com/Race/PA/Mechanicsburg/NewYearRunChallenge", "w": "Any distance on a 2.2 mile loop, untimed", "at": "09:00", "p": "$26", "r": 1, "e": "09:00"},
+      {"n": "ERC New Year's Day 5 Miler and 5K", "t": "Erie, PA", "u": "https://runsignup.com/Race/PA/Erie/ERCNewYearsDay5Milerace", "w": "Five miles at 10:00, 5K at 10:15", "at": "10:00", "p": "$20.27", "e": "10:00"},
+      {"n": "Lehigh Valley New Year's Chaser", "t": "Bethlehem, PA", "u": "https://runsignup.com/Race/PA/Bethlehem/LehighValleyNewYearsChaser12Marathon10k", "w": "Half at 10:00, 5K at 10:15, 10K at 11:15", "at": "10:00", "p": "From $40", "r": 1, "e": "10:00"},
+      {"n": "Resolution 5K", "t": "Milford, PA", "u": "https://runsignup.com/Race/PA/Milford/2024Resolution5kRunWalkMilfordPA", "w": "5K run or walk, out and back on a quiet road", "at": "10:00", "p": "$28", "e": "10:00"},
+      {"n": "Swarthmore New Year's Day 5K", "t": "Swarthmore, PA", "u": "https://runsignup.com/Race/PA/Swarthmore/SwarthmoreRecreationAssociationsNewYearsDayRun", "w": "5K, or a one mile walk", "at": "10:30", "p": "From $27.27", "e": "10:30"},
+      {"n": "Cham-Pain 5K", "t": "Newtown, PA", "u": "https://runsignup.com/Race/PA/Newtown/BCRRChamPain5K", "w": "5K in Tyler State Park", "at": "11:00", "p": "$25", "e": "11:00"},
+      {"n": "New Year 5K, 10K and Half at City Island", "t": "Harrisburg, PA", "u": "https://runsignup.com/Race/PA/Harrisburg/MedalMadnessNewYear5K10KatCityIsland12024", "w": "5K, 10K or 13.1 miles by the Susquehanna", "at": "11:00", "p": "From $30", "e": "11:00"},
+      {"n": "New Year's Resolution Run", "t": "Oakdale, PA", "u": "https://runsignup.com/Race/PA/Oakdale/NewYearsResolutionRun5Kand1MileFamilyFunWalk", "w": "5K or a one mile walk on the Panhandle Trail", "at": "11:00", "p": "From $25", "r": 1, "e": "11:00"},
+      {"n": "Pottstown Polar Run", "t": "Pottstown, PA", "u": "https://runsignup.com/Race/PA/Pottstown/PottstownPolarRun", "w": "5K or 2.27 miles, soon after the plunge", "at": "11:00", "p": "$30", "e": "11:00"},
+      {"n": "New Year's Day Social Run", "t": "Wilkes-Barre, PA", "u": "https://www.wyomingvalleystriders.com/", "w": "Easy group run, no race, any pace", "at": "12:00", "e": "12:00"},
+      {"n": "Stanley's Dream 5K", "t": "West Chester, PA", "u": "https://runsignup.com/Race/PA/WestChester/8thAnnualStanleysDream5kRunand25kwalk", "w": "5K run or 2.5K walk through town", "at": "12:00", "p": "$30", "e": "12:00"},
+      {"n": "January First 6k", "t": "McKeesport, PA", "u": "https://runsignup.com/Race/PA/Mckeesport/JanuaryFirst6k", "w": "Six kilometers on the Yough River Trail", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Lebanon Borough New Year's 5K", "t": "Lebanon, NJ", "u": "https://runsignup.com/Race/Events/NJ/Lebanon/LBNYRun5K", "w": "5K run or walk through the borough", "at": "10:00", "p": "$55", "e": "10:00"},
+      {"n": "Run for the Call", "t": "Point Pleasant Beach, NJ", "u": "https://runsignup.com/Race/NJ/PointPleasantBeach/RunForTheCall", "w": "5K or one mile on the boardwalk", "at": "10:00", "p": "From $50", "e": "10:00"},
+      {"n": "The One-One Run", "t": "Westville, NJ", "u": "https://runsignup.com/Race/Events/NJ/Westville/TheOneOneRun11", "w": "One timed mile, walkers too", "at": "10:00", "p": "$34", "e": "10:00"},
+      {"n": "1st Day 5K and 1 Mile Walk", "t": "Fair Lawn, NJ", "u": "https://runsignup.com/Race/NJ/FairLawn/1stDay5K", "w": "5K at 11:00, one mile walk at 11:10", "at": "11:00", "p": "From $30", "e": "11:00"},
+      {"n": "New Years 3 and 6 Mile Run and Pup Strut", "t": "Hamilton Township, NJ", "u": "https://runsignup.com/Race/NJ/HamiltonTownship/MegaBiteEventsNewYearsHangover5k1MileKWalk", "w": "3 or 6 miles, or one mile with your dog", "at": "11:00", "p": "From $35", "r": 1, "e": "11:00"},
+      {"n": "Resolution Run and Walk 5K", "t": "Hillsborough, NJ", "u": "https://runsignup.com/Race/NJ/Hillsborough/TheResolutionRun5K", "w": "5K, run it or walk it", "at": "11:00", "p": "$40", "e": "11:00"},
+      {"n": "St Mark's New Year's Day 5K", "t": "Long Valley, NJ", "u": "https://newyearsday5k.wixsite.com/race", "w": "5K run or walk from the church", "at": "11:45", "p": "$40", "e": "11:45"},
+      {"n": "Hangover 5K", "t": "Westfield, NJ", "u": "https://runsignup.com/Race/NJ/Westfield/Hangover5K", "w": "5K round the park, hoodie included", "at": "12:00", "p": "$45", "r": 1, "e": "12:00"},
+      {"n": "Hangover Run 5K", "t": "Williamstown, NJ", "u": "https://runsignup.com/Race/NJ/Williamstown/HangoverRunWilliamstown", "w": "5K run or walk, free up to age 14", "at": "12:00", "p": "$25", "e": "12:00"},
+      {"n": "OCNJ First Day 5K", "t": "Ocean City, NJ", "u": "https://www.ocnj.us/ocnj-first-day-run-walk", "w": "5K on the Boardwalk, then the plunge at 2:00", "at": "13:00", "p": "$35", "e": "13:00"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Hair of the Dog 5K", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "5K or one mile walk, the plunge is at noon", "at": "10:00", "p": "From $37", "e": "10:00"},
+      {"n": "Hoppy New Year 5K", "t": "Newark, DE", "u": "https://runsignup.com/Race/DE/Newark/HangoverHelper5K", "w": "5K, $25 up to age 18", "at": "10:00", "p": "$35", "e": "10:00"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "College Park parkrun New Year's Day 5K", "t": "College Park, MD", "u": "https://pgrc.org/join-us-for-new-years-day-2027-fun-run/", "w": "Flat 5K on the Paint Branch Trail", "at": "09:00", "p": "Free", "e": "09:00"},
+      {"n": "Father Time Frolic", "t": "Phoenix, MD", "u": "https://brrc.com/event/father-time-frolic/", "w": "Five miles by Loch Raven, guess your time", "at": "09:00", "e": "09:00"},
+      {"n": "Resolution Prediction Run 8K", "t": "Columbia, MD", "u": "https://runsignup.com/Race/MD/Columbia/HCSResolutionRun", "w": "Guess your time, set off when you like, 8K", "at": "09:00", "p": "$9.48", "e": "09:00"},
+      {"n": "Resolution Run 5K", "t": "Perryville, MD", "u": "https://runsignup.com/Race/MD/Perryville/BCResolutionRun5K", "w": "5K or one mile, run or walk", "at": "09:00", "p": "$30.57", "e": "09:00"},
+      {"n": "Peake New Year's Day Run", "t": "Annapolis, MD", "u": "https://runsignup.com/Race/MD/Annapolis/PeakeNewYearSDayRunInAnnapolis", "w": "5K or a mile walk downtown, then pancakes", "at": "09:30", "p": "Free", "e": "09:30"},
+      {"n": "MCRRC New Year's Day 5K", "t": "Gaithersburg, MD", "u": "https://runsignup.com/Race/MD/Gaithersburg/MCRRCNewYearsDay5K", "w": "5K, club members run free", "at": "10:00", "p": "$22", "e": "10:00"},
+      {"n": "Chesapeake City New Year's Day 5K", "t": "Chesapeake City, MD", "u": "https://raceroster.com/events/2027/141790/18th-annual-chesapeake-city-new-years-day-5k", "w": "Flat 5K through town", "at": "12:00", "p": "$30", "e": "12:00"},
+      {"n": "Hot Chocolate 5K and 10K", "t": "Salisbury, MD", "u": "https://runsignup.com/Race/MD/Salisbury/NewYearsDay5kHotChocolateRun", "w": "5K or 10K, and a free mile for families", "at": "13:00", "p": "From $48.70", "r": 1, "e": "13:00"},
+      {"n": "Resolution Run", "t": "Baltimore, MD", "u": "https://runsignup.com/Race/MD/Baltimore/ResolutionRun2022", "w": "5K at 2:00, one mile at 2:05, chili after", "at": "14:00", "p": "From $38.78", "e": "14:00"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Fleet Feet New Year's Day Fun Run", "t": "Poughkeepsie, NY", "u": "https://runsignup.com/Race/NY/Poughkeepsie/FleetFeetPoughkeepsies2024NewYearsDayFunRun", "w": "Run or walk any distance you like", "at": "09:00", "p": "Free", "r": 1, "e": "09:00"},
+      {"n": "Sri Chinmoy New Year's Day Half-Marathon", "t": "Flushing, NY", "u": "https://runsignup.com/Race/NY/NewYork/SriChinmoyNewYearsDayHalfMarathon", "w": "13.1 miles in the park, pancakes after", "at": "09:00", "p": "$66.65", "r": 1, "o": 16, "e": "09:00"},
+      {"n": "Onteora New Year's Resolution Run", "t": "Kingston, NY", "u": "https://www.onteorarunners.org/events/orc-recover-from-th-holidays", "w": "About five miles on the O&W Trail, all paces", "at": "10:00", "p": "Free", "e": "10:00"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Colchester Resolution Run 5K", "t": "Colchester, CT", "u": "https://raceroster.com/events/2027/166831/colchester-youth-services-resolution-run-5k", "w": "5K from Town Hall", "at": "10:00", "p": "$35", "e": "10:00"},
+      {"n": "Chilly Chili Run", "t": "Orange, CT", "u": "https://runsignup.com/Race/CT/Orange/ChillyChiliRun", "w": "Two mile walk at 10:15, 5K at 10:30, chili", "at": "10:15", "p": "From $22.20", "e": "10:15"},
+      {"n": "Brookfield Lions Run for Sight 4-Miler", "t": "Brookfield, CT", "u": "https://runsignup.com/Race/CT/Brookfield/BrookfieldLionsRunforSight4Miler", "w": "Four flat and fast miles", "at": "11:00", "p": "$32.80", "e": "11:00"},
+      {"n": "Frosty 5K", "t": "Guilford, CT", "u": "https://runsignup.com/Race/CT/Guilford/GuilfordFrosty5K", "w": "5K or a two mile walk, clam chowder after", "at": "11:00", "p": "$40", "r": 1, "e": "11:00"}
+    ]}
+  ]}
+], "more": [
+  {"id": "else", "title": "The Mummers and more", "places": [
+    {"n": "Mummers Parade", "t": "Philadelphia, PA", "u": "https://www.visitphilly.com/things-to-do/events/the-mummers-parade/", "w": "Costumed clubs and string bands; seats $28", "at": "09:00", "to": "19:00", "p": "Free", "e": "19:00"},
+    {"n": "Fancy Brigade Finale, 11:30 show", "t": "Philadelphia, PA", "u": "https://www.eventbrite.com/e/2027-mummers-parade-fancy-brigade-finale-tickets-tickets-2003923644565?keep_tld=true&aff=oddtdtcreator", "w": "Ten Mummers brigades on stage, family show", "at": "11:30", "to": "14:00", "p": "$43", "r": 1, "e": "14:00"},
+    {"n": "Poetry Project New Year's Day Marathon", "t": "Manhattan, NY", "u": "https://www.poetryproject.org/marathon", "w": "140 poets, musicians and dancers till midnight", "at": "13:00", "p": "$30", "e": "16:00"},
+    {"n": "Fancy Brigade Finale, 5 PM judged show", "t": "Philadelphia, PA", "u": "https://www.eventbrite.com/e/2027-mummers-parade-fancy-brigade-finale-tickets-tickets-2003923644565?keep_tld=true&aff=oddtdtcreator", "w": "Ten Mummers brigades compete on stage", "at": "17:00", "to": "19:30", "p": "$43", "r": 1, "e": "19:30"}
+  ]},
+  {"id": "brunch", "title": "Brunch and dinner", "places": [
+    {"n": "Hunters' Tavern at the Tidewater Inn", "t": "Easton, MD", "u": "https://www.tidewaterinn.com/hunters-tavern/happenings-special-events", "w": "Breakfast until 10:30, then the brunch menu", "at": "08:00", "e": "15:30"},
+    {"n": "Recipe Philly", "t": "Philadelphia, PA", "u": "https://www.recipe-philly.com/event/new-years-day-brunch-buffet/", "w": "Brunch buffet, omelettes, ham carving station", "at": "08:00", "to": "14:00", "p": "$50", "e": "14:00"},
+    {"n": "Boatyard Bar & Grill", "t": "Annapolis, MD", "u": "https://www.boatyardbarandgrill.com/", "w": "Brunch, no reservations taken", "at": "09:00", "to": "13:00", "e": "13:00"},
+    {"n": "GreenHouse New Hope", "t": "New Hope, PA", "u": "https://greenhousenewhope.com/events.html", "w": "Brunch menu, eat in", "at": "10:00", "to": "13:00", "e": "13:00"},
+    {"n": "Gunther & Co.", "t": "Baltimore, MD", "u": "https://eatatgunther.com/calendar/new-years-day-brunch-4k8rk", "w": "Brunch and supper, both a la carte", "at": "11:00", "to": "22:00", "e": "22:00"},
+    {"n": "Purple Parrot Grill", "t": "Rehoboth Beach, DE", "u": "https://www.visitrehoboth.com/things-to-do/4-ways-to-celebrate-new-years-day-2027-at-the-delaware-beaches", "w": "Drag brunch, then a DJ from 1 to 5", "at": "11:00", "e": "14:00"},
+    {"n": "True Chesapeake", "t": "Baltimore, MD", "u": "https://truechesapeake.com/events/new-years-day-brunch-at-true-chesapeake/", "w": "Buffet with crab mac, brisket and waffles", "at": "11:00", "to": "15:00", "p": "$65", "r": 1, "e": "15:00"},
+    {"n": "Washington Crossing Inn", "t": "Washington Crossing, PA", "u": "https://www.washingtoncrossinginn.com/new-years-day", "w": "Buffet with omelets, prime rib and seafood", "at": "11:00", "to": "15:00", "p": "$49", "e": "15:00"},
+    {"n": "Ocean View Brewing Company", "t": "Ocean View, DE", "u": "https://www.oceanviewbrewingde.com/events/new-years-day-hangover-brunch-ocean-view", "w": "Brunch with pork shank and black-eyed peas", "at": "11:30", "to": "16:00", "e": "16:00"},
+    {"n": "The Yardley Inn", "t": "Yardley, PA", "u": "https://bucks.happeningmag.com/new-years-eve-guide-ring-in-2027-in-bucks/", "w": "Duck, sea bass and lobster ravioli specials", "at": "11:30", "to": "21:00", "e": "21:00"},
+    {"n": "Thompson Island Brewing Company", "t": "Rehoboth Beach, DE", "u": "https://thompsonislandbrewing.com/calendar/new-years-day-hangover-brunch-rehoboth-beach", "w": "Brunch, hangover burger, smoked salmon", "at": "11:30", "to": "16:00", "e": "16:00"},
+    {"n": "Blue Grillhouse", "t": "Bethlehem, PA", "u": "https://www.discoverlehighvalley.com/blog/whats-open-on-new-years-eve-and-new-years-day-in-lehigh-valley/", "w": "Full dinner menu and holiday features", "at": "12:00", "to": "22:00", "e": "22:00"},
+    {"n": "Tattooed Mom", "t": "Philadelphia, PA", "u": "https://www.tattooedmomphilly.com/event/new-years-day-2027/", "w": "Free pork, or vegan pork, and the full menu", "at": "12:00", "to": "02:00", "e": "24:00"}
+  ]}
+]}
