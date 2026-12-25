@@ -5,12 +5,14 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import * as babel from '@babel/core';
 import { OpeningScreenSkeleton } from '../App';
 import FlockDetail from '../screens/FlockDetail';
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
+const APP = read('App.js');
 const COLORS = { navyBg: '#1e293b' };
 
 function expectNoSpinnerOrLoadingText(container) {
@@ -69,6 +71,33 @@ describe('the opening screens', () => {
     expectNothingLiveInsideBusy(container);
     // The Going row's faces are the busy part, with their line beside them.
     for (const face of faces) expect(face.closest('[aria-busy="true"]')).not.toBeNull();
+  });
+});
+
+describe('the panels that draw them', () => {
+  test('MissingFlockPanel opens as the screen the tap routed to', () => {
+    const start = APP.indexOf('const MissingFlockPanel = useCallback(() => (flocksLoading ? (');
+    expect(start).toBeGreaterThan(-1);
+    const tail = '[flocksLoading, currentScreen, colors]);';
+    const end = APP.indexOf(tail, start);
+    expect(end).toBeGreaterThan(start);
+    const { code } = babel.transformSync(APP.slice(start, end + tail.length), { presets: ['@babel/preset-react'], babelrc: false, configFile: false });
+    const waitingOn = (currentScreen) => {
+      const env = {
+        React, OpeningScreenSkeleton, BirdieStill: () => null, useCallback: (fn) => fn,
+        flocksLoading: true, currentScreen, colors: COLORS, setCurrentScreen: jest.fn(), setSelectedFlockId: jest.fn(),
+      };
+      const Panel = new Function(...Object.keys(env), `${code}\nreturn MissingFlockPanel;`)(...Object.values(env));
+      render(<Panel />);
+      return env;
+    };
+    const plan = waitingOn('detail');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your plans' }));
+    expect(plan.setCurrentScreen).toHaveBeenCalledWith('main');
+    expect(plan.setSelectedFlockId).toHaveBeenCalledWith(null);
+    cleanup();
+    waitingOn('chat');
+    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
   });
 });
 

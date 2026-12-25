@@ -5,8 +5,30 @@ const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const babel = require('@babel/core');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, fireEvent } = require('@testing-library/react');
 const { extractDeclaration, liftCallback } = require('./helpers/liftSource.cjs');
+
+// The chat screen's socket and push imports reach the network or the Capacitor bridge.
+jest.mock('../services/socket', () => ({
+  leaveFlock: jest.fn(),
+  getSocket: jest.fn(() => ({ connected: true })),
+}));
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: jest.fn(() => 'granted'),
+  requestNotificationPermission: jest.fn(),
+}));
+
+const ChatDetail = require('../screens/ChatDetail').default;
+const MessageList = require('../components/chat/MessageList').default;
+const { chatDefaults } = require('./helpers/screenProps.cjs');
+
+/** A reader who has scrolled up from the newest message. */
+const scrolledUp = (scroller) => {
+  const box = { scrollHeight: 1000, clientHeight: 300, scrollTop: 40 };
+  Object.keys(box).forEach((k) => Object.defineProperty(scroller, k, { configurable: true, get: () => box[k], set: (v) => { box[k] = v; } }));
+  fireEvent.scroll(scroller);
+  return box;
+};
 
 const appPath = path.join(__dirname, '..', 'App.js');
 const apiPath = path.join(__dirname, '..', 'services', 'api.js');
@@ -83,6 +105,31 @@ describe('flock chat unread', () => {
 });
 
 describe('scrollback', () => {
+  test('auto-scroll follows the tail, not the length', () => {
+    const row = (id, over) => ({ id, sender: 'Ava', senderId: 2, text: `m${id}`, sentAt: '2026-09-05T20:00:00', message_type: 'text', reactions: [], ...over });
+    const mine = row(3, { sender: 'You', senderId: 9 });
+    const list = (rows) => React.createElement(MessageList, { myId: 9, colourFor: () => '#000000', rows });
+    const { container, rerender } = render(list([row(1), mine]));
+    const box = scrolledUp(container.querySelector('.chat-scroller'));
+    // A row landing above the reader's own newest message is not a message arriving.
+    rerender(list([row(1), row(2), mine]));
+    expect(box.scrollTop).toBe(40);
+  });
+
+  test('a card the plan screen builds is not a message arriving', () => {
+    const flock = {
+      id: 1, name: 'Saturday', creatorId: 9, status: 'planning', members: [], memberCount: 2,
+      messages: [{ id: 1, sender: 'Ava', senderId: 2, text: 'which bar', sentAt: '2026-09-05T20:00:00' }],
+    };
+    const props = { ...chatDefaults(), billSplit: [], getSelectedFlock: () => flock, isTyping: true };
+    const { container, rerender } = render(React.createElement(ChatDetail, props));
+    scrolledUp(container.querySelector('.chat-scroller'));
+    // Nobody is typing any more, so the nudge joins the end of the stream.
+    rerender(React.createElement(ChatDetail, { ...props, isTyping: false }));
+    expect(screen.getByText('Nobody has picked a place yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/new message/)).toBeNull();
+  });
+
   test('both message readers send the before cursor the routes have always taken', () => {
     expect(apiSource).toMatch(/export async function getDMs\(userId, \{ before \} = \{\}\)/);
     expect(apiSource).toMatch(/export async function getMessages\(flockId, \{ before \} = \{\}\)/);

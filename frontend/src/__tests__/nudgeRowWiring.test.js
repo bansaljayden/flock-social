@@ -11,6 +11,19 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const chatDetailSrc = read('screens', 'ChatDetail.js');
 const NudgeRow = require('../components/chat/cards/NudgeRow').default;
 
+// The chat screen's socket and push imports reach the network or the Capacitor bridge.
+jest.mock('../services/socket', () => ({
+  leaveFlock: jest.fn(),
+  getSocket: jest.fn(() => ({ connected: true })),
+}));
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: jest.fn(() => 'granted'),
+  requestNotificationPermission: jest.fn(),
+}));
+
+const ChatDetail = require('../screens/ChatDetail').default;
+const { chatDefaults } = require('./helpers/screenProps.cjs');
+
 /** The whole nudge condition, as written. */
 const condition = (() => {
   const at = chatDetailSrc.indexOf('const nudgeForCard = (');
@@ -81,6 +94,22 @@ describe('the row carries its own card', () => {
     expect(branch).toMatch(/const nudge = m\.nudge;\s*\n\s*if \(!nudge\) return null;/);
     expect(branch).toMatch(/text=\{nudge\.text\}/);
     expect(branch).not.toMatch(/nudgeForCard/);
+  });
+});
+
+describe('where it sits', () => {
+  test('it lands on the end, with no anchor', () => {
+    const flock = {
+      id: 1, name: 'Saturday', creatorId: 9, status: 'planning', members: [], memberCount: 2,
+      messages: [
+        { id: 1, sender: 'Maya', senderId: 3, text: 'which bar', sentAt: '2026-09-05T20:00:00' },
+        { id: 2, sender: 'Maya', senderId: 3, text: 'any ideas', sentAt: '2026-09-05T20:05:00' },
+      ],
+    };
+    const { container } = render(React.createElement(ChatDetail, { ...chatDefaults(), billSplit: [], getSelectedFlock: () => flock }));
+    const drawn = container.textContent;
+    expect(drawn).toContain('Nobody has picked a place yet.');
+    expect(drawn.indexOf('Nobody has picked a place yet.')).toBeGreaterThan(drawn.indexOf('any ideas'));
   });
 });
 
