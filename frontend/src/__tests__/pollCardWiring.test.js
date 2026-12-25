@@ -11,6 +11,31 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const chatDetailSrc = read('screens', 'ChatDetail.js');
 const PollCard = require('../components/chat/cards/PollCard').default;
 
+// The chat screen's socket and push imports reach the network or the Capacitor bridge.
+jest.mock('../services/socket', () => ({
+  leaveFlock: jest.fn(),
+  getSocket: jest.fn(() => ({ connected: true })),
+}));
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: jest.fn(() => 'granted'),
+  requestNotificationPermission: jest.fn(),
+}));
+// A colour jsdom keeps, so a run can be asked whose colour it wears.
+jest.mock('../components/chat/runColours', () => ({
+  ...jest.requireActual('../components/chat/runColours'),
+  runColourFor: (senderId) => `rgb(0, 0, ${senderId})`,
+}));
+
+const ChatDetail = require('../screens/ChatDetail').default;
+const { chatDefaults } = require('./helpers/screenProps.cjs');
+
+const openChat = (flock) => render(React.createElement(ChatDetail, {
+  ...chatDefaults(),
+  billSplit: [],
+  voteTotal: (v) => (v.voters || []).length + (v.guestCount || 0),
+  getSelectedFlock: () => ({ id: 1, name: 'Saturday', creatorId: 9, status: 'voting', members: [], memberCount: 5, messages: [], ...flock }),
+}));
+
 describe('the card reaches the stream', () => {
   test('neither synthetic row is drawn while a search is open', () => {
     // A search shows what matches. A card that ignored the query would be the
@@ -25,7 +50,31 @@ describe('the card reaches the stream', () => {
   });
 });
 
+describe('every sender gets their own colour', () => {
+  test('it answers for YOUR runs too, or it takes your own colour away', () => {
+    const { container } = openChat({
+      messages: [
+        { id: 1, sender: 'Maya', senderId: 3, text: 'which bar', time: '9:00 PM' },
+        { id: 2, sender: 'You', senderId: 9, text: 'Kome', time: '9:01 PM' },
+      ],
+    });
+    const nameColour = (senderId) => container.querySelector(`[data-run-sender="${senderId}"]`).firstChild.style.color;
+    expect(nameColour(3)).toBe('rgb(0, 0, 3)');
+    expect(nameColour(9)).not.toBe('rgb(0, 0, 9)');
+  });
+});
+
 describe('the numbers', () => {
+  test('the footer count is voters plus guests, not a vote total', () => {
+    openChat({
+      votes: [
+        { venue: 'Kome', place_id: 'p1', voters: ['Ava', 'Bo'], guestCount: 1 },
+        { venue: 'The Bayou', place_id: 'p2', voters: ['Ava'], guestCount: 0 },
+      ],
+    });
+    expect(screen.getByText('3 of 5 voted')).toBeInTheDocument();
+  });
+
   test('a rating is passed only when the row really carries one', () => {
     const branch = chatDetailSrc.slice(
       chatDetailSrc.indexOf('if (m.id === POLL_ROW_ID)'),
