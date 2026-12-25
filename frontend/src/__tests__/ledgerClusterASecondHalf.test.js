@@ -3,6 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 
+const { clearLocalSession } = require('../services/api');
+const { extractDeclaration } = require('./helpers/liftSource.cjs');
+
 const SRC = path.join(__dirname, '..');
 const readRaw = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
 
@@ -55,6 +58,19 @@ describe('A5: a cold start that cannot reach the server does not fake a sign-out
 
 // A6 -------------------------------------------------------------------------
 describe('A6: a failed flock message and its retry survive reopening the app', () => {
+  it('a failed send kept on the phone is wiped at sign-out', () => {
+    const NAMES = [
+      'FAILED_MSG_KEY', 'readFailedStore', 'writeFailedStore',
+      'readFailedFlockMessages', 'writeFailedFlockMessages', 'persistFailedFlockMessage',
+    ];
+    const store = new Function(`${NAMES.map((n) => extractDeclaration(APP, n)).join('\n')}
+      return { readFailedFlockMessages, persistFailedFlockMessage };`)();
+    store.persistFailedFlockMessage(7, { id: 'c1', text: 'on my way' });
+    expect(store.readFailedFlockMessages(7)).toEqual([{ id: 'c1', text: 'on my way' }]);
+    clearLocalSession();
+    expect(store.readFailedFlockMessages(7)).toEqual([]);
+  });
+
   it('history load rehydrates the failed sends and self-cleans ones that landed', () => {
     // The catch signature is the end anchor and it now takes the error: a refused history
     // read raises messagesError so the thread stops rendering as an empty one.
