@@ -124,6 +124,29 @@ describe('the host says a plan is on every week', () => {
     });
   });
 
+  test('at midnight it is on the day that ends, on the switch, in its line and in what is shared', async () => {
+    asHost();
+    const share = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
+    // The midnight that ends day 5 is 0:00 of day 6, and the server's clock says that day.
+    const end = daysAway(6, 0);
+    const day = DAYS[daysAway(5).getDay()];
+    let weekly = null;
+    mount({
+      '': () => reply(200, page({ when: end.toISOString(), weekly })),
+      '/me': () => reply(200, me(true, 'Sam')),
+      '/weekly': () => { weekly = { day: end.getDay(), time: '00:00' }; return reply(200, { weekly }); },
+    });
+    await loaded();
+    expect(document.querySelector('.gi-facts').textContent).toContain(`${label(daysAway(5))} \u00b7 Midnight`);
+    expect(repeat()).toHaveAccessibleName(`Repeat every ${day}`);
+    fireEvent.click(repeat());
+    await screen.findByText(`This link is good for every ${day} now. Everybody answers again each week.`);
+    expect(repeat()).toHaveAccessibleName(`Repeat every ${day}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(share.mock.calls[0][0].text).toBe(`Trivia team, every ${day} at midnight. Say if you're in, no app needed.`);
+  });
+
   test('switching it off says which date the plan is on, and offers the account again', async () => {
     asHost();
     let weekly = everyWeek(COMING);

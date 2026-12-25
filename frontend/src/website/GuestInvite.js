@@ -178,7 +178,8 @@ const dayLabel = (d) => {
   return d.toLocaleDateString('en-US', opts);
 };
 // Midnight is the end of the day before it.
-const planDay = (d) => dayLabel(timeChoiceOf(d) === '12 AM' ? nightOf(d) : d);
+const dayOfPlan = (d) => (timeChoiceOf(d) === '12 AM' ? nightOf(d) : d);
+const planDay = (d) => dayLabel(dayOfPlan(d));
 const whenLabel = (d) => {
   if (!d) return null;
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
@@ -188,6 +189,7 @@ const whenLabel = (d) => {
 // A plan that is on every week, as the server sends it: { day: 0-6 from Sunday, time: 'HH:MM' }
 // on the plan's own clock.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekdayOf = ({ day, time }) => WEEKDAYS[choiceOfClock(time) === '12 AM' ? (day + 6) % 7 : day];
 // Where a plan is once its place is locked in, else null.
 const placeOf = (flock) => (
   flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
@@ -1564,7 +1566,7 @@ export default function GuestInvite() {
     const next = weeklyOf(r.body);
     setData((d) => (d && d.flock ? { ...d, flock: { ...d.flock, weekly: next } } : d));
     say('host', next
-      ? `This link is good for every ${WEEKDAYS[next.day]} now. Everybody answers again each week.`
+      ? `This link is good for every ${weekdayOf(next)} now. Everybody answers again each week.`
       : `On ${planDay(eventDate)} only.`);
     load({ quiet: true });
   };
@@ -1760,7 +1762,7 @@ export default function GuestInvite() {
       await navigator.share({
         title: flockName || 'Flock',
         text: `${flockName || 'A plan'}${weekly
-          ? `, every ${WEEKDAYS[weekly.day]} at ${choiceOfClock(weekly.time)}`
+          ? `, every ${weekdayOf(weekly)} at ${hourSaid(choiceOfClock(weekly.time)).replace(/^[NM]/, (first) => first.toLowerCase())}`
           : when ? `, ${when}` : ''}. Say if you're in, no app needed.`,
         url: planLink,
       });
@@ -1878,7 +1880,7 @@ export default function GuestInvite() {
                 aria-disabled={busy !== null}
                 onClick={submitWeekly}
               >
-                <span>{`Repeat every ${WEEKDAYS[weekly ? weekly.day : eventDate.getDay()]}`}</span>
+                <span>{`Repeat every ${weekly ? weekdayOf(weekly) : WEEKDAYS[dayOfPlan(eventDate).getDay()]}`}</span>
                 <span className="gi-switch" aria-hidden="true" />
               </button>
             )}
