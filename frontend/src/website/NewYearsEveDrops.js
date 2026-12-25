@@ -12,6 +12,19 @@ const BASE = '/new-years-eve';
 const PATH = `${BASE}/drops`;
 const FIX = { label: 'Add or fix a drop', subject: 'A drop for flockcorp.com/new-years-eve/drops' };
 const NO_AREAS = [];
+// A part's name in one or two words, so the links to the parts leave room for the first drops.
+const CHIPS = {
+  'central-pa': 'Harrisburg',
+  river: 'Susquehanna',
+  lancaster: 'Lancaster',
+  'lehigh-valley': 'Lehigh Valley',
+  philadelphia: 'Philadelphia',
+  'western-pa': 'Pittsburgh',
+  'new-york': 'New York',
+  noon: 'At noon',
+  fireworks: 'Fireworks',
+};
+const PARTS = DROPS.parts.map((part) => ({ ...part, chip: CHIPS[part.id] }));
 const NBSP = String.fromCharCode(0xa0);
 
 const keyOf = (place) => `${place.n}|${place.t}`;
@@ -29,7 +42,7 @@ const wordsOf = (place) => place.w.replace(' · ', `${NBSP}· `).replace(/\b(fro
 const hrefOf = (places) => planHref(null, places);
 
 export default function NewYearsEveDrops() {
-  const parts = useMemo(() => stillOn(DROPS.parts, hourOfEve()), []);
+  const parts = useMemo(() => stillOn(PARTS, hourOfEve()), []);
   return (
     <NightsPage head={dropsHead(DROPS.parts)} path={PATH} card={PATH} fix={FIX} className="pk">
       <PlanPicks kinds="Where" groups={parts} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={hrefOf} />

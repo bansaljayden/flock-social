@@ -350,6 +350,13 @@ describe('/new-years-eve/drops', () => {
     }
   });
 
+  test('the links to its parts are short, so that the first drops are on the first screen', () => {
+    const { container } = open('/new-years-eve/drops', NewYearsEveDrops);
+    const links = [...container.querySelectorAll('.tn-kind')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(DROPS.parts.map(({ id }) => `#${id}`));
+    expect(links.map((a) => a.textContent).filter((text) => text.length > 13)).toEqual([]);
+  });
+
   test('a plan names the event, and the page leads back to the areas', () => {
     open('/new-years-eve/drops', NewYearsEveDrops);
     add(0);
