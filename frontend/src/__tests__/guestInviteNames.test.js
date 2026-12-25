@@ -72,6 +72,18 @@ describe('a name somebody has already', () => {
     expect(said()).toBe(`${TAKEN} Started this plan? On the phone you used, tap "Copy a link for my other phone" and open it here.`);
   });
 
+  test('the host changing their own name is on that phone already', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ guestToken: RILEY, name: 'Sam', status: 'in', host: true }));
+    await open(plan(), {
+      '/me': () => reply(200, { name: 'Sam', status: 'in', isHost: true, reconfirmed: false }),
+      '/rsvp': () => reply(409, { code: 'NAME_TAKEN', error: TAKEN, nameTaken: true }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }));
+    fireEvent.change(field(), { target: { value: 'Sam B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(said()).toBe(TAKEN));
+  });
+
   test('a plan of the app has no such link', async () => {
     await answerAs('Sam', plan({ unclaimed: false, people: [{ name: 'Sam', rsvp: 'in', kind: 'member' }] }));
     expect(said()).toBe(TAKEN);
