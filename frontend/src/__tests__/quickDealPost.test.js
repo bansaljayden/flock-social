@@ -3,11 +3,14 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PromoModal, promoEditDescription } from '../App';
+import * as api from '../services/api';
+import { PROMO_CUSTOM } from '../lib/promoChoice';
+import { dashboardProps } from './helpers/tools.cjs';
 
 const fs = require('fs');
 const path = require('path');
 
-const { QUICK_DEAL_MAX, quickDealBody } = require('../screens/VenueDashboard');
+const { default: VenueDashboard, QUICK_DEAL_MAX, quickDealBody } = require('../screens/VenueDashboard');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -19,6 +22,15 @@ describe('what the Post a deal card sends', () => {
     const body = quickDealBody('2-for-1 drinks until 8pm', 'Happy Hour');
     expect(body).toEqual({ title: '2-for-1 drinks until 8pm', timeSlot: 'Happy Hour', days: 'Daily' });
     expect(body).not.toHaveProperty('description');
+  });
+
+  test('the card posts through that body, not an inline copy of the old one', async () => {
+    const post = jest.spyOn(api, 'createVenuePromotion').mockResolvedValue({ id: 4, title: 'Half-price wings' });
+    // The slot is the chip, or the owner's words when the Custom chip is picked.
+    const typed = { dealDescription: ' Half-price wings ', dealTimeSlot: PROMO_CUSTOM, dealCustomTime: ' 5 to 7pm ' };
+    render(<VenueDashboard {...dashboardProps({ venueTab: 'analytics', ...typed })} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Post Deal' })); });
+    expect(post.mock.calls).toEqual([[{ title: 'Half-price wings', timeSlot: '5 to 7pm', days: 'Daily' }]]);
   });
 
   test("the box stops at the server's title limit, so it cannot be refused for length", () => {

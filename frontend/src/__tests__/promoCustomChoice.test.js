@@ -4,6 +4,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PromoModal } from '../App';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, splitPromoChoice, joinPromoChoice } from '../lib/promoChoice';
 import { venueWords } from '../lib/venueWords';
+import { dashboardProps } from './helpers/tools.cjs';
 
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +14,7 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\
 const DASH = read('frontend', 'src', 'screens', 'VenueDashboard.js');
 const ROUTE = read('backend', 'routes', 'venueDashboard.js');
 
-const { quickDealTimeSlot } = require('../screens/VenueDashboard');
+const { default: VenueDashboard, quickDealTimeSlot } = require('../screens/VenueDashboard');
 
 const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847' };
 const PRESETS = ['Happy Hour', 'Late Night', 'All Day'];
@@ -95,6 +96,29 @@ describe('the promotion editor', () => {
 
 describe('the Post a deal card', () => {
   const card = DASH.slice(DASH.indexOf('Post a deal</h3>'), DASH.indexOf('Post Deal\n'));
+  const Box = ({ initialValue, onCommit, ...rest }) => <input {...rest} defaultValue={initialValue} onChange={(e) => onCommit?.(e.target.value)} />;
+
+  test('has a Custom chip that opens a box for when the deal runs, capped at the server limit', () => {
+    const props = dashboardProps({ venueTab: 'analytics', SearchInputLocal: Box });
+    const { rerender } = render(<VenueDashboard {...props} />);
+    expect(screen.queryByLabelText('When the deal runs')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    expect(props.setDealTimeSlot).toHaveBeenCalledWith(PROMO_CUSTOM);
+
+    rerender(<VenueDashboard {...props} dealTimeSlot={PROMO_CUSTOM} dealCustomTime="5 to 7pm" />);
+    const box = screen.getByLabelText('When the deal runs');
+    expect(box).toHaveValue('5 to 7pm');
+    expect(box).toHaveAttribute('maxLength', String(PROMO_CUSTOM_MAX));
+    fireEvent.change(box, { target: { value: '5 to 8pm' } });
+    expect(props.setDealCustomTime).toHaveBeenCalledWith('5 to 8pm');
+  });
+
+  test('the chips wrap, so the last one fits a 320px screen', () => {
+    render(<VenueDashboard {...dashboardProps({ venueTab: 'analytics' })} />);
+    const row = screen.getByRole('button', { name: 'Custom' }).parentElement;
+    expect([...row.children].map((chip) => chip.textContent.trim())).toEqual(['Happy Hour', 'Late Night', 'All Day', 'Custom']);
+    expect(row.style.flexWrap).toBe('wrap');
+  });
 
   test('Post Deal waits for words in an open Custom box, like it waits for the deal itself', () => {
     expect(card).toMatch(/disabled=\{!dealDescription\.trim\(\) \|\| !quickDealTimeSlot\(dealTimeSlot, dealCustomTime\)\}/);
