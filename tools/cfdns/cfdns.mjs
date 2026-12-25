@@ -44,7 +44,6 @@ Live records refuse add and remove without --${LIVE_FLAG} as well:
 
 Options: --token-file <file>  --dry-run  --yes  --${LIVE_FLAG}  --help
 Token: --token-file, else CF_DNS_TOKEN, else ${path.join('~', '.secrets', 'flock', 'cloudflare-dns-token')}
-  (README.md beside this file has the one-time setup).
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before any write, 4 not confirmed (add --yes).`;
 
@@ -162,7 +161,7 @@ export const defaultTokenPath = (home) => tokenPath('cloudflare-dns-token', home
 export const loadToken = (options) => readToken({ vendor: 'Cloudflare', envName: 'CF_DNS_TOKEN', fileName: 'cloudflare-dns-token' }, options);
 
 const enc = encodeURIComponent;
-const PERMISSION_HINT = ` (README.md beside this tool has the token setup: Zone DNS Edit and Zone Read, on ${ZONE} only)`;
+const PERMISSION_HINT = ` (the token needs Zone DNS Edit and Zone Read, on ${ZONE} only)`;
 
 function describe(json, res) {
   const errors = json && Array.isArray(json.errors) ? json.errors : [];

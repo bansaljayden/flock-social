@@ -95,8 +95,7 @@ export function readToken({ vendor, envName, fileName }, { env = process.env, to
   if (!found) {
     throw new UsageError(tokenFile
       ? `no token file at ${file}`
-      : `no ${vendor} token. Save it as ${file} (the token alone, on one line) or set ${envName}. `
-        + 'README.md beside this tool has the steps.');
+      : `no ${vendor} token. Save it as ${file} (the token alone, on one line) or set ${envName}.`);
   }
   return { token: checkTokenShape(readFile(found, 'utf8'), found, vendor), source: found };
 }
