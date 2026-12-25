@@ -8,6 +8,13 @@ const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent } = require('@testing-library/react');
 const CalendarScreen = require('../screens/CalendarScreen').default;
+const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').default;
+
+const venueSheet = (over) => React.createElement(VenueDetailSheet, {
+  DialogBehavior: () => null, SearchInputLocal: () => null, httpUrl: () => null, colors: {}, crowdColorFor: () => null, crowdInkFor: () => null,
+  venueDetailModal: { place_id: 'p_finch', name: 'The Copper Finch' }, venueDetailPlaceId: 'p_finch', venueDetailPhotoIdx: 0,
+  venueDetailPromos: [], venueDetailEvents: [], venueDetailReviews: [], venueDetailReviewsError: '', flocks: [], showReviewForm: false, ...over,
+});
 
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8')
@@ -307,6 +314,33 @@ describe('the safety screen, which is the one that matters most', () => {
 });
 
 describe('venue reviews', () => {
+  test('"Be the first" is only said about a venue the server answered for', () => {
+    const loadVenueDetailReviews = jest.fn();
+    const failed = { loadVenueDetailReviews, venueDetailReviewsError: "Reviews aren't loading right now." };
+    // A first read that failed, then a read after one that had come back empty.
+    const { rerender } = render(venueSheet({ ...failed, venueDetailReviews: null }));
+    for (const known of [null, []]) {
+      rerender(venueSheet({ ...failed, venueDetailReviews: known }));
+      expect(screen.getByRole('alert')).toHaveTextContent("Reviews aren't loading right now.");
+      expect(screen.queryByText(/Be the first/)).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(loadVenueDetailReviews).toHaveBeenCalledWith('p_finch');
+
+    rerender(venueSheet({ venueDetailReviews: null }));
+    expect(screen.queryByText(/Be the first/)).toBeNull();
+    rerender(venueSheet({ venueDetailReviews: [] }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('No reviews yet. Be the first!')).toBeInTheDocument();
+  });
+
+  test('the promotions section makes no claim when it has nothing', () => {
+    const { container, rerender } = render(venueSheet({ venueDetailPromos: [] }));
+    expect(container.textContent).not.toMatch(/Deals and promotions|No deals|No promotions/);
+    rerender(venueSheet({ venueDetailPromos: [{ id: 1, title: 'Half-price wings', time_slot: 'All Day' }] }));
+    expect(container.textContent).toMatch(/Deals and promotions/);
+  });
+
   test('the count is only printed once the reviews are known', () => {
     // The server total, when known, else the page length.
     expect(APP).toMatch(/Flock reviews\{venueDetailReviews \? ` \(\$\{venueDetailReviewTotal \?\? venueDetailReviews\.length\}\)` : ''\}/);
