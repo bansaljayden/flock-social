@@ -601,6 +601,16 @@ export default function GuestInvite() {
       events.forEach((e) => window.removeEventListener(e, touched));
     };
   }, [keepsUp, load]);
+  // The start form and the lists lead back to a plan its starter still has ahead (startedPlansAhead).
+  const stands = keepsUp && startedHere && data.unclaimed === true;
+  const standsAt = (flock && flock.when) || null;
+  useEffect(() => {
+    if (phase !== 'ready' && phase !== 'gone') return;
+    const mark = readStore(storageKey);
+    if (!mark || mark.host !== true) return;
+    const plan = stands ? { title: flockName, when: standsAt } : undefined;
+    if (JSON.stringify(mark.plan) !== JSON.stringify(plan)) writeStore(storageKey, { ...mark, plan });
+  }, [phase, stands, flockName, standsAt, guest, storageKey]);
   // The host who cancels loses the form they did it from, so focus moves to the line that says it is off.
   useEffect(() => {
     if (closed && cancelling.current && closedRef.current) closedRef.current.focus();

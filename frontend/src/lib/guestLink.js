@@ -23,23 +23,43 @@ const HOST_HASH = /^#host=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export const hostLinkFor = (planLink, guestToken) => `${planLink}#host=${guestToken}`;
 export const hostIdentityIn = (hash) => (HOST_HASH.exec(String(hash || '')) || [])[1] || null;
 
+const markFor = (token) => {
+  try {
+    return JSON.parse(window.localStorage.getItem(guestKeyFor(token)) || 'null');
+  } catch {
+    return null;
+  }
+};
+
 // Whether this browser already holds an answer's identity for a link.
 export function answeredHere(token) {
-  try {
-    const kept = JSON.parse(window.localStorage.getItem(guestKeyFor(token)) || 'null');
-    return !!kept && typeof kept.guestToken === 'string' && kept.guestToken !== '';
-  } catch {
-    return false;
-  }
+  const kept = markFor(token);
+  return !!kept && typeof kept.guestToken === 'string' && kept.guestToken !== '';
 }
 
 // Whether this browser started the plan behind a link. StartPlan leaves the mark, and the guest
 // page keeps it in step with the server's answer.
 export function startedPlanHere(token) {
-  try {
-    const kept = JSON.parse(window.localStorage.getItem(guestKeyFor(token)) || 'null');
-    return !!kept && kept.host === true;
-  } catch {
-    return false;
-  }
+  const kept = markFor(token);
+  return !!kept && kept.host === true;
+}
+
+// A plan is somebody's until the morning after it.
+const STAYS_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The next two plans started in this browser, the soonest first: [{ token, title, when }]. A plan's
+ * mark names it, as `plan`, for as long as it stands and no account has kept it.
+ */
+export function startedPlansAhead(now = new Date()) {
+  let keys;
+  try { keys = Object.keys(window.localStorage); } catch { return []; }
+  const start = guestKeyFor('');
+  return keys.filter((key) => key.startsWith(start))
+    .map((key) => key.slice(start.length))
+    .filter(startedPlanHere)
+    .map((token) => ({ ...markFor(token).plan, token }))
+    .filter(({ title, when }) => typeof title === 'string' && new Date(when).getTime() > now.getTime() - STAYS_MS)
+    .sort((a, b) => new Date(a.when) - new Date(b.when))
+    .slice(0, 2);
 }

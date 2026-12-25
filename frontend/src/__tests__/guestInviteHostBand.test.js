@@ -177,6 +177,26 @@ describe('the host of a plan started on the website', () => {
     expect(JSON.parse(window.sessionStorage.getItem('flock_join_name'))).toEqual({ token: TOKEN, guestToken: HOST, name: 'Sam' });
   });
 
+  test('the start form and the lists lead back to it while it stands, by the name it has now', async () => {
+    const { startedPlansAhead } = require('../lib/guestLink');
+    const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+    const plan = (flock, more) => () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, when: soon, ...flock }, ...more });
+    for (const [answer, ahead] of [
+      [plan({ name: 'Dinner Saturday' }), [{ token: TOKEN, title: 'Dinner Saturday', when: soon }]],
+      [plan({ status: 'cancelled' }), []],
+      [plan({}, { unclaimed: false }), []],
+      [() => reply(404, {}), []],
+    ]) {
+      window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true, plan: { title: 'Dinner Friday', when: soon } }));
+      const { unmount } = mount({ '': answer, '/me': () => reply(200, me(true)) });
+      await waitFor(() => expect(startedPlansAhead()).toEqual(ahead));
+      // And after everything the page asks has been answered and written down.
+      await act(async () => { await new Promise((done) => setTimeout(done, 30)); });
+      expect(startedPlansAhead()).toEqual(ahead);
+      unmount();
+    }
+  });
+
   test('has no band on a plan that is over', async () => {
     asHost();
     mount({ '': () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, status: 'cancelled' } }), '/me': () => reply(200, me(true)) });
