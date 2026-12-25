@@ -6,7 +6,7 @@ const { render, screen, fireEvent, cleanup, within } = require('@testing-library
 const DATA = require('../website/newYearsDay.json');
 const { dayAhead, NEW_YEARS_DAY, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
-const { dayHead, dayHref, dayWords, ELSE, listLinks, LISTS } = require('../website/newYearsDayList');
+const { dayHead, dayHref, dayWords, ELSE, listLinks, LISTS, STATE_LISTS } = require('../website/newYearsDayList');
 const { PAGE_CARDS } = require('../website/shareCard');
 const { forNewYearsDay, forToday, forTonight } = require('../../functions/_lib/tonight.js');
 const NewYearsDay = require('../website/NewYearsDay').default;
@@ -111,6 +111,16 @@ describe('a list', () => {
     expect(chips.map((a) => a.textContent).filter((text) => text.length > 16)).toEqual([]);
     expect(within(screen.getByRole('region', { name: "Also on New Year's Day" })).getAllByRole('link').map((a) => a.getAttribute('href')))
       .toEqual([...IDS.filter((other) => other !== id).map((other) => `/new-years-day/${other}`), '/new-years-day']);
+  });
+
+  test('the hikes lead on to the lists the states keep themselves, and no other list does', () => {
+    const { unmount } = open('/new-years-day/first-day-hikes');
+    const links = within(screen.getByRole('region', { name: 'More from the state parks' })).getAllByRole('link');
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual(STATE_LISTS.map(({ name, href }) => [name, href]));
+    expect(STATE_LISTS.filter(({ href }) => !/^https:\/\/[a-z.]+\.gov\//.test(href))).toEqual([]);
+    unmount();
+    open('/new-years-day/runs');
+    expect(screen.queryByRole('region', { name: 'More from the state parks' })).toBeNull();
   });
 
   test('nobody is asked what a walk costs, and a dinner without a price leads to who knows', () => {
