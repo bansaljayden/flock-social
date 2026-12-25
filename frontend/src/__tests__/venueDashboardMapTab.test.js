@@ -222,6 +222,15 @@ describe('the settings tab', () => {
     expect(APP).not.toMatch(/flock\.time \?/);
   });
 
+  it('labels an incoming group by where its plan stands', () => {
+    // The feed sends a confirmed plan only to the venue it is locked in at, so
+    // the other badge is a plan still deciding with this venue in the running.
+    dashboard({ venueTab: 'events', realIncomingFlocks: [{ id: 1, title: 'Friday crew', status: 'voting' }, { id: 2, title: 'Birthday', status: 'confirmed' }] });
+    const badge = (title) => screen.getByText(title).parentElement.nextElementSibling.textContent;
+    expect(badge('Friday crew')).toBe('Considering you');
+    expect(badge('Birthday')).toBe('Confirmed');
+  });
+
   it('carries the one notification switch whose send exists, wired to notification_prefs.weekly', () => {
     expect(APP).toContain('aria-label="Monday email"');
     expect(APP).toContain('updateVenueProfile({ notificationPrefs: { weekly } })');

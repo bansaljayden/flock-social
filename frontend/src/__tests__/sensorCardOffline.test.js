@@ -1,5 +1,14 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
+import VenueDashboard from '../screens/VenueDashboard';
+import { dashboardProps } from './helpers/tools.cjs';
+
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/ui/BirdieBird', () => require('./helpers/tools.cjs').birdStub());
+jest.mock('../components/VenueInsightCards', () => ({ __esModule: true, default: () => null, clearAdvisorCards: () => {} }));
+jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: () => null }));
 
 const fs = require('fs');
 const path = require('path');
@@ -81,6 +90,17 @@ describe('the dashboard asks, and draws the quiet unit', () => {
     expect(DASH).toContain("{!online ? 'Last reading' : hasOccupancy ? 'Estimated inside' : 'In view now'}");
     expect(DASH).toMatch(/const band = hasOccupancy && online && /);
     expect(DASH).toMatch(/const dwell = online && typeof sd\.dwell_minutes === 'number'/);
+  });
+
+  test('the beam figure is called what it counts', () => {
+    const now = new Date().toISOString();
+    render(<VenueDashboard {...dashboardProps({
+      venueTab: 'analytics',
+      ownerSensorData: { sensor_data: { recorded_at: now, thermal_headcount: 6 }, recent_checkins: 2 },
+      ownerSensorHistory: [{ recorded_at: now, ir_beam_count: 9 }, { recorded_at: now, ir_beam_count: 5 }],
+    })} />);
+    // The beam fires on the way in and on the way out, so 14 is crossings, not people.
+    expect(screen.getByText('Door crossings today').nextElementSibling.textContent).toBe('14');
   });
 });
 
