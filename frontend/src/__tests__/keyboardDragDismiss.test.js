@@ -34,6 +34,16 @@ test('a drag down that starts at the newest message dismisses, even though it sc
   expect(blur).toHaveBeenCalledTimes(1);
 });
 
+test('a drag down from a newest message held at the top of the view dismisses as well', () => {
+  // MessageList's mark: the message sits over a card too tall to share the view with it.
+  const { list, blur, touch } = setup({ scrollTop: 1000 }); // the end is 400 further down
+  list.dataset.holds = 'row';
+  touch('touchstart', 300);
+  list.scrollTop = 960;
+  expect(touch('touchmove', 340)).toBe(true);
+  expect(blur).toHaveBeenCalledTimes(1);
+});
+
 test('a drag that starts up in the history only scrolls', () => {
   const { blur, touch } = setup({ scrollTop: 400 });
   touch('touchstart', 300);

@@ -751,6 +751,44 @@ describe('the keyboard dock reads the state the chat opens into', () => {
     }
   });
 
+  test('keys that a drag puts away from a held newest message show what is under it', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      let dock = null;
+      const Dock = () => { dock = useKeyboardComposer(); return null; };
+      render(React.createElement(Dock));
+      // 2000 of thread in a box of 600, which the keys take 300 of while they are up.
+      const list = document.createElement('div');
+      Object.defineProperty(list, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(list, 'clientHeight', { get: () => 600 - dock.bottomInset, configurable: true });
+      act(() => { dock.registerList(list); dock.registerInput(document.createElement('textarea')); });
+      const up = () => { keys('keyboardWillShow', 300); act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); }); };
+      const down = () => { keys('keyboardWillHide'); act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); }); };
+      const touch = (type, y) => dock.dismissOnDrag({ type, touches: [{ clientY: y }] });
+
+      // Held 500 above the end. The drag scrolls the list 40 as it goes, and MessageList takes
+      // its mark off for that: the list still stays where the finger left it.
+      up();
+      list.scrollTop = 1200;
+      list.dataset.holds = 'row';
+      touch('touchstart', 300);
+      list.scrollTop = 1160;
+      delete list.dataset.holds;
+      touch('touchmove', 340);
+      down();
+      expect(list.scrollTop).toBe(1160);
+
+      // Once. Read 200 above the end after that: the same 200 either side of the slide.
+      up();
+      list.scrollTop = 1500;
+      down();
+      expect(list.scrollTop).toBe(1200);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('unmount releases every listener and the pending timer', () => {
     asIPhone();
     const vv = installViewport(window.innerHeight);
