@@ -109,14 +109,15 @@ function AreaNights({ area }) {
 
 export default function Tonight() {
   const { area, kind } = useMemo(() => pageAt(window.location.pathname), []);
-  const near = area ? area.near.map((id) => DATA.areas.find((a) => a.id === id)).filter((a) => !kind || a.pages.includes(kind)) : [];
+  const near = area ? area.near.map((id) => DATA.areas.find((a) => a.id === id)) : [];
+  const alike = near.filter((a) => a.pages.includes(kind));
   return (
     <NightsPage head={kind ? headOfKind(area, kind) : headOf(area)} path={['/tonight', area && area.id, kind].filter(Boolean).join('/')} card="/tonight" fix={FIX}>
       <EveLink area={area} />
       {!area && <AreasByState base="/tonight" areas={DATA.areas} />}
       {area && (kind ? <KindNights area={area} kind={kind} /> : <AreaNights area={area} />)}
       <OtherLists area={area} here="/tonight" />
-      {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" under={kind && `/${kind}`} areas={near} all />}
+      {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" under={alike.length ? `/${kind}` : ''} areas={alike.length ? alike : near} all />}
     </NightsPage>
   );
 }
