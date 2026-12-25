@@ -67,12 +67,12 @@ describe('a name somebody has already', () => {
     expect(field()).not.toHaveAttribute('aria-invalid');
   });
 
-  test.each(['Sam', 'sam', 'Sam Baker'])('%s, the host on another phone, is sent to the host link', async (typed) => {
+  test.each(['Sam', 'sam', 'Sam Baker'])('%s, the host on another phone, is told how to be the host here', async (typed) => {
     await answerAs(typed);
-    expect(said()).toBe(`${TAKEN} If you started this plan, open your host link.`);
+    expect(said()).toBe(`${TAKEN} Started this plan? On the phone you used, tap "Copy a link for my other phone" and open it here.`);
   });
 
-  test('a plan of the app has no host link to open', async () => {
+  test('a plan of the app has no such link', async () => {
     await answerAs('Sam', plan({ unclaimed: false, people: [{ name: 'Sam', rsvp: 'in', kind: 'member' }] }));
     expect(said()).toBe(TAKEN);
   });
