@@ -49,7 +49,7 @@ const stub = (name, exports) => {
   require.cache[file] = { id: file, filename: file, loaded: true, children: [], paths: [], exports };
 };
 stub('../data/weeklyNights.json', { read: dayAhead(0), off: [HOLIDAY], places: [...Object.values(LISTED), ...CROWD] });
-stub('../data/listedDays.json', { days: [{ date: dayAhead(-3), places: [ONCE.gone] }, { date: dayAhead(4), places: [ONCE.both, ONCE.only] }] });
+stub('../data/listedDays.json', { days: [{ date: dayAhead(-3), places: [ONCE.gone] }, { date: dayAhead(4), name: "New Year's Eve", places: [ONCE.both, ONCE.only] }] });
 const { listedNightsAt, GOOD_FOR_DAYS } = require('../services/listedNights');
 const { nightsNear } = require('../services/nightsNear');
 const { startOfEvent } = require('../utils/venueEventDate');
@@ -345,7 +345,14 @@ test('the website hears what an owner has changed on a listed place, signed out'
     nights: [[weekdayAhead(4), '18:30', "New Year's Eve dinner", party, party], [weekdayAhead(9), '19:30', 'Open mic', dayAhead(9)]],
   });
 
+  // Moved to another hour as well, the party goes by the day's name.
+  await change(ball.id, { title: 'Champagne party, 21 and over', eventTime: '10 PM' });
+  assert.deepStrictEqual((await heard()).same, []);
+  assert.deepStrictEqual((await heard()).nights.filter(([day]) => day === weekdayAhead(4)).map(([, at, name]) => [at, name]),
+    [['18:30', "New Year's Eve dinner"], ['22:00', "New Year's Eve, 21+"]]);
+
   assert.strictEqual((await call('DELETE', `/api/venue-dashboard/events/${dinner.id}`, owner)).status, 200);
+  assert.strictEqual((await call('DELETE', `/api/venue-dashboard/events/${ball.id}`, owner)).status, 200);
   assert.deepStrictEqual((await heard()).nights.map(([, , name]) => name), ['Open mic']);
   await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [owner.id]);
   assert.strictEqual(await heard(), undefined);

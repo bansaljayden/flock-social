@@ -20,6 +20,8 @@ const readOn = Date.parse(list.read);
 const monday = readOn - ((new Date(readOn).getUTCDay() + 6) % 7) * DAY_MS;
 // A night is [weekday, hour, name, first date, last date], and what is on once is [date, hour, name].
 const isWeekly = ([on]) => WEEK.includes(on);
+const nameOfDay = Object.fromEntries(days.map(({ date, name }) => [date, name]));
+const AGE_LIMIT = /(?<!\d)21 ?(?:\+|(?:and|&) (?:over|up)\b)/i;
 const byId = Object.fromEntries(list.places.map(([id, name, town, lat, lng, nights]) => [id, { id, name, town, lat, lng, nights }]));
 for (const { date, places } of days) {
   for (const [id, name, town, lat, lng, on] of places) {
@@ -110,7 +112,8 @@ async function venuesRunHere(placeId = null) {
  * What the owners of listed places say now, for those pages, which hold what was read when the site
  * was last built. same: the listed nights an account still has, [weekday or date, hour]. nights: what
  * else is on, [weekday, hour, name, first date, last date]. Anybody can read it, so a night renamed
- * for its drinks keeps the name on the list, and any other night about drinks is left out.
+ * for its drinks keeps the name on the list, a party moved to another hour goes by its day's name,
+ * and any other night about drinks is left out.
  */
 async function nightsOfOwners(now = new Date()) {
   const ids = [...new Set((await venuesRunHere()).map((v) => v.place_id))].filter(listedPlace);
@@ -119,13 +122,25 @@ async function nightsOfOwners(now = new Date()) {
     const { name, town, nights: listed } = listedPlace(id);
     const same = [];
     const nights = [];
+    const changed = [];
+    const left = new Set(listed);
     for (const e of events) {
       if (e.place_id !== id || !e.starts_at) continue;
       const weekday = WEEK[(new Date(e.event_date).getUTCDay() + 6) % 7];
       const on = e.repeats_weekly ? weekday : e.event_date;
       const drinks = venueEventIsOver21(e);
-      if (listed.some((n) => n[0] === on && n[1] === e.starts_at && (n[2] === e.title || drinks))) same.push([on, e.starts_at]);
-      else if (!drinks) nights.push([weekday, e.starts_at, e.title, e.event_date, ...(e.repeats_weekly ? [] : [e.event_date])]);
+      const asListed = listed.find((n) => n[0] === on && n[1] === e.starts_at && (n[2] === e.title || drinks));
+      if (asListed) {
+        left.delete(asListed);
+        same.push([on, e.starts_at]);
+      } else changed.push({ e, weekday, on, drinks });
+    }
+    for (const { e, weekday, on, drinks } of changed) {
+      const moved = drinks && !e.repeats_weekly && [...left].find((n) => n[0] === on);
+      if (drinks && !moved) continue;
+      left.delete(moved);
+      const title = moved ? `${nameOfDay[on]}${AGE_LIMIT.test(e.title) ? ', 21+' : ''}` : e.title;
+      nights.push([weekday, e.starts_at, title, e.event_date, ...(e.repeats_weekly ? [] : [e.event_date])]);
     }
     return { name, town, same, nights };
   });

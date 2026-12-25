@@ -1,6 +1,6 @@
 {
  "days": [
-  {"date": "2026-12-31", "places": [
+  {"date": "2026-12-31", "name": "New Year's Eve", "places": [
    ["ChIJPYZjMEY-xIkRUKpFvn7GZIw", "SteelStacks", "Bethlehem", 40.626, -75.368, [["15:00", "New Year's Eve countdown"], ["21:00", "New Year's Eve live music"]]],
    ["ChIJexQ3NQA9xIkRAYdjyn0Litk", "Barley Creek Taproom Saucon", "Center Valley", 40.53, -75.39, [["16:00", "New Year's Eve party"]]],
    ["ChIJJ-xhiv89xIkRnxX2Tc941jo", "Lost Tavern Brewing", "Hellertown", 40.581, -75.338, [["19:00", "New Year's Eve party"]]],

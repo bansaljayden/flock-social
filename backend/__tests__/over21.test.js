@@ -474,7 +474,7 @@ test('venue events reach their owner, admins, moderators, and everyone else thro
   assert.match(read('routes/venueSearch.js').replace(/\r\n/g, '\n'), /const over21 = await viewerKnownOver21\(pool, req\.user\.id\);\n\s+return res\.json\(\{ nights: await nightsNear\(at, \{ viewerId: req\.user\.id, over21 \}\) \}\);/);
   assert.match(read('services/nightsNear.js'), /\{ viewerId = null, over21 = false, now = new Date\(\) \}[\s\S]+?\(over21 \|\| !venueEventIsOver21\(night\.e\)\)/);
   // The website's lists and the /plan/ page are open to anyone, so nobody there is known to be 21.
-  assert.match(read('services/listedNights.js'), /const drinks = venueEventIsOver21\(e\);[\s\S]+?same\.push\(\[on, e\.starts_at\]\);\s+else if \(!drinks\) nights\.push\(/);
+  assert.match(read('services/listedNights.js'), /const drinks = venueEventIsOver21\(e\);[\s\S]+?if \(drinks && !moved\) continue;[\s\S]+?const title = moved \? `\$\{nameOfDay\[on\]\}/);
   const names = read('routes/venueSearch.js');
   assert.match(names, /const forAnybody = \(events\) => events\.filter\(\(e\) => !venueEventIsOver21\(e\)\)/);
   assert.match(names, /return forAnybody\(await upcomingVenueEvents\(placeId\)\);/);
