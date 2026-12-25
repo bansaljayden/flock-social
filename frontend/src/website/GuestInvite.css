@@ -133,6 +133,11 @@
 
 .gi-header { margin-bottom: clamp(26px, 6vw, 36px); }
 
+/* The way back to a plan started here, over the start form's heading. */
+.gi-yours { margin: -14px 0 14px; }
+.gi-yours + .gi-yours { margin-top: -14px; }
+.gi .gi-yours a { display: inline-flex; align-items: center; min-height: 44px; border: 0; font-weight: 600; color: var(--gi-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
 .gi .gi-eyebrow {
   margin: 0 0 8px;
   font-size: var(--t-label);

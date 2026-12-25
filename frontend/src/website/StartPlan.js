@@ -11,6 +11,8 @@ import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
+import { forgetPicks } from './keptPicks';
+import YourPlans from './YourPlans';
 import { publicVenue } from '../lib/publicVenue';
 import { copyText } from '../lib/copyText';
 import { NEW_YEARS_EVE, clockThere, momentThere } from './tonightNow';
@@ -488,11 +490,14 @@ export default function StartPlan() {
     if (r.status >= 200 && r.status < 300 && !r.torn && link.length >= TOKEN_MIN && link.length <= TOKEN_MAX) {
       // The guest page reads this and knows the browser as the host (website/GuestInvite.js).
       const place = r.body.flock && r.body.flock.chosenVenue;
-      const marked = writeStore(guestKeyFor(link), { guestToken, name: who, status: 'in', host: true, ...(place ? { vote: place } : {}) });
+      const marked = writeStore(guestKeyFor(link), {
+        guestToken, name: who, status: 'in', host: true, plan: { title: body.title, when: body.eventTime }, ...(place ? { vote: place } : {}),
+      });
       // The plan has its link, so its identity is done with: a changed form starts another plan.
       forgetIdentity();
       madeRef.current = { sentAs, link };
       keepDraft(null);
+      forgetPicks();
       if (withId) forgetPlanPlace(kept.id);
       // With no mark the guest page would take this browser for a stranger, so the link is given here.
       if (!marked) {
@@ -527,6 +532,7 @@ export default function StartPlan() {
           </a>
           <span className="gi-brand-line">{HEAD.line}</span>
         </p>
+        <YourPlans className="gi-yours" />
         <header className="gi-header">
           <h1>{HEAD.heading}</h1>
         </header>

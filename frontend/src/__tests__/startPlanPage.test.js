@@ -3,6 +3,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import StartPlan from '../website/StartPlan';
 import { keepPlanPlace, keptPlanPlace, bindPlanPlace } from '../lib/planLink';
+import { startedPlansAhead } from '../lib/guestLink';
+import { keepPicks, keptPicks } from '../website/keptPicks';
 
 jest.mock('../components/ui/BirdieBird', () => ({
   __esModule: true,
@@ -198,10 +200,42 @@ describe('a good submit', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(`/w/${LINK}`));
     expect(sent).toEqual([{ name: 'Sam', title: 'Dinner Friday', eventTime: tomorrowAtEight(), guestToken: FIRST }]);
     // host: the guest page knows this browser started the plan before the server says so.
-    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`))).toEqual({ guestToken: FIRST, name: 'Sam', status: 'in', host: true });
+    expect(JSON.parse(localStorage.getItem(`flock_guest_${LINK}`))).toEqual({
+      guestToken: FIRST, name: 'Sam', status: 'in', host: true, plan: { title: 'Dinner Friday', when: tomorrowAtEight() },
+    });
     expect(window.crypto.randomUUID).toHaveBeenCalledTimes(1);
     // /w/, never /i/: the iPhone app claims /i/ and cannot answer a plan no account has kept.
     expect(assign.mock.calls.map(([to]) => to)).toEqual([`/w/${LINK}`]);
+  });
+
+  test('is then over the heading here, and what was picked on the lists for it is let go', async () => {
+    keepPicks('eve', [{ n: 'A pub', t: 'Easton, PA', at: '20:00' }]);
+    serve([() => reply(201, made())]);
+    const { unmount } = render(React.createElement(StartPlan));
+    expect(screen.queryByRole('link', { name: /^Your plan/ })).toBeNull();
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(keptPicks('eve')).toEqual([]);
+    unmount();
+    render(React.createElement(StartPlan));
+    expect(screen.getByRole('link', { name: 'Your plan: Dinner Friday' }).getAttribute('href')).toBe(`/w/${LINK}`);
+  });
+
+  test('of the plans started here the next two are named, until the morning after', () => {
+    const mark = (token, value) => localStorage.setItem(`flock_guest_${token}`, typeof value === 'string' ? value : JSON.stringify(value));
+    const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
+    const hosted = (title, hours) => ({ guestToken: FIRST, host: true, plan: { title, when: at(hours) } });
+    mark('third', hosted('Bowling', 200));
+    mark('first', hosted('Dinner', 2));
+    mark('second', hosted('Trivia', 30));
+    mark('lastnight', hosted('Cinema', -9));
+    mark('lastweek', hosted('Skating', -170));
+    mark('friends', { ...hosted('Not mine', 1), host: undefined });
+    mark('claimed', { host: true });
+    mark('broken', '{');
+    localStorage.setItem('flock_other', '1');
+    expect(startedPlansAhead().map(({ token, title }) => [token, title])).toEqual([['lastnight', 'Cinema'], ['first', 'Dinner']]);
   });
 
   test('coming back to the page with Back, the button answers with the same plan', async () => {

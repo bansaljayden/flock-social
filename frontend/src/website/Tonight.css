@@ -67,8 +67,10 @@
   text-wrap: balance;
 }
 
+.tn-yours { margin: -14px 0 14px; }
+.tn-yours + .tn-yours { margin-top: -14px; }
 .tn-eve { margin: -8px 0 20px; }
-.tn-eve a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.tn-eve a, .tn-yours a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .tn-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
 .tn a.tn-kind[hidden] { display: none; }
