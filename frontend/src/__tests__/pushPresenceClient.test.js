@@ -1,6 +1,18 @@
 const fs = require('fs');
 const path = require('path');
 
+// A plain function: resetMocks strips the implementation off a jest.fn between tests.
+jest.mock('socket.io-client', () => {
+  const instances = [];
+  const io = (_url, opts) => {
+    const instance = { auth: opts.auth, closed: false, on() {}, off() {}, emit() {}, connect() {}, removeAllListeners() {} };
+    instance.disconnect = () => { instance.closed = true; };
+    instances.push(instance);
+    return instance;
+  };
+  return { io, __instances: instances };
+});
+
 const SRC = path.join(__dirname, '..', 'services');
 const socketSrc = fs.readFileSync(path.join(SRC, 'socket.js'), 'utf8');
 const firebaseSrc = fs.readFileSync(path.join(SRC, 'firebase.js'), 'utf8');
@@ -71,12 +83,22 @@ describe('a socket names the device it speaks for', () => {
   test('a token that arrives or rotates mid-session reaches the server', () => {
     // The handshake is fixed at connect time, so the connection has to be
     // rebuilt or it keeps claiming a device it is no longer.
-    const setter = socketSrc.slice(
-      socketSrc.indexOf('export function setDevicePushToken'),
-      socketSrc.indexOf('SUBSCRIPTION REGISTRY')
-    );
-    expect(setter).toMatch(/connectSocket\(\)/);
-    expect(setter).toMatch(/if \(next === devicePushToken\) return;/);
+    const { __instances: made } = require('socket.io-client');
+    const { connectSocket, getSocket, setDevicePushToken } = require('../services/socket');
+    window.localStorage.setItem('flockToken', 'session-1');
+    const first = connectSocket();
+    expect(first.auth).toEqual({ token: 'session-1' });
+
+    setDevicePushToken('device-a');
+    expect(first.closed).toBe(true);
+    expect(made).toHaveLength(2);
+    expect(getSocket()).toBe(made[1]);
+    expect(made[1].auth).toEqual({ token: 'session-1', pushToken: 'device-a' });
+
+    // The same token again is not a reason to drop the connection.
+    setDevicePushToken('device-a');
+    expect(made).toHaveLength(2);
+    expect(made[1].closed).toBe(false);
   });
 });
 
