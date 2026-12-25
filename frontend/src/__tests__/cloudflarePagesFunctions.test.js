@@ -570,6 +570,16 @@ describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
     }
   });
 
+  test('the page of one kind has today on it, and nothing in its address narrows it', async () => {
+    const KIND = PAGE.replace('data-kind="trivia" href="/tonight/poconos?show=trivia"', 'href="/tonight/poconos/trivia" aria-current="page"');
+    const assets = jest.fn(async () => new Response(KIND, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    const { res } = await run(SITE + '/tonight/poconos/trivia?show=trivia', { env: { ASSETS: { fetch: assets } } });
+    const body = await res.text();
+    expect([res.status, body]).toEqual([200, forTonight(KIND, '')]);
+    expect(body).toMatch(/data-day="(mon|tue|wed|thu|fri|sat|sun)" data-show=""/);
+    expect(body).toContain('<a class="tn-kind" href="/tonight/poconos/trivia" aria-current="page">Trivia</a>');
+  });
+
   test('a move, a HEAD and a file that is not a page go out as they are, and an area that is not one leads to the list', async () => {
     const moved = new Response(null, { status: 308, headers: { Location: '/tonight/poconos' } });
     let { res } = await run(SITE + '/tonight/poconos/', { env: { ASSETS: { fetch: async () => moved } } });
@@ -584,6 +594,9 @@ describe('the weekly nights pages (functions/_lib/tonight.js)', () => {
     const typed = async (path) => { const { res: moved } = await run(SITE + path, { env: { ASSETS: { fetch: area } } }); return [moved.status, moved.headers.get('Location')]; };
     expect(await typed('/tonight/Poconos?show=trivia')).toEqual([301, '/tonight/poconos?show=trivia']);
     expect(await typed('/tonight/Atlantis')).toEqual([302, '/tonight']);
+    // A kind with no page goes to its area, if that is one.
+    expect(await typed('/tonight/Poconos/karaoke')).toEqual([302, '/tonight/poconos']);
+    expect(await typed('/tonight/atlantis/trivia')).toEqual([302, '/tonight']);
     // Only these paths: a longer word is not one of them.
     const { context, res: other } = await run(SITE + '/tonightly');
     expect(other === context.staticAnswer).toBe(true);

@@ -73,7 +73,15 @@ async function writtenPage(context, request, url, list, write) {
   return res;
 }
 
-export const tonightPage = (context, request, url) => writtenPage(context, request, url, '/tonight', (html) => forTonight(html, url.searchParams.get('show')));
+// /tonight, /tonight/<area>, and /tonight/<area>/<kind>, whose file holds that kind alone. A kind
+// with no page leads to its area.
+export async function tonightPage(context, request, url) {
+  const [, , area, kind] = url.pathname.toLowerCase().split('/');
+  const page = await writtenPage(context, request, url, '/tonight', (html) => forTonight(html, kind ? '' : url.searchParams.get('show')));
+  if (!kind || page.status !== 302) return page;
+  const { status } = await context.env.ASSETS.fetch(new Request(new URL(`/tonight/${area}`, url), { method: 'HEAD' }));
+  return status === 200 ? leadTo(`/tonight/${area}`) : page;
+}
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
