@@ -931,6 +931,21 @@ describe('an ended plan stops offering what the server refuses', () => {
     expect(screen.queryByLabelText('Open the venue vote')).toBeNull();
   });
 
+  test('the poll card stops asking where, and calls no place tied', () => {
+    const level = [...votes, { venue: 'Bolete', place_id: 'p2', voters: ['Al'] }];
+    const { p, container, rerender } = mount({ flock: { votes: level } });
+    const card = () => within(container.querySelector('[data-card="poll"]'));
+    expect(card().getByText('Where are we going?')).toBeInTheDocument();
+    expect(card().getAllByText('Tied')).toHaveLength(2);
+
+    const ended = { ...p.getSelectedFlock(), status: 'cancelled' };
+    rerender(React.createElement(ChatDetail, { ...p, getSelectedFlock: () => ended }));
+    expect(card().getByText('The vote')).toBeInTheDocument();
+    expect(card().queryByText('Where are we going?')).toBeNull();
+    expect(card().queryByText('Tied')).toBeNull();
+    expect(card().getByText('2 of 3 voted')).toBeInTheDocument();
+  });
+
   test('a shared venue card loses its Vote when the plan ends under it', () => {
     const card = {
       id: 103, sender: 'Bo', senderId: MEMBER, text: '', sentAt: '2026-09-25T20:00:00',

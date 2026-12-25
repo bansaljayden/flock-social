@@ -676,6 +676,25 @@ describe('PollCard', () => {
     expect(onVote).not.toHaveBeenCalled();
   });
 
+  test('closed with no place locked in: the title asks nothing and no row is called tied', () => {
+    const opts = pollOptions();
+    opts[1].voteCount = 3;
+    const { container, rerender } = render(<PollCard options={opts} votedCount={6} memberCount={8} closed />);
+    expect(container.querySelector('[data-poll-state="closed"]')).not.toBeNull();
+    expect(screen.getByText('The vote')).toBeTruthy();
+    expect(screen.queryByText('Where are we going?')).toBeNull();
+    expect(screen.queryByText('Tied')).toBeNull();
+    // The tally stays as the record.
+    expect(textOf(screen.getByText('Bolete').closest('[class*="chat-card-row"]'))).toBe('Bolete3');
+    expect(screen.getByText('6 of 8 voted')).toBeTruthy();
+
+    // A place locked in before the plan closed is still named.
+    rerender(<PollCard options={opts} votedCount={6} memberCount={8} closed lockedName="Kome" />);
+    expect(container.querySelector('[data-poll-state="locked"]')).not.toBeNull();
+    expect(screen.getByText('Locked: Kome')).toBeTruthy();
+    expect(screen.queryByText('The vote')).toBeNull();
+  });
+
   test('the footer count is not invented from the rows', () => {
     const { container } = render(<PollCard options={pollOptions()} />);
     expect(textOf(container)).not.toMatch(/voted/);
