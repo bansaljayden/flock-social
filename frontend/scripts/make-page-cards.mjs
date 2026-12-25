@@ -23,6 +23,7 @@ const img = {
   logo: uri('public/flock-logo.png', 'image/png'),
   forecast: uri('scripts/card-art/forecast-paper-p1.png', 'image/png'),
   owl: uri('scripts/card-art/owl-paper-p1.png', 'image/png'),
+  drops: uri('scripts/card-art/drops-nine.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
@@ -137,12 +138,8 @@ const CARDS = [
     name: 'new-years-eve-drops',
     title: "What drops on New&nbsp;Year's&nbsp;Eve",
     line: 'A 400-pound Peep, a 16-foot bologna. Find the one near you, and when it falls.',
-    alt: "What drops on New Year's Eve. A list of the night: a 400-pound Peep at 5:35, a chili cheese dog at 9, a giant mushroom at 11:59 and a giant pickle at midnight.",
-    panel: `<div class="panel navy nights">
-      <b>New Year's Eve</b>
-      ${[['5:35 PM', '400-pound Peep'], ['9 PM', 'Chili cheese dog'], ['11:59 PM', 'Giant mushroom'], ['Midnight', 'Giant pickle']]
-    .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
-    </div>`,
+    alt: "What drops on New Year's Eve. Paintings of a pickle, a Peep, Lincoln's hat, a strawberry, a chili cheese dog, a blueberry, a mushroom, a doughnut and a wrench.",
+    panel: `<div class="panel"><img class="whole" src="${img.drops}" alt=""></div>`,
   },
 ];
 
@@ -166,6 +163,7 @@ const page = (card) => `<!doctype html>
   .navy { background: ${NAVY}; }
   .plain { background: ${PAPER}; display: flex; align-items: center; padding-right: 36px; }
   .figure { width: 100%; display: block; border-radius: 14px; }
+  .whole { width: 100%; height: 100%; display: block; }
   .page { position: absolute; width: 300px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
   .page.back { left: 56px; top: 92px; transform: rotate(-5deg); }
   .page.front { left: 214px; top: 58px; transform: rotate(3deg); }
