@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
-import { choiceOfClock, clockOfChoice, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';
+import {
+  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, isDaytimePlan, nextWeekday, nightOf, resolveEventTime, whenSaidIn,
+} from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
@@ -54,7 +56,6 @@ const TRY_AGAIN = 'That did not go through. Try again.';
 
 const DOT = String.fromCharCode(0xb7);
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysOn = (now, n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
 const dayLabel = (key) => {
   const m = DATE_KEY_RE.exec(key);
@@ -71,19 +72,23 @@ const settleWhen = (picked, hour, hours, now) => {
   return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
+const hoursFor = (title, place) => (isDaytimePlan(title) ? DAYTIME_HOURS : place);
+
+// The day and hour as they stand: the ones picked, else the ones the plan's name says, else tonight
+// at the first hour there is.
+const whenOf = (picked, title, place, now) => {
+  const said = whenSaidIn(title, now);
+  const { first, choices } = hoursFor(title, place);
+  return settleWhen(picked.day || said.day || 'Tonight', picked.hour || said.hour || first, choices, now);
+};
+
 // What the link here filled in: /start#plan=New Year's Eve&on=2026-12-31, or a weekly night as
 // /start#plan=Trivia&on=tue&at=19:00&where=The Copper Finch. More than one `where` goes to a vote.
 // After a ? it reads the same, as in /nye and links already sent. `open` says the places keep
 // earlier hours than a night out.
 // A day a plan cannot be on any more fills in nothing, so an old link opens the empty form.
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const OPEN = new Map([['day', DAYTIME_HOURS], ['afternoon', AFTERNOON_HOURS]]);
 const NOTHING_FILLED = { title: '', day: '', hour: '', hours: EVENING_HOURS, places: [] };
-// The next such day: today until the night's own hour has gone.
-const nextWeekday = (n, hour, now) => {
-  const ahead = (n - now.getDay() + 7) % 7;
-  return dateKeyOf(daysOn(now, ahead === 0 && hour && hourGoneAt(hour, now) ? 7 : ahead));
-};
 const filledIn = (now) => {
   try {
     const q = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`);
@@ -215,12 +220,14 @@ export default function StartPlan() {
   const [filled] = useState(() => formAsLeft(clock()));
   const own = useRef(filled.own);
   const [title, setTitle] = useState(filled.title);
-  const [{ day, hour }, setWhen] = useState(() => settleWhen(filled.day || 'Tonight', filled.hour || filled.hours.first, filled.hours.choices, clock()));
-  const [hours, setHours] = useState(filled.hours.choices);
-  const daytime = hours === DAYTIME_HOURS.choices;
-  const afternoon = hours === AFTERNOON_HOURS.choices;
-  // A day or an hour the person picked, or an hour the link did, is never moved by the venue's answer.
-  const pickedWhen = useRef(Boolean(filled.hour));
+  // The day and hour the person or the link picked. The plan's name fills in the other.
+  const picked = useRef({ day: filled.day, hour: filled.hour });
+  const [{ day, hour }, setWhen] = useState(() => whenOf(filled, filled.title, filled.hours, clock()));
+  const [placeHours, setPlaceHours] = useState(filled.hours);
+  const kind = hoursFor(title, placeHours);
+  const hours = kind.choices;
+  const daytime = kind === DAYTIME_HOURS;
+  const afternoon = kind === AFTERNOON_HOURS;
   const [dayProblem, setDayProblem] = useState('');
   const [where, setWhere] = useState(filled.places[0] || '');
   // The boxes added under Where, for a plan whose place goes to a vote: { id, value }.
@@ -275,9 +282,10 @@ export default function StartPlan() {
       const places = filled.places.filter(Boolean);
       if (places.length > 0 && !places.some((place) => samePlace(place, venue.name))) return;
       if (!venue.daytime && !venue.afternoon) return;
-      const kind = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
-      setHours(kind.choices);
-      if (!pickedWhen.current) setWhen(settleWhen(filled.day || 'Tonight', kind.first, kind.choices, clock()));
+      const its = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
+      setPlaceHours(its);
+      // Never over a day or an hour the person picked, or an hour the link did.
+      if (!own.current.when && !filled.hour) setWhen(whenOf(picked.current, titleRef.current ? titleRef.current.value : filled.title, its, clock()));
     });
     return () => controller.abort();
   }, [kept, filled, clock]);
@@ -304,16 +312,25 @@ export default function StartPlan() {
 
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
   const pickDay = (d) => {
-    pickedWhen.current = true;
+    picked.current.day = d;
     own.current.when = true;
     setDayProblem('');
     setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours, clock()));
   };
   const pickHour = (t) => {
-    pickedWhen.current = true;
+    picked.current.hour = t;
     own.current.when = true;
     setDayProblem('');
     setWhen(settleWhen(day, t, hours, clock()));
+  };
+
+  const nameIt = (value) => {
+    own.current.title = true;
+    setTitle(value);
+    if (bad === 'title') setBad('');
+    const next = whenOf(picked.current, value, placeHours, now);
+    const was = whenOf(picked.current, title, placeHours, now);
+    if (next.day !== was.day || next.hour !== was.hour) setWhen(next);
   };
 
   const at = resolveEventTime(day, hour, now);
@@ -544,7 +561,7 @@ export default function StartPlan() {
                 className="gi-input"
                 type="text"
                 value={title}
-                onChange={(e) => { own.current.title = true; setTitle(e.target.value); if (bad === 'title') setBad(''); }}
+                onChange={(e) => nameIt(e.target.value)}
                 onKeyDown={onward(whereRef)}
                 placeholder={daytime ? 'Coffee Saturday' : afternoon ? 'Birthday Saturday' : 'Dinner Friday'}
                 autoComplete="off"

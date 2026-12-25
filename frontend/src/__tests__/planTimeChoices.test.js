@@ -4,7 +4,7 @@ const { render, screen, fireEvent, cleanup } = require('@testing-library/react')
 
 jest.mock('../services/haptics', () => ({ hapticSelection: jest.fn() }));
 
-const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice, hourGoneAt, nightOf, onNightOf, resolveEventTime } = require('../lib/planTime');
+const { timeOfChoice, timeChoiceOf, hourChoicesWith, choiceOfClock, clockOfChoice, hourGoneAt, nightOf, onNightOf, resolveEventTime, whenSaidIn } = require('../lib/planTime');
 const { AnotherTime, FLOCK_HOUR_CHOICES } = require('../components/ui/FormBits');
 
 afterEach(cleanup);
@@ -95,6 +95,41 @@ describe('an hour past midnight is the end of the day it is picked with', () => 
       expect(at(nightOf(t))).toEqual([2026, 12, 31, 0, 0]);
       expect([t.getHours(), t.getMinutes()]).toEqual([h, min]);
     }
+  });
+});
+
+describe("the day and hour a plan's name says", () => {
+  // A Tuesday morning.
+  const now = new Date(2026, 11, 22, 11, 30);
+  test.each([
+    ['Dinner Friday', '2026-12-25', ''],
+    ['Dinner Friday at 7', '2026-12-25', '7 PM'],
+    ['dinner at 7:30, friday', '2026-12-25', '7:30 PM'],
+    ['Friday 7 p.m.', '2026-12-25', '7 PM'],
+    ['Party @9', '', '9 PM'],
+    ['Bowling tonight', 'Tonight', ''],
+    ['Bowling tomorrow at 8', 'Tomorrow', '8 PM'],
+    ['Ski trip this weekend', 'This Weekend', ''],
+    ['Poker next week', 'Next Week', ''],
+    ['Tuesday trivia', '2026-12-22', ''],
+    ['Tuesday run 10am', '2026-12-29', '10 AM'],
+    ['Movie 10:15am', 'Tomorrow', '10:15 AM'],
+    ['Brunch Sunday at 11', '2026-12-27', '11 AM'],
+    ['Lunch at 12', '', '12 PM'],
+    ['Lunch today at 1', 'Tonight', '1 PM'],
+    ['NYE', '2026-12-31', ''],
+    ['New Years party at 9', '2026-12-31', '9 PM'],
+    ["New Year\u2019s Eve", '2026-12-31', ''],
+  ])('%s', (name, day, hour) => {
+    expect(whenSaidIn(name, now)).toEqual({ day, hour });
+  });
+
+  test.each(['', 'Bowling', 'TGI Fridays', "TGI Friday's", 'Ruby Tuesday', 'Dinner next Friday', 'Burgers at 5 Guys', 'Party at 12', 'Maya turns 17', "New Year's Day hike"])('%s says neither', (name) => {
+    expect(whenSaidIn(name, now)).toEqual({ day: '', hour: '' });
+  });
+
+  test("New Year's Eve is a day only in December", () => {
+    expect(whenSaidIn('New Years party', new Date(2026, 6, 1, 12, 0))).toEqual({ day: '', hour: '' });
   });
 });
 

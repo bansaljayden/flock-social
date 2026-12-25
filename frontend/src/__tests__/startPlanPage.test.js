@@ -147,7 +147,7 @@ describe('the page', () => {
     expect(screen.getByRole('group', { name: /^When/ }).querySelector('.gi-when-at').textContent)
       .toBe(at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
     const src = read('src', 'website', 'StartPlan.js');
-    expect(src).toContain("import { choiceOfClock, clockOfChoice, hourChoicesWith, hourGoneAt, nightOf, resolveEventTime } from '../lib/planTime';");
+    expect(src).toMatch(/^import \{[^}]*\bresolveEventTime\b[^}]*\} from '\.\.\/lib\/planTime';/m);
     expect(src).toContain("import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';");
     expect(read('src', 'App.js')).toMatch(/^import \{ [\w, ]*\bresolveEventTime\b[\w, ]* \} from '\.\/lib\/planTime';/m);
     expect(read('src', 'App.js')).not.toMatch(/const resolveEventTime = /);
@@ -474,7 +474,7 @@ describe('a reload while the reply is lost', () => {
 
     before.unmount();
     render(React.createElement(StartPlan));
-    fill({ title: 'Brunch Sunday' });
+    fill({ title: 'Bowling Sunday' });
     send();
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
@@ -500,7 +500,7 @@ describe('a reload while the reply is lost', () => {
 
 describe('the identity belongs to one plan', () => {
   const change = {
-    'the plan\'s name': () => fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Brunch Sunday' } }),
+    'the plan\'s name': () => fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Bowling Sunday' } }),
     'the day': () => fireEvent.click(screen.getByRole('button', { name: 'Next Week' })),
     'the time': () => fireEvent.click(screen.getByRole('button', { name: '10 PM' })),
     'the place': () => fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } }),
@@ -548,7 +548,7 @@ describe('the identity belongs to one plan', () => {
     await waitFor(() => expect(problem()).toBe(LOST));
     before.unmount();
     render(React.createElement(StartPlan));
-    fill({ title: 'Brunch Sunday' });
+    fill({ title: 'Bowling Sunday' });
     send();
     await waitFor(() => expect(assign).toHaveBeenCalled());
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
@@ -591,7 +591,7 @@ describe('the time sent is the time shown', () => {
     jest.setSystemTime(new Date(2026, 11, 22, 20, 59, 40));
     serve([() => reply(201, made())]);
     render(React.createElement(StartPlan));
-    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner Friday' } });
+    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner' } });
     fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
     expect(readout()).toBe(readoutOf(new Date(2026, 11, 22, 21, 0)));
 
@@ -1132,6 +1132,83 @@ describe('a link that fills the form in', () => {
   });
 });
 
+describe("the day and hour the plan's name says", () => {
+  // Tuesday, December 22, at noon.
+  beforeEach(() => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(2026, 11, 22, 12, 0)); });
+  afterEach(() => jest.useRealTimers());
+  const open = (hash = '', ...venue) => {
+    serve([() => reply(201, made())], ...venue);
+    window.location.hash = hash;
+    return render(React.createElement(StartPlan));
+  };
+  const name = (value) => fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value } });
+  const tap = (label) => fireEvent.click(screen.getByRole('button', { name: label }));
+  const on = (d, h, min = 0) => readoutOf(new Date(2026, 11, d, h, min));
+
+  test('fill in the form, and go with the plan', async () => {
+    open();
+    name('Dinner Friday at 7');
+    expect(readout()).toBe(on(25, 19));
+    expect(screen.getByRole('button', { name: '7 PM' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({ title: 'Dinner Friday at 7', eventTime: new Date(2026, 11, 25, 19, 0).toISOString() });
+  });
+
+  test('follow the name as it changes, and are tonight again when it says neither', () => {
+    open();
+    name('Dinner Friday');
+    expect(readout()).toBe(on(25, 21));
+    name('Dinner Saturday 7:30pm');
+    expect(readout()).toBe(on(26, 19, 30));
+    name('Dinner');
+    expect(readout()).toBe(on(22, 21));
+  });
+
+  test('never move a day or an hour that was picked', () => {
+    open();
+    tap('Tomorrow');
+    name('Dinner Friday at 7');
+    expect(readout()).toBe(on(23, 19));
+    tap('10 PM');
+    name('Dinner Friday at 8');
+    expect(readout()).toBe(on(23, 22));
+  });
+
+  test("nor a link's", () => {
+    open('#plan=Quiz&on=wed&at=19:00');
+    name('Quiz Friday 9pm');
+    expect(readout()).toBe(on(23, 19));
+  });
+
+  test('a daytime plan is offered the hours of the day', () => {
+    open();
+    name('Brunch Sunday');
+    expect(readout()).toBe(on(27, 11));
+    expect(screen.queryByRole('button', { name: '7 PM' })).toBeNull();
+    tap('10 AM');
+    expect(readout()).toBe(on(27, 10));
+  });
+
+  test('are there again with a form the phone dropped', () => {
+    const first = open();
+    name('Dinner Friday');
+    first.unmount();
+    open();
+    expect(readout()).toBe(on(25, 21));
+  });
+
+  test("the day stays when a venue's own hours come after it", async () => {
+    keepPlanPlace(PLACE);
+    open('', 'Juniper Beans', { daytime: true });
+    name('Catch up Friday');
+    expect(readout()).toBe(on(25, 21));
+    await act(async () => {});
+    expect(readout()).toBe(on(25, 11));
+  });
+});
+
 describe('a form the phone dropped, or left for one of the lists', () => {
   afterEach(() => jest.useRealTimers());
   const at = (d, h = 12) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(2026, 11, d, h, 0)); };
@@ -1250,12 +1327,12 @@ describe('a form the phone dropped, or left for one of the lists', () => {
   test('a day later the words are there and the day is a new one', () => {
     at(26, 18);
     const first = open();
-    fill();
+    fill({ title: 'Dinner' });
     first.unmount();
     jest.useRealTimers();
     at(27, 10);
     open();
-    expect(box('What is the plan?').value).toBe('Dinner Friday');
+    expect(box('What is the plan?').value).toBe('Dinner');
     expect([pressed('Tonight'), pressed('Tomorrow')]).toEqual(['true', 'false']);
   });
 
