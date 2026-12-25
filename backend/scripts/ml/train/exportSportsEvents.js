@@ -4,23 +4,10 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '..
 
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
+const { corpusPool } = require('../corpusPool');
 
-if (!process.env.DATABASE_URL && process.env.PGHOST) {
-  const host = process.env.PGHOST;
-  const port = process.env.PGPORT || 5432;
-  const user = process.env.PGUSER || 'postgres';
-  const pass = process.env.PGPASSWORD || '';
-  const db = process.env.PGDATABASE || 'railway';
-  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-}
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  // Server-enforced read-only, as export_training_data.js opens its pool.
-  options: '-c default_transaction_read_only=on',
-});
+// Server-enforced read-only, as export_training_data.js opens its pool.
+const pool = corpusPool({ options: '-c default_transaction_read_only=on' });
 
 async function main() {
   const { rows } = await pool.query(`
