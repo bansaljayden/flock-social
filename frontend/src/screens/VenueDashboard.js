@@ -1454,12 +1454,13 @@ export default function VenueDashboard({
                       </div>
                     </div>
                     {hidden && <ModerationHiddenNotice kind="promotion" />}
-                    <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {/* Only the app counts them, and a deal is read on the website too. */}
+                    {promo.views > 0 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '8px' }}>
                         {Icons.eye(colors.textSecondary, 12)}
-                        <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{promo.views || 0} {Number(promo.views) === 1 ? 'view' : 'views'}</span>
+                        <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{promo.views} {Number(promo.views) === 1 ? 'view' : 'views'} in the app</span>
                       </div>
-                    </div>
+                    )}
                   </div>
                   );
                 })}
