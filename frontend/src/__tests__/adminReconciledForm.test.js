@@ -82,7 +82,7 @@ describe('the paid-invoice form on the Reconciled card', () => {
     // has already rolled, and the picker used to offer, and default to, tomorrow.
     expect(screen).toContain('max={localToday()}');
     expect(screen).toContain('value={asOf}');
-    expect(screen).toMatch(/const localToday = \(\) => \{\s*const d = new Date\(\);\s*return `\$\{d\.getFullYear\(\)\}-/);
+    expect(screen).toContain('const localToday = () => dateKeyOf(new Date());');
     expect(screen).not.toContain('toISOString().slice(0, 10)');
   });
 });

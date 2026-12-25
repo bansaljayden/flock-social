@@ -62,7 +62,7 @@ import { socketRefusalToShow } from './lib/socketRefusals';
 import { sosFailure } from './lib/sosFailure';
 import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
 import { readPlanDraft, writePlanDraft } from './lib/planDraft';
-import { choiceOfClock, clockOfChoice, resolveEventTime } from './lib/planTime';
+import { choiceOfClock, clockOfChoice, dateKeyOf, resolveEventTime } from './lib/planTime';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 import { trackScreenView, trackLocationError, trackEmailVerified, trackFlockMessageSent, trackDmSent, getEntitlements, getVenueIntelligence, getVenueStrip, getFlockVotes, voteForVenue, clearVenueVote, getBlockedUsers, unblockUser, blockUser, saveFlockVenue, setFlockStatus, setFlockEventTime, getUserCard, getFlockHistory, rerunFlock, getProStatus, confirmProCheckout, confirmVenueCheckout, syncProFromStore } from './services/api';
@@ -7159,8 +7159,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const calcDistance = useCallback((lat1, lng1, lat2, lng2) => formatDistance(distanceKm(lat1, lng1, lat2, lng2)), [distanceKm]);
 
-  // Local YYYY-MM-DD: toISOString() shifts the day for anyone east of UTC.
-  const formatDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const getDaysInMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const getFirstDayOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1).getDay();
 
@@ -7177,7 +7175,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         derived: true,
         title: f.name,
         venue: f.venue && f.venue !== 'TBD' ? f.venue : 'Venue TBD',
-        date: formatDateStr(when),
+        date: dateKeyOf(when),
         time: localeTime(when, 'en-US', { hour: 'numeric', minute: '2-digit' }),
         minutes: when.getHours() * 60 + when.getMinutes(),
         color: colors.navy,
@@ -7215,7 +7213,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [showToast]);
 
   const addEventToCalendar = useCallback((title, venue, date, time, color) => {
-    const dateStr = typeof date === 'string' ? date : formatDateStr(date);
+    const dateStr = typeof date === 'string' ? date : dateKeyOf(date);
     const tempId = `tmp-${Date.now()}`;
     calendarWritesRef.current += 1;
     setCalendarEvents(prev => [...prev, { id: tempId, title, venue, date: dateStr, time, color: color || colors.navy, members: 1 }]);
@@ -14708,7 +14706,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           feedScroll,
           flocksError,
           flocksLoading,
-          formatDateStr,
+          formatDateStr: dateKeyOf,
           getDaysInMonth,
           getEventsForDate,
           getFirstDayOfMonth,

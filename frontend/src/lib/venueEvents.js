@@ -1,4 +1,4 @@
-import { choiceOfClock, hourGoneAt, nextHourChoice } from './planTime';
+import { choiceOfClock, dateKeyOf, hourGoneAt, nextHourChoice } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -17,14 +17,10 @@ export const parseEventDay = (text) => {
   return day;
 };
 
-export const localDayString = (d) => (
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-);
-
 // Today through a year on.
 export const eventPickerBounds = (now = new Date()) => ({
-  min: localDayString(now),
-  max: localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365)),
+  min: dateKeyOf(now),
+  max: dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365)),
 });
 
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -82,23 +78,23 @@ export const eventPlanWhen = (e, now = new Date()) => {
   const day = parseEventDay(e && e.event_date);
   if (!day) return null;
   const time = choiceOfClock(e.starts_at);
-  const today = localDayString(now);
+  const today = dateKeyOf(now);
   const started = (key) => key === today && !!time && hourGoneAt(time, now);
-  const key = localDayString(day);
+  const key = dateKeyOf(day);
   if (e.repeats_weekly !== true) {
     if (key < today) return null;
     if (!started(key)) return { day: key, time };
     return hourGoneAt(time, new Date(now.getTime() - 2 * HOUR_MS)) ? null : { day: key, time: nextHourChoice(now) };
   }
   let next = day;
-  while (localDayString(next) < today || started(localDayString(next))) {
+  while (dateKeyOf(next) < today || started(dateKeyOf(next))) {
     // A listed night says its following date where that is not simply a week later.
     next = next === day && e.next_date !== undefined
       ? parseEventDay(e.next_date)
       : new Date(next.getFullYear(), next.getMonth(), next.getDate() + 7);
     if (!next) return null;
   }
-  return { day: localDayString(next), time };
+  return { day: dateKeyOf(next), time };
 };
 
 export const planDayChoice = (key, now = new Date()) => {

@@ -1,7 +1,7 @@
 // What the site's own lists say of a place a plan names the way they fill it in ("Kome, Center
 // Valley, PA"): what is on there that night, or else what there is to do. GuestInvite.js loads this
 // for a plan with such a name in it.
-import { nightOf } from '../lib/planTime';
+import { dateKeyOf, nightOf } from '../lib/planTime';
 import { DAYS, NEW_YEARS_EVE, nightNow } from './tonightNow';
 import { asOwnersSay as nightsAsOwnersSay, hourText, whereOf } from './tonightList';
 import { asOwnersSay as eveAsOwnersSay } from './newYearsEveList';
@@ -22,10 +22,8 @@ const byName = (areas, rowsOf) => {
   return found;
 };
 
-const dateOf = (night) => `${night.getFullYear()}-${String(night.getMonth() + 1).padStart(2, '0')}-${String(night.getDate()).padStart(2, '0')}`;
-
 async function onThatNight(night) {
-  const date = dateOf(night);
+  const date = dateKeyOf(night);
   const owners = await ownersNow();
   if (date === NEW_YEARS_EVE) {
     const { default: list } = await import('./newYearsEve.json');
@@ -44,7 +42,7 @@ async function onThatNight(night) {
 
 async function toDoThere(night) {
   const { default: list } = await import('./thingsToDo.json');
-  const date = dateOf(night);
+  const date = dateKeyOf(night);
   return byName(list.areas, (place) => (place.e < date ? [] : [{ url: place.u, words: [place.w] }]));
 }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnotherTime, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
-import { hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';
+import { dateKeyOf, hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
 import { isNightOver, reportWindowWords, wasCalledOff } from '../lib/planNight';
@@ -28,7 +28,6 @@ const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
 // The time editor's day chips are relative words, so a picked date needs its own key.
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
-const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 // The plan's own time is a choice too, so changing only its day never moves the hour
 // (lib/planTime.js).

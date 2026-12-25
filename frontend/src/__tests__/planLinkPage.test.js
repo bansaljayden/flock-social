@@ -3,7 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import PlanLink from '../website/PlanLink';
 import PlanLinkSheet, { planVenueFrom } from '../components/PlanLinkSheet';
-import { localDayString } from '../lib/venueEvents';
+import { dateKeyOf } from '../lib/planTime';
 import { keptPlanPlace, keptPlanEntry, keepPlanPlace, forgetPlanPlace, isPlaceId, KEPT_PLAN_KEY } from '../lib/planLink';
 
 jest.mock('../components/ui/BirdieBird', () => ({
@@ -25,7 +25,7 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const realLocation = window.location;
 const dayFromNow = (n) => {
   const now = new Date();
-  return localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  return dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 };
 
 function at(pathname) {

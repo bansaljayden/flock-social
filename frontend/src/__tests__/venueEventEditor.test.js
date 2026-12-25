@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { EventModal } from '../App';
-import { localDayString } from '../lib/venueEvents';
+import { dateKeyOf } from '../lib/planTime';
 
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +19,7 @@ const colors = { creamDark: '#e5e0d8', navy: '#0d2847', navyBg: '#0d2847', redTe
 
 const dayFromNow = (n) => {
   const now = new Date();
-  return localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  return dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 };
 
 const mount = (over = {}) => {

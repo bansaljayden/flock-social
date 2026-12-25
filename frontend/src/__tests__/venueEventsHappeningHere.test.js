@@ -22,8 +22,9 @@ jest.mock('../services/api', () => ({
 const SectionModule = require('../components/overlays/VenueEventsSection');
 const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').default;
 const {
-  parseEventDay, eventDayLabel, eventWhenLine, weeklyWhenLine, eventPlanWhen, planDayChoice, eventPickerBounds, localDayString, EVENT_STATUS_LINE,
+  parseEventDay, eventDayLabel, eventWhenLine, weeklyWhenLine, eventPlanWhen, planDayChoice, eventPickerBounds, EVENT_STATUS_LINE,
 } = require('../lib/venueEvents');
+const { dateKeyOf } = require('../lib/planTime');
 
 const VenueEventsSection = SectionModule.default;
 const { FIRST_SHOWN, eventPhotoIndex } = SectionModule;
@@ -41,7 +42,7 @@ const PHOTO = 'https://api.test/api/venues/photo?ref=abc&w=800';
 // Dates on the test machine's own calendar, the way the card reads them.
 const dayFromNow = (n) => {
   const now = new Date();
-  return localDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  return dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 };
 const EVENTS = [
   { id: 31, title: 'Live jazz', event_date: dayFromNow(0), event_time: '9 PM' },

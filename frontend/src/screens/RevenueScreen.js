@@ -15,6 +15,7 @@ import {
   formatCurrency,
 } from '../lib/finance';
 import { saveAdminReconciled } from '../services/api';
+import { dateKeyOf } from '../lib/planTime';
 import {
   confirmAdminEmailReceipt,
   createAdminExpense,
@@ -60,10 +61,7 @@ async function downloadExpensesCsv() {
   return r;
 }
 
-const localToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const localToday = () => dateKeyOf(new Date());
 
 function ReconciledLineForm({ line, onSaved, colors }) {
   const [usd, setUsd] = React.useState(Number.isFinite(line.usdPerMonth) ? String(line.usdPerMonth) : '');
@@ -1667,8 +1665,7 @@ function hubReceiptWords(r) {
 function hubInstantDay(iso) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
-  const d = new Date(t);
-  return hubDay(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  return hubDay(dateKeyOf(new Date(t)));
 }
 
 function HubReceiptAnswer({ r, colors, onDone }) {

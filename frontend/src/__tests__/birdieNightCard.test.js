@@ -9,10 +9,10 @@ jest.mock('../components/ui/BirdieBird', () => {
 });
 
 const BirdiePanel = require('../components/birdie/BirdiePanel').default;
-const { localDayString } = require('../lib/venueEvents');
+const { dateKeyOf } = require('../lib/planTime');
 
 const DAY = 24 * 60 * 60 * 1000;
-const plusDays = (n) => localDayString(new Date(Date.now() + n * DAY));
+const plusDays = (n) => dateKeyOf(new Date(Date.now() + n * DAY));
 const night = (over) => ({ place_id: 'ChIJlanes', name: 'Juniper Lanes', address: 'Bethlehem', on: { title: 'Trivia night', date: plusDays(0), time: '7 PM' }, ...over });
 const searched = { place_id: 'ChIJbell', name: 'Hearth & Bell', address: '12 Mill Rd, Bethlehem, PA', rating: 4.7, types: ['restaurant'], is_open: true };
 
