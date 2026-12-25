@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
-import { hourChoicesWith, hourGoneAt } from '../lib/planTime';
+import { hourChoicesWith, hourGoneAt, whenSaidIn } from '../lib/planTime';
 import { EVENING_HOURS, hoursForVenue } from '../lib/planHours';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
@@ -384,6 +384,18 @@ export default function CreateScreen({
       if (flockName !== eventName && (!flockName || flockName === before)) setFlockName(eventName);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [eventName]);
+    // The day and hour the name says, until the person picks one. An event keeps its own.
+    const nameIt = (name) => {
+      const was = whenSaidIn(flockName, nowAt);
+      const says = whenSaidIn(name, nowAt);
+      setFlockName(name);
+      if (name.trim()) setFlockNameError('');
+      if (fixedEventAt || eventName) return;
+      const auto = autoWhenRef.current;
+      const byItself = !!auto && auto.date === flockDate && auto.time === flockTime;
+      if (says.day !== was.day && (byItself || flockDate === (was.day || 'Tonight'))) pickDay(says.day || 'Tonight');
+      if (says.hour !== was.hour && (byItself || flockTime === (was.hour || kindHours.first))) pickChipTime(says.hour || kindHours.first);
+    };
     const whenShort = eventAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     const whenLong = longWhen(eventAt);
     const trimmedName = flockName.trim();
@@ -529,7 +541,7 @@ export default function CreateScreen({
           <FormGroup>
             <FormRow>
               <label htmlFor="flock-name-input" style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>What's the plan?</label>
-              <SearchInputLocal aria-invalid={flockNameError ? 'true' : undefined} aria-describedby={flockNameError ? 'flock-name-error' : undefined} key="flock-name-input" id="flock-name-input" maxLength={255} dir="auto" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} type="text" initialValue={flockName} onCommit={(v) => { setFlockName(v); if (v.trim()) setFlockNameError(''); }} placeholder="Movie night, dinner, party..." style={flockNameError ? { ...styles.input, borderColor: colors.red } : styles.input} autoComplete="off" />
+              <SearchInputLocal aria-invalid={flockNameError ? 'true' : undefined} aria-describedby={flockNameError ? 'flock-name-error' : undefined} key="flock-name-input" id="flock-name-input" maxLength={255} dir="auto" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} type="text" initialValue={flockName} onCommit={nameIt} placeholder="Movie night, dinner, party..." style={flockNameError ? { ...styles.input, borderColor: colors.red } : styles.input} autoComplete="off" />
               {flockNameError && (
                 <p id="flock-name-error" role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.redText, margin: '6px 0 0' }}>{flockNameError}</p>
               )}

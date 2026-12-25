@@ -383,3 +383,72 @@ describe('a day the form moved on by itself follows the time picked next', () =>
     expect(screen.getByText('Tuesday, Dec 22, 7:00 PM')).toBeTruthy();
   });
 });
+
+describe("the day and hour the plan's name says", () => {
+  const CAFE = { name: 'Corner Cup', place_id: 'p1', type: 'Cafe' };
+  const NameBox = ({ id, initialValue, onCommit }) => (
+    React.createElement('input', { id, value: initialValue, onChange: (e) => onCommit(e.target.value) })
+  );
+  function Named({ extra, children }) {
+    const [flockName, setFlockName] = React.useState('');
+    return children({ ...extra, SearchInputLocal: NameBox, flockName, setFlockName });
+  }
+  const named = (extra, start = { flockDate: 'Tonight', flockTime: '9 PM' }) => {
+    const seen = { current: null };
+    render(React.createElement(Named, { extra }, (all) => React.createElement(LiveForm, { start, seen, extra: all })));
+    return seen;
+  };
+  const name = (value) => fireEvent.change(document.getElementById('flock-name-input'), { target: { value } });
+
+  test('are the plan\'s, and go with the words', () => {
+    const seen = named();
+    name('Dinner Friday');
+    expect(seen.current).toEqual({ flockDate: '2026-12-25', flockTime: '9 PM' });
+    name('Dinner Friday at 7:30');
+    expect(seen.current).toEqual({ flockDate: '2026-12-25', flockTime: '7:30 PM' });
+    expect(screen.getByText('Friday, Dec 25, 7:30 PM')).toBeTruthy();
+    name('Dinner');
+    expect(seen.current).toEqual({ flockDate: 'Tonight', flockTime: '9 PM' });
+  });
+
+  test('leave a picked day and a picked hour alone', () => {
+    const seen = named();
+    tap('Tomorrow');
+    name('Dinner Friday at 7');
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '7 PM' });
+    tap('10 PM');
+    name('Dinner Friday at 8');
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '10 PM' });
+  });
+
+  test('take over from a day the form moved on to by itself', () => {
+    jest.setSystemTime(new Date(2026, 11, 22, 23, 30));
+    const seen = named();
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '9 PM' });
+    name('Dinner Saturday');
+    expect(seen.current).toEqual({ flockDate: '2026-12-26', flockTime: '9 PM' });
+  });
+
+  test("a cafe's own hour stays when only a day is said", () => {
+    const seen = named({ selectedVenueForCreate: CAFE });
+    expect(seen.current).toEqual({ flockDate: 'Tomorrow', flockTime: '11 AM' });
+    name('Coffee Saturday');
+    expect(seen.current).toEqual({ flockDate: '2026-12-26', flockTime: '11 AM' });
+    name('Coffee Saturday at 10');
+    expect(seen.current).toEqual({ flockDate: '2026-12-26', flockTime: '10 AM' });
+  });
+
+  test('never move an event', () => {
+    const seen = named({ selectedVenueForCreate: { ...CAFE, event_name: 'Open mic', event_hour: '8 PM' } }, { flockDate: '2026-12-24', flockTime: '8 PM' });
+    name('Open mic, drinks Friday at 7');
+    expect(seen.current).toEqual({ flockDate: '2026-12-24', flockTime: '8 PM' });
+  });
+
+  test('count as chosen in a message to one friend', async () => {
+    const sendPlanToDm = jest.fn();
+    named({ flockFriends: [ANA], sendPlanToDm });
+    name('Dinner Friday');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^\s*Message Ana\s*$/ })); });
+    expect(sendPlanToDm.mock.calls[0][1]).toEqual(expect.objectContaining({ name: 'Dinner Friday', whenChosen: true }));
+  });
+});
