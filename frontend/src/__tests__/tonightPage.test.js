@@ -630,13 +630,15 @@ describe('where the pages live', () => {
   test('search is sent to each of them, under its own address', () => {
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const sitemap = read('public', 'sitemap.xml');
-    for (const route of ['/tonight', ...DATA.areas.map((a) => `/tonight/${a.id}`)]) {
+    const routes = ['/tonight', ...DATA.areas.flatMap((a) => [a.id, ...a.pages.map((kind) => `${a.id}/${kind}`)]).map((page) => `/tonight/${page}`)];
+    for (const route of routes) {
       expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, true, true]);
     }
-    expect(sitemap.match(/\/tonight/g)).toHaveLength(DATA.areas.length + 1);
+    expect(sitemap.match(/\/tonight/g)).toHaveLength(routes.length);
     const headers = read('cloudflare', '_headers');
     expect(headers).toContain('\n/tonight\n  Link: <https://www.flockcorp.com/tonight>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
     expect(headers).toContain('\n/tonight/:area\n  Link: <https://www.flockcorp.com/tonight/:area>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
+    expect(headers).toContain('\n/tonight/:area/:kind\n  Link: <https://www.flockcorp.com/tonight/:area/:kind>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
     expect(read('public', 'llms.txt')).toContain('(https://www.flockcorp.com/tonight)');
   });
 
