@@ -38,9 +38,16 @@ describe('the card reads the window the server ranked on', () => {
 
 describe('the server sends the window the card reads', () => {
   test("peakWindow is 'evening' or 'day', and the answer carries it", () => {
-    const rule = ROUTE.slice(ROUTE.indexOf('function stripPeakWindow('));
+    const cut = (from, to) => {
+      const start = ROUTE.indexOf(from);
+      const end = ROUTE.indexOf(to, start);
+      expect(start).toBeGreaterThan(-1);
+      expect(end).toBeGreaterThan(start);
+      return ROUTE.slice(start, end);
+    };
+    const rule = cut('function stripPeakWindow(', '\n}\n');
     expect(rule).toMatch(/\? 'evening' : 'day';/);
-    const route = ROUTE.slice(ROUTE.indexOf("router.get('/strip'"), ROUTE.indexOf('// ─── the strip hedge'));
+    const route = cut("router.get('/strip'", '\n});\n');
     expect(route).toMatch(/const peakWindow = stripPeakWindow\(includedTypes\);/);
     expect(route).toMatch(/\n\s+peakWindow,\n/);
   });
