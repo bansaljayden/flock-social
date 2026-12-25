@@ -5,6 +5,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent } = require('@testing-library/react');
+const CalendarScreen = require('../screens/CalendarScreen').default;
 
 const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   + fs.readFileSync(path.join(__dirname, '..', 'screens', 'DmDetail.js'), 'utf8')
@@ -154,6 +157,22 @@ describe('a calendar event that did not delete', () => {
     expect(fn).toMatch(/showToast\(.*'error'\)/);
     // A dead session has already announced itself through api.js's own toast.
     expect(fn).toMatch(/err\?\.sessionExpired/);
+  });
+
+  test('the button no longer carries its own write', () => {
+    const dinner = { id: 7, title: 'Dinner', time: '7:00 PM', venue: 'Hoppers', date: '2026-12-16' };
+    const removeCalendarEvent = jest.fn();
+    const day = new Date(2026, 11, 16);
+    const none = () => null;
+    render(React.createElement(CalendarScreen, {
+      EmptyMark: none, ListSkeleton: none, SearchInputLocal: none, BottomNav: none, SafetyButton: none,
+      colors: {}, styles: {}, feedScroll: { calendar: { ref: none, onScroll: none } }, calendarMonth: day, selectedDate: day,
+      formatDateStr: (d) => d.toDateString(), getDaysInMonth: () => 31, getFirstDayOfMonth: () => 2,
+      getEventsForDate: (key) => (key === day.toDateString() ? [dinner] : []),
+      newEventTitle: '', newEventVenue: '', newEventDate: '', newEventTime: '', weatherForecast: [], removeCalendarEvent,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Dinner' }));
+    expect(removeCalendarEvent.mock.calls).toEqual([[dinner]]);
   });
 
   test('a row removed while its create was in flight is deleted once the id exists', () => {
