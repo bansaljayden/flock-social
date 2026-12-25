@@ -151,6 +151,7 @@
   text-underline-offset: 3px;
 }
 
+.tn a.tn-kind[aria-current="page"] { background: var(--tn-fill); border-color: var(--tn-fill); color: var(--tn-fill-ink); }
 /* The kind picked, on .tn-list like the day. */
 .tn-list[data-show=""] a.tn-kind[data-kind=""],
 .tn-list[data-show="trivia"] a.tn-kind[data-kind="trivia"],

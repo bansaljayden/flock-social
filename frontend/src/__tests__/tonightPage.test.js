@@ -1,11 +1,11 @@
-/** The weekly nights out near a town: /tonight and /tonight/<area>. */
+/** The weekly nights out near a town: /tonight, /tonight/<area> and /tonight/<area>/<kind>. */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { act, render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/tonight.json');
 const { DAYS, clockThere, momentThere, nightNow } = require('../website/tonightNow');
-const { headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, startHref } = require('../website/tonightList');
+const { headOf, headOfKind, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, onlyKind, pagesIn, startHref } = require('../website/tonightList');
 const { forTonight } = require('../../functions/_lib/tonight.js');
 const Tonight = require('../website/Tonight').default;
 
@@ -234,7 +234,7 @@ describe('/tonight/<area>', () => {
   test('holds every night of the week, in clock order, and opens on today', () => {
     const { container } = open('/tonight/lehigh-valley');
     const area = areaOf('lehigh-valley');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Trivia nights and live music in the Lehigh Valley');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Things to do tonight in the Lehigh Valley');
     expect(container.querySelectorAll('.tn-row')).toHaveLength(area.places.reduce((n, p) => n + p.on.length, 0));
     expect([...container.querySelectorAll('.tn-day')].map((d) => d.getAttribute('data-day'))).toEqual(DAY_IDS);
     expect(list(container).getAttribute('data-day')).toBe('thu');
@@ -327,13 +327,23 @@ describe('/tonight/<area>', () => {
     const chips = within(screen.getByRole('navigation', { name: 'What kind of night' })).getAllByRole('link');
     expect(chips.map((c) => c.textContent)).toEqual(['All', ...kindsIn(areaOf('lehigh-valley')).map(([, chip]) => chip)]);
     expect(chips[0].getAttribute('aria-current')).toBe('true');
-    fireEvent.click(chips[1]);
-    expect(list(container).getAttribute('data-show')).toBe('trivia');
-    expect(window.location.search).toBe('?show=trivia');
-    expect(chips.filter((c) => c.getAttribute('aria-current')).map((c) => c.textContent)).toEqual(['Trivia']);
+    const karaoke = chips.find((c) => c.textContent === 'Karaoke');
+    fireEvent.click(karaoke);
+    expect(list(container).getAttribute('data-show')).toBe('karaoke');
+    expect(window.location.search).toBe('?show=karaoke');
+    expect(chips.filter((c) => c.getAttribute('aria-current')).map((c) => c.textContent)).toEqual(['Karaoke']);
     fireEvent.click(chips[0]);
     expect(list(container).getAttribute('data-show')).toBe('');
     expect(window.location.search).toBe('');
+  });
+
+  test('a kind with a page of its own is a link to it, and the others narrow this one', () => {
+    for (const area of DATA.areas) {
+      const { container, unmount } = open(`/tonight/${area.id}`);
+      const chips = [...container.querySelectorAll('.tn-kind')].slice(1).map((c) => [c.getAttribute('data-kind'), c.getAttribute('href')]);
+      expect(chips).toEqual(kindsIn(area).map(([id]) => [id, `/tonight/${area.id}${area.pages.includes(id) ? `/${id}` : `?show=${id}`}`]));
+      unmount();
+    }
   });
 
   test('a link can name the kind, and one the area has none of shows everything', () => {
@@ -348,13 +358,115 @@ describe('/tonight/<area>', () => {
   });
 });
 
+describe('/tonight/<area>/<kind>', () => {
+  test('there is one from five nights at three places, and every area has one of its trivia nights', () => {
+    for (const area of DATA.areas) {
+      const enough = kindsIn(area).map(([id]) => id).filter((id) => {
+        const { places } = onlyKind(area, id);
+        return places.length >= 3 && places.reduce((n, p) => n + p.on.length, 0) >= 5;
+      });
+      expect([area.id, area.pages]).toEqual([area.id, enough.filter((id) => !/^(games|other)$/.test(id))]);
+      expect([area.id, area.pages[0]]).toEqual([area.id, 'trivia']);
+    }
+  });
+
+  test('holds that kind alone, in the order of the week, and opens on today', () => {
+    const area = areaOf('lehigh-valley');
+    const { container } = open('/tonight/lehigh-valley/trivia');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Trivia nights in the Lehigh Valley');
+    const rows = [...container.querySelectorAll('.tn-row')];
+    expect(rows).toHaveLength(area.places.reduce((n, p) => n + p.on.filter(([, , what]) => kindsOf(what).includes('trivia')).length, 0));
+    expect(rows.every((row) => row.getAttribute('data-kind').split(' ').includes('trivia'))).toBe(true);
+    expect([...container.querySelectorAll('.tn-day')].map((d) => d.id)).toEqual(nightsByDay(onlyKind(area, 'trivia')).map(({ id }) => id));
+    expect(list(container).getAttribute('data-day')).toBe('thu');
+    expect(list(container).getAttribute('data-show')).toBe('');
+  });
+
+  test('leads to the other kinds here, to everything, and to the same kind nearby', () => {
+    const area = areaOf('lehigh-valley');
+    open('/tonight/lehigh-valley/skating');
+    const chips = within(screen.getByRole('navigation', { name: 'What kind of night' })).getAllByRole('link');
+    expect(chips.map((c) => [c.textContent, c.getAttribute('href')])).toEqual([['All', '/tonight/lehigh-valley'], ...pagesIn(area).map(([id, chip]) => [chip, `/tonight/lehigh-valley/${id}`])]);
+    expect(chips.filter((c) => c.getAttribute('aria-current') === 'page').map((c) => c.textContent)).toEqual(['Skating']);
+    expect(chips.some((c) => c.hasAttribute('data-kind'))).toBe(false);
+    expect(CSS).toContain('.tn a.tn-kind[aria-current="page"]');
+    const near = area.near.filter((id) => areaOf(id).pages.includes('skating'));
+    expect(near.length).toBeLessThan(area.near.length);
+    expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...near.map((id) => `/tonight/${id}/skating`), '/tonight']);
+  });
+
+  test('a kind the area has no page for shows the area, for a page served without its function', () => {
+    for (const address of ['/tonight/delaware/karaoke', '/tonight/delaware/nothing']) {
+      const { container, unmount } = open(address);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Things to do tonight in Delaware');
+      expect(container.querySelectorAll('.tn-kind[data-kind]').length).toBeGreaterThan(1);
+      unmount();
+    }
+    const { container } = open('/tonight/delaware/trivia/more');
+    expect(list(container)).toBeNull();
+  });
+
+  test('each has a title and a description of its own, with the number of its nights', () => {
+    const [titles, descriptions] = [new Set(), new Set()];
+    for (const area of DATA.areas) {
+      for (const kind of area.pages) {
+        const { title, description, heading } = headOfKind(area, kind);
+        const nights = onlyKind(area, kind).places.flatMap((p) => p.on);
+        expect([title, title.length <= 60, title.endsWith(' | Flock') || title.length > 52]).toEqual([title, true, true]);
+        expect([description, description.length >= 50 && description.length <= 155, description.startsWith(`${nights.length} weekly `)]).toEqual([description, true, true]);
+        expect(heading.endsWith(` in ${area.in || area.name}`)).toBe(true);
+        titles.add(title);
+        descriptions.add(description);
+      }
+    }
+    const pages = DATA.areas.reduce((n, a) => n + a.pages.length, 0);
+    expect([titles.size, descriptions.size]).toEqual([pages, pages]);
+    const said = (id, kind) => headOfKind(areaOf(id), kind);
+    expect(said('philadelphia', 'trivia').heading).toBe('Quizzo and trivia nights in Philadelphia');
+    expect(said('philadelphia', 'karaoke').description).toMatch(/^\d+ weekly karaoke nights in Philadelphia, by day and hour\./);
+    expect(said('lancaster', 'skating').heading).toBe('Roller skating in Lancaster, Reading and Lebanon');
+    expect(said('lehigh-valley', 'skating').heading).toBe('Ice and roller skating in the Lehigh Valley');
+    expect(said('main-line', 'skating').heading).toBe('Ice skating in Chester County and the Main Line');
+  });
+
+  test('two towns are both named, and more than three say so', () => {
+    const area = (...towns) => ({ id: 'x', name: 'Here', state: 'PA', places: towns.map((t, i) => ({ n: `P${i}`, t, u: 'https://p.example', on: [['mon', '19:00', 'Trivia']] })) });
+    const where = (...towns) => /trivia nights in (.*), by day/.exec(headOfKind(area(...towns), 'trivia').description)[1];
+    expect(where('A', 'B', 'B')).toBe('B and A');
+    expect(where('A', 'B', 'C')).toBe('A, B and C');
+    expect(where('A', 'B', 'C', 'D', 'D')).toBe('D, A, B and nearby');
+    expect(where('Canton, Baltimore', 'Belvidere, NJ')).toBe('Belvidere and Canton');
+  });
+
+  test('the page writes them, with its own address', () => {
+    open('/tonight/poconos/trivia');
+    const head = headOfKind(areaOf('poconos'), 'trivia');
+    expect(document.title).toBe(head.title);
+    expect(document.head.querySelector('meta[name="description"]').getAttribute('content')).toBe(head.description);
+    expect(document.head.querySelector('meta[property="og:url"]').getAttribute('content')).toBe('https://www.flockcorp.com/tonight/poconos/trivia');
+  });
+
+  test('its served file is what the page would draw on another day', () => {
+    const made = (now) => {
+      const { container, unmount } = open('/tonight/lehigh-valley/trivia', now);
+      const html = container.innerHTML;
+      unmount();
+      return html;
+    };
+    const built = made('2026-12-23T17:00:00Z');
+    for (const now of ['2026-12-24T17:00:00Z', '2026-12-26T17:00:00Z', '2027-01-04T17:00:00Z', '2027-02-03T17:00:00Z']) {
+      expect(forTonight(built, '', new Date(now))).toBe(made(now));
+    }
+  });
+});
+
 describe('the title and description each page is found by', () => {
   test('every area has its own, true to what is on there', () => {
     const titles = new Set();
     const descriptions = new Set();
     for (const area of DATA.areas) {
       const { title, description, heading } = headOf(area);
-      expect([title, title.length <= 60, title.endsWith(' | Flock')]).toEqual([title, true, true]);
+      expect([title, title.length <= 60, title.endsWith(' | Flock') || title.length > 52]).toEqual([title, true, true]);
       expect([description, description.length >= 50 && description.length <= 155, /[.]$/.test(description), /[—|]/.test(description)]).toEqual([description, true, true, false]);
       const has = new Set(kindsIn(area).map(([id]) => id));
       for (const [word, id] of [['live music', 'music'], ['karaoke', 'karaoke'], ['bingo', 'bingo'], ['open mics', 'open-mic'], ['bowling', 'bowling'], ['skating', 'skating'], ['group runs', 'running'], ['climbing', 'climbing'], ['dancing', 'dancing'], ['game nights', 'games']]) {
@@ -367,12 +479,9 @@ describe('the title and description each page is found by', () => {
     expect(descriptions.size).toBe(DATA.areas.length);
   });
 
-  test('the heading names trivia and whatever else there is most of', () => {
-    const area = (...whats) => ({ id: 'x', name: 'Here', state: 'PA', towns: 'A and B', places: [{ n: 'P', t: 'A', u: 'https://p.example', on: whats.map((what) => ['mon', '19:00', what]) }] });
-    expect(headOf(area('Trivia', 'Karaoke', 'Karaoke', 'Live music')).heading).toBe('Trivia and karaoke nights in Here');
-    expect(headOf(area('Trivia', 'Bingo', 'Music bingo', 'Karaoke')).heading).toBe('Trivia and bingo nights in Here');
-    expect(headOf(area('Trivia', 'Live music', 'Jazz', 'Bingo')).heading).toBe('Trivia nights and live music in Here');
-    expect(headOf(area('Trivia', 'Quizzo')).heading).toBe('Trivia nights in Here');
+  test('the description names what there is most of first', () => {
+    const area = (...whats) => ({ id: 'x', name: 'Here', state: 'PA', towns: 'A and B', pages: [], places: [{ n: 'P', t: 'A', u: 'https://p.example', on: whats.map((what) => ['mon', '19:00', what]) }] });
+    expect(headOf(area('Trivia', 'Karaoke', 'Karaoke', 'Live music')).description).toMatch(/^Weekly karaoke, trivia and live music around A and B\./);
     expect(headOf(area('Trivia', 'Quizzo')).description).toMatch(/^Weekly trivia around A and B\./);
   });
 

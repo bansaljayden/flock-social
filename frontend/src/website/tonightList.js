@@ -35,6 +35,15 @@ export const nightsWithin = (area, { date, through }) => ({
 /** The kinds an area has: [id, chip]. */
 export const kindsIn = (area) => [...KIND_OF, OTHER].filter(([id]) => countOf(area, id) > 0).map(([id, chip]) => [id, chip]);
 
+/** The kinds with a page of their own, /tonight/<area>/<kind>: [id, chip]. */
+export const pagesIn = (area) => KIND_OF.filter(([id]) => area.pages.includes(id)).map(([id, chip]) => [id, chip]);
+
+/** An area with only the nights of one kind. */
+export const onlyKind = (area, kind) => (!kind ? area : {
+  ...area,
+  places: area.places.map((place) => ({ ...place, on: place.on.filter(([, , what]) => kindsOf(what).includes(kind)) })).filter(({ on }) => on.length > 0),
+});
+
 /** "19:30" as "7:30 PM", "12:00" as "Noon", "00:00" as "Midnight". */
 export const hourText = (at) => {
   const [hour, minute] = at.split(':').map(Number);
@@ -95,15 +104,56 @@ export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
 })).filter((day) => day.nights.length > 0);
 
 const SEND = 'Pick a night and send your friends one link to plan it.';
-const LEADS = { music: 'Trivia nights and live music', bingo: 'Trivia and bingo nights', karaoke: 'Trivia and karaoke nights' };
+
+// A search engine shows about 60 characters of a title.
+const titleOf = (lead, area) => {
+  const title = `${lead} in ${area.short || area.in || area.name}`;
+  return title.length > 52 ? title : `${title} | Flock`;
+};
+
+// What the page of one kind calls its nights: the heading's words, and what there are so many of.
+const CALLED = {
+  trivia: (whats) => [whats.filter((what) => what === 'Quizzo').length > whats.length / 3 ? 'Quizzo and trivia nights' : 'Trivia nights', 'trivia nights'],
+  music: () => ['Live music', 'nights of live music'],
+  karaoke: () => ['Karaoke nights', 'karaoke nights'],
+  'open-mic': () => ['Open mic nights', 'open mics'],
+  bingo: () => ['Bingo nights', 'bingo nights'],
+  bowling: () => ['Bowling nights', 'bowling nights'],
+  skating: (whats) => {
+    const on = [['Ice', /\bice\b/i], ['roller', /roller/i]].filter(([, word]) => whats.some((what) => word.test(what))).map(([name]) => name).join(' and ');
+    return [`${on.charAt(0).toUpperCase()}${on.slice(1)} skating`, 'skating nights'];
+  },
+  running: () => ['Group runs', 'group runs'],
+  climbing: () => ['Climbing and jump nights', 'climbing and jump nights'],
+  dancing: () => ['Dance nights', 'dance nights'],
+};
+
+/** The title, description and heading of the page of one kind of night in an area. */
+export const headOfKind = (area, kind) => {
+  const nights = onlyKind(area, kind).places.flatMap((place) => place.on.map((night) => ({ town: place.t.replace(/, (Baltimore|[A-Z]{2})$/, ''), what: night[2] })));
+  const [lead, many] = CALLED[kind](nights.map(({ what }) => what));
+  const towns = [...new Set(nights.map(({ town }) => town))];
+  const times = (town) => nights.filter((night) => night.town === town).length;
+  towns.sort((a, b) => times(b) - times(a) || a.localeCompare(b));
+  const naming = (most) => {
+    const named = towns.length > most ? [...towns.slice(0, most), 'nearby'] : [...towns];
+    const last = named.pop();
+    return `${nights.length} weekly ${many} in ${named.length ? `${named.join(', ')} and ` : ''}${last}, by day and hour. ${SEND}`;
+  };
+  return {
+    title: titleOf(lead, area),
+    description: naming(3).length > 155 ? naming(2) : naming(3),
+    heading: `${lead} in ${area.in || area.name}`,
+  };
+};
 
 /** The title, description and heading of an area's page, or of the list of areas. */
 export const headOf = (area) => {
   if (!area) {
     return {
-      title: `${LEADS.music} near you | Flock`,
+      title: 'Trivia nights and live music near you | Flock',
       description: `Weekly trivia, live music, bowling and skating from New York to Baltimore. ${SEND}`,
-      heading: `${LEADS.music} near you`,
+      heading: 'Trivia nights and live music near you',
     };
   }
   const most = KIND_OF.map(([id, , word]) => ({ id, word, count: countOf(area, id) }))
@@ -111,11 +161,9 @@ export const headOf = (area) => {
     .sort((a, b) => b.count - a.count);
   const words = most.slice(0, 4).map(({ word }) => word);
   const last = words.pop();
-  const next = most.find(({ id }) => LEADS[id]);
-  const lead = next ? LEADS[next.id] : 'Trivia nights';
   return {
-    title: `${lead} in ${area.short || area.in || area.name} | Flock`,
+    title: titleOf('Things to do tonight', area),
     description: `Weekly ${words.length ? `${words.join(', ')} and ` : ''}${last} around ${area.towns}. ${SEND}`,
-    heading: `${lead} in ${area.in || area.name}`,
+    heading: `Things to do tonight in ${area.in || area.name}`,
   };
 };

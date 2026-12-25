@@ -1,17 +1,22 @@
-// The weekly nights out near a town: /tonight lists the areas, /tonight/<area> the nights in one.
-// Every night opens the start form with the place, the day and the hour filled in.
+// The weekly nights out near a town: /tonight lists the areas, /tonight/<area> the nights in one and
+// /tonight/<area>/<kind> those of one kind. Every night opens the start form with the place, the day
+// and the hour filled in.
 import React, { useEffect, useMemo, useState } from 'react';
 import DATA from './tonight.json';
 import NightsPage, { AreaLinks, AreasByState, EveLink, OtherLists } from './NightsPage';
 import { nightNow } from './tonightNow';
 import { useOwners } from './ownersNights';
 import {
-  asOwnersSay, headOf, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, startHref,
+  asOwnersSay, headOf, headOfKind, hourText, inTown, kindsIn, kindsOf, nightsByDay, nightsWithin, onlyKind, pagesIn, startHref,
 } from './tonightList';
 
 const FIX = { label: 'Add or fix a night', subject: 'A night for flockcorp.com/tonight' };
 
-const areaAt = (pathname) => DATA.areas.find((a) => pathname.toLowerCase().replace(/\/+$/, '') === `/tonight/${a.id}`) || null;
+const pageAt = (pathname) => {
+  const [, , id, kind, more] = pathname.toLowerCase().replace(/\/+$/, '').split('/');
+  const area = (!more && DATA.areas.find((a) => a.id === id)) || null;
+  return { area, kind: area && area.pages.includes(kind) ? kind : '' };
+};
 
 // The day comes from here and from functions/_middleware.js, which writes the same marks into the
 // served file, so the page opens on tonight before any script has run.
@@ -42,6 +47,34 @@ function Night({ area, place, night, date, through }) {
   );
 }
 
+const Week = ({ area, days, date, through, notes }) => (
+  <div className="tn-week">
+    {days.map(({ id, name, nights }) => (
+      <section key={id} className="tn-day" id={id} data-day={id} aria-labelledby={`tn-${id}`}>
+        <h2 id={`tn-${id}`}>{name} <span className="tn-now">Tonight</span></h2>
+        <p className="tn-note" data-for={id}>{notes[id] || ''}</p>
+        <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} date={date} through={through} />)}</ul>
+      </section>
+    ))}
+  </div>
+);
+
+function KindNights({ area, kind }) {
+  const { day, date, through, notes } = useNight();
+  const owners = useOwners();
+  const days = useMemo(() => nightsByDay(onlyKind(asOwnersSay(area, owners), kind)), [area, owners, kind]);
+  const path = `/tonight/${area.id}`;
+  return (
+    <div className="tn-list" data-day={day} data-show="">
+      <nav className="tn-kinds" aria-label="What kind of night">
+        <a className="tn-kind" href={path}>All</a>
+        {pagesIn(area).map(([id, label]) => <a key={id} className="tn-kind" href={`${path}/${id}`} aria-current={id === kind ? 'page' : undefined}>{label}</a>)}
+      </nav>
+      <Week area={area} days={days} date={date} through={through} notes={notes} />
+    </div>
+  );
+}
+
 function AreaNights({ area }) {
   const { day, date, through, notes } = useNight();
   const owners = useOwners();
@@ -61,34 +94,29 @@ function AreaNights({ area }) {
     setShow(kind);
   };
   const path = `/tonight/${area.id}`;
+  const hrefOf = (id) => `${path}${area.pages.includes(id) ? `/${id}` : id && `?show=${id}`}`;
   return (
     <div className="tn-list" data-day={day} data-show={show}>
       <nav className="tn-kinds" aria-label="What kind of night">
         {[['', 'All'], ...kinds].map(([id, label]) => (
-          <a key={id} className="tn-kind" data-kind={id} href={id ? `${path}?show=${id}` : path} hidden={!here.includes(id)} aria-current={show === id ? 'true' : undefined} onClick={(e) => pick(e, id)}>{label}</a>
+          <a key={id} className="tn-kind" data-kind={id} href={hrefOf(id)} hidden={!here.includes(id)} aria-current={show === id ? 'true' : undefined} onClick={area.pages.includes(id) ? undefined : (e) => pick(e, id)}>{label}</a>
         ))}
       </nav>
-      <div className="tn-week">
-        {days.map(({ id, name, nights }) => (
-          <section key={id} className="tn-day" id={id} data-day={id} aria-labelledby={`tn-${id}`}>
-            <h2 id={`tn-${id}`}>{name} <span className="tn-now">Tonight</span></h2>
-            <p className="tn-note" data-for={id}>{notes[id] || ''}</p>
-            <ul>{nights.map(({ place, night }) => <Night key={`${place.n} ${place.t} ${night.join(' ')}`} area={area} place={place} night={night} date={date} through={through} />)}</ul>
-          </section>
-        ))}
-      </div>
+      <Week area={area} days={days} date={date} through={through} notes={notes} />
     </div>
   );
 }
 
 export default function Tonight() {
-  const area = useMemo(() => areaAt(window.location.pathname), []);
+  const { area, kind } = useMemo(() => pageAt(window.location.pathname), []);
+  const near = area ? area.near.map((id) => DATA.areas.find((a) => a.id === id)).filter((a) => !kind || a.pages.includes(kind)) : [];
   return (
-    <NightsPage head={headOf(area)} path={area ? `/tonight/${area.id}` : '/tonight'} card="/tonight" fix={FIX}>
+    <NightsPage head={kind ? headOfKind(area, kind) : headOf(area)} path={['/tonight', area && area.id, kind].filter(Boolean).join('/')} card="/tonight" fix={FIX}>
       <EveLink area={area} />
-      {area ? <AreaNights area={area} /> : <AreasByState base="/tonight" areas={DATA.areas} />}
+      {!area && <AreasByState base="/tonight" areas={DATA.areas} />}
+      {area && (kind ? <KindNights area={area} kind={kind} /> : <AreaNights area={area} />)}
       <OtherLists area={area} here="/tonight" />
-      {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" areas={area.near.map((id) => DATA.areas.find((a) => a.id === id))} all />}
+      {area && <AreaLinks id="tn-more" title="Nearby" base="/tonight" under={kind && `/${kind}`} areas={near} all />}
     </NightsPage>
   );
 }
