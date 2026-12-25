@@ -497,7 +497,7 @@ test('declining is honoured and the host roster does not grow', async ({ browser
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
-  await mate.page.getByRole('button', { name: /decline invite/i }).click();
+  await mate.page.getByRole('button', { name: `Decline ${name}` }).click();
   await expectToast(mate.page, /invite declined/i);
   await expect(mate.page.getByText(/pending invites/i)).toHaveCount(0);
 
@@ -528,7 +528,7 @@ test('somebody who declined can change their mind', async ({ browser }) => {
   await mate.page.reload();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(/pending invites/i)).toBeVisible({ timeout: 30_000 });
-  await mate.page.getByRole('button', { name: /decline invite/i }).click();
+  await mate.page.getByRole('button', { name: `Decline ${name}` }).click();
   await expectToast(mate.page, /invite declined/i);
 
   // Free on Friday after saying no on Tuesday is the ordinary case for this product, not
