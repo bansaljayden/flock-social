@@ -102,6 +102,8 @@ export default function useKeyboardComposer(options = {}) {
   // Where the CURRENT slide is going; `insetRef` is where the last one ARRIVED.
   const targetRef = useRef(0);
   const distanceRef = useRef(0);
+  // Whether the slide under way hands the thread room (the keys going down) or takes it.
+  const growingRef = useRef(false);
   const timerRef = useRef(null);
   const pendingSnapRef = useRef(false);
   // The fall waiting for its layout: how far, how long, and where the thread was scrolled to.
@@ -150,6 +152,7 @@ export default function useKeyboardComposer(options = {}) {
     // it.
     const delta = target - insetRef.current;
     const dropping = ms > 0 && delta < 0;
+    growingRef.current = delta < 0;
 
     if (ms > 0) {
       setCaretHidden(true);
@@ -183,9 +186,12 @@ export default function useKeyboardComposer(options = {}) {
     clearLift(barRef.current);
     clearLift(listRef.current);
 
+    // MessageList's mark. 'end': the thread is on its way to its end. 'row': it holds its newest
+    // message at the top, and the room the keys give back shows what is under it.
     const list = listRef.current;
-    if (list) {
-      const target = list.scrollHeight - list.clientHeight - distanceRef.current;
+    const holds = list && list.dataset ? list.dataset.holds : '';
+    if (list && !(holds === 'row' && growingRef.current)) {
+      const target = list.scrollHeight - list.clientHeight - (holds === 'end' ? 0 : distanceRef.current);
       list.scrollTop = Math.max(0, target);
     }
 

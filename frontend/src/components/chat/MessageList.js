@@ -13,6 +13,8 @@ const RETURN_BOTTOM_PX = 200;
 
 /* scrollTop keeps its fraction and the two heights are rounded, so the end is a pixel wide. */
 const AT_END_PX = 1;
+/* The scroller's own top padding, kept above a message put at the top of the view. */
+const TOP_PAD_PX = 8;
 
 /* Shared, so the layout effect is not handed a new reference on every render. */
 const NO_ROWS = [];
@@ -39,15 +41,37 @@ function scrollToBottom(el, smooth) {
   el.scrollTop = el.scrollHeight;
 }
 
-function rowTop(el, id) {
-  if (!el || id == null) return NaN;
-  let node = null;
+function rowNode(el, id) {
+  if (!el || id == null) return null;
   try {
-    node = el.querySelector(`[data-message-id="${String(id).replace(/["\\]/g, '\\$&')}"]`);
+    return el.querySelector(`[data-message-id="${String(id).replace(/["\\]/g, '\\$&')}"]`);
   } catch (err) {
-    node = null;
+    return null;
   }
+}
+
+function rowTop(el, id) {
+  const node = rowNode(el, id);
   return node ? node.offsetTop : NaN;
+}
+
+/* The scrollTop that puts a message at the top of the view, under its sender's name when it
+   opens the run. NaN for a row that draws no bubble. */
+function topFor(el, id) {
+  const node = rowNode(el, id);
+  if (!node) return NaN;
+  const run = node.closest('[data-run-sender]');
+  const head = run && run.querySelector('[data-message-id]') === node ? run : node;
+  const top = head.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+  return Math.max(0, top - TOP_PAD_PX);
+}
+
+/* For useKeyboardComposer. 'end': the list is on its own way to its end. 'row': it holds its
+   newest message at the top of the view. */
+function markHold(el, what) {
+  if (!el) return;
+  if (what) el.dataset.holds = what;
+  else delete el.dataset.holds;
 }
 
 function MessageList({
@@ -98,12 +122,16 @@ function MessageList({
       settleTimerRef.current = null;
     }
   }, []);
-  const beginSettle = useCallback(() => {
+  const beginSettle = useCallback((holds = 'end') => {
     settlingRef.current = true;
+    markHold(scrollerRef.current, holds);
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
     settleTimerRef.current = setTimeout(() => {
       settlingRef.current = false;
       settleTimerRef.current = null;
+      // A glide that something stopped short of the end.
+      const el = scrollerRef.current;
+      if (el && el.dataset.holds === 'end') markHold(el, null);
     }, 700);
   }, []);
   useEffect(() => clearSettle, [clearSettle]);
@@ -144,6 +172,7 @@ function MessageList({
     mountedRef.current = false;
     prevRef.current = { firstId: null, lastId: null, height: 0, firstTop: NaN, count: 0, rows: 0 };
     nearBottomRef.current = true;
+    markHold(scrollerRef.current, null);
     setOffBottom(false);
     setNewCount(0);
   }, [threadKey]);
@@ -155,9 +184,20 @@ function MessageList({
     const firstId = messages.length ? messages[0].id : null;
     const lastRow = messages.length ? messages[messages.length - 1] : null;
     const lastId = lastRow ? lastRow.id : null;
-    const catchUp = () => {
-      beginSettle();
-      goToEnd(true);
+    /* `under` is a new message with rows the screen builds itself below it. When they are too
+       tall to show with it, the message goes to the top of the view and not off it. */
+    const catchUp = (under) => {
+      const top = under ? topFor(el, under.id) : NaN;
+      const end = el.scrollHeight - el.clientHeight;
+      // The end may take the padding above the message, and no more than that.
+      if (end - top > TOP_PAD_PX + AT_END_PX) {
+        beginSettle('row');
+        el.scrollTop = top;
+        restRef.current = { pinned: false, top: el.scrollTop, end };
+      } else {
+        beginSettle();
+        goToEnd(true);
+      }
       nearBottomRef.current = true;
       setOffBottom(false);
       setNewCount(0);
@@ -184,7 +224,7 @@ function MessageList({
         /* The count has to have grown as well as the id changed: an optimistic row swapping its
            temporary id for the server's is not a new message. */
         if (isMineRow(lastRow) || nearBottomRef.current) {
-          catchUp();
+          catchUp(list[list.length - 1] === lastRow ? null : lastRow);
         } else {
           const at = messages.findIndex((m) => m.id === prev.lastId);
           const arrived = at >= 0 ? (messages.length - 1 - at) : 1;
@@ -221,16 +261,20 @@ function MessageList({
     const c = e.currentTarget;
     const fromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
     const rest = restRef.current;
+    const moved = c.scrollTop - rest.top;
+    const atEnd = fromBottom <= AT_END_PX;
     // The list's own way down is not the reader leaving. Only a scroll that goes up is.
-    if (fromBottom <= AT_END_PX) {
+    if (atEnd) {
       // A row can grow with no render of the list. Seen at its end, the list knows its end again.
       rest.pinned = true;
       rest.end = c.scrollHeight - c.clientHeight;
-    } else if (c.scrollTop < rest.top) rest.pinned = false;
+    } else if (moved < 0) rest.pinned = false;
     rest.top = c.scrollTop;
+    // The mark goes when the list is at its end, and when the reader takes it somewhere else.
+    if (atEnd || moved < -1 || (moved > 1 && c.dataset.holds === 'row')) markHold(c, null);
     if (settlingRef.current) {
-      // Our own animation: let go once it has arrived.
-      if (fromBottom <= RETURN_BOTTOM_PX) clearSettle();
+      // Our own animation: let go once it has arrived. Its timer still runs, for the mark.
+      if (fromBottom <= RETURN_BOTTOM_PX) settlingRef.current = false;
       nearBottomRef.current = true;
       if (offBottom) setOffBottom(false);
       if (newCount !== 0) setNewCount(0);
@@ -262,7 +306,7 @@ function MessageList({
         overflowY: 'auto',
         overflowX: 'hidden',
         background: 'var(--chat-ground)',
-        paddingTop: '8px',
+        paddingTop: `${TOP_PAD_PX}px`,
         overscrollBehaviorY: 'contain',
         WebkitOverflowScrolling: 'touch',
       }}

@@ -8,6 +8,7 @@ const React = require('react');
 const { render, screen, fireEvent, renderHook, act } = require('@testing-library/react');
 
 const ChatInputBar = require('../components/chat/ChatInputBar').default;
+const MessageList = require('../components/chat/MessageList').default;
 const {
   default: useKeyboardComposer,
   KEYBOARD_HIDE_MS,
@@ -666,6 +667,85 @@ describe('the keyboard dock reads the state the chat opens into', () => {
       expect(list.style.clipPath).toBe('inset(300px 0px 0px 0px)');
       act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
       expect(list.style.clipPath).toBe('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a tap on Send, which lowers the keys, still lands the thread on the message it sent', () => {
+    // On an iPhone the keys start down while the list is still gliding to the new row.
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const line = (id) => ({ id, sender: 'You', senderId: 1, text: 'hi', sentAt: '2026-09-05T20:00:00', message_type: 'text' });
+      let dock = null;
+      const Chat = ({ rows }) => {
+        dock = useKeyboardComposer();
+        return React.createElement(MessageList, { rows, myId: 1, colourFor: () => 'rgb(224, 76, 90)', registerScroller: dock.registerList });
+      };
+      const { container, rerender } = render(React.createElement(Chat, { rows: [line('a')] }));
+      // 2000 of thread in a box of 600, which the keys take 300 of while they are up.
+      const list = container.querySelector('.chat-scroller');
+      let thread = 2000;
+      let top = 1400;
+      Object.defineProperty(list, 'scrollHeight', { get: () => thread, configurable: true });
+      Object.defineProperty(list, 'clientHeight', { get: () => 600 - dock.bottomInset, configurable: true });
+      Object.defineProperty(list, 'scrollTop', { get: () => top, set: (v) => { top = v; }, configurable: true });
+      list.scrollTo = () => {};                          // the glide, which has not moved yet
+      keys('keyboardWillShow', 300);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+      expect(top).toBe(1700);
+
+      thread = 2060;
+      rerender(React.createElement(Chat, { rows: [line('a'), line('b')] }));
+      keys('keyboardWillHide');
+      act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); });
+      expect(top).toBe(1460);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a thread that says where it is putting its newest message is not put back where the keys found it', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      let dock = null;
+      const Dock = () => { dock = useKeyboardComposer(); return null; };
+      render(React.createElement(Dock));
+      // 2000 of thread in a box of 600, which the keys take 300 of while they are up.
+      const list = document.createElement('div');
+      Object.defineProperty(list, 'scrollHeight', { value: 2000, configurable: true });
+      Object.defineProperty(list, 'clientHeight', { get: () => 600 - dock.bottomInset, configurable: true });
+      act(() => { dock.registerList(list); });
+      const up = () => { keys('keyboardWillShow', 300); act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); }); };
+      const down = () => { keys('keyboardWillHide'); act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); }); };
+
+      // Read 60 above the end with nothing said: the same 60 either side of the slide.
+      list.scrollTop = 1340;
+      up();
+      expect(list.scrollTop).toBe(1640);
+      down();
+      expect(list.scrollTop).toBe(1340);
+
+      // 60 short of the end and on its way there: it lands on the end, keys going or coming.
+      up();
+      list.dataset.holds = 'end';
+      down();
+      expect(list.scrollTop).toBe(1400);
+      list.scrollTop = 1340;
+      up();
+      expect(list.scrollTop).toBe(1700);
+
+      // Holding its newest message at the top, 500 above the end: the room the keys give back
+      // shows what is under it, and the list does not move.
+      list.scrollTop = 1200;
+      list.dataset.holds = 'row';
+      down();
+      expect(list.scrollTop).toBe(1200);
+      // Keys coming up take their room from the top, as they do for any thread.
+      up();
+      expect(list.scrollTop).toBe(1500);
     } finally {
       jest.useRealTimers();
     }
