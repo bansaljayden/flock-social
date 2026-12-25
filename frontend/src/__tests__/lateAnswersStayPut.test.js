@@ -20,6 +20,15 @@ test('the photo viewer takes only its own message\'s answer', async () => {
   expect(result.current.viewer).toBeNull();
 });
 
+test('a notification tapped for the same chat closes the photo', () => {
+  const { result, rerender } = renderHook(({ tapSeq }) => usePhotoViewer('image', jest.fn(), tapSeq), { initialProps: { tapSeq: 0 } });
+  act(() => result.current.open({ id: 1, image: 'one' }));
+  rerender({ tapSeq: 0 });
+  expect(result.current.viewer).toEqual({ src: 'one' });
+  rerender({ tapSeq: 1 });
+  expect(result.current.viewer).toBeNull();
+});
+
 test('event details: only the newest read writes the card, its error or its spinner', () => {
   const src = read('screens/ExploreScreen.js');
   expect(src).toContain('const eventDetailAskRef = React.useRef(0);');

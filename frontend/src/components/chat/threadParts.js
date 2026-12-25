@@ -50,10 +50,12 @@ export function useConnectionState() {
  * `held` names the field that carries the original on a row this session sent.
  * Only the tapped message's answer replaces its own wait.
  */
-export function usePhotoViewer(held, fetchOriginal) {
+export function usePhotoViewer(held, fetchOriginal, tapSeq) {
   const [viewer, setViewer] = React.useState(null);
   const isOpen = !!viewer;
   React.useEffect(() => (isOpen ? holdStatusBarOverDark() : undefined), [isOpen]);
+  // A notification tapped for this same chat closes the photo open over it.
+  React.useEffect(() => { setViewer(null); }, [tapSeq]);
   const open = (m) => {
     if (m[held]) { setViewer({ src: m[held] }); return; }
     const answer = (next) => setViewer((prev) => (prev && prev.loading && prev.id === m.id ? next : prev));

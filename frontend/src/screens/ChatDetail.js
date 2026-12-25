@@ -394,7 +394,7 @@ export default function ChatDetail({
     const [actionsRect, setActionsRect] = React.useState(null);
     const [plusOpen, setPlusOpen] = React.useState(false);
 
-    const photo = usePhotoViewer('image', (id) => getFlockMessageImage(flock.id, id));
+    const photo = usePhotoViewer('image', (id) => getFlockMessageImage(flock.id, id), tapSeq);
 
     const [composerHasRealText, setComposerHasRealText] = React.useState(false);
     const connectionState = useConnectionState();
@@ -486,7 +486,6 @@ export default function ChatDetail({
     const [replacedLinkUrl, setReplacedLinkUrl] = React.useState('');
     // A notification tapped for this same chat: what was open over it closes.
     React.useEffect(() => {
-      photo.close();
       setPlusOpen(false);
       setActionsRect(null);
       setCancelPlanStep((step) => (step === 'working' ? step : null));
