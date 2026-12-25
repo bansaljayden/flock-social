@@ -2,12 +2,14 @@
 // Valley, PA"): what is on there that night, or else what there is to do. GuestInvite.js loads this
 // for a plan with such a name in it.
 import { dateKeyOf, nightOf } from '../lib/planTime';
-import { DAYS, NEW_YEARS_EVE, nightNow } from './tonightNow';
+import { clockThere, DAYS, NEW_YEARS_EVE, nightNow } from './tonightNow';
 import { asOwnersSay as nightsAsOwnersSay, hourText, whereOf } from './tonightList';
 import { asOwnersSay as eveAsOwnersSay, wordsFor } from './newYearsEveList';
 import { ownersNow } from './ownersNights';
 
-const inMinutes = (at) => at.split(':').reduce((hours, minutes) => hours * 60 + Number(minutes), 0);
+// The small hours end the night, so they come after 11 PM.
+const inNight = (minutes) => (minutes < 240 ? minutes + 1440 : minutes);
+const inMinutes = (at) => inNight(at.split(':').reduce((hours, minutes) => hours * 60 + Number(minutes), 0));
 const siteOf = (url) => new URL(url).hostname.replace(/^www\./, '');
 const inWords = (at) => hourText(at).replace(/^[NM]/, (first) => first.toLowerCase()).replace(' ', '\u00a0');
 
@@ -59,16 +61,19 @@ async function toDoThere(night) {
 
 /** { [name]: { line, site, href } } for those of `names` that are on a list. `when` is the plan's time, or null. */
 export async function whatsThere(names, when) {
-  const night = nightOf(when || new Date());
+  // The lists' hours are those where the places are.
+  const there = clockThere(when || new Date());
+  const zone = when && there.getHours() !== when.getHours() ? '\u00a0ET' : '';
+  const night = nightOf(there);
   const [on, toDo] = await Promise.all([when ? onThatNight(night) : new Map(), toDoThere(night)]);
   // Of two things on that night, the one nearest the plan's own hour.
-  const start = when ? when.getHours() * 60 + when.getMinutes() : 0;
+  const start = inNight(there.getHours() * 60 + there.getMinutes());
   const nearest = (rows) => [...rows].sort((a, b) => Math.abs(inMinutes(a.at) - start) - Math.abs(inMinutes(b.at) - start))[0];
   return Object.fromEntries(names.flatMap((name) => {
     const row = nearest(on.get(name) || []) || (toDo.get(name) || [])[0];
     if (!row) return [];
     // The plan's own hour is over the places already, and another one says what it is the hour of.
-    const lead = row.at && inMinutes(row.at) !== start && `${row.falls ? 'At' : 'Starts at'} ${inWords(row.at)}`;
+    const lead = row.at && inMinutes(row.at) !== start && `${row.falls ? 'At' : 'Starts at'} ${inWords(row.at)}${zone}`;
     // The dot stays on the line of the words before it.
     const line = [lead, ...row.words].filter(Boolean).join('\u00a0\u00b7 ');
     return [[name, { line, site: siteOf(row.url), href: row.url }]];

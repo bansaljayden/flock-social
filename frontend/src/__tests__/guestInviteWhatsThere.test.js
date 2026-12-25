@@ -66,6 +66,29 @@ describe('what the lists say of a place', () => {
     }
   });
 
+  test('midnight ends the night, so it is nearest the last thing on', async () => {
+    const rows = every(EVE);
+    const later = (at) => (at < '04:00' ? `24${at}` : at);
+    const twice = rows.filter((row) => rows.some((r) => r.name === row.name && r.place.at !== row.place.at)).map((row) => row.name);
+    expect(twice.length).toBeGreaterThan(20);
+    for (const name of new Set(twice)) {
+      const here = rows.filter((row) => row.name === name).map((row) => row.place);
+      const last = here.map((place) => place.at).sort((a, b) => later(a).localeCompare(later(b))).pop();
+      const { line } = (await whatsThere([name], new Date(2027, 0, 1, 0)))[name];
+      const words = here.filter((place) => place.at === last).map((place) => shown(wordsFor({ ...place, o: 0 })));
+      expect([name, words.some((said) => shown(line).includes(said))]).toEqual([name, true]);
+    }
+  });
+
+  test('to somebody on another clock the hour is the one there, and says so', async () => {
+    const [h, m] = hour.split(':').map(Number);
+    // The reader's own clock, an hour behind the one there.
+    const readBehind = (at) => Object.assign(at, { getHours: () => (new Date(at).getHours() + 23) % 24 });
+    expect((await whatsThere([listed.name], readBehind(planAt(dayFor(weekday), hour))))[listed.name].line).toBe(what);
+    const early = readBehind(new Date(2027, 0, dayFor(weekday), h - 1, m));
+    expect(shown((await whatsThere([listed.name], early))[listed.name].line)).toBe(shown(`Starts at ${hourText(hour)} ET${SEP}${what}`));
+  });
+
   test('what falls that night in a town without a page of its own', async () => {
     const onAreas = new Set(every(EVE).map((row) => row.name));
     const lines = {};
