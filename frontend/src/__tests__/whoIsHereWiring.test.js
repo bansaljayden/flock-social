@@ -85,9 +85,8 @@ describe('the radius', () => {
 });
 
 describe('where it sits', () => {
-  test('it passes the server-authored gate like every other synthetic row', () => {
+  test('it is a row of the room, not of a person', () => {
     expect(chatDetailSrc).toMatch(/\{ id: WHO_ROW_ID, message_type: 'system', who: whoIsHere \}/);
-    expect(chatDetailSrc).toMatch(/if \(m\.message_type === 'system' && m\.system_kind\) \{/);
   });
 });
 

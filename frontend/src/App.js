@@ -1189,7 +1189,6 @@ const mapFlockRow = (m, myId) => ({
   status: m.status || null,
   openedBy: m.openedBy || null,
   ...(m.client_id ? { clientId: m.client_id } : {}),
-  system_kind: m.system_kind || null,
   reply_to: m.reply_to
     ? {
       id: m.reply_to.id,

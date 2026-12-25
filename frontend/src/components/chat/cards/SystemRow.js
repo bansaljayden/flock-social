@@ -1,4 +1,3 @@
-// The centred grey line a plan event is recorded on.
 import React from 'react';
 import './cards.css';
 import Icons from '../../ui/Icons';
@@ -177,45 +176,6 @@ export function MemberAvatar({
           }}
         />
       )}
-    </div>
-  );
-}
-
-/** One line of the plan's own history. An accented part is the value that changed. */
-export default function SystemRow({ kind, parts }) {
-  const drawn = parts.filter((part) => part.text);
-  if (drawn.length === 0) return null;
-
-  return (
-    <div
-      className="chat-system-row"
-      data-system-kind={kind}
-      style={{
-        display: 'block',
-        width: '100%',
-        textAlign: 'center',
-        padding: '6px 16px',
-        margin: 0,
-        fontSize: 'var(--chat-notice-size)',
-        lineHeight: 'var(--chat-notice-line)',
-        fontWeight: 600,
-        letterSpacing: '0.7px',
-        textTransform: 'uppercase',
-        color: 'var(--chat-notice)',
-        background: 'none',
-        border: 'none',
-        boxSizing: 'border-box',
-      }}
-    >
-      {drawn.map((part, i) => (
-        <span
-          key={i}
-          data-accent={part.accent ? 'true' : undefined}
-          style={part.accent ? { color: 'var(--chat-accent)', fontWeight: 600 } : undefined}
-        >
-          {part.text}
-        </span>
-      ))}
     </div>
   );
 }

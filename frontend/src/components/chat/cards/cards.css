@@ -86,12 +86,6 @@
   }
 }
 
-.chat-system-row {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .chat-truncate {
   min-width: 0;
   white-space: nowrap;

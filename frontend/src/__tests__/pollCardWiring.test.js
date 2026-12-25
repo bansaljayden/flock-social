@@ -18,12 +18,7 @@ describe('the card reaches the stream', () => {
     expect(chatDetailSrc).toMatch(/if \(!searchActive\) \{/);
   });
 
-  test('the synthetic rows pass the server-authored gate', () => {
-    /* The system branch must therefore gate on the KIND, or it swallows every local card
-       in the stream and returns null for it. */
-    expect(chatDetailSrc).toMatch(/if \(m\.message_type === 'system' && m\.system_kind\) \{/);
-    // Each row also carries its card's data, which is the render-time rule
-    // nudgeRowWiring pins; the gate is what this test is about.
+  test('the vote and the bill are rows of the room, not of a person', () => {
     for (const id of ['POLL_ROW_ID', 'BILL_ROW_ID']) {
       expect(chatDetailSrc).toMatch(new RegExp(`\\{ id: ${id}, message_type: 'system', `));
     }
