@@ -5,7 +5,6 @@ import { ShareVenueList, SuggestedVenues } from '../components/chat/VenueLists';
 import { highlightMatches, PhotoViewer, useConnectionState, usePhotoViewer } from '../components/chat/threadParts';
 import { leaveFlock as apiLeaveFlock, createBillSplit, createFlockInviteLink, getFlockMessageImage, getPaymentLinks, ghostCommit, lockBudget, resetBudget, sendBillReminder, sendBudgetReminder, settleShare, submitBudget, unsettleShare, getBillSplit, userMessage } from '../services/api';
 import { leaveFlock } from '../services/socket';
-import { billTally, coveredByCredit } from '../components/chat/cards/BillCard';
 import NotifyAsk, { turnOnNotifications } from '../components/ui/NotifyAsk';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -14,9 +13,11 @@ import { SkeletonBar, SkeletonStatus } from '../components/ui/Skeleton';
 
 import {
   BillCard,
+  billTally,
   canQuote,
   ChatInputBar,
   ComposerPlusSheet,
+  coveredByCredit,
   MessageList,
   NudgeRow,
   PinStrip,

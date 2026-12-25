@@ -4,7 +4,7 @@ export { default as StatusLine } from './StatusLine';
 export { default as TypingRow } from './TypingRow';
 export { canQuote } from './MessageRow';
 export { default as ChatInputBar } from './ChatInputBar';
-export { default as BillCard } from './cards/BillCard';
+export { default as BillCard, billTally, coveredByCredit } from './cards/BillCard';
 export { default as PollCard } from './cards/PollCard';
 export { default as VenueCardRow } from './cards/VenueCardRow';
 export { default as WhoIsHereCard } from './cards/WhoIsHereCard';
