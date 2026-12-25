@@ -185,10 +185,15 @@ logo_depth = 0.8               # the wordmark, pressed in and filled cream
 wordmark = 'Flux'
 wordmark_size = 9.0
 
-insert_dia = 4.2               # the brass M3 x 4 inserts, 4.2 across
-insert_depth = 7.0
-screw_dia = 3.4                # M3 clearance
+# The back is held on by eight 6 x 3 mm disc magnets, one in the end of each
+# post and one in the back opposite it, so it pulls off by hand. The back's
+# magnet stands 0.6 proud of it and drops into the post's, which lines it up.
+magnet_dia = 6.0
+magnet_t = 3.0
+magnet_fit = 0.3               # the pockets, wider than the magnet: a dab of glue holds it
+lid_skin = 0.6                 # the back left over its magnets, so they do not show
 post_r = 4.0                   # the back's four posts, front to back
+notch = (26.0, 6.0, 1.6)       # the finger notch at the top of the back edge: across, deep, down
 pi_screw_dia = 2.7             # M2.5 clearance
 pi_spacer = 5.0                # back to the Pi's board: printed on the back, no loose spacers
 m2_pilot = 1.7                 # M2 screws cut their own thread in these
@@ -203,12 +208,6 @@ clamp_drop = 0.5               # the post stops this far short of the board's ba
 back_t = 3.0                   # the printed back
 screw_seat = 1.6               # what is left of it under the heads of the Pi's and the power board's screws
 screw_skin = 0.2               # one printed layer closing each of those holes: the printer bridges it, the screw pushes through it
-# The one opening on the back. Adafruit #6069, a round USB-C panel socket with
-# an M12 thread, fills it; with no socket, a USB-C cable's own plug fits
-# through it and goes straight into the battery.
-chg_hole = (14.6, 12.4)
-chg_flange = (18.0, 6.0)       # its flange, inside: across, deep (its drawing)
-chg_tail = (11.0, 30.0)        # its tail: across, and how far it reaches in with the cable's bend
 
 # The power board between the battery and the Pi: 52Pi's "RPi5 PD Power"
 # (EP-0225). A Pi 5 wants 5 V at 5 A and a power bank's own 5 V stops at 3 A,
@@ -325,8 +324,6 @@ PD_HOLES = [(PD_X0 + pi_hole_inset + hx, PD_Z0 + pi_hole_inset + hy)
             for hx in (0, pi_hole_dx) for hy in (0, pi_hole_dy)]
 PD_OUT = (PD_X0 + pd_out_u, PD_Y0 - 1.7, PD_Z0)            # opening down
 PD_IN = (PD_X0 + pd_pcb[0], PD_Y0 - 1.7, PD_Z0 + pd_in_v)  # opening right
-# The charging hole, high on the back and near the battery's ports.
-CHG_POS = (PI_X0 + 4.0, IN_Z1 - 21.0)
 # The nut in the base, in the middle from side to side. It sits between the
 # heat camera's plug in front and the 4G board's plug behind, which hangs down
 # to a few millimetres off the base.
@@ -336,6 +333,8 @@ MOUNT_C = (BOX_W / 2, 29.5)
 ANTENNA = (IN_X1 - 0.1, 34.0, 34.0 + antenna_size[0], 12.0, 12.0 + antenna_size[1])
 
 CORNER_IN = wall + post_r                  # beside the screen, so it drops straight in between the posts
+# The post's magnet sits this far in, so the back's, standing proud, meets it.
+POST_POCKET = 2 * magnet_t - (back_t - lid_skin) + 0.1
 # The lower left one stands past the battery, which fills that corner.
 BACK_HOLES = [(CORNER_IN, BOX_H - CORNER_IN), (BOX_W - CORNER_IN, BOX_H - CORNER_IN),
               (FENCE_X + post_r + 0.4, CORNER_IN), (BOX_W - CORNER_IN, CORNER_IN)]
@@ -483,7 +482,7 @@ def sleeve():
     for x, z in CLAMPS:
         body -= cyl_y(x, CLAMP_POST_Y - 5.0, z, m2_pilot, 5.01)
     for x, z in BACK_HOLES:
-        body -= cyl_y(x, SL_Y1 - insert_depth, z, insert_dia, insert_depth + 0.01)
+        body -= cyl_y(x, SL_Y1 - POST_POCKET, z, magnet_dia + magnet_fit, POST_POCKET + 0.01)
     for x, z in PT3_HOLES:
         body -= cyl_y(x, FRONT_Y + 0.5, z, m2_pilot, 20)
     # The pill's two collars go through these; the sensors look out of them.
@@ -495,6 +494,8 @@ def sleeve():
 
     # No vents in the body: the top, the sides and the front stay clean, and
     # the air goes in low and out high through dot grilles in the back.
+    w, d, down = notch
+    body -= span(BOX_W / 2 - w / 2, BOX_W / 2 + w / 2, SL_Y1 - d, SL_Y1 + 1, BOX_H - down, BOX_H + 1)
     # Nothing added inside may show outside: trim to the rounded outline.
     return body & outer
 
@@ -548,9 +549,6 @@ def back_cut_sketch():
     def a(x):
         return BOX_W - x
     sk = face_outline()
-    for x, z in BACK_HOLES:
-        sk -= Pos(a(x), z) * Circle(screw_dia / 2)
-    sk -= Pos(a(CHG_POS[0]), CHG_POS[1]) * SlotOverall(*chg_hole)
     # Air: in low behind the Pi's board, out high over it. Two fields of
     # 2.6 mm holes on a hex grid, the look of a speaker cloth.
     for cx, cz, nx, nz in ((PI_X0 + 34.0, PI_ZBOT + 25.0, 10, 8), (PI_X0 + 42.5, 112.0, 16, 7)):
@@ -560,11 +558,8 @@ def back_cut_sketch():
 
 
 def back_mark_sketch():
-    charge = Pos(BOX_W - CHG_POS[0], CHG_POS[1] + 13.0) * Text(
-        'CHARGE', font_size=4.0 * 1.38, font_path=flat_font(FONT_LABEL), align=(Align.CENTER, Align.CENTER))
-    mark = Pos(BOX_W - (BATT_X0 + BATT_X1) / 2, 30.0) * Text(
+    return Pos(BOX_W - (BATT_X0 + BATT_X1) / 2, 30.0) * Text(
         wordmark, font_size=12 * 1.38, font_path=flat_font(FONT_WORDMARK), align=(Align.CENTER, Align.CENTER))
-    return charge + mark
 
 
 def back_sheet():
@@ -580,6 +575,8 @@ def back_sheet():
     for x, z in PI_HOLES + PD_HOLES:
         part -= cyl_y(x, PI_BACK - 1, z, pi_screw_dia, SL_Y1 + screw_seat - screw_skin - PI_BACK + 1)
         part -= cyl_y(x, SL_Y1 + screw_seat, z, 5.6, back_t)
+    for x, z in BACK_HOLES:
+        part -= cyl_y(x, SL_Y1 - 1, z, magnet_dia + magnet_fit, 1 + back_t - lid_skin)
     return part - slab(back_mark_sketch(), BOX_D - 0.6, BOX_D + 1, flip=True)
 
 
@@ -666,13 +663,6 @@ def meter_plug():
     up = span(DBM_X1 - 9, DBM_X1 - 0.5, FRONT_Y + 8.5, FRONT_Y + dbm_stack, DBM_Z0 + 2, DBM_Z0 + dbm_w - 2)
     side = span(DBM_X1 - 0.6, DBM_X1 + dbm_side, FRONT_Y + 1.5, FRONT_Y + 9.5, DBM_Z0 + 2, DBM_Z0 + dbm_w - 2)
     return up + side
-
-
-def charge_jack():
-    x, z = CHG_POS
-    return (cyl_y(x, SL_Y1 - chg_flange[1], z, chg_flange[0], chg_flange[1]) +
-            cyl_y(x, SL_Y1 - chg_tail[1], z, chg_tail[0], chg_tail[1]) +
-            cyl_y(x, SL_Y1 - 0.5, z, 11.9, back_t + 0.5 + 6.0))
 
 
 def pi_board():
@@ -800,9 +790,6 @@ CABLES = {
     'Cable: 4G antenna lead': (1.4, 'antenna', [
         HAT_MAIN, (HAT_MAIN[0], 40, 18), (140, 36, 18),
         (ANTENNA[0] - 2.6, (ANTENNA[1] + ANTENNA[2]) / 2, ANTENNA[3] + 4)]),
-    'Cable: back CHARGE port to battery': (4.5, 'power', [
-        (CHG_POS[0], SL_Y1 - chg_tail[1], CHG_POS[1]), (CHG_POS[0], SL_Y1 - chg_tail[1] - 5, CHG_POS[1]),
-        (CHG_POS[0] - 8, 34, CHG_POS[1] + 7), (BATT_PORTS[1][0] + 5, BATT_PORTS[1][1], 160), BATT_PORTS[1]]),
     # Up out of the battery, along the top, down the right side, and into the
     # power board's input from the right.
     'Cable: battery to PD board': (4.5, 'power', [
@@ -850,7 +837,7 @@ def hard_parts(sl, back):
     return {'body': sl, 'back': back, 'screen': screen_body(), 'screen clamps': screen_clamps(),
             'battery': battery_body(), 'Pi': pi_board() + pi_ports(), 'cooler': cooler_body(),
             '4G board': hat_body(), '4G antenna': antenna_body(), 'heat camera': camera_body(), 'sound meter': meter_body(), 'PD board': pd_board(),
-            'charging port': charge_jack(), 'mount nut': mount_nut()}
+            'mount nut': mount_nut()}
 
 
 def screw_report(hard):
@@ -1133,7 +1120,7 @@ INSIDE = {
     'Pi': lambda: pi_board() + pi_ports(), 'cooler': cooler_body, 'jumpers': jumpers,
     'Pi lower plugs': pi_low_plugs, 'Pi USB plugs': pi_usb_plugs,
     'heat camera': camera_body, 'heat camera plug': camera_plug, 'sound meter': meter_body,
-    'sound meter plug': meter_plug, 'PD board': pd_board, 'charging port': charge_jack, 'mount nut': mount_nut,
+    'sound meter plug': meter_plug, 'PD board': pd_board, 'mount nut': mount_nut,
     'touch plug': touch_plug, 'touch cable': touch_cable, 'video ribbon': video_ribbon,
     '4G board': hat_body, '4G antenna': antenna_body,
 }
@@ -1181,9 +1168,12 @@ def labelled(shape, label, color):
     return shape
 
 
-def brass_inserts():
-    """The four inserts, melted into the back's posts."""
-    parts = [cyl_y(x, SL_Y1 - 4.0, z, insert_dia, 4.0) for x, z in BACK_HOLES]
+def magnets():
+    """The eight, in pairs: one in each post, its partner in the back."""
+    parts = []
+    for x, z in BACK_HOLES:
+        parts.append(cyl_y(x, SL_Y1 - POST_POCKET, z, magnet_dia, magnet_t))
+        parts.append(cyl_y(x, SL_Y1 + back_t - lid_skin - magnet_t, z, magnet_dia, magnet_t))
     return sum(parts[1:], parts[0])
 
 
@@ -1205,9 +1195,8 @@ def assembly(sl, pill, back):
         labelled(camera_body(), 'PureThermal 3 + Lepton 3.5', Color(0.6, 0.1, 0.15)),
         labelled(meter_body(), 'Decibel meter', Color(0.1, 0.55, 0.55)),
         labelled(pd_board(), 'RPi5 PD Power board (52Pi)', Color(0.08, 0.08, 0.09)),
-        labelled(charge_jack(), 'CHARGE port', Color(0.85, 0.85, 0.85)),
         labelled(mount_nut(), '1/4-20 mount nut', Color(0.7, 0.7, 0.72)),
-        labelled(brass_inserts(), 'Brass M3 inserts (4)', Color(0.85, 0.66, 0.25)),
+        labelled(magnets(), 'Magnets (8)', Color(0.72, 0.73, 0.76)),
         labelled(stand_in_box_frame(), 'Stand (printed, cream)', CREAM),
         labelled(stand_screw(), 'Stand screw (1/4-20 x 5/8)', Color(0.66, 0.67, 0.7)),
         labelled(camera_arm(), 'CAMVATE wall arm (24007)', Color(0.07, 0.07, 0.08)),
