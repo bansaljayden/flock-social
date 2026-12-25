@@ -20,7 +20,7 @@ function Sure({ question, yes, bad, busy, onYes, onKeep }) {
     <div role="group" aria-labelledby={id}>
       <p id={id}><strong>{question}</strong></p>
       <p className="gi-row">
-        <button type="button" ref={keepRef} className="gi-btn" onClick={onKeep}>Keep it</button>
+        <button type="button" ref={keepRef} className="gi-btn" aria-disabled={busy} onClick={() => { if (!busy) onKeep(); }}>Keep it</button>
         <button type="button" className={bad ? 'gi-btn gi-btn-bad' : 'gi-btn'} aria-disabled={busy} onClick={onYes}>{yes}</button>
       </p>
     </div>
@@ -167,7 +167,7 @@ export default function PlanChanges({
         <>
           <p className="gi-row">
             <button type="submit" className="gi-btn gi-btn-strong" aria-disabled={busy}>Save</button>
-            <button type="button" className="gi-btn gi-btn-close" onClick={onClose}>Close</button>
+            <button type="button" className="gi-btn gi-btn-close" aria-disabled={busy} onClick={() => { if (!busy) onClose(); }}>Close</button>
           </p>
           <p className="gi-change-off">
             {weekly && (
