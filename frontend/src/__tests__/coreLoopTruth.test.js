@@ -2,6 +2,14 @@
 // the parts the older suites do not pin.
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent } = require('@testing-library/react');
+
+jest.mock('../services/api');
+jest.mock('../services/socket');
+jest.mock('../services/firebase');
+
+const { chatDefaults } = require('./helpers/screenProps.cjs');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
@@ -82,4 +90,19 @@ test('the invite link is claimed and routed', () => {
   expect(aasa).toMatch(/\{ '\/': '\/i\/\*', comment: 'invite link; routed by intentFromUrl and redeemed by inviteHandoff' \}/);
   expect(aasa).not.toMatch(/'\/i\/\*', exclude: true/);
   expect(app).toMatch(/\} else if \(intent\.screen === 'invite' && intent\.token\) \{[\s\S]{0,700}rememberInvite\(intent\.token, \{[\s\S]{0,200}\}\);\s*loadFlocks\(\);/);
+});
+
+test('a chat venue card shows your vote and can take it back', () => {
+  const ChatDetail = require('../screens/ChatDetail').default;
+  const card = { id: 103, sender: 'Ava', senderId: 2, text: '', sentAt: '2026-09-05T19:59:00', message_type: 'venue_card', venue_data: { name: 'Kome', place_id: 'p1' }, reactions: [] };
+  const flock = {
+    id: 1, name: 'Friday', creatorId: 2, status: 'voting', members: [], readers: [], memberCount: 3, messages: [card],
+    votes: [{ venue: 'Kome', voters: ['Ava', 'You'] }, { venue: 'Bolete', voters: ['Bo'] }],
+  };
+  const updateFlockVotes = jest.fn();
+  render(<ChatDetail {...chatDefaults()} billSplit={[]} getSelectedFlock={() => flock} updateFlockVotes={updateFlockVotes} />);
+  // Tapping it while it is already yours takes the vote back rather than casting it twice.
+  fireEvent.click(screen.getByRole('button', { name: 'Voted' }));
+  expect(updateFlockVotes).toHaveBeenCalledTimes(1);
+  expect(updateFlockVotes).toHaveBeenCalledWith(1, [{ venue: 'Kome', voters: ['Ava'] }, { venue: 'Bolete', voters: ['Bo'] }]);
 });
