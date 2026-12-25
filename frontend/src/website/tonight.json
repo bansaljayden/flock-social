@@ -1,6 +1,6 @@
 {
  "areas": [
-  {"id": "lehigh-valley", "name": "Lehigh Valley", "in": "the Lehigh Valley", "state": "PA", "towns": "Allentown, Bethlehem and Easton", "near": ["bucks-montgomery", "poconos", "main-line", "philadelphia", "north-jersey"], "places": [
+  {"id": "lehigh-valley", "name": "Lehigh Valley", "in": "the Lehigh Valley", "state": "PA", "towns": "Allentown, Bethlehem and Easton", "pages": ["trivia", "music", "bingo", "skating"], "near": ["bucks-montgomery", "poconos", "main-line", "philadelphia", "north-jersey"], "places": [
    {"n": "50 Yard Line", "t": "Bethlehem", "u": "https://www.pizzacomosportsbar.com/", "on": [["tue", "19:00", "Bingo"], ["wed", "19:00", "Trivia"]]},
    {"n": "Aardvark Sports Shop", "t": "Bethlehem", "u": "https://shop.aardvarksportsshop.com/content/run-and-walk-with-us", "on": [["wed", "18:00", "Group run with the Vark Run & Walk Club"]]},
    {"n": "Apple Mountain Country Club", "t": "Belvidere, NJ", "u": "https://applegolfclub.com/", "on": [["wed", "18:00", "Bingo"]]},
@@ -44,7 +44,7 @@
    {"n": "Whitehall Skateaway", "t": "Whitehall", "u": "https://whitehall.skateaway.biz/sat-evening.html", "on": [["sat", "19:00", "Roller skating"], ["sun", "17:00", "Roller skating"]]},
    {"n": "The Wooden Match", "t": "Bethlehem", "u": "https://www.thewoodenmatch.com/", "on": [["tue", "18:00", "Jazz"], ["sat", "15:00", "Jazz"], ["sun", "19:00", "Open mic"]]}
   ]},
-  {"id": "bucks-montgomery", "name": "Bucks and Montgomery counties", "short": "Bucks and Montco", "state": "PA", "towns": "Doylestown, Lansdale and Conshohocken", "near": ["philadelphia", "main-line", "lehigh-valley", "south-jersey", "delaware"], "places": [
+  {"id": "bucks-montgomery", "name": "Bucks and Montgomery counties", "short": "Bucks and Montco", "state": "PA", "towns": "Doylestown, Lansdale and Conshohocken", "pages": ["trivia", "music", "bingo", "bowling"], "near": ["philadelphia", "main-line", "lehigh-valley", "south-jersey", "delaware"], "places": [
    {"n": "Altitude Trampoline Park", "t": "Feasterville", "u": "https://www.altitudetrampolinepark.com/locations/pennsylvania/feasterville/1045-bustleton-pike/programs/", "on": [["fri", "19:00", "Jump night"]]},
    {"n": "Artillery Brewing", "t": "Pottstown", "u": "https://artillerybrewing.com/events/", "on": [["wed", "19:00", "Trivia"]]},
    {"n": "Cock 'n Bull", "t": "Lahaska", "u": "https://cocknbullpv.com/dining-events/", "on": [["thu", "17:30", "Live music"]]},
@@ -72,7 +72,7 @@
    {"n": "Via Roma", "t": "Eagleville", "u": "https://viaromapizzasb.com", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Well Crafted Beer Company", "t": "Lansdale", "u": "https://www.wellcraftedbeer.com/home/lansdale/events", "on": [["wed", "19:30", "Trivia"]]}
   ]},
-  {"id": "main-line", "name": "Main Line and Chester County", "in": "Chester County and the Main Line", "short": "Chester County", "state": "PA", "towns": "Phoenixville, West Chester and Exton", "near": ["philadelphia", "bucks-montgomery", "delaware", "lancaster", "lehigh-valley"], "places": [
+  {"id": "main-line", "name": "Main Line and Chester County", "in": "Chester County and the Main Line", "short": "Chester County", "state": "PA", "towns": "Phoenixville, West Chester and Exton", "pages": ["trivia", "music", "bingo", "skating", "running"], "near": ["philadelphia", "bucks-montgomery", "delaware", "lancaster", "lehigh-valley"], "places": [
    {"n": "Animated Brewing", "t": "Coatesville", "u": "https://animatedbrewing.com/upcoming-events", "on": [["wed", "19:00", "Quizzo"], ["thu", "19:00", "Bingo"]]},
    {"n": "Appetites on Main", "t": "Exton", "u": "https://www.appetitesonmain.com/upcoming-events", "on": [["tue", "19:30", "Trivia"], ["wed", "20:30", "Karaoke"], ["thu", "18:30", "Music bingo"]]},
    {"n": "Artillery Brewing", "t": "Drexel Hill", "u": "https://artillerybrewing.com/events/", "on": [["tue", "18:30", "Quizzo"]]},
@@ -122,7 +122,7 @@
    {"n": "Victory Brewing", "t": "Kennett Square", "u": "https://kennettsquare.victorybeer.com/", "on": [["wed", "18:00", "Quizzo"]]},
    {"n": "VK Brewing", "t": "Exton", "u": "https://www.vkbrewing.com/specials.html", "on": [["tue", "18:30", "Trivia or music bingo"]]}
   ]},
-  {"id": "philadelphia", "name": "Philadelphia", "state": "PA", "towns": "Center City, South Philly and Manayunk", "near": ["bucks-montgomery", "main-line", "delaware", "south-jersey", "lehigh-valley"], "places": [
+  {"id": "philadelphia", "name": "Philadelphia", "state": "PA", "towns": "Center City, South Philly and Manayunk", "pages": ["trivia", "music", "karaoke", "skating", "dancing"], "near": ["bucks-montgomery", "main-line", "delaware", "south-jersey", "lehigh-valley"], "places": [
    {"n": "The 700", "t": "Philadelphia", "u": "https://philly700.com/events/", "on": [["mon", "21:00", "Karaoke"]]},
    {"n": "The Blue Warbler", "t": "Philadelphia", "u": "https://www.thebluewarbler.com/", "on": [["fri", "18:00", "Live music"], ["sat", "18:00", "Live music"]]},
    {"n": "Bob & Barbara's Lounge", "t": "Philadelphia", "u": "https://www.bobandbarbaras.com/events", "on": [["wed", "21:00", "Jam session"], ["sun", "21:00", "Karaoke"]]},
@@ -170,7 +170,7 @@
    {"n": "Urban Village Brewing", "t": "Philadelphia", "u": "https://www.urbanvillagebrewing.com/", "on": [["thu", "20:00", "Trivia"]]},
    {"n": "Wissahickon Skating Club", "t": "Philadelphia", "u": "https://www.wissskating.com/index.php/public-skating-sessions/", "on": [["fri", "20:30", "Ice skating", "", "2027-06-18"]]}
   ]},
-  {"id": "poconos", "name": "Poconos and northeast Pennsylvania", "in": "the Poconos and northeast Pennsylvania", "short": "the Poconos", "state": "PA", "towns": "Stroudsburg, Honesdale and Milford", "near": ["lehigh-valley", "north-jersey", "bucks-montgomery", "main-line", "manhattan"], "places": [
+  {"id": "poconos", "name": "Poconos and northeast Pennsylvania", "in": "the Poconos and northeast Pennsylvania", "short": "the Poconos", "state": "PA", "towns": "Stroudsburg, Honesdale and Milford", "pages": ["trivia", "music", "bowling", "skating"], "near": ["lehigh-valley", "north-jersey", "bucks-montgomery", "main-line", "manhattan"], "places": [
    {"n": "Back Mountain Bowl", "t": "Dallas", "u": "https://www.backmountainbowl.com/bowling", "on": [["fri", "20:00", "Glow bowling"], ["sat", "20:00", "Glow bowling"]]},
    {"n": "Big Wheel Skating Center", "t": "East Stroudsburg", "u": "https://www.bigwheelskating.com/adult-night/", "on": [["fri", "21:00", "Adult skate night, 18 and over"]]},
    {"n": "Brewskis", "t": "Bloomsburg", "u": "https://www.brewskiscoffeeandbar.com/experiences", "on": [["thu", "19:00", "Trivia"]]},
@@ -197,7 +197,7 @@
    {"n": "Sword In The Stone Games", "t": "Wilkes-Barre", "u": "https://swordstonegames.com/event/monday-knight-board-games-01-25-2027/", "on": [["mon", "17:00", "Board game night"], ["thu", "17:00", "Board game night"]]},
    {"n": "Valley Bowling Lanes", "t": "Carbondale", "u": "https://valleybowlinglanes.com/bowling/cosmic-bowling/", "on": [["fri", "19:00", "Glow bowling"], ["sat", "20:00", "Glow bowling"]]}
   ]},
-  {"id": "lancaster", "name": "Lancaster, Reading and Lebanon", "short": "Lancaster, PA", "state": "PA", "towns": "Lancaster, Lititz and Ephrata", "near": ["main-line", "harrisburg", "harford-county", "delaware", "bucks-montgomery"], "places": [
+  {"id": "lancaster", "name": "Lancaster, Reading and Lebanon", "short": "Lancaster, PA", "state": "PA", "towns": "Lancaster, Lititz and Ephrata", "pages": ["trivia", "bingo", "bowling", "skating"], "near": ["main-line", "harrisburg", "harford-county", "delaware", "bucks-montgomery"], "places": [
    {"n": "Beanie's", "t": "Mount Joy", "u": "http://www.beaniesbarandgrill.com/entertainment/", "on": [["thu", "19:30", "Trivia"]]},
    {"n": "Big Dog Craft Brewing", "t": "Lancaster", "u": "https://www.bigdogcraftbrewing.com/events", "on": [["tue", "18:30", "Trivia"], ["wed", "18:30", "Bingo"]]},
    {"n": "Blue Bird Inn", "t": "Lebanon", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["thu", "19:00", "Trivia"]]},
@@ -239,7 +239,7 @@
    {"n": "VisionCorps", "t": "Lancaster", "u": "https://sites.google.com/view/ukeuplanc/home", "on": [["tue", "19:00", "Ukulele night"]]},
    {"n": "West Art", "t": "Lancaster", "u": "https://www.westartlanc.com/event/events_open-mic?date=2026-12-23", "on": [["wed", "19:00", "Open mic"]]}
   ]},
-  {"id": "harrisburg", "name": "Harrisburg, York and Carlisle", "short": "Harrisburg and York", "state": "PA", "towns": "Harrisburg, Mechanicsburg and York", "near": ["lancaster", "harford-county", "baltimore", "main-line", "annapolis-columbia"], "places": [
+  {"id": "harrisburg", "name": "Harrisburg, York and Carlisle", "short": "Harrisburg and York", "state": "PA", "towns": "Harrisburg, Mechanicsburg and York", "pages": ["trivia", "music", "bingo", "bowling"], "near": ["lancaster", "harford-county", "baltimore", "main-line", "annapolis-columbia"], "places": [
    {"n": "ABC North Lanes", "t": "Harrisburg", "u": "https://abcnorth.com/birthday-party-packages/", "on": [["fri", "21:00", "Cosmic bowling"], ["sat", "22:00", "Cosmic bowling"]]},
    {"n": "ABC West Lanes", "t": "Mechanicsburg", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["tue", "18:00", "Trivia or music bingo"]]},
    {"n": "Angelina's Brewery and Grill", "t": "Mechanicsburg", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["tue", "19:00", "Trivia"], ["thu", "19:00", "Trivia"]]},
@@ -292,7 +292,7 @@
    {"n": "The Vineyard at Hershey", "t": "Middletown", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["wed", "18:30", "Trivia"]]},
    {"n": "Wolf Brewing", "t": "Mechanicsburg", "u": "https://cnptrivia.com/weekly-schedule/", "on": [["thu", "18:30", "Trivia"]]}
   ]},
-  {"id": "north-jersey", "name": "North and Central Jersey", "short": "North Jersey", "state": "NJ", "towns": "Hoboken, Hamilton and Hillsborough", "near": ["brooklyn", "manhattan", "queens", "south-jersey", "bucks-montgomery"], "places": [
+  {"id": "north-jersey", "name": "North and Central Jersey", "short": "North Jersey", "state": "NJ", "towns": "Hoboken, Hamilton and Hillsborough", "pages": ["trivia", "music", "open-mic", "bowling", "skating", "climbing"], "near": ["brooklyn", "manhattan", "queens", "south-jersey", "bucks-montgomery"], "places": [
    {"n": "618", "t": "Freehold", "u": "https://www.618nj.com/", "on": [["wed", "19:00", "Live music"]]},
    {"n": "Bellemara Distillery", "t": "Hillsborough", "u": "https://www.quizzoholics.com/schedule", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Beneduce Vineyards", "t": "Pittstown", "u": "https://www.beneducevineyards.com/contact", "on": [["sat", "17:00", "Live music"], ["sun", "12:00", "Live music"]]},
@@ -350,7 +350,7 @@
    {"n": "Woodbridge Community Center", "t": "Woodbridge", "u": "https://njwcc.com/ice-skating/", "on": [["fri", "20:00", "Ice skating"]]},
    {"n": "Yale Terrace Brewery", "t": "Cranford", "u": "https://www.ytbrewery.com/", "on": [["wed", "19:45", "Trivia"]]}
   ]},
-  {"id": "south-jersey", "name": "South Jersey and the Shore", "short": "South Jersey", "state": "NJ", "towns": "Cherry Hill, Medford and Asbury Park", "near": ["philadelphia", "north-jersey", "bucks-montgomery", "brooklyn", "main-line"], "places": [
+  {"id": "south-jersey", "name": "South Jersey and the Shore", "short": "South Jersey", "state": "NJ", "towns": "Cherry Hill, Medford and Asbury Park", "pages": ["trivia", "bingo", "bowling", "skating", "climbing"], "near": ["philadelphia", "north-jersey", "bucks-montgomery", "brooklyn", "main-line"], "places": [
    {"n": "30 Strikes", "t": "Stratford", "u": "https://30strikes.com/cosmic-bowling/", "on": [["fri", "21:00", "Glow bowling"]]},
    {"n": "Asbury Ale House", "t": "Asbury Park", "u": "https://asburypark.asburyalehouse.com/events", "on": [["mon", "20:00", "Music bingo"]]},
    {"n": "Asbury Park Convention Hall", "t": "Asbury Park", "u": "https://www.jsrc.org/group-runs", "on": [["thu", "18:00", "Group run with the Jersey Shore Running Club", "", "2027-04-29"]]},
@@ -397,7 +397,7 @@
    {"n": "WinterFest at Cooper River Park", "t": "Cherry Hill", "u": "https://www.camdencounty.com/service/parks/winterfest-ice-skating-cooper-river/", "on": [["fri", "17:00", "Ice skating", "2027-01-01", "2027-02-19"]]},
    {"n": "Young's Skating Center", "t": "Mays Landing", "u": "https://youngsskatingcenter.com/session-times-pricing/", "on": [["fri", "19:30", "Roller skating"]]}
   ]},
-  {"id": "delaware", "name": "Delaware", "state": "DE", "towns": "Wilmington, Newark and Middletown", "near": ["main-line", "philadelphia", "harford-county", "lancaster", "bucks-montgomery"], "places": [
+  {"id": "delaware", "name": "Delaware", "state": "DE", "towns": "Wilmington, Newark and Middletown", "pages": ["trivia"], "near": ["main-line", "philadelphia", "harford-county", "lancaster", "bucks-montgomery"], "places": [
    {"n": "Autumn Arch", "t": "Newark", "u": "https://charmcityentertainment.com/locations/autumn-arch-beer-project-newark-de", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Back Creek 7 Tap Tavern", "t": "Middletown", "u": "https://teamtriviabaltimore.com/locations/back-creek-grille-middletown-de/", "on": [["wed", "18:30", "Trivia"]]},
    {"n": "Bellefonte Cafe", "t": "Wilmington", "u": "https://www.thebellefontecafe.com/general-6", "on": [["tue", "17:00", "Live music"], ["wed", "17:00", "Live music"], ["thu", "17:00", "Live music"], ["fri", "17:00", "Live music"], ["sat", "17:00", "Live music"], ["sun", "12:00", "Live music"]]},
@@ -421,7 +421,7 @@
    {"n": "University of Delaware Ice Arena", "t": "Newark", "u": "https://rec.bluehens.com/sports/2018/6/19/public-skating", "on": [["sun", "13:00", "Ice skating", "", "2027-03-14"]]},
    {"n": "Wilmington Brew Works", "t": "Wilmington", "u": "https://wilmingtonbrewworks.com/events/", "on": [["wed", "19:00", "Trivia"]]}
   ]},
-  {"id": "manhattan", "name": "Manhattan and the Bronx", "short": "Manhattan", "state": "NY", "towns": "Midtown, Hell's Kitchen and the East Village", "near": ["queens", "brooklyn", "north-jersey", "hudson-valley", "south-jersey"], "places": [
+  {"id": "manhattan", "name": "Manhattan and the Bronx", "short": "Manhattan", "state": "NY", "towns": "Midtown, Hell's Kitchen and the East Village", "pages": ["trivia", "bingo"], "near": ["queens", "brooklyn", "north-jersey", "hudson-valley", "south-jersey"], "places": [
    {"n": "Ace Bar", "t": "East Village", "u": "https://nyctrivialeague.com/listings/ace-bar/", "on": [["tue", "19:00", "Trivia"]]},
    {"n": "The Alvin Public House", "t": "Upper East Side", "u": "https://nyctrivialeague.com/listings/the-alvin-public-house/", "on": [["sun", "18:00", "Trivia"]]},
    {"n": "American Whiskey", "t": "Midtown", "u": "https://nyctrivialeague.com/listings/american-whiskey/", "on": [["thu", "19:00", "Trivia"]]},
@@ -532,7 +532,7 @@
    {"n": "The Winslow", "t": "East Village", "u": "https://nyctrivialeague.com/listings/the-winslow-2/", "on": [["mon", "19:30", "Trivia"]]},
    {"n": "You Should Be Dancing", "t": "Chelsea", "u": "https://frimframjam.com/", "on": [["thu", "20:30", "Swing dancing at Frim Fram, lesson first"]]}
   ]},
-  {"id": "brooklyn", "name": "Brooklyn", "state": "NY", "towns": "Williamsburg, Bushwick and Prospect Heights", "near": ["queens", "manhattan", "north-jersey", "hudson-valley", "south-jersey"], "places": [
+  {"id": "brooklyn", "name": "Brooklyn", "state": "NY", "towns": "Williamsburg, Bushwick and Prospect Heights", "pages": ["trivia"], "near": ["queens", "manhattan", "north-jersey", "hudson-valley", "south-jersey"], "places": [
    {"n": "Black Forest Fulton Street", "t": "Fort Greene", "u": "https://nyctrivialeague.com/listings/black-forest-fulton-street/", "on": [["tue", "19:30", "Trivia"], ["sun", "19:00", "Trivia"]]},
    {"n": "Black Forest Smith Street", "t": "Carroll Gardens", "u": "https://nyctrivialeague.com/listings/black-forest-smith-st/", "on": [["tue", "19:30", "Trivia"], ["sun", "19:00", "Trivia"]]},
    {"n": "Block Hill Station", "t": "South Slope", "u": "https://nyctrivialeague.com/listings/block-hill-station/", "on": [["wed", "20:00", "Trivia"]]},
@@ -574,7 +574,7 @@
    {"n": "Washington Commons", "t": "Prospect Heights", "u": "https://nyctrivialeague.com/listings/washington-commons/", "on": [["wed", "20:00", "Trivia"]]},
    {"n": "The Wheelhouse", "t": "Bushwick", "u": "https://nyctrivialeague.com/listings/the-wheelhouse/", "on": [["wed", "19:00", "Trivia"]]}
   ]},
-  {"id": "queens", "name": "Queens", "state": "NY", "towns": "Astoria, Long Island City and Sunnyside", "near": ["manhattan", "brooklyn", "hudson-valley", "north-jersey", "south-jersey"], "places": [
+  {"id": "queens", "name": "Queens", "state": "NY", "towns": "Astoria, Long Island City and Sunnyside", "pages": ["trivia", "bingo"], "near": ["manhattan", "brooklyn", "hudson-valley", "north-jersey", "south-jersey"], "places": [
    {"n": "Alley Pond Park", "t": "Oakland Gardens", "u": "https://www.alleypondstriders.com/about-us", "on": [["sat", "08:30", "Group run with the Alley Pond Striders"], ["sun", "08:30", "Group run with the Alley Pond Striders"]]},
    {"n": "Alley Pond Restaurant & Bar", "t": "Douglaston", "u": "https://nyctrivialeague.com/listings/alley-pond/", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "American Legion Post 1185", "t": "Glendale", "u": "https://www.glendalecommunityhobbynight.com/upcoming-events", "on": [["mon", "19:00", "Games and hobby night"]]},
@@ -603,7 +603,7 @@
    {"n": "Sunswick 35/35", "t": "Astoria", "u": "https://nyctrivialeague.com/listings/sunswick-astoria/", "on": [["wed", "20:00", "Trivia"]]},
    {"n": "Woodside Cafe", "t": "Woodside", "u": "https://folkmusicny.org/sunnyside-singers-club/", "on": [["tue", "19:00", "Open singing with the Sunnyside Singers"]]}
   ]},
-  {"id": "hudson-valley", "name": "Westchester and the Hudson Valley", "state": "NY", "towns": "Yonkers, Ossining and Mount Kisco", "near": ["queens", "manhattan", "brooklyn", "connecticut", "north-jersey"], "places": [
+  {"id": "hudson-valley", "name": "Westchester and the Hudson Valley", "state": "NY", "towns": "Yonkers, Ossining and Mount Kisco", "pages": ["trivia"], "near": ["queens", "manhattan", "brooklyn", "connecticut", "north-jersey"], "places": [
    {"n": "105-Twenty Bar & Grill", "t": "Croton-on-Hudson", "u": "https://letsgotrivia.com/find-a-trivia/", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "The 19th Hole", "t": "Ossining", "u": "https://letsgotrivia.com/find-a-trivia/", "on": [["thu", "18:30", "Trivia"]]},
    {"n": "All City Grill", "t": "Lagrangeville", "u": "https://letsgotrivia.com/find-a-trivia/", "on": [["thu", "19:00", "Trivia"]]},
@@ -628,7 +628,7 @@
    {"n": "Slainte", "t": "Peekskill", "u": "https://letsgotrivia.com/find-a-trivia/", "on": [["mon", "19:00", "Trivia"]]},
    {"n": "Sloop Brewing Co.", "t": "East Fishkill", "u": "https://letsgotrivia.com/find-a-trivia/", "on": [["thu", "18:00", "Trivia"]]}
   ]},
-  {"id": "connecticut", "name": "Connecticut", "state": "CT", "towns": "New Haven, Stamford and Norwalk", "near": ["hudson-valley", "queens", "manhattan", "brooklyn", "north-jersey"], "places": [
+  {"id": "connecticut", "name": "Connecticut", "state": "CT", "towns": "New Haven, Stamford and Norwalk", "pages": ["trivia", "bowling", "skating"], "near": ["hudson-valley", "queens", "manhattan", "brooklyn", "north-jersey"], "places": [
    {"n": "314 Beer Garden", "t": "Norwalk", "u": "https://www.besttriviaever.com/schedule", "on": [["wed", "19:00", "Trivia"]]},
    {"n": "AMF East Hartford Lanes", "t": "East Hartford", "u": "https://www.amf.com/location/amf-east-hartford-lanes", "on": [["fri", "19:00", "Live DJ bowling"]]},
    {"n": "Archie Moore's", "t": "New Haven", "u": "https://www.besttriviaever.com/schedule", "on": [["tue", "19:30", "Trivia"]]},
@@ -685,7 +685,7 @@
    {"n": "Yellow King", "t": "Bristol", "u": "https://www.besttriviaever.com/schedule", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Yellow King", "t": "Wallingford", "u": "https://www.besttriviaever.com/schedule", "on": [["thu", "20:00", "Trivia"]]}
   ]},
-  {"id": "baltimore", "name": "Baltimore", "state": "MD", "towns": "Canton, Fells Point and Timonium", "near": ["annapolis-columbia", "harford-county", "delaware", "harrisburg", "lancaster"], "places": [
+  {"id": "baltimore", "name": "Baltimore", "state": "MD", "towns": "Canton, Fells Point and Timonium", "pages": ["trivia", "bingo"], "near": ["annapolis-columbia", "harford-county", "delaware", "harrisburg", "lancaster"], "places": [
    {"n": "Admiral's Cup", "t": "Fells Point, Baltimore", "u": "https://charmcityentertainment.com/locations/admirals-cup", "on": [["tue", "20:00", "Trivia"]]},
    {"n": "AJ's on Hanover", "t": "South Baltimore", "u": "https://charmcityentertainment.com/locations/ajs-on-hanover", "on": [["tue", "19:30", "Trivia"]]},
    {"n": "All American Steakhouse", "t": "Perry Hall", "u": "https://triviamaryland.com/", "on": [["wed", "19:30", "Trivia"]]},
@@ -744,7 +744,7 @@
    {"n": "Washington Monument", "t": "Baltimore", "u": "https://www.baltimorefrontrunners.com/weekly-runs", "on": [["wed", "18:30", "Group run with the Baltimore Frontrunners"]]},
    {"n": "World of Beer", "t": "Owings Mills", "u": "https://charmcityentertainment.com/locations/world-of-beer-owings-mills", "on": [["wed", "19:00", "Trivia"]]}
   ]},
-  {"id": "harford-county", "name": "Harford County", "short": "Harford County, MD", "state": "MD", "towns": "Bel Air, Abingdon and Havre de Grace", "near": ["baltimore", "annapolis-columbia", "delaware", "lancaster", "main-line"], "places": [
+  {"id": "harford-county", "name": "Harford County", "short": "Harford County, MD", "state": "MD", "towns": "Bel Air, Abingdon and Havre de Grace", "pages": ["trivia", "bingo"], "near": ["baltimore", "annapolis-columbia", "delaware", "lancaster", "main-line"], "places": [
    {"n": "Abingdon Grill", "t": "Abingdon", "u": "https://charmcityentertainment.com/locations/abingdon-grill", "on": [["mon", "19:00", "Trivia"]]},
    {"n": "The Brass Tap", "t": "Belcamp", "u": "https://teamtriviabaltimore.com/locations/the-brass-tap-belcamp-belcamp-md/", "on": [["thu", "19:00", "Music bingo"]]},
    {"n": "Buffalo Wild Wings", "t": "Bel Air", "u": "https://charmcityentertainment.com/locations/buffalo-wild-wings-bel-air", "on": [["mon", "18:30", "Trivia"]]},
@@ -772,7 +772,7 @@
    {"n": "Tidewater Grille", "t": "Havre de Grace", "u": "https://charmcityentertainment.com/locations/tidewater-grille", "on": [["wed", "19:00", "Trivia"]]},
    {"n": "Watchtower Brewing Co.", "t": "Aberdeen", "u": "https://charmcityentertainment.com/locations/watchtower-brewing-company", "on": [["thu", "19:00", "Trivia"]]}
   ]},
-  {"id": "annapolis-columbia", "name": "Annapolis, Columbia and Howard County", "short": "Annapolis and Columbia", "state": "MD", "towns": "Columbia, Ellicott City and Pasadena", "near": ["baltimore", "harford-county", "delaware", "harrisburg", "lancaster"], "places": [
+  {"id": "annapolis-columbia", "name": "Annapolis, Columbia and Howard County", "short": "Annapolis and Columbia", "state": "MD", "towns": "Columbia, Ellicott City and Pasadena", "pages": ["trivia", "bingo", "bowling", "running"], "near": ["baltimore", "harford-county", "delaware", "harrisburg", "lancaster"], "places": [
    {"n": "3 Gear Games", "t": "Laurel", "u": "https://3gearstudios.com/products/events", "on": [["wed", "18:00", "Board game night"], ["sat", "14:00", "Board game night"]]},
    {"n": "4 Dogs Brewing Co. & Pub", "t": "Easton", "u": "https://teamtriviabaltimore.com/locations/4-dogs-brewing-co-pub-easton-md/", "on": [["thu", "19:00", "Trivia"]]},
    {"n": "Ale House Columbia", "t": "Columbia", "u": "https://charmcityentertainment.com/locations/ale-house-columbia", "on": [["tue", "19:30", "Trivia"]]},
