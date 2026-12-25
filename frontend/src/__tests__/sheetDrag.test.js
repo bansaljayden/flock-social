@@ -191,6 +191,26 @@ describe('the report sheet, rendered', () => {
   });
 });
 
+describe('every sheet is wired to the close its X already uses', () => {
+  // file, the hook call, the element the handle spreads onto
+  const WIRED = [
+    ['App.js', 'const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileSheetBusy });', '{...personSheetDrag.handleProps}', 'ref={personSheetDrag.sheetRef}'],
+    ['screens/ChatDetail.js', 'const inviteSheetDrag = useSheetDrag(() => setShowFlockInviteModal(false));', '{...inviteSheetDrag.handleProps}', 'ref={inviteSheetDrag.sheetRef}'],
+    ['screens/ChatDetail.js', 'const poolSheetDrag = useSheetDrag(() => { setShowChatPool(false); setShowCreateBill(false); });', '{...poolSheetDrag.handleProps}', 'ref={poolSheetDrag.sheetRef}'],
+    ['screens/ChatDetail.js', 'const voteSheetDrag = useSheetDrag(() => setShowVotePanel(false));', '{...voteSheetDrag.handleProps}', 'ref={voteSheetDrag.sheetRef}'],
+    ['screens/DmDetail.js', 'const dmVoteSheetDrag = useSheetDrag(() => setShowDmVotePanel(false));', '{...dmVoteSheetDrag.handleProps}', 'ref={dmVoteSheetDrag.sheetRef}'],
+    ['screens/FlockDetail.js', 'const timeSheetDrag = useSheetDrag(() => setShowTimeEditor(false));', '{...timeSheetDrag.handleProps}', 'ref={timeSheetDrag.sheetRef}'],
+  ];
+
+  test.each(WIRED)('%s: %s', (file, hookCall, spread, sheetRef) => {
+    const src = read(...file.split('/'));
+    expect(src).toContain(hookCall);
+    // The handle carries the touch-action class, or iOS scrolls instead.
+    expect(src).toMatch(new RegExp(`className="sheet-grab" ${spread.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    expect(src).toContain(sheetRef);
+  });
+});
+
 describe('the entry animation and the CSS the handle depends on', () => {
   const css = read('index.css');
 
