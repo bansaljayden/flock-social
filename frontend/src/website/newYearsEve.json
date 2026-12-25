@@ -162,7 +162,7 @@
   {"id": "poconos", "name": "Poconos and northeast Pennsylvania", "in": "the Poconos and northeast Pennsylvania", "short": "the Poconos", "state": "PA", "towns": "Scranton, Wilkes-Barre and Hawley", "near": ["lehigh-valley", "north-jersey", "bucks-montgomery", "main-line", "manhattan"], "places": [
    {"n": "Barley Creek Brewing", "t": "Tannersville", "u": "https://discovernepa.com/events/new-years-eve-events-celebrations/", "k": "drop", "w": "Live music and a keg drop at 9", "at": "18:30"},
    {"n": "City View Park", "t": "Hazleton", "u": "https://discovernepa.com/events/new-years-eve-events-for-kids-in-nepa/", "k": "drop", "w": "Fireworks over the coal mountain", "at": "19:00"},
-   {"n": "Moon Tavern", "t": "Dickson City", "u": "https://discovernepa.com/events/new-years-eve-events-celebrations/", "k": "drop", "w": "Buffet party and a Moon Drop outside", "at": "20:00"},
+   {"n": "Moon Tavern", "t": "Dickson City", "u": "https://www.ticketathon.com/dist/tickets.php?id=129", "k": "drop", "w": "Party, then a Moon Drop outside at midnight", "at": "20:00", "p": "From $10"},
    {"n": "Capitol Bar and Grill", "t": "Bloomsburg", "u": "https://www.capitolbloom.com/", "k": "party", "w": "Line dancing, then the countdown", "at": "19:30"},
    {"n": "HEAT", "t": "Wilkes-Barre", "u": "https://heatnepa.com/events/new-years-eve-celebration-heat-style/", "k": "party", "w": "DJ David Petrilla and a champagne toast", "at": "20:00", "p": "$5", "o": 21},
    {"n": "Paradise Stream Resort", "t": "Mount Pocono", "u": "https://discovernepa.com/event/new-years-eve-bash-3/", "k": "party", "w": "Live band, dancing, midnight buffet", "at": "20:00"},
@@ -202,9 +202,9 @@
   ]},
   {"id": "lancaster", "name": "Lancaster, Reading and Lebanon", "short": "Lancaster, PA", "state": "PA", "towns": "Lancaster, Reading and Lititz", "near": ["main-line", "harrisburg", "delaware", "bucks-montgomery"], "places": [
    {"n": "Elizabethtown Star Raise", "t": "Elizabethtown", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "k": "drop", "w": "Games and food, star and fireworks at 7", "at": "16:00"},
-   {"n": "Buck Motorsports Park", "t": "Quarryville", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "k": "drop", "w": "Demolition derby, car drop and fireworks", "at": "19:00", "p": "$18"},
+   {"n": "Buck Motorsports Park", "t": "Quarryville", "u": "https://app.showslinger.com/ticket_payment/32022/checkout_ticket", "k": "drop", "w": "Demolition derby, car drop and fireworks", "at": "20:00", "p": "From $18"},
    {"n": "Lancaster Red Rose Drop", "t": "Lancaster", "u": "https://www.discoverlancaster.com/blog/things-to-do-on-new-years-eve-in-lancaster-pa", "k": "drop", "w": "The rose at midnight, a DJ and fireworks", "at": "20:00", "p": "Free"},
-   {"n": "Akron Shoe Drop", "t": "Akron", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "k": "drop", "w": "A shoe drop, a bonfire and live acts", "at": "21:00"},
+   {"n": "Akron Shoe Drop", "t": "Akron", "u": "https://lancasteronline.com/features/entertainment/new-years-eve-2026-15-events-in-lancaster-county-to-usher-in-2027-from-fireworks/article_a344b8ef-9d7e-4140-9293-aff9a726d745.html", "k": "drop", "w": "A shoe drop, a bonfire and entertainment", "at": "21:00"},
    {"n": "Lebanon Bologna Drop", "t": "Lebanon", "u": "https://www.lebanonpa.org/", "k": "drop", "w": "A bologna on a disco ball drops at midnight", "at": "22:00"},
    {"n": "Holiday Inn Morgantown", "t": "Morgantown", "u": "https://www.eventbrite.com/e/ring-in-2027-new-years-eve-celebration-with-dj-jr-tickets-2005975874841", "k": "party", "w": "Hotel party with dinner, open bar and DJ Jr.", "at": "18:00", "p": "From $65", "o": 21},
    {"n": "Eden Resort", "t": "Lancaster", "u": "https://edenresort.com/nye", "k": "party", "w": "Dance party, or a gala with a live band", "at": "19:00", "p": "From $259 per couple", "o": 21},
@@ -364,7 +364,7 @@
    {"n": "First Night Ocean County", "t": "Seaside Heights", "u": "https://njmom.com/12-family-friendly-new-years-eve-celebrations-nj/", "k": "drop", "w": "Kids' shows, then beach fireworks at 5", "at": "16:30"},
    {"n": "Battleship New Jersey", "t": "Camden", "u": "https://battleshipnewjersey.org/event/new-years-eve-fireworks-6pm-show/", "k": "drop", "w": "Fireworks from the deck at 6 and midnight", "at": "18:00", "p": "$10"},
    {"n": "JFK Boulevard beach", "t": "Sea Isle City", "u": "https://www.phillyvoice.com/sea-isle-city-new-years-eve-beach-fireworks-2026/", "k": "drop", "w": "Fireworks over the beach at 8", "at": "20:00", "p": "Free"},
-   {"n": "Hammonton Blueberry Drop", "t": "Hammonton", "u": "https://www.downtownhammonton.com/event-details-registration/new-years-eve-bash", "k": "drop", "w": "A giant blueberry at midnight, fireworks", "at": "22:30", "p": "Free"},
+   {"n": "Hammonton Blueberry Drop", "t": "Hammonton", "u": "https://www.downtownhammonton.com/event-details-registration/hammonton-nye-bash-giant-blueberry-drop-2027", "k": "drop", "w": "A giant blueberry at midnight, fireworks", "at": "22:30", "p": "Free"},
    {"n": "Candy Cane Lounge at Resorts", "t": "Atlantic City", "u": "https://resortsac.com/events-and-promotions/new-years-eve-in-ac/", "k": "party", "w": "Two DJs in a holiday themed casino lounge", "at": "18:00", "p": "Free", "o": 21},
    {"n": "Adelphia", "t": "Deptford", "u": "https://www.adelphiarestaurant.com/store/event/new-years-eve-with-dj-gus-dj-ronnie-d-in-the-lounge/", "k": "party", "w": "Two parties, DJs or Bob Pantano", "at": "19:00", "p": "From $40"},
    {"n": "Hot Wheelz", "t": "Cherry Hill", "u": "https://hotwheelzskate.com/special-event/%e2%9c%a8-2027-glow-countdown-thursday-december-31st-2026/", "k": "party", "w": "Evening skate with pizza and a party favor", "at": "19:30", "p": "$15"},
@@ -424,8 +424,8 @@
   ]},
   {"id": "delaware", "name": "Delaware", "state": "DE", "towns": "Wilmington, Newark and Rehoboth Beach", "near": ["main-line", "philadelphia", "lancaster", "bucks-montgomery"], "places": [
    {"n": "Dogfish Head Brewery", "t": "Milton", "u": "https://delawarebeaches.online/dogfish-head-new-years-eve-2026-in-coastal-delaware/", "k": "drop", "w": "Brewery afternoon with a hop drop at 5:15", "at": "12:00"},
-   {"n": "Lightship Overfalls", "t": "Lewes", "u": "https://www.visitrehoboth.com/things-to-do/where-to-celebrate-new-years-eve-2026-at-the-delaware-beaches", "k": "drop", "w": "Family evening by the lightship, anchor drop", "at": "17:30"},
    {"n": "Riverfront Wilmington", "t": "Wilmington", "u": "https://riverfrontwilm.com/holiday-magic/", "k": "drop", "w": "Drone light show", "at": "18:00"},
+   {"n": "Lightship Overfalls", "t": "Lewes", "u": "https://www.capegazette.com/article/new-year-s-eve-anchor-drops/357917", "k": "drop", "w": "Family anchor drop, then another at midnight", "at": "19:00"},
    {"n": "Bethany Beach Ocean Suites", "t": "Bethany Beach", "u": "https://visitsoutherndelaware.com/event/new-years-eve-beach-ball-drop-at-bethany-beach-ocean-suites", "k": "drop", "w": "Beach ball drops at 8 and midnight, with a DJ", "at": "20:00", "p": "Free"},
    {"n": "Dewey Crush Drop", "t": "Dewey Beach", "u": "https://www.deweybeach.com/events/dewey-crush-drop", "k": "drop", "w": "Giant orange crush cocktail drops at midnight", "at": "23:30"},
    {"n": "Autumn Arch", "t": "Newark", "u": "https://www.autumnarch.com/", "k": "party", "w": "Noon countdown, beer toast and balloon drop", "at": "10:00"},
@@ -651,7 +651,7 @@
   ]},
   {"id": "baltimore", "name": "Baltimore", "state": "MD", "towns": "Fells Point, Bel Air and Havre de Grace", "near": ["annapolis-columbia", "delaware", "harrisburg", "lancaster"], "places": [
    {"n": "Inner Harbor fireworks", "t": "Baltimore", "u": "https://baltimore.org/event/new-years-eve-in-baltimore/", "k": "drop", "w": "Live music from 6, fireworks at midnight", "at": "18:00", "p": "Free"},
-   {"n": "Havre de Grace Duck Drop", "t": "Havre de Grace", "u": "https://explorehavredegrace.com/days/december-31/", "k": "drop", "w": "A DJ, the duck at midnight, then fireworks", "at": "22:00"},
+   {"n": "Havre de Grace Duck Drop", "t": "Havre de Grace", "u": "https://explorehavredegrace.com/days/december-31/", "k": "drop", "w": "A DJ, the duck drop and midnight fireworks", "at": "22:00"},
    {"n": "Creative Alliance", "t": "Baltimore", "u": "https://creativealliance.org/event/baltimore-rock-opera-society-presents-beneath-the-bay/", "k": "party", "w": "Rock opera troupe's sea party with live bands", "at": "20:00"},
    {"n": "Max's Taphouse", "t": "Fells Point, Baltimore", "u": "https://maxs.com/events/", "k": "party", "w": "Karaoke, Ravens game and a champagne toast", "at": "20:00", "p": "Free", "o": 21},
    {"n": "600 Water Street", "t": "Baltimore", "u": "https://baltimore.org/event/off-the-record-nye/", "k": "party", "w": "Off The Record, house and techno until 7 AM", "at": "21:00"},
