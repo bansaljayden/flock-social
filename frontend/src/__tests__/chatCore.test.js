@@ -856,6 +856,28 @@ function makeScrollable(el, { scrollHeight = 1000, clientHeight = 300, scrollTop
   return () => top;
 }
 
+/* jsdom lays nothing out. Rows and runs answer getBoundingClientRect with the tops the test
+   gives them, measured down the thread, under a scroller whose own top is 120 down the screen. */
+function layOut(tops) {
+  const proto = window.HTMLElement.prototype;
+  const saved = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect');
+  const view = { scroller: null, readTop: () => 0 };
+  Object.defineProperty(proto, 'getBoundingClientRect', {
+    configurable: true,
+    value() {
+      if (this === view.scroller) return { top: 120 };
+      const id = this.getAttribute('data-message-id');
+      const key = id != null ? id : `run:${this.getAttribute('data-run-sender')}`;
+      return { top: key in tops ? 120 + tops[key] - view.readTop() : 0 };
+    },
+  });
+  view.restore = () => {
+    delete proto.getBoundingClientRect;
+    if (saved) Object.defineProperty(proto, 'getBoundingClientRect', saved);
+  };
+  return view;
+}
+
 /* The ids screens/ChatDetail.js declares synthetic: rows it builds itself rather than
    reading off the server. */
 const SYNTHETIC = ['bill-card', 'poll-card', 'nudge-row', 'who-is-here'];
@@ -1153,6 +1175,217 @@ describe('MessageList: the scroller', () => {
     } finally {
       delete window.HTMLElement.prototype.offsetTop;
       if (saved) Object.defineProperty(window.HTMLElement.prototype, 'offsetTop', saved);
+    }
+  });
+
+  it('shows a new message at the top when the card under it is too tall to share the view, and goes to the end when both fit', () => {
+    /* A plan made from the form has no venue card, so its poll card has no anchor and stays
+       the last row for good. */
+    const tops = {};
+    const view = layOut(tops);
+    try {
+      const poll = { id: 'poll-card', message_type: 'system' };
+      const mine = (id) => row({ id, sender: 'You', senderId: 1 });
+      const a = row({ id: 'a' });
+      const b = row({ id: 'b', sender: 'Bo', senderId: BO.id });
+      const { container, rerender } = render(
+        <MessageList {...listProps} syntheticIds={SYNTHETIC} rows={[a, poll]} />
+      );
+      const scroller = container.querySelector('.chat-scroller');
+      const readTop = makeScrollable(scroller, { scrollTop: 700 });
+      Object.assign(view, { scroller, readTop });
+      let height = 1000;
+      Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => height });
+      fireEvent.scroll(scroller);
+      const show = (rows) => rerender(<MessageList {...listProps} syntheticIds={SYNTHETIC} rows={rows} />);
+
+      // Bo's message opens a run 460 above the end of a list 300 tall: his name leads the view.
+      height = 1060;
+      Object.assign(tops, { 'run:3': 600, b: 620 });
+      show([a, b, poll]);
+      expect(readTop()).toBe(592);
+      expect(scroller.dataset.holds).toBe('row');
+      expect(screen.queryByText(/new message/)).toBeNull();
+      expect(screen.queryByText('Jump to latest')).toBeNull();
+
+      // The reader's answer, and then a second line in the same run, which leads by itself.
+      height = 1120;
+      Object.assign(tops, { 'run:1': 660, c: 680 });
+      show([a, b, mine('c'), poll]);
+      expect(readTop()).toBe(652);
+      height = 1160;
+      tops.d = 720;
+      show([a, b, mine('c'), mine('d'), poll]);
+      expect(readTop()).toBe(712);
+
+      // A card short enough to show the whole message over it, if with none of the room above
+      // it: the end, as before. A card that would cut into the message is one too tall.
+      height = 1058;
+      tops.e = 760;
+      show([a, b, mine('c'), mine('d'), mine('e'), poll]);
+      expect(readTop()).toBe(1058);
+      expect(scroller.dataset.holds).toBe('end');
+      height = 1122;
+      tops.f = 820;
+      show([a, b, mine('c'), mine('d'), mine('e'), mine('f'), poll]);
+      expect(readTop()).toBe(812);
+      expect(scroller.dataset.holds).toBe('row');
+    } finally {
+      view.restore();
+    }
+  });
+
+  it('says it is on its way to the end after a new message, until it is there or the reader pulls it back', () => {
+    /* useKeyboardComposer reads this: a tap on Send lowers the keys while the list is still
+       gliding, and the dock would put the list back where the keys found it. */
+    jest.useFakeTimers();
+    try {
+      const a = row({ id: 'a' });
+      const mine = (id) => row({ id, sender: 'You', senderId: 1 });
+      const { container, rerender } = render(<MessageList {...listProps} rows={[a]} />);
+      const scroller = container.querySelector('.chat-scroller');
+      makeScrollable(scroller, { scrollTop: 640 });
+      scroller.scrollTo = () => {};                      // a glide, which the test moves by hand
+      const scrollTo = (top) => { scroller.scrollTop = top; fireEvent.scroll(scroller); };
+      expect(scroller.dataset.holds).toBeUndefined();
+
+      // Near enough for the pill's latch to let go is not there yet.
+      rerender(<MessageList {...listProps} rows={[a, mine('b')]} />);
+      expect(scroller.dataset.holds).toBe('end');
+      scrollTo(660);
+      expect(scroller.dataset.holds).toBe('end');
+      scrollTo(700);
+      expect(scroller.dataset.holds).toBeUndefined();
+
+      // Pulled back up mid-glide, the list is the reader's again.
+      scrollTo(640);
+      rerender(<MessageList {...listProps} rows={[a, mine('b'), mine('c')]} />);
+      scrollTo(660);
+      expect(scroller.dataset.holds).toBe('end');
+      scrollTo(600);
+      expect(scroller.dataset.holds).toBeUndefined();
+
+      // A glide that something stopped lets go by itself.
+      rerender(<MessageList {...listProps} rows={[a, mine('b'), mine('c'), mine('d')]} />);
+      expect(scroller.dataset.holds).toBe('end');
+      act(() => { jest.advanceTimersByTime(700); });
+      expect(scroller.dataset.holds).toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('says it holds a message over a tall card for as long as the list stays there', () => {
+    jest.useFakeTimers();
+    const view = layOut({ 'run:1': 600, b: 620, c: 680, d: 740 });
+    try {
+      const poll = { id: 'poll-card', message_type: 'system' };
+      const a = row({ id: 'a' });
+      const mine = (id) => row({ id, sender: 'You', senderId: 1 });
+      const show = (rows, threadKey = 'one') => (
+        <MessageList {...listProps} syntheticIds={SYNTHETIC} threadKey={threadKey} rows={rows} />
+      );
+      const { container, rerender } = render(show([a, poll]));
+      const scroller = container.querySelector('.chat-scroller');
+      const readTop = makeScrollable(scroller, { scrollHeight: 1400, scrollTop: 1100 });
+      Object.assign(view, { scroller, readTop });
+      const scrollTo = (top) => { scroller.scrollTop = top; fireEvent.scroll(scroller); };
+      fireEvent.scroll(scroller);
+
+      rerender(show([a, mine('b'), poll]));
+      expect(readTop()).toBe(592);
+      fireEvent.scroll(scroller);                        // the scroll its own move reports
+      act(() => { jest.advanceTimersByTime(5000); });
+      expect(scroller.dataset.holds).toBe('row');
+
+      // The reader looks further down the card, or back up the thread: the list is theirs.
+      scrollTo(650);
+      expect(scroller.dataset.holds).toBeUndefined();
+      rerender(show([a, mine('b'), mine('c'), poll]));
+      expect(readTop()).toBe(672);
+      expect(scroller.dataset.holds).toBe('row');
+      scrollTo(640);
+      expect(scroller.dataset.holds).toBeUndefined();
+
+      // Another thread in the same list starts clean.
+      rerender(show([a, mine('b'), mine('c'), mine('d'), poll]));
+      expect(scroller.dataset.holds).toBe('row');
+      rerender(show([row({ id: 'z' })], 'two'));
+      expect(scroller.dataset.holds).toBeUndefined();
+    } finally {
+      view.restore();
+      jest.useRealTimers();
+    }
+  });
+
+  it('stays on the newest message when the list itself gets shorter, and leaves a reader further up alone', () => {
+    /* The message bar grows a line, a banner lands above the list: the box loses height and
+       no row changes. */
+    const real = window.ResizeObserver;
+    const watching = [];
+    window.ResizeObserver = class {
+      constructor(report) { this.report = report; }
+      observe() { watching.push(this); }
+      disconnect() { watching.splice(watching.indexOf(this), 1); }
+    };
+    const tops = {};
+    const view = layOut(tops);
+    try {
+      const poll = { id: 'poll-card', message_type: 'system' };
+      const a = row({ id: 'a' });
+      const b = row({ id: 'b', sender: 'You', senderId: 1 });
+      const open = (from) => {
+        const { container, rerender, unmount } = render(
+          <MessageList {...listProps} syntheticIds={SYNTHETIC} rows={[a, poll]} />
+        );
+        const scroller = container.querySelector('.chat-scroller');
+        const readTop = makeScrollable(scroller, { scrollTop: from });
+        Object.assign(view, { scroller, readTop });
+        let box = 300;
+        Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => box });
+        scroller.scrollTo = () => {};                    // a glide that has not moved yet
+        const resize = (to) => {
+          box = to;
+          act(() => { watching.forEach((w) => w.report([])); });
+          return readTop();
+        };
+        fireEvent.scroll(scroller);
+        expect(resize(300)).toBe(from);                  // the report every observer opens with
+        return {
+          resize,
+          unmount,
+          send: () => rerender(<MessageList {...listProps} syntheticIds={SYNTHETIC} rows={[a, b, poll]} />),
+        };
+      };
+
+      // At the end: more room moves nobody, less room keeps the end in view.
+      let chat = open(700);
+      expect(chat.resize(334)).toBe(700);
+      expect(chat.resize(266)).toBe(1000); // 266 tall: the browser stops it at 734, the end
+      chat.unmount();
+
+      chat = open(650);
+      expect(chat.resize(266)).toBe(650);
+      chat.unmount();
+
+      // Short of the end and gliding to a message that fits over its card: on to the end.
+      Object.assign(tops, { 'run:1': 710, b: 730 });
+      chat = open(650);
+      chat.send();
+      expect(chat.resize(266)).toBe(1000);
+      chat.unmount();
+
+      // Holding a message at the top, over a card too tall to share the view: left on it.
+      Object.assign(tops, { 'run:1': 600, b: 620 });
+      chat = open(700);
+      chat.send();
+      expect(chat.resize(266)).toBe(592);
+      chat.unmount();
+
+      expect(watching).toEqual([]);
+    } finally {
+      view.restore();
+      window.ResizeObserver = real;
     }
   });
 
