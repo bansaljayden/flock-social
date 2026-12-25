@@ -275,6 +275,8 @@ describe('the plan opened on its /w/ link', () => {
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
     expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/w/${TOKEN}`);
+    // On a phone it may break after the last slash.
+    expect(band().querySelector('.gi-host-link').innerHTML).toBe(`flockcorp.com/w/<wbr>${TOKEN}`);
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(WEB_LINK));
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
