@@ -55,6 +55,42 @@ export const clockOfChoice = (label) => {
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 };
 
+export const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/** The next such day: today until the night's own hour has gone. */
+export const nextWeekday = (n, hour, now) => {
+  const ahead = (n - now.getDay() + 7) % 7;
+  return dateKeyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (ahead === 0 && hour && hourGoneAt(hour, now) ? 7 : ahead)));
+};
+
+const DAY_WORDS = { today: 'Tonight', tonight: 'Tonight', tomorrow: 'Tomorrow', 'this weekend': 'This Weekend', 'next week': 'Next Week' };
+const DAY = `${Object.keys(DAY_WORDS).join('|')}|${WEEKDAYS.join('|')}`;
+// Not "Fridays" or "Friday's", and "next Friday" is two days to different people.
+const DAY_SAID = new RegExp(`\\b(next |last |ruby )?(${DAY})\\b(?!['\u2019]s)`, 'i');
+const EVE_SAID = /\b(?:nye|new year(?:['\u2019]?s(?! day)| eve))\b/i;
+const HOUR_SAID = /\b(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
+// "at 7" before a day or at the end, so not "at 5 Guys".
+const AT_SAID = new RegExp(`(?:\\bat |@ ?)(1[0-2]|[1-9])(?::([0-5]\\d))?(?=\\W*$|,? (?:on |this )?(?:${DAY})\\b)`, 'i');
+
+export const isDaytimePlan = (name) => /\b(?:breakfast|brunch|lunch|coffee|hike|morning)\b/i.test(name);
+
+// A bare "at 7" is the evening's, or a daytime plan's own side of noon. "At 12" is noon or midnight.
+const halfOf = (h, daytime) => (daytime ? (h > 6 && h < 12 ? 'a' : 'p') : (h < 12 ? 'p' : ''));
+
+/** The day and hour a plan's name says, as "Dinner Friday at 7" does. '' for one it leaves out. */
+export const whenSaidIn = (name, now) => {
+  const [, h, min, half] = HOUR_SAID.exec(name) || AT_SAID.exec(name) || [];
+  const side = h ? half || halfOf(Number(h), isDaytimePlan(name)) : '';
+  const hour = side ? `${h}${min && min !== '00' ? `:${min}` : ''} ${side.toUpperCase()}M` : '';
+  const [, before, word = ''] = DAY_SAID.exec(name) || [];
+  const said = before ? '' : word.toLowerCase();
+  if (said) return { day: DAY_WORDS[said] || nextWeekday(WEEKDAYS.indexOf(said), hour, now), hour };
+  if (!before && now.getMonth() === 11 && EVE_SAID.test(name)) return { day: `${now.getFullYear()}-12-31`, hour };
+  return { day: !before && hour && hourGoneAt(hour, now) ? 'Tomorrow' : '', hour };
+};
+
 /* Turns a day chip ("Tonight", "This Weekend") and an hour into the time the server stores. */
 
 const parseHourChoice = (label) => {
