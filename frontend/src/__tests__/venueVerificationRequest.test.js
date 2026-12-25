@@ -4,7 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, waitFor } = require('@testing-library/react');
-const { blockFrom } = require('./helpers/tools.cjs');
+const { blockFrom, dashboardProps } = require('./helpers/tools.cjs');
+
+jest.mock('../services/api', () => require('./helpers/tools.cjs').dashboardApi());
+jest.mock('../components/VenueAdvisorChat', () => ({ __esModule: true, default: ({ unverifiedNote }) => unverifiedNote || null }));
 
 const VenueInsightCards = require('../components/VenueInsightCards').default;
 
@@ -85,6 +88,52 @@ describe('The wiring behind the button', () => {
     }
     // No em dash in what either file renders.
     expect(CARDS_SRC.includes('—')).toBe(false);
+  });
+});
+
+describe('What an unverified owner sees on the dashboard', () => {
+  const VenueDashboard = require('../screens/VenueDashboard').default;
+  const refused = unverifiedPayload(UNREQUESTED_REASON);
+  const dashboard = (status, over = {}) => render(React.createElement(VenueDashboard, dashboardProps({
+    venueProfile: { business_name: 'Hoppers', verification_status: status, google_place_id: 'place_1' },
+    venueTab: 'analytics',
+    venueIntel: refused,
+    venueBusyNow: refused,
+    getVenueAdvisorCards: () => Promise.resolve(refused),
+    hoursBeforeEditRef: { current: [] },
+    ...over,
+  })));
+  const asks = () => screen.queryAllByRole('button', { name: 'Request verification' });
+
+  test('the settings tab carries it, because no tier gates settings', async () => {
+    dashboard('unverified', { venueTab: 'settings', venueTier: 'free' });
+    await waitFor(() => expect(asks()).toHaveLength(1));
+  });
+
+  test('the forecast card keeps the un-requested headline and adds the pending one', async () => {
+    const view = dashboard('unverified');
+    expect(await screen.findByText("Your venue isn't verified yet")).toBeInTheDocument();
+    view.unmount();
+    dashboard('pending');
+    expect(await screen.findByText('Verification requested')).toBeInTheDocument();
+    expect(asks()).toHaveLength(0);
+  });
+
+  test('the analytics copy of it appears only where the intel card is locked away', async () => {
+    const view = dashboard('unverified');
+    expect(await screen.findByText("Your venue isn't verified yet")).toBeInTheDocument();
+    expect(asks()).toHaveLength(1);
+    view.unmount();
+    dashboard('unverified', { venueTier: 'free' });
+    await waitFor(() => expect(asks()).toHaveLength(1));
+  });
+
+  test('the questions box says why it is closed, and stops saying it once the venue is verified', async () => {
+    const view = dashboard('unverified');
+    expect(await screen.findByText('Questions open once your venue is verified.')).toBeInTheDocument();
+    view.unmount();
+    dashboard('verified', { venueIntel: null, venueBusyNow: null });
+    await waitFor(() => expect(screen.queryByText('Questions open once your venue is verified.')).toBeNull());
   });
 });
 
