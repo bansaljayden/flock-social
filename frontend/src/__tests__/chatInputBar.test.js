@@ -143,6 +143,23 @@ describe('the field grows with the text and stops at five lines', () => {
     expect(writes).not.toContain('auto');
   });
 
+  test('the pill keeps its height while the box is measured, and has its own back after', () => {
+    const props = baseProps({ value: 'abc\nd' });
+    const { rerender } = render(React.createElement(ChatInputBar, props));
+    const pill = field().parentElement;
+    Object.defineProperty(pill, 'offsetHeight', { configurable: true, get: () => 60 });
+    const read = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'scrollHeight');
+    const held = [];
+    Object.defineProperty(field(), 'scrollHeight', {
+      configurable: true,
+      get() { held.push([this.style.height, pill.style.minHeight]); return read.get.call(this); },
+    });
+    rerender(React.createElement(ChatInputBar, { ...props, value: 'abc' }));
+    expect(held).toEqual([['auto', '60px']]);
+    expect(pill.style.minHeight).toBe('var(--chat-composer-pill-h)');
+    expect(field().style.height).toBe('40px');
+  });
+
   test('a width change with no keystroke, or the font arriving, measures from nothing', async () => {
     const observers = [];
     const RealRO = window.ResizeObserver;

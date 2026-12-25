@@ -88,8 +88,14 @@ export default function ChatInputBar({
         if (content > heightRef.current) apply(content);
         return;
       }
+      // The pill keeps its height meanwhile: WebKit scrolls the chat to fit even for that instant.
+      const pill = el.parentElement;
+      const kept = pill.style.minHeight;
+      pill.style.minHeight = `${pill.offsetHeight}px`;
       el.style.height = 'auto';
-      apply(el.scrollHeight);
+      const content = el.scrollHeight;
+      pill.style.minHeight = kept;
+      apply(content);
     });
   }, []);
 
