@@ -107,6 +107,17 @@ describe('the Nest builds the rows', () => {
     // The rows are built before the cards that read them.
     expect(HOME.indexOf('const nestOpenRows = nestRows(')).toBeLessThan(HOME.indexOf('const cardFlocks'));
   });
+
+  test('a plan beside the hero is a state and opens the plan: its asks are Needs you rows', () => {
+    const at0 = HOME.indexOf('sameNight={heroNight.filter((f) => !rowPlanIds.has(f.id)).map((f) => ({');
+    const end = HOME.indexOf('}))}', at0);
+    expect(at0).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(at0);
+    const block = HOME.slice(at0, end);
+    expect(block).toMatch(/chip: planChip\(f, \{ needsVote: f\.status === 'voting' && !f\.timePassed && needsMyVote\(f\), voted: iHaveVoted\(f\) \}\),/);
+    expect(block).toMatch(/onClick: \(\) => openPlan\(f\.id\),/);
+    expect(block).not.toMatch(/openNestAsk|askKindFor/);
+  });
 });
 
 describe('NestRows', () => {

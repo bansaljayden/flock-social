@@ -52,3 +52,17 @@ describe('the Tonight? pulse', () => {
     expect(run(expr, { liveFlocks: [], friendCount: 0, myPulse: { status: 'down' } })).toBeTruthy();
   });
 });
+
+describe('the line over the greeting', () => {
+  const DAYLINE = read('components', 'nest', 'NestDayLine.js');
+
+  test('nothing in the header runs a timer, and the line comes from dayLine', () => {
+    expect(HOME).toMatch(/<NestDayLine \/>/);
+    expect(HOME).not.toMatch(/setInterval/);
+    expect(DAYLINE).not.toMatch(/setInterval/);
+    expect(DAYLINE).toMatch(/import \{ dayLine, useNow \} from '\.\.\/\.\.\/lib\/nestTime';/);
+    expect(DAYLINE).toMatch(/const line = useNow\(60000, dayLine\);/);
+    // The words are swapped when the part of the day changes, never animated.
+    expect(DAYLINE).not.toMatch(/animation|transition/);
+  });
+});
