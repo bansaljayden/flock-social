@@ -1132,7 +1132,14 @@ export default function GuestInvite() {
       // The page is still showing the flock it loaded, so every control under this one is
       // now offering something the server will refuse the same way.
       setPendingRsvp(null);
-      complain('rsvp', body.error || 'This plan is not taking answers anymore.');
+      const theirs = data && data.unclaimed === true && sameGuestName(nameShown(typed, []), host);
+      complain('rsvp', `${body.error || 'This plan is not taking answers anymore.'}${body.nameTaken && theirs ? ' If you started this plan, open your host link.' : ''}`);
+      if (body.nameTaken) {
+        setName(typed);
+        setEditingName(true);
+        setNameProblem(true);
+        setTimeout(() => nameRef.current && nameRef.current.focus(), 0);
+      }
       load({ quiet: true });
       return;
     }
@@ -2073,7 +2080,7 @@ export default function GuestInvite() {
                     className="gi-input"
                     type="text"
                     value={name}
-                    onChange={(e) => { setName(e.target.value); if (nameProblem) setNameProblem(false); }}
+                    onChange={(e) => { setName(e.target.value); if (nameProblem) { setNameProblem(false); hush('rsvp'); } }}
                     onKeyDown={(e) => {
                       if (!renaming || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
                       e.preventDefault();
@@ -2106,6 +2113,8 @@ export default function GuestInvite() {
                 </button>
               </p>
             )}
+            {/* What is wrong with a name is said at the name, above a phone's keyboard. */}
+            {nameProblem && <Feedback where="rsvp" feedback={rsvpFeedback} />}
 
             {/* Both outline, never filled: the join band above is the only filled control
                 on this page until an answer is given, which is what makes it
@@ -2133,7 +2142,7 @@ export default function GuestInvite() {
           </>
           )}
 
-          <Feedback where="rsvp" feedback={rsvpFeedback} />
+          {!nameProblem && <Feedback where="rsvp" feedback={rsvpFeedback} />}
         </section>
       )}
 
