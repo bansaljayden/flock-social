@@ -121,7 +121,7 @@
     {"n": "Celebrate Westwood", "t": "Westwood, NJ", "u": "https://celebratewestwood.org/", "w": "An early countdown, a lit ball comes down at 6 in Westwood", "at": "17:00", "falls": "18:00", "p": "Free", "to": "18:00", "e": "18:30"}
   ]},
   {"id": "south-jersey", "title": "South Jersey and the Shore", "chip": "South Jersey", "places": [
-    {"n": "Edelman Fossil Park", "t": "Mantua, NJ", "u": "https://mommypoppins.com/new-jersey-kids/event/events/noon-years-eve-asteroid-drop-at-edelman-fossil-park-museum-0", "w": "Asteroid drops into a fossil quarry at noon in Mantua", "at": "10:00", "falls": "12:00", "p": "From $30", "to": "14:00", "e": "14:00"},
+    {"n": "Edelman Fossil Park", "t": "Mantua, NJ", "u": "https://www.efm.org/events/asteroid-drop", "w": "Asteroid drops into a fossil quarry at noon in Mantua", "at": "10:00", "falls": "12:00", "p": "From $30", "to": "14:00", "e": "14:00"},
     {"n": "The Vogel", "t": "Red Bank, NJ", "u": "https://thebasie.org/events/noon-years-eve-at-the-vogel/", "w": "Dance party, crafts and a ball drop at noon in Red Bank", "at": "10:30", "falls": "12:00", "to": "12:30", "e": "12:30"},
     {"n": "Westbrook Lanes", "t": "Brooklawn, NJ", "u": "https://www.westbrooklanes.com/", "w": "Kids' bowling party in Brooklawn", "at": "10:30", "p": "$20", "to": "13:00", "e": "13:00"},
     {"n": "Millennium Skate World", "t": "Camden, NJ", "u": "https://www.unitedskates.com/millennium-skate-world/events/", "w": "Skating at 11, 2:30 and 6 with countdowns in Camden", "at": "11:00", "p": "$10", "e": "20:00"},
@@ -151,8 +151,8 @@
     {"n": "Mid-County Lanes", "t": "Middletown, DE", "u": "https://midcountylanes.com/newyears/", "w": "Cosmic bowling, pizza buffet, mock countdown in Middletown", "at": "16:00", "p": "$229.99 per lane", "to": "19:00", "e": "19:00"},
     {"n": "Berlin Ball Drop", "t": "Berlin, MD", "u": "https://berlinmd.gov/event/nye-ball-drop-celebration/", "w": "Ball drops at 6, midnight German time in Berlin, MD", "at": "17:00", "falls": "18:00", "to": "19:00", "k": "drop", "e": "19:00"},
     {"n": "Pleasant Hill Lanes", "t": "Wilmington, DE", "u": "https://www.bowlphl.com/new-years-eve/", "w": "Karaoke bowling party for families in Wilmington", "at": "17:00", "p": "$150 per lane", "to": "20:00", "e": "20:00"},
+    {"n": "Lightship Overfalls", "t": "Lewes, DE", "u": "https://www.capegazette.com/article/new-year-s-eve-anchor-drops/357917", "w": "Family anchor drop at 7, another at midnight in Lewes", "at": "17:30", "falls": "19:00", "k": "drop"},
     {"n": "Riverfront Wilmington", "t": "Wilmington, DE", "u": "https://riverfrontwilm.com/holiday-magic/", "w": "Drone light show in Wilmington", "at": "18:00", "falls": "18:00", "to": "18:15", "k": "drop", "e": "18:30"},
-    {"n": "Lightship Overfalls", "t": "Lewes, DE", "u": "https://www.capegazette.com/article/new-year-s-eve-anchor-drops/357917", "w": "Family anchor drop, then another at midnight in Lewes", "at": "19:00", "falls": "19:00", "k": "drop"},
     {"n": "Bethany Beach Ocean Suites", "t": "Bethany Beach, DE", "u": "https://visitsoutherndelaware.com/event/new-years-eve-beach-ball-drop-at-bethany-beach-ocean-suites", "w": "Beach ball drops at 8 and midnight, with a DJ in Bethany Beach", "at": "20:00", "falls": "20:00", "p": "Free"}
   ]},
   {"id": "manhattan", "title": "Manhattan", "places": [
@@ -228,11 +228,10 @@
     {"n": "Columbia Association Lakefront", "t": "Columbia, MD", "u": "https://www.visithowardcounty.com/blog/post/new-years-eve-in-howard-county/", "w": "Giant cotton snowball fight and fire pits in Columbia", "at": "15:00", "p": "Free", "to": "17:00", "e": "17:00"},
     {"n": "Main Event", "t": "Columbia, MD", "u": "https://feverup.com/m/871529", "w": "Food, arcade games and a 6:30 countdown in Columbia", "at": "15:00", "p": "$38.15", "to": "19:00", "e": "19:00"},
     {"n": "Cabin Fever Play Centre", "t": "Cambridge, MD", "u": "https://visitdorchester.org/event/kids-nye-ball-drop-at-cabin-fever-play-centre/2026-12-31", "w": "Kids' ball drop at 7 with 500 balloons in Cambridge", "at": "17:00", "falls": "19:00", "p": "$25", "to": "20:00", "e": "20:00"},
-    {"n": "Naptown Sings and Plays", "t": "Annapolis, MD", "u": "https://www.eventbrite.com/e/nye-kid-rave-featuring-dj-ms-amanda-tickets-2007330655025", "w": "Kid rave with DJ Ms. Amanda in Annapolis", "at": "17:00", "to": "19:00", "a": "ages 0 to 9", "e": "19:00"},
-    {"n": "Symphony of Lights", "t": "Columbia, MD", "u": "https://www.visithowardcounty.com/blog/post/new-years-eve-in-howard-county/", "w": "Fireworks at 7 and a walk through the lights in Columbia", "at": "17:30", "falls": "19:00", "p": "$15", "to": "19:30", "e": "19:30"}
+    {"n": "Naptown Sings and Plays", "t": "Annapolis, MD", "u": "https://www.eventbrite.com/e/nye-kid-rave-featuring-dj-ms-amanda-tickets-2007330655025", "w": "Kid rave with DJ Ms. Amanda in Annapolis", "at": "17:00", "to": "19:00", "a": "ages 0 to 9", "e": "19:00"}
   ]},
   {"id": "western-maryland", "title": "Western Maryland", "places": [
-    {"n": "Early Bird Ball Drop", "t": "Oakland, MD", "u": "https://deepcreektimes.com/early-bird-ball-drop-same-countdown-way-better-bedtime/", "w": "Inflatables, a light show and an early ball in Oakland", "at": "15:00", "p": "From $5", "to": "18:00", "e": "18:00"},
+    {"n": "Early Bird Ball Drop", "t": "Oakland, MD", "u": "https://deepcreektimes.com/early-bird-ball-drop-same-countdown-way-better-bedtime/", "w": "Inflatables, a light show and an early ball in Oakland", "at": "15:00", "falls": "17:30", "p": "From $5", "to": "18:00", "e": "18:00"},
     {"n": "Krumpe's Donut Drop", "t": "Hagerstown, MD", "u": "https://mdtheatre.org/donut-drop-2026", "w": "Free doughnuts, a giant one drops, fireworks in Hagerstown", "at": "17:00", "p": "Free", "to": "19:00", "e": "19:00"}
   ]}
 ]}
