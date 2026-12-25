@@ -26,6 +26,11 @@ const img = {
   drops: uri('scripts/card-art/drops-nine.webp', 'image/webp'),
   fireworks: uri('scripts/card-art/fireworks-nine.webp', 'image/webp'),
   kids: uri('scripts/card-art/kids-nine.webp', 'image/webp'),
+  day: uri('scripts/card-art/day-nine.webp', 'image/webp'),
+  hikes: uri('scripts/card-art/day-hikes.webp', 'image/webp'),
+  plunges: uri('scripts/card-art/day-plunges.webp', 'image/webp'),
+  dinners: uri('scripts/card-art/day-dinners.webp', 'image/webp'),
+  runs: uri('scripts/card-art/day-runs.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
@@ -159,6 +164,46 @@ const CARDS = [
     alt: "Noon Year's Eve, for kids. Paintings of green slime, an asteroid, a ball of bricks, a zebra ball, a Peep, a ball of handprints, a cake, a fire truck and bouncy balls.",
     panel: `<div class="panel"><img class="whole" src="${img.kids}" alt=""></div>`,
   },
+  {
+    route: '/new-years-day',
+    name: 'new-years-day',
+    title: "New&nbsp;Year's&nbsp;Day near&nbsp;you",
+    line: 'Hikes, polar plunges, runs, and pork and sauerkraut. Pick up to four and your friends vote.',
+    alt: "New Year's Day near you. Paintings of hiking boots, a polar bear in a wool hat, a trail sign, a banjo, a pork and sauerkraut dinner, a flask, mittens, a running shoe and a gold parasol.",
+    panel: `<div class="panel"><img class="whole" src="${img.day}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-day/first-day-hikes',
+    name: 'new-years-day-hikes',
+    title: 'First Day Hikes 2027',
+    line: 'Guided hikes on January 1, by state: when each one starts and how far it goes.',
+    alt: 'First Day Hikes 2027. A painting of hiking boots with red laces.',
+    panel: `<div class="panel one"><img src="${img.hikes}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-day/polar-plunges',
+    name: 'new-years-day-plunges',
+    title: "New&nbsp;Year's&nbsp;Day polar plunges",
+    line: 'Who runs into the water on January 1, 2027, and at what hour.',
+    alt: "New Year's Day polar plunges. A painting of a polar bear in a wool hat, up to its waist in water.",
+    panel: `<div class="panel one"><img src="${img.plunges}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-day/pork-and-sauerkraut',
+    name: 'new-years-day-dinners',
+    title: 'Pork and sauerkraut, January&nbsp;1',
+    line: 'Fire companies, churches and restaurants that serve it, and their hours.',
+    alt: 'Pork and sauerkraut, January 1. A painting of a plate of roast pork, sauerkraut and mashed potatoes.',
+    panel: `<div class="panel one"><img src="${img.dinners}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-day/runs',
+    name: 'new-years-day-runs',
+    title: "New&nbsp;Year's&nbsp;Day runs and&nbsp;5Ks",
+    line: 'Where to run or walk on January 1, 2027, with start times and prices.',
+    alt: "New Year's Day runs and 5Ks. A painting of a red running shoe.",
+    panel: `<div class="panel one"><img src="${img.runs}" alt=""></div>`,
+  },
 ];
 
 const page = (card) => `<!doctype html>
@@ -180,6 +225,8 @@ const page = (card) => `<!doctype html>
   .panel { position: relative; overflow: hidden; }
   .navy { background: ${NAVY}; }
   .plain { background: ${PAPER}; display: flex; align-items: center; padding-right: 36px; }
+  .one { background: #efe7d6; display: flex; align-items: center; justify-content: center; }
+  .one img { max-width: 420px; max-height: 480px; }
   .figure { width: 100%; display: block; border-radius: 14px; }
   .whole { width: 100%; height: 100%; display: block; }
   .page { position: absolute; width: 300px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
