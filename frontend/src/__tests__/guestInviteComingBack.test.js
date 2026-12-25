@@ -61,6 +61,29 @@ describe('GuestInvite: somebody coming back to the tab', () => {
     expect(asked.preview).toBe(2);
   });
 
+  test('what moved is shown on a page the browser translates too', async () => {
+    // A translator puts its own element in place of every text on the page.
+    const translate = () => {
+      const walk = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+      const texts = [];
+      while (walk.nextNode()) texts.push(walk.currentNode);
+      texts.filter((t) => t.data.trim()).forEach((t) => {
+        const font = document.createElement('font');
+        font.textContent = `(${t.data})`;
+        t.replaceWith(font);
+      });
+    };
+    const at = (hour, votes) => ({ ...PLAN, flock: { ...PLAN.flock, when: new Date(2027, 0, 15, hour).toISOString() }, venues: [{ venue_name: 'Kome', votes }] });
+    mount((n) => reply(200, n === 1 ? at(19, 1) : at(21, 2)));
+    await title(/friday night out/i);
+    translate();
+    expect(document.querySelector('.gi-venue-count').textContent).toBe('(1 vote)');
+    await comeBackAfter(61000);
+    await waitFor(() => expect(document.querySelector('.gi-venue-count').textContent).toBe('2 votes'));
+    expect(document.querySelector('.gi-facts').textContent).toMatch(/9:00/);
+    expect(document.querySelector('.gi-facts').textContent).not.toMatch(/7:00/);
+  });
+
   test('a page brought back whole by the Back button is read again too', async () => {
     mount((n) => reply(200, n === 1 ? PLAN : MOVED));
     await title(/friday night out/i);
