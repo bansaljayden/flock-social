@@ -7,6 +7,7 @@ import { ScreenSlot } from '../App';
 
 const fs = require('fs');
 const path = require('path');
+const { liftFrom, blockFrom } = require('./helpers/tools.cjs');
 
 // Normalised to LF: App.js is CRLF on disk and a multi-line assertion written
 // with \n would pass on one checkout convention and fail on the other.
@@ -383,6 +384,46 @@ describe('App.js routes every screen through a boundary', () => {
     const labelAt = APP_CODE.indexOf('const screenLabel = ');
     const label = APP_CODE.slice(labelAt, APP_CODE.indexOf(': currentScreen;', labelAt));
     expect(label).not.toMatch(/selectedFlockId|selectedDmId/);
+  });
+});
+
+describe('the fallback is a way out, not a dead end', () => {
+  const fallback = (name) => {
+    const at = APP.indexOf(`  const ${name} = `);
+    if (at === -1) throw new Error(`no ${name} in App.js`);
+    return codeOnly(liftFrom(APP, at));
+  };
+  const fallbackSrc = fallback('screenCrashFallback');
+  // Discover's fallback, which lives behind the persistent map layer.
+  const exploreFallbackSrc = fallback('exploreCrashFallback');
+
+  test('it puts the tab bar back', () => {
+    // The tab bar is drawn by the screens themselves, so the crash took it
+    // with the screen. Without this line the fallback is a room with no doors.
+    expect(count(fallbackSrc, /\{BottomNav\(\)\}/g)).toBe(1);
+  });
+
+  test('it offers a way out that does not need the tab bar', () => {
+    // The two dashboard screens hide the tab bar by design, and the mode
+    // chooser and venue onboarding sit in front of it.
+    expect(fallbackSrc).toMatch(/Try again/);
+    expect(fallbackSrc).toMatch(/Go to Nest/);
+    expect(fallbackSrc).toMatch(/onClick=\{\(\) => \{ reset\(\); leaveCrashedScreen\(\); \}\}/);
+    // Both gate flags are dropped, or a crash in either is a trap: they
+    // re-render the same broken screen.
+    const exit = blockFrom(APP_CODE, APP_CODE.indexOf('const leaveCrashedScreen = () => {'));
+    expect(exit).toMatch(/setShowModeSelection\(false\)/);
+    expect(exit).toMatch(/setShowVenueOnboarding\(false\)/);
+    expect(exit).toMatch(/setCurrentScreen\('main'\)/);
+    expect(exit).toMatch(/setCurrentTab\('home'\)/);
+  });
+
+  test('Discover puts its own tab bar back too', () => {
+    // The switch answers null for the Discover tab, so ExploreScreen is the ONLY thing
+    // that draws the tab bar there.
+    expect(count(exploreFallbackSrc, /\{BottomNav\(\)\}/g)).toBe(1);
+    // And it has to fill the layer as a column, or the tab bar floats.
+    expect(exploreFallbackSrc).toMatch(/flexDirection: 'column', height: '100%'/);
   });
 });
 
