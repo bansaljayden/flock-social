@@ -105,6 +105,7 @@ export const planDayChoice = (key, now = new Date()) => {
 // Keyed by the public_status of GET /api/venue-dashboard/events.
 export const EVENT_STATUS_LINE = {
   shown: 'Showing on your venue page in Flock.',
+  shown_over21: 'Showing on your venue page to people we know are 21 or older.',
   needs_date: 'Not shown: it has no calendar date. Edit it and pick one.',
   past: 'Not shown: this date has passed.',
   other_place: 'Not shown: it was written for the place this account was linked to before.',
