@@ -989,6 +989,23 @@ describe('an ended plan stops offering what the server refuses', () => {
 });
 
 describe('a cancelled plan is called cancelled where it is still listed', () => {
+  test('Messages: the chip reads Cancelled, not the Planning it fell through to', () => {
+    const ChatListScreen = require('../screens/ChatListScreen').default;
+    const none = () => null;
+    const plan = (id, name, dayOffset) => ({
+      id, name, status: 'cancelled', eventTime: new Date(Date.now() + dayOffset * 86400000).toISOString(), messages: [], memberCount: 2,
+    });
+    render(React.createElement(ChatListScreen, {
+      EmptyMark: none, ListSkeleton: none, SearchInputLocal: none, BottomNav: none, SafetyButton: none,
+      messagePreview: () => '', flockTileInitial: () => 'F', flockTileSwatch: () => ({}), getRelativeTime: () => '',
+      colors: {}, styles: {}, feedScroll: { chat: { ref: { current: null }, onScroll: () => {} } },
+      flocks: [plan(1, 'Called off', 1), plan(2, 'Ran out', -1)],
+      directMessages: [], declinedFlockInvites: [], pendingFlockInvites: [], pinnedFlockIds: [], flockOrder: [],
+    }));
+    const chip = (name) => within(screen.getByText(name).closest('button')).getByText(/^(Cancelled|Over|Planning)$/).textContent;
+    expect([chip('Called off'), chip('Ran out')]).toEqual(['Cancelled', 'Over']);
+  });
+
   test('the plan screen: Invite is gone once the plan has ended, like its neighbours', () => {
     const detail = read('screens', 'FlockDetail.js');
     const invite = detail.indexOf("{Icons.userPlus('white', 12)} Invite");
