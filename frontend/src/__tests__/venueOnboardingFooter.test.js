@@ -1,5 +1,7 @@
 /** screens/VenueOnboarding.js is twelve steps over one fixed footer. */
 
+const fs = require('fs');
+const path = require('path');
 const React = require('react');
 const { render, fireEvent, waitFor, act } = require('@testing-library/react');
 
@@ -341,6 +343,12 @@ describe('every step starts at the top', () => {
 });
 
 describe('the footer clears the keyboard', () => {
+  // Read from the source: jsdom drops a padding it cannot resolve.
+  it('pads by the keyboard inset on top of the home indicator gap', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'screens', 'VenueOnboarding.js'), 'utf8');
+    expect(src).toContain("padding: '16px 24px calc(24px + var(--safe-bottom) + var(--kb-inset, 0px))'");
+  });
+
   it('the footer is the last row, after the step, with Continue in it', () => {
     const { container, getByRole } = open({ initialStep: 3 });
     const rows = container.firstChild.children;
