@@ -277,7 +277,7 @@
   ]},
   {"id": "north-jersey", "name": "North and Central Jersey", "short": "North Jersey", "state": "NJ", "towns": "Hoboken, Jersey City and Hackettstown", "near": ["brooklyn", "manhattan", "queens", "south-jersey", "bucks-montgomery"], "places": [
    {"n": "First Night Morris County", "t": "Morristown", "u": "https://firstnightmorris.org/", "k": "drop", "w": "80 performances and a midnight countdown", "at": "16:30", "p": "$30"},
-   {"n": "Hackettstown M&M'S Drop", "t": "Hackettstown", "u": "https://hackettstown.net/219/2027-NYE-Blast", "k": "drop", "w": "A band, a kids zone, a giant M&M at midnight", "at": "20:00", "p": "Free"},
+   {"n": "Hackettstown M&M'S Drop", "t": "Hackettstown", "u": "https://hackettstown.net/219/2027-NYE-Blast", "k": "drop", "w": "A band, a kids zone, a giant M&M at midnight", "at": "20:00"},
    {"n": "New Brunswick fireworks", "t": "New Brunswick", "u": "https://www.stageleft.com/event/123125-fireworks-in-downtown-new-brunswick/", "k": "drop", "w": "DJ in Monument Square, fireworks at midnight", "at": "23:30"},
    {"n": "Jefferson House", "t": "Lake Hopatcong", "u": "https://thejeffersonhouse.com/newyears.html", "k": "party", "w": "Buffet, live band or DJ, belly dancer", "at": "18:30", "p": "$85"},
    {"n": "iPlay America", "t": "Freehold", "u": "https://www.iplayamerica.com/event/best-nye-family-celebration/", "k": "party", "w": "Rides, a DJ, a ball drop and confetti", "at": "19:00"},
