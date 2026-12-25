@@ -191,6 +191,8 @@ const PRERENDER = [
   { route: '/new-years-eve', file: 'new-years-eve.html' },
   ...['drops', 'fireworks', 'kids'].map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
   ...require('../src/website/newYearsEveAreas.json').map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
+  { route: '/new-years-day', file: 'new-years-day.html' },
+  ...require('../src/website/newYearsDay.json').lists.map(({ id }) => ({ route: '/new-years-day/' + id, file: 'new-years-day/' + id + '.html' })),
   ...require('../src/website/newYearsEveDropPages.json').map(({ list, id }) => ({ route: '/new-years-eve/' + list + '/' + id, file: 'new-years-eve/' + list + '/' + id + '.html' })),
 ];
 
