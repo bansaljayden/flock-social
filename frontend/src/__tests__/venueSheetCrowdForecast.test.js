@@ -192,6 +192,15 @@ describe('the venue sheet shows the forecast on the first tap', () => {
     expect(screen.queryByText('Not Busy')).toBeNull();
   });
 
+  test('a chart with one hour left to draw is not drawn', () => {
+    const open = (n) => hourly.map((h, i) => ({ ...h, open: i < n }));
+    const { rerender } = render(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(read30({ hourly: open(1) })) })} />);
+    expect(screen.queryByText(/Expected crowd by hour/)).toBeNull();
+    expect(screen.getByText('Busiest hours')).toBeTruthy();
+    rerender(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(read30({ hourly: open(2) })) })} />);
+    expect(screen.getByText(/Expected crowd by hour/)).toBeTruthy();
+  });
+
   test('while this place\'s read is out, the forecast waits for it', () => {
     render(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(null, { loading: true }) })} />);
     expect(screen.queryByText('Not Busy')).toBeNull();
