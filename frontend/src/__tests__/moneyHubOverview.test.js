@@ -543,6 +543,7 @@ describe('everything connected: the numbers, each with its source', () => {
     await renderHub(CONNECTED);
     expect(screen.getByText('Landing')).toBeInTheDocument();
     expect(screen.getByText(/3,412 rows across 24 hours of the last day/)).toBeInTheDocument();
+    expect(screen.getByText(/2\.5 hours without a row reads as late\. From ml_training_data\.$/)).toBeInTheDocument();
   });
 });
 
