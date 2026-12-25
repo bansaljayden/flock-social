@@ -1,7 +1,9 @@
 /** The trusted contacts list said "Loading..."; it draws two of its own rows. */
 const React = require('react');
-const { render, screen, within } = require('@testing-library/react');
-const { profileProps: props } = require('./helpers/tools.cjs');
+const fs = require('fs');
+const path = require('path');
+const { render, screen, within, waitFor } = require('@testing-library/react');
+const { profileProps: props, blockFrom } = require('./helpers/tools.cjs');
 
 // Plain functions: the suite resets jest.fn implementations before each test.
 jest.mock('../services/api', () => require('./helpers/tools.cjs').profileApi);
@@ -18,6 +20,8 @@ jest.mock('@capacitor-community/apple-sign-in', () => ({
 }));
 
 const ProfileSettings = require('../screens/ProfileSettings').default;
+
+const APP_SRC = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
 /** The four tiles, by their label. */
 const tile = (label) => screen.getByText(label, { selector: 'p' }).parentElement;
@@ -56,6 +60,26 @@ describe('the stat tiles', () => {
   test('a refresh of a list already on screen keeps its number', () => {
     render(React.createElement(ProfileSettings, props({ flocks: [{ id: 1 }], flocksLoading: true, userStatsLoaded: true, friendCount: 1, streak: 0, reliabilityScore: null })));
     expect(tile('Flocks').textContent).toBe('1Flocks');
+  });
+
+  test('App.js takes the bars down when the stats read fails', async () => {
+    const read = APP_SRC.indexOf("(takeBootRead('userStats') || getUserStats())");
+    expect(read).toBeGreaterThan(-1);
+    const env = {
+      friendCountSeqRef: { current: 0 },
+      takeBootRead: () => null,
+      getUserStats: () => Promise.reject(new Error('offline')),
+      getPendingRequests: () => Promise.resolve([]),
+      readReliability: (v) => v,
+      setStreak: jest.fn(),
+      setFriendCount: jest.fn(),
+      setReliabilityScore: jest.fn(),
+      setPendingRequests: jest.fn(),
+      setUserStatsLoaded: jest.fn(),
+    };
+    new Function(...Object.keys(env), blockFrom(APP_SRC, APP_SRC.lastIndexOf('useEffect(() => {', read)))(...Object.values(env));
+    await waitFor(() => expect(env.setUserStatsLoaded).toHaveBeenCalledWith(true));
+    expect(env.setStreak).not.toHaveBeenCalled();
   });
 });
 

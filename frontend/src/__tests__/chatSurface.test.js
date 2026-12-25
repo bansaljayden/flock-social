@@ -3,6 +3,9 @@
 const { localeTime, localeDate, localeDateTime } = require('../lib/localeFormat');
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const babel = require('@babel/core');
+const { render, screen } = require('@testing-library/react');
 const { extractDeclaration, liftCallback } = require('./helpers/liftSource.cjs');
 
 const appPath = path.join(__dirname, '..', 'App.js');
@@ -141,6 +144,17 @@ describe('claims a chat screen must not make', () => {
     expect(appSource).toMatch(/const \[dmMessagesLoading, setDmMessagesLoading\] = useState\(false\)/);
     expect(appSource).toMatch(/\{dmMessagesLoading && selectedDm\.messages\.length === 0 \? \(/);
     expect(appSource).toMatch(/!messagesLoading && flock\.messages\.length === 0/);
+  });
+
+  test('both threads draw a skeleton rather than a blank rectangle', () => {
+    const source = ['ChatSkeleton', 'ScreenChunkFallback'].map((n) => extractDeclaration(appSource, n)).join('\n');
+    const { code } = babel.transformSync(source, { presets: ['@babel/preset-react'], babelrc: false, configFile: false });
+    const Fallback = new Function('React', `${code}\nreturn ScreenChunkFallback;`)(React);
+    const { container } = render(React.createElement(Fallback, { chat: true }));
+    expect(screen.getByRole('status', { name: 'Loading messages' })).toBeInTheDocument();
+    expect(container.querySelectorAll('.skeleton')).toHaveLength(8);
+    // The fallback each thread's code loads behind.
+    expect(appSource.match(/fallback=\{<ScreenChunkFallback chat \/>\}/g)).toHaveLength(2);
   });
 
   test('the still-in strip asks only while the server has a window open', () => {
