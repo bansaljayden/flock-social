@@ -206,6 +206,7 @@ describe('the hero film starts as a still', () => {
     const at = css.indexOf('.lp-hero-video {');
     const end = css.indexOf('}', at);
     expect(at).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(at);
     expect(css.slice(at, end)).toMatch(/opacity: 0\.32;/);
     expect(fs.statSync(path.join(FRONTEND, 'public', 'hero-city-still.webp')).size).toBeLessThan(40000);
   });
