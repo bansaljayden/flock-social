@@ -135,6 +135,23 @@ describe('the host of a plan started on the website', () => {
     expect(document.querySelector('.gi-eyebrow').textContent).toBe('Sam invited you to');
   });
 
+  test('is not told what the host can see', async () => {
+    asHost();
+    let status = 'out';
+    mount({
+      '': () => reply(200, { ...WEB_PLAN, flock: { ...WEB_PLAN.flock, chosenVenue: 'Kome', status: 'confirmed' } }),
+      '/me': () => reply(200, me(true)),
+      '/rsvp': () => reply(200, { guestToken: HOST, status }),
+    });
+    await waitFor(() => expect(band()).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: "Can't make it" }));
+    expect(await screen.findByText("Answered. You're down as out.")).toBeInTheDocument();
+    status = 'in';
+    fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+    expect(await screen.findByText("You're in.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Sam can see/);
+  });
+
   test('loses the band with the identity, when the server no longer knows it', async () => {
     asHost();
     let asked = 0;
