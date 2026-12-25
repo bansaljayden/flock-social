@@ -1,7 +1,5 @@
 const React = require('react');
 const { render, screen, fireEvent, within, act } = require('@testing-library/react');
-const fs = require('fs');
-const path = require('path');
 const mockQrDrawn = [];
 jest.mock('qrcode.react', () => ({
   QRCodeSVG: (props) => {
@@ -26,7 +24,6 @@ jest.mock('../services/api', () => ({
 
 const AddFriends = require('../screens/AddFriends').default;
 
-const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'screens', 'AddFriends.js'), 'utf8').replace(/\r\n/g, '\n');
 const LIGHT = { navy: '#1e293b', navyBg: '#1e293b', navyMidBg: '#2d5a87', cream: '#f1ede0', creamDark: '#e8e0d5', borderDefault: '#e5e7eb', amber: '#F59E0B', redText: '#b91c1c' };
 const DARK = { navy: '#f1ede0', navyBg: '#1e3a5c', navyMidBg: '#2d5a87', cream: '#0f172a', creamDark: '#1e3a5c', borderDefault: '#1e3a5c', amber: '#F59E0B', redText: '#fca5a5' };
 
