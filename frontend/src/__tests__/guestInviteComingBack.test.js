@@ -268,6 +268,17 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
     await screen.findByText("You're in. Maya can see it.");
   });
 
+  test('a guest whose vote is already counted is not asked where again', async () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ ...ME, vote: 'Kome' }));
+    mount(() => reply(200, PLAN));
+    await title(/friday night out/i);
+    const reads = global.fetch;
+    global.fetch = jest.fn((url, opts) => (/\/rsvp$/.test(url) ? reply(200, { guestToken: ME.guestToken, status: 'in' }) : reads(url, opts)));
+    fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+    await screen.findByText("You're in. Maya can see it.");
+    expect(text()).not.toMatch(/Now say where/);
+  });
+
   test('a new date is asked about at once, not once the minute is over', async () => {
     window.localStorage.setItem(KEY, JSON.stringify(ME));
     const when = (day) => ({ ...PLAN, flock: { ...PLAN.flock, when: `2027-02-${day}T23:00:00.000Z` } });

@@ -673,7 +673,7 @@ export default function GuestInvite() {
     ...feedback,
     text: feedback.answer !== 'in'
       ? `Answered. ${host || 'They'} can see you can't make it.`
-      : !settled && !onePlace
+      : !settled && !onePlace && !(guest && guest.vote)
         ? "You're in. Now say where."
         : `You're in. ${host || 'They'} can see it.`,
   };
