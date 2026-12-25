@@ -158,6 +158,28 @@ describe('the sheet still says who, how much, and what for', () => {
     expect(header).toContain('{paymentOptions.note}');
     expect(header).toMatch(/Pay \{payee \|\| 'them'\}<\/h3>/);
   });
+
+  test('the sheet is still a dialog, closable, and inset for the home indicator', () => {
+    const PaymentSheets = require('../components/PaymentSheets').default;
+    const close = jest.fn();
+    const dialogs = [];
+    const { getByText } = render(React.createElement(PaymentSheets, {
+      showPaymentPicker: true,
+      setShowPaymentPicker: close,
+      paymentOptions: { payTo: 'Ava', amount: 12.5, methods: [] },
+      paymentFallback: null,
+      colors: {},
+      styles: {},
+      DialogBehavior: (props) => { dialogs.push(props); return null; },
+    }));
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].label).toBe('Pay Ava');
+    dialogs[0].onClose();
+    expect(close).toHaveBeenLastCalledWith(false);
+    expect(getByText('Close').tagName).toBe('BUTTON');
+    // jsdom drops a calc() over a var(), so the inset is read from the source.
+    expect(PAY_SHEET).toMatch(/paddingBottom: 'calc\(20px \+ var\(--safe-bottom\)\)'/);
+  });
 });
 
 describe('tapping Settle Up opens the sheet instead of settling anything', () => {
