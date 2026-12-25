@@ -13,6 +13,8 @@ import useConfirmEmail from './useConfirmEmail';
 import { asksForAge } from '../../lib/nativeShell';
 import { forgetGuestName, pendingGuestName, pendingInvite } from '../../services/inviteHandoff';
 
+const RULE_MISSING = 'Your password is missing a requirement listed below it.';
+
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
   const [invite] = useState(pendingInvite);
@@ -93,7 +95,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       if (!dobLooksReal(dob)) return ['signup-dob', 'That year does not look right. Check it and try again.'];
     }
     if (!password) return ['signup-password', 'Choose a password.'];
-    if (!passwordPasses(password)) return ['signup-password', 'Your password is missing a requirement listed below it.'];
+    if (!passwordPasses(password)) return ['signup-password', RULE_MISSING];
     return null;
   };
 
@@ -198,7 +200,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
               className="auth-field"
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error === RULE_MISSING && passwordPasses(e.target.value)) setError('');
+              }}
               placeholder="At least 8 characters"
               autoComplete="new-password"
               enterKeyHint="go"

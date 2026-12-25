@@ -272,6 +272,11 @@ describe('error announcement and focus management (3.3.1 / 4.1.3)', () => {
     fireEvent.change(getByLabelText('Password'), { target: { value: 'short' } });
     submit();
     await waitFor(() => expect(getByRole('alert').textContent).toMatch(/password is missing a requirement/i));
+    // It stays while a rule is still open and goes with the last of them.
+    fireEvent.change(getByLabelText('Password'), { target: { value: 'longer but no number' } });
+    expect(getByRole('alert').textContent).toMatch(/password is missing a requirement/i);
+    fireEvent.change(getByLabelText('Password'), { target: { value: 'Copper finch 12' } });
+    await waitFor(() => expect(container.textContent).not.toMatch(/password is missing a requirement/i));
   });
 
   it('a second tap with the same complaint still moves focus, onto the field', async () => {
