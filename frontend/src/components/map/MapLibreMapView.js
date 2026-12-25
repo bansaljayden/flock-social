@@ -410,8 +410,9 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, filterLoading = fa
   // A recovery reload stands down when a newer swap has started.
   const styleSwapRef = useRef(0);
   const [surfaceHeight, setSurfaceHeight] = useState(null);
-  /* A control is drawn only when its own height fits. */
-  const roomFor = (px) => surfaceHeight === null || surfaceHeight >= px;
+  /* A control is drawn only when its own height fits. None is drawn before the map opens: the
+     surface is under a cover until then, and unmeasured until the map is built. */
+  const roomFor = (px) => mapReady && (surfaceHeight === null || surfaceHeight >= px);
   // bottom offset + the control's own height + a margin off the top edge.
   const FITS_MY_LOCATION = 80 + 44 + 8;
   const FITS_SATELLITE = 132 + 44 + 8;
