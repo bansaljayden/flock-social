@@ -353,6 +353,27 @@ describe('a cold start paints the screen it opens on, Nest or venue dashboard', 
 });
 
 describe('the boot paints, index.js then App.js', () => {
+  const appBetween = (from, to) => {
+    const app = read('App.js');
+    const start = app.indexOf(from);
+    expect(start).toBeGreaterThan(-1);
+    const end = app.indexOf(to, start + from.length);
+    expect(end).toBeGreaterThan(start);
+    return app.slice(start, end);
+  };
+
+  test('App.js paints the same choice while GET /me answers', () => {
+    const block = appBetween('if (authChecking) {', 'if (!authUser && bootUnreachable)');
+    expect(block).toMatch(/<SessionBootSkeleton\s+pathname=\{window\.location\?\.pathname \|\| ''\}\s+search=\{window\.location\?\.search \|\| ''\}\s+savedMode=\{lsGet\('flockUserMode'\)\}\s+\/>/);
+  });
+
+  test('App.js keeps the dashboard\'s shapes up until a saved venue mode\'s first profile read answers', () => {
+    // Only ever in place of 'main', after every screen the launch can choose.
+    const tail = appBetween("if (currentScreen === 'adminRevenue') {", 'switch (currentTab) {');
+    expect(tail).toContain('if (venueBootHolding) return <VenueDashboardSkeleton colors={colors} />;');
+    expect(tail.indexOf('if (venueBootHolding)')).toBeGreaterThan(tail.indexOf('<RevenueScreen {...revenueScreenProps} />'));
+  });
+
   describe('index.js AppLoading', () => {
     let fallback;
     let adminLinkFallback;
