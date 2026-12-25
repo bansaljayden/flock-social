@@ -74,6 +74,10 @@ describe('own bio editing', () => {
     path.join(__dirname, '..', 'components', 'EditProfileForm.js'),
     'utf8'
   );
+  it('profileBio is real state seeded from the account, with a setter', () => {
+    expect(APP).toContain("const [profileBio, setProfileBio] = useState(authUser?.bio || '')");
+  });
+
   it('the bio rides the existing save, optimistically, and rolls back on error', () => {
     const save = codeOnly(form.slice(form.indexOf('const handleSaveProfile')));
     // Optimistic write happens BEFORE the await...
