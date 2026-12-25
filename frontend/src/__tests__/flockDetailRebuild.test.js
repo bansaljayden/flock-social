@@ -61,3 +61,12 @@ it('one venue action row remains, with all three role-honest labels', () => {
   expect(p.setShowVotePanel).toHaveBeenCalledWith(true);
   expect(p.setPickingVenueForFlockId).not.toHaveBeenCalled();
 });
+
+it('justYou is derived from identity, not from count alone', () => {
+  const host = render(<FlockDetail {...props(plan(), HOST)} />);
+  expect(screen.getByText(/Just you so far/)).toBeInTheDocument();
+  host.unmount();
+  // A lone accepted member who is somebody else must not be told they are "you".
+  render(<FlockDetail {...props(plan(), MEMBER)} />);
+  expect(screen.queryByText(/Just you so far/)).toBeNull();
+});

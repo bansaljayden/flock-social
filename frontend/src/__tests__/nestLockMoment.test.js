@@ -98,4 +98,9 @@ describe('the hero card', () => {
     expect(onLockMoment).not.toHaveBeenCalled();
     expect(container.querySelector('.nest-lock-settle')).toBeNull();
   });
+
+  test('App.js hands it the lock-in buzz, the success notification', () => {
+    const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
+    expect(app).toContain('onLockMoment={hapticLocked}');
+  });
 });

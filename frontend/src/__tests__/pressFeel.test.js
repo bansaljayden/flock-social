@@ -28,6 +28,7 @@ jest.mock('../lib/nativeShell', () => ({
 
 const fs = require('fs');
 const path = require('path');
+const { blockFrom } = require('./helpers/tools.cjs');
 
 const SRC = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -231,6 +232,14 @@ describe('services/haptics.js', () => {
 /* ── 4. The call sites ─────────────────────────────────────────────────── */
 
 describe('where the press and the haptics are used', () => {
+  test('the tab bar presses as a tab and ticks only when the tab changes', () => {
+    const APP = read('App.js');
+    expect(APP).toContain('<button className="hit44 main-nav-tab" key={t.id} onClick={() => handleTabClick(t.id)} data-press="tab"');
+    const body = blockFrom(APP, APP.indexOf('const handleTabClick = (tabId) => {'));
+    expect(body).toMatch(/if \(tabId !== currentTab\) hapticSelection\(\);\s*setCurrentTab\(tabId\);/);
+    expect(body.match(/haptic[A-Z]\w*\(/g)).toEqual(['hapticSelection(']);
+  });
+
   test('a choice chip ticks when it becomes the choice, and not when it already is', async () => {
     const { ChoiceChip } = require('../components/ui/FormBits');
     const onClick = jest.fn();
