@@ -1,0 +1,32 @@
+// /new-years-eve/drops: what is dropped or raised that night and the public fireworks, everywhere
+// on one page.
+import React from 'react';
+import DROPS from './newYearsEveDrops.json';
+import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
+import PlanPicks from './PlanPicks';
+import { hourText } from './tonightList';
+import { dropsHead, planHref } from './newYearsEveList';
+
+const BASE = '/new-years-eve';
+const PATH = `${BASE}/drops`;
+const FIX = { label: 'Add or fix a drop', subject: 'A drop for flockcorp.com/new-years-eve/drops' };
+const NO_AREAS = [];
+const NBSP = String.fromCharCode(0xa0);
+
+const keyOf = (place) => `${place.n}|${place.t}`;
+const nameOf = (place) => place.d;
+// The hour it falls, or the hour the night starts where nobody prints one.
+const whenOf = (place) => (place.falls ? hourText(place.falls) : `From ${hourText(place.at).replace(' ', NBSP)}`);
+const leadOf = (place) => <>{whenOf(place)}{place.p && <span className="pk-price">{place.p}</span>}</>;
+const wordsOf = (place) => place.w.replace(/\b(from|at) (?=\d)/g, `$1${NBSP}`);
+const hrefOf = (places) => planHref(null, places);
+
+export default function NewYearsEveDrops() {
+  return (
+    <NightsPage head={dropsHead(DROPS.parts)} path={PATH} card={PATH} fix={FIX} className="pk">
+      <PlanPicks kinds="Where" groups={DROPS.parts} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={hrefOf} />
+      <AreaLinks id="tn-near" title="Parties, dinners and live music" base={BASE} areas={NO_AREAS} all />
+      <OtherLists />
+    </NightsPage>
+  );
+}

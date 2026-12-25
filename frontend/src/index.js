@@ -822,6 +822,12 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    id: 'new-years-eve-drops',
+    test: (p) => p === '/new-years-eve/drops' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearsevedrops" */ './website/NewYearsEveDrops'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'new-years-eve',
     test: (p) => p.startsWith('/new-years-eve/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "newyearseve" */ './website/NewYearsEve'),

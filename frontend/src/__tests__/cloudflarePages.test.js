@@ -354,7 +354,7 @@ describe('finishing an output directory', () => {
       'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html',
       'tonight.html', ...require('../website/tonight.json').areas.map((a) => `tonight/${a.id}.html`),
       'things-to-do.html', ...require('../website/thingsToDo.json').areas.map((a) => `things-to-do/${a.id}.html`),
-      'new-years-eve.html', ...require('../website/newYearsEveAreas.json').map((id) => `new-years-eve/${id}.html`),
+      'new-years-eve.html', 'new-years-eve/drops.html', ...require('../website/newYearsEveAreas.json').map((id) => `new-years-eve/${id}.html`),
     ]);
     expect(build.PRERENDER.find((p) => p.route === '/').file).toBe('landing.html');
 

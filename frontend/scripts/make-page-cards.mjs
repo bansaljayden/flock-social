@@ -132,6 +132,18 @@ const CARDS = [
     .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
     </div>`,
   },
+  {
+    route: '/new-years-eve/drops',
+    name: 'new-years-eve-drops',
+    title: "What drops on New&nbsp;Year's&nbsp;Eve",
+    line: 'A 400-pound Peep, a 16-foot bologna. Find the one near you, and when it falls.',
+    alt: "What drops on New Year's Eve. A list of the night: a 400-pound Peep at 5:35, a chili cheese dog at 9, a giant mushroom at 11:59 and a giant pickle at midnight.",
+    panel: `<div class="panel navy nights">
+      <b>New Year's Eve</b>
+      ${[['5:35 PM', '400-pound Peep'], ['9 PM', 'Chili cheese dog'], ['11:59 PM', 'Giant mushroom'], ['Midnight', 'Giant pickle']]
+    .map(([at, what]) => `<div class="night"><span>${at}</span>${what}</div>`).join('')}
+    </div>`,
+  },
 ];
 
 const page = (card) => `<!doctype html>
