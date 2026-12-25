@@ -16,7 +16,7 @@ import { forgetPicks } from './keptPicks';
 import YourPlans from './YourPlans';
 import { publicVenue } from '../lib/publicVenue';
 import { copyText } from '../lib/copyText';
-import { NEW_YEARS_EVE, clockThere, momentThere } from './tonightNow';
+import { NEW_YEARS_DAY, NEW_YEARS_EVE, clockThere, momentThere } from './tonightNow';
 import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
 
@@ -193,6 +193,9 @@ const formAsLeft = (now) => {
 // December 31 as a day of its own while it is close. On the day itself it is tonight.
 const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
 
+// The list that helps with a plan's Where, on the days that have one of their own.
+const LIST_FOR = { [NEW_YEARS_EVE]: ['/new-years-eve', "New Year's Eve"], [NEW_YEARS_DAY]: ['/new-years-day', "New Year's Day"] };
+
 // A link off our own lists names a day and an hour where its places are, which is not every browser's.
 const clockHere = () => new Date();
 const clockOfLink = () => (/[?#&]zone=ET(?:&|$)/.test(linkOpened()) && Math.abs(clockThere() - clockHere()) > 60000 ? clockThere : clockHere);
@@ -351,6 +354,7 @@ export default function StartPlan() {
   };
 
   const at = resolveEventTime(day, hour, now);
+  const listFor = LIST_FOR[dateKeyOf(nightOf(at))] || ['/things-to-do', 'Things to do'];
 
   // What the server is sent for the form as it stands, at a time.
   const planAt = (when) => {
@@ -623,9 +627,7 @@ export default function StartPlan() {
             <span className="gi-field">
               <span className="gi-label gi-when-head">
                 <label htmlFor="sp-where">Where</label>
-                {where ? null : dateKeyOf(nightOf(at)) === NEW_YEARS_EVE
-                  ? <a className="hit44" href="/new-years-eve">New Year&apos;s Eve near you</a>
-                  : <a className="hit44" href="/things-to-do">Things to do near you</a>}
+                {where ? null : <a className="hit44" href={listFor[0]}>{`${listFor[1]} near you`}</a>}
               </span>
               <input
                 id="sp-where"

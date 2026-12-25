@@ -958,13 +958,15 @@ describe('a link that fills the form in', () => {
     });
   });
 
-  test("with no place yet, New Year's Eve leads to what is on that night and any other day to things to do", () => {
+  test("with no place yet, New Year's Eve and New Year's Day lead to what is on then and any other day to things to do", () => {
     at(2026, 11, 26);
     open(EVE);
     const link = () => { const a = screen.queryByRole('link', { name: / near you$/ }); return a && [a.getAttribute('href'), a.textContent]; };
     expect(link()).toEqual(['/new-years-eve', "New Year's Eve near you"]);
     fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
     expect(link()).toEqual(['/things-to-do', 'Things to do near you']);
+    fireEvent.change(screen.getByLabelText('Pick another day'), { target: { value: '2027-01-01' } });
+    expect(link()).toEqual(['/new-years-day', "New Year's Day near you"]);
     fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } });
     expect(link()).toBeNull();
   });
