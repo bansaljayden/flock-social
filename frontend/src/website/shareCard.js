@@ -34,6 +34,7 @@ function writeCard({ title, description, url, image, imageAlt }) {
   setMeta('property', 'og:description', description);
   setMeta('property', 'og:url', url);
   setMeta('property', 'og:image', image);
+  setMeta('property', 'og:image:type', /\.jpe?g(\?|$)/.test(image) ? 'image/jpeg' : 'image/png');
   setMeta('property', 'og:image:alt', imageAlt);
   setMeta('name', 'twitter:title', title);
   setMeta('name', 'twitter:description', description);
