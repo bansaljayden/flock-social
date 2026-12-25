@@ -68,7 +68,8 @@ afterEach(() => {
 });
 
 describe('the host of a plan whose page does not open', () => {
-  const markedAsHost = () => window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true }));
+  const hoursAway = (n) => new Date(Date.now() + n * 60 * 60 * 1000).toISOString();
+  const markedAsHost = (plan = { title: 'Dinner Friday', when: hoursAway(48) }) => window.localStorage.setItem(KEY, JSON.stringify({ guestToken: HOST, name: 'Sam', status: 'in', host: true, plan }));
   const dropped = () => Promise.reject(new TypeError('Failed to fetch'));
 
   test('a first read that drops is asked again, so a plan just made opens', async () => {
@@ -93,6 +94,20 @@ describe('the host of a plan whose page does not open', () => {
     up = true;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' })).toBeInTheDocument();
+  });
+
+  test.each([['called off, or in an account', undefined], ['over', { title: 'Dinner Friday', when: hoursAway(-12) }]])('has none to send for a plan that is %s', async (_, plan) => {
+    markedAsHost(plan === undefined ? null : plan);
+    mount({ '': dropped });
+    expect(await screen.findByRole('heading', { level: 1, name: "We couldn't load this invite" })).toBeInTheDocument();
+    expect(band()).toBeNull();
+  });
+
+  test('is told what to do about the wifi, as anybody is', async () => {
+    markedAsHost();
+    mount({ '': () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('<')) }) });
+    await screen.findByRole('heading', { level: 1, name: 'Your plan is saved' });
+    expect(document.querySelector('.gi-header').textContent).toMatch(/Open the sign-in page for this wifi/);
   });
 
   test('a friend whose page does not open is told so', async () => {
