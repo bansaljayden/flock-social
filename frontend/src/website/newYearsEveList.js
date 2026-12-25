@@ -1,7 +1,7 @@
 // The words and links of /new-years-eve (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveKids.js).
 import { NEW_YEARS_EVE } from './tonightNow';
 import { ownerOf } from './ownersNights';
-import { sameSpot, startWith } from './tonightList';
+import { hourText, inTown, sameSpot, startWith, whereOf } from './tonightList';
 
 // id, its heading, its word in a title.
 const KINDS = [
@@ -43,9 +43,39 @@ export const groupsOf = (area, hour) => stillOn(KINDS.map(([id, title]) => ({
     .sort((a, b) => byHour(a.at, b.at) || a.n.localeCompare(b.n)),
 })), hour);
 
-/** The start form with these places filled in, at the hour of the first of them. */
-export const planHref = (area, places) => startWith(area, places, {
-  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: places.map((p) => p.at).sort(byHour)[0],
+/** What a row says: what is on, in which town, until when and for whom, as far as the place itself says so. */
+export const wordsFor = (place, town = '') => [
+  town ? `${place.w} ${inTown(town)}` : place.w,
+  place.to && `until ${hourText(place.to).replace(/^[NM]/, (first) => first.toLowerCase()).replace(' ', NBSP)}`,
+  place.a,
+  place.o && `${place.o} and over`,
+].filter(Boolean).join(', ');
+
+const inMinutes = (at) => at.split(':').reduce((hours, minutes) => hours * 60 + Number(minutes), 0);
+const asClock = (minutes) => [Math.floor(minutes / 60) % 24, minutes % 60].map((n) => String(n).padStart(2, '0')).join(':');
+
+// When people meet for a place: when it starts, or an hour before the thing falls where the street
+// opens long before that, and half an hour before one that is all there is.
+const LONG = 150;
+const meetAt = ({ at, falls = at === '00:00' ? at : undefined }) => {
+  if (!falls) return at;
+  const moment = inMinutes(falls) + (falls < '06:00' ? 24 * 60 : 0);
+  if (at === falls) return asClock(moment - 30);
+  return moment - inMinutes(at) > LONG ? asClock(Math.round((moment - 60) / 30) * 30) : at;
+};
+
+/** The hour a plan with these places starts at: the one most of them share, or else the first, and the evening before the afternoon. */
+export const planHour = (places) => {
+  const hours = places.map(meetAt).sort(byHour);
+  const evening = hours.filter((at) => inTheNight(at) >= '16:00');
+  const among = evening.length > 0 ? evening : hours;
+  const sharing = (at) => among.filter((other) => other === at).length;
+  return among.reduce((best, at) => (sharing(at) > sharing(best) ? at : best));
+};
+
+/** The start form with these places filled in. */
+export const planHref = (places, area) => startWith(places.map((place) => whereOf(area, place)), {
+  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: planHour(places),
 });
 
 const LINK = 'Pick up to four and friends vote on one link.';

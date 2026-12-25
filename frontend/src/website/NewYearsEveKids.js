@@ -20,7 +20,7 @@ export default function NewYearsEveKids() {
   const groups = useMemo(() => stillOn(KIDS.parts, hourOfEve()), []);
   return (
     <NightsPage head={kidsHead(KIDS.parts)} path={PATH} card={PATH} fix={FIX} className="pk">
-      <PlanPicks kinds="Where" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={hrefOf} />
+      <PlanPicks kinds="Where" many shelf="eve" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={planHref} />
       <AreaLinks id="tn-near" title="Also on New Year's Eve" base={BASE} areas={EVERYWHERE.filter(({ id }) => id !== 'kids')} all="Parties, dinners and live music" />
       <OtherLists />
     </NightsPage>

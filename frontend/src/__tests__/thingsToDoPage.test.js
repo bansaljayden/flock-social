@@ -72,7 +72,7 @@ describe('the places', () => {
 
   test('a plan with it fits the start form', () => {
     for (const { area, place } of everyPlace) {
-      const q = asked(planHref(area, [place]));
+      const q = asked(planHref([place], area));
       expect([place.n, q.get('plan').length > 0, q.has('on'), q.has('at'), q.get('where').length <= 80]).toEqual([place.n, true, false, false, true]);
       expect(q.get('where')).toMatch(/, (PA|NJ|DE|NY|CT|MD)$/);
     }
@@ -81,7 +81,7 @@ describe('the places', () => {
 
 test('a plan for somewhere open by day says so, and one with a bowling alley in it does not', () => {
   const area = areaOf('lehigh-valley');
-  const open = (...kinds) => asked(planHref(area, kinds.map((k) => ({ k, n: k, t: 'Bethlehem', w: '' })))).get('open');
+  const open = (...kinds) => asked(planHref(kinds.map((k) => ({ k, n: k, t: 'Bethlehem', w: '' })), area)).get('open');
   expect([open('museums'), open('outside', 'make'), open('make', 'sports'), open('bowling'), open('museums', 'bowling'), open('shows')])
     .toEqual(['day', 'day', 'afternoon', null, null, null]);
 });
@@ -152,7 +152,7 @@ describe('/things-to-do/<area>', () => {
     add(0);
     const [first, second] = groupsOf(area, '2026-12-26')[0].places;
     const go = within(screen.getByRole('region', { name: 'Your plan' })).getByRole('link');
-    expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 2 places to a vote', planHref(area, [first, second])]);
+    expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 2 places to a vote', planHref([first, second], area)]);
     expect(asked(go.getAttribute('href')).getAll('where')).toHaveLength(2);
   });
 
@@ -161,10 +161,10 @@ describe('/things-to-do/<area>', () => {
     const area = areaOf('lehigh-valley');
     const places = groupsOf(area, '2026-12-26').find((g) => g.id === 'skating').places.slice(0, 2);
     const StartPlan = require('../website/StartPlan').default;
-    window.history.pushState(null, '', planHref(area, places));
+    window.history.pushState(null, '', planHref(places, area));
     render(React.createElement(StartPlan));
     expect(screen.getByLabelText('What is the plan?').value).toBe('Skating');
-    expect(['Where', 'Place 2'].map((label) => screen.getByLabelText(label).value)).toEqual(asked(planHref(area, places)).getAll('where'));
+    expect(['Where', 'Place 2'].map((label) => screen.getByLabelText(label).value)).toEqual(asked(planHref(places, area)).getAll('where'));
   });
 });
 

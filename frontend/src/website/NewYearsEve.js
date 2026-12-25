@@ -21,6 +21,8 @@ function AreaPlaces({ area }) {
   return (
     <PlanPicks
       kinds="What kind of night"
+      shelf="eve"
+      area={area}
       groups={groups}
       keyOf={keyOf}
       leadOf={leadOf}
