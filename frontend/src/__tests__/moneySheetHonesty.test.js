@@ -3,6 +3,11 @@
 const fs = require('fs');
 const path = require('path');
 
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
+const ChatDetail = require('../screens/ChatDetail').default;
+const { chatDefaults } = require('./helpers/screenProps.cjs');
+
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a bill with no payer says so and offers no way to pay nobody', () => {
@@ -11,6 +16,56 @@ test('a bill with no payer says so and offers no way to pay nobody', () => {
   expect(chat).toMatch(/`Estimated share: \$\$\{shellFigure\.toFixed\(2\)\} each`/);
   expect((chat.match(/billSplit\.hasPayer !== false && billSplit\.shares\?\.find/g) || []).length).toBe(2);
   expect(chat).not.toMatch(/Paid by \{billSplit\.paidBy\?\.name \|\| 'Unknown'\}/);
+});
+
+// The money listeners of App.js, run against a socket that only keeps what it is handed.
+function moneyListeners(bill) {
+  const app = read('App.js').replace(/\r\n/g, '\n');
+  const from = app.indexOf('    const unsubBudget = onBudgetUpdated((data) => {');
+  const to = app.indexOf('\n  }, [selectedFlockId, showToast, loadMoneyState]);', from);
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  const body = app.slice(from, to);
+  const heard = {};
+  const state = { bill };
+  const scope = {
+    selectedFlockId: 5,
+    meRef: { current: { id: 9 } },
+    setFlocks: () => {},
+    setBillSplit: (next) => { state.bill = next(state.bill); },
+    owedOn: jest.requireActual('../lib/billShares').owedOn,
+  };
+  for (const name of new Set(body.match(/\bon[A-Z]\w+(?=\(\(data\) => \{)/g))) {
+    scope[name] = (fn) => { heard[name] = fn; return () => {}; };
+  }
+  new Function(...Object.keys(scope), body)(...Object.values(scope));
+  return { heard, state };
+}
+
+test('settled-ness is read live, not from a snapshot that stops moving', () => {
+  const { heard, state } = moneyListeners({ shareCount: 3, settledCount: 0, fullySettled: false, shares: [] });
+  heard.onBillTally({ flockId: 5, shareCount: 3, settledCount: 2, fullySettled: false });
+  expect(state.bill).toMatchObject({ shareCount: 3, settledCount: 2, fullySettled: false });
+  heard.onBillTally({ flockId: 6, shareCount: 3, settledCount: 3, fullySettled: true });
+  expect(state.bill.settledCount).toBe(2);
+});
+
+test('a payment taken back is owed again', () => {
+  const paid = { userId: 3, amount: 40, paidAmount: 0, settled: true, settledAt: 'then', outstanding: 0 };
+  const { heard, state } = moneyListeners({ shares: [paid] });
+  heard.onShareUnsettled({ flockId: 5, userId: 3 });
+  expect(state.bill.shares[0]).toMatchObject({ settled: false, settledAt: null, outstanding: 40 });
+});
+
+test('the estimate steps aside while the real total is being typed', () => {
+  const flock = { id: 1, name: 'Friday', creatorId: 1, status: 'confirmed', members: [], messages: [], memberCount: 3 };
+  const billSplit = { id: 7, flockId: 1, hasPayer: false, paidBy: { id: null, name: null }, totalAmount: 120, totalWithTip: 120, shares: [{ userId: 9, name: 'Jay', amount: 40, outstanding: 40 }] };
+  const sheet = (over) => React.createElement(ChatDetail, { ...chatDefaults(), getSelectedFlock: () => flock, showChatPool: true, billSplit, ...over });
+  const { rerender } = render(sheet());
+  expect(screen.getByText('Estimated share: $40.00 each')).toBeTruthy();
+  rerender(sheet({ showCreateBill: true }));
+  expect(screen.getByText('Who paid?')).toBeTruthy();
+  expect(screen.queryByText(/Estimated share: /)).toBeNull();
 });
 
 test('a ghost commit re-reads the bill, the 409 speaks, and the two toasts say what happened', () => {
