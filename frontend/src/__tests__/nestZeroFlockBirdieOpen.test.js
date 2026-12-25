@@ -24,3 +24,17 @@ test('with a thread open, Start a flock and Add friends still render: nothing ab
   // The only thing the open thread changes in the empty state is the art.
   expect(EMPTY.match(/nestThreadOpen/g)).toHaveLength(2);
 });
+
+test('with plans, Birdie comes after them: the person\'s own plans first, never an answer between them', () => {
+  const coming = HOME.indexOf('<NestComingUp groups={nestComing}');
+  const still = HOME.indexOf('<NestStillOpen cards={nestStillOpen} />');
+  const after = HOME.indexOf('{!nestBirdieFirst && nestBirdieSection}');
+  const footer = HOME.indexOf('<footer data-nest-band="footer"');
+  expect(coming).toBeGreaterThan(-1);
+  expect(still).toBeGreaterThan(coming);
+  expect(after).toBeGreaterThan(still);
+  expect(footer).toBeGreaterThan(after);
+  // One section, placed in one of the two spots.
+  expect(HOME.match(/<NestBirdieSection/g)).toHaveLength(1);
+  expect(HOME).toMatch(/sectionRef=\{setNestBirdieBand\}/);
+});
