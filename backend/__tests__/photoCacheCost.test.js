@@ -50,6 +50,17 @@ test('the total never exceeds the byte budget, however many photos arrive', () =
   assert.strictEqual(photoCacheBytes(), actual);
 });
 
+test('the hourly timer drops expired photos from memory and keeps the rest', () => {
+  storePhoto('old|400', entry(1000, Date.now() - PHOTO_CACHE_TTL - 1));
+  storePhoto('new|400', entry(500));
+  assert.strictEqual(venueSearch.prunePhotoMemory(), 1);
+  assert.deepStrictEqual(photoCacheKeys(), ['new|400']);
+  assert.strictEqual(photoCacheBytes(), 500);
+
+  const server = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(server, /const photoPrune = \(\) => \{\n\s+prunePhotoMemory\(\);\n\s+return prunePhotoStore\(\)/);
+});
+
 test('an oversized response is served but never stored', () => {
   storePhoto('huge|400', entry(MAX_SINGLE_PHOTO_BYTES + 1));
   assert.deepStrictEqual(photoCacheKeys(), []);
