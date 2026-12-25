@@ -8,6 +8,8 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '..');
 const APP = fs.readFileSync(path.join(SRC, 'App.js'), 'utf8');
+const BAR = fs.readFileSync(path.join(SRC, 'components', 'NoticeBar.js'), 'utf8');
+const SHELL = fs.readFileSync(path.join(SRC, 'components', 'auth', 'authFrame.css'), 'utf8');
 const INDEX_CSS = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
 
 // Comments are prose, not behaviour.
@@ -134,11 +136,20 @@ describe('what the bar is', () => {
     const { style } = container.querySelector('[data-notice-bar]');
     expect([style.position, style.top, style.left, style.right, style.zIndex]).toEqual(['fixed', '0px', '0px', '0px', '9000']);
   });
+
+  test('it pads its own top by the device inset, never by the inset that contains its own height', () => {
+    // Read from the source: jsdom drops a padding written with calc() and var().
+    const bar = codeOnly(BAR);
+    expect(bar).toContain("padding: 'calc(var(--device-top, 0px) + 10px) 14px 12px'");
+    expect(bar).not.toContain('safe-top');
+  });
 });
 
 describe('every screen that pads by the top inset now clears the bar', () => {
   const css = INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   const app = codeOnly(APP);
+  const shell = codeOnly(SHELL);
+
   test('the name the bar publishes is the name the stylesheets read', () => {
     expect(NOTICE_HEIGHT_VAR).toBe('--notice-h');
   });
@@ -153,5 +164,18 @@ describe('every screen that pads by the top inset now clears the bar', () => {
 
   test('the shell has one spacer at its top and it is the inset', () => {
     expect(app).toMatch(/notch: fullBleed \? \{\s*height: 'var\(--safe-top\)',/);
+  });
+
+  test('the sign-in screens pad their top by the inset at both heights', () => {
+    expect(shell).toContain('padding: calc(var(--safe-top) + 36px) 24px 30px;');
+    expect(shell).toContain('.auth-hero { padding-top: calc(var(--safe-top) + 22px); padding-bottom: 22px; }');
+  });
+
+  test('an error the sign-in screen scrolls to stops below the bar', () => {
+    const at = shell.indexOf('.auth-root {');
+    expect(at).toBeGreaterThan(-1);
+    const rule = shell.slice(at, at + shell.slice(at).search(/\}\r?\n/));
+    expect(rule).toContain('scroll-padding-top: calc(var(--safe-top) + 32px);');
+    expect(rule).toContain('overflow-y: auto;');
   });
 });
