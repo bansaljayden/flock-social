@@ -886,8 +886,8 @@ const isMarketingRoot = !!LANDING_PAGE && !isNativeShell && !hasAppIntent
 
 const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
 
-// Held back over the link a plan's host came to send, the answer a guest came to give and a drop's
-// button to plan. The page keeps it in step from there.
+// Held back over the link a plan's host came to send, the answer a guest came to give and the hour,
+// place and button at the top of a drop's page. The page keeps it in step from there.
 if (page && page.id === 'guest-invite') {
   const { token } = guestLinkAt(rawPath);
   if (token && (startedPlanHere(token) || !answeredHere(token))) holdConsentBar(true);

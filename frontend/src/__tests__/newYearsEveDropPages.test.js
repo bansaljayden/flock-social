@@ -247,7 +247,7 @@ describe('the page-view question', () => {
     holdConsentBar(true);
     return open(page, now, React.createElement(React.StrictMode, null, React.createElement(NewYearsEveDrop), React.createElement(ConsentBanner)));
   };
-  // jsdom lays nothing out, so a test says whether the button is in the window.
+  // jsdom lays nothing out, so a test says whether the top of the page is in the window.
   let watching;
   const inWindow = (...said) => act(() => watching.forEach(({ tell }) => tell(said.map((isIntersecting) => ({ isIntersecting })))));
 
@@ -262,9 +262,12 @@ describe('the page-view question', () => {
   });
   afterEach(() => { delete window.IntersectionObserver; });
 
-  test('waits while any of the button to plan is in the window, and comes once that has left', () => {
-    openAsked(withNear);
-    expect([...watching].map(({ target }) => target)).toEqual([button()]);
+  test('waits while any of the hour, the place and the button to plan is in the window, and comes once they have left', () => {
+    const { container } = openAsked(withNear);
+    const [{ target }] = watching;
+    expect(watching.size).toBe(1);
+    expect([container.querySelector('.ed-facts'), button()].every((part) => target.contains(part))).toBe(true);
+    expect(target.nextElementSibling).toBe(screen.getByRole('button', { name: 'Share this page' }));
     expect([question(), consentBarHeld()]).toEqual([null, true]);
     inWindow(true);
     expect(question()).toBeNull();
@@ -296,9 +299,10 @@ describe('the page-view question', () => {
     expect(screen.getByRole('main').matches(padded)).toBe(true);
   });
 
-  test('comes at once when the event is over, which has no button', () => {
+  test('waits for the hour and the place of an event that is over, which has no button', () => {
     openAsked(PAGES.find((page) => page.e < '20:00'), '2027-01-01T01:00:00Z');
-    expect([button(), watching.size, consentBarHeld()]).toEqual([null, 0, false]);
+    expect([button(), watching.size, question()]).toEqual([null, 1, null]);
+    inWindow(false);
     expect(question()).toBeInTheDocument();
   });
 
@@ -316,7 +320,7 @@ describe('the page-view question', () => {
     }
   });
 
-  test('comes as it did in a browser that cannot say where the button is', () => {
+  test('comes as it did in a browser that cannot say what is in the window', () => {
     delete window.IntersectionObserver;
     openAsked(withNear);
     expect(button()).toBeInTheDocument();
