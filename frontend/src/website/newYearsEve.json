@@ -583,6 +583,7 @@
    {"n": "Ziggy's Roman Cafe", "t": "DUMBO", "u": "https://www.ziggysromancafe.com/", "k": "family", "w": "A vintage ball drop on screen at 6 and 8", "at": "18:00"}
   ]},
   {"id": "queens", "name": "Queens", "state": "NY", "towns": "Astoria, Long Island City and Corona", "near": ["manhattan", "brooklyn", "hudson-valley", "north-jersey", "south-jersey"], "places": [
+   {"n": "Fifth Hammer Brewing", "t": "Long Island City", "u": "https://fifthhammerbrewing.com", "k": "drop", "w": "A golden firkin drops at midnight, no cover", "at": "21:00", "p": "Free", "falls": "00:00", "s": "drops/fifth-hammer-brewing-long-island-city"},
    {"n": "The Rabbit Hole", "t": "Astoria", "u": "https://www.therabbithole.nyc/event-details/nye-2027-new-years-eve-party-astoria", "k": "party", "w": "DJs, champagne toasts, open until 4 AM", "at": "17:00"},
    {"n": "Russo's on the Bay", "t": "Howard Beach", "u": "https://www.russosonthebay.com/upcoming-events/midnight-masquerade-new-years-eve-at-russos/", "k": "party", "w": "Masquerade party at a banquet hall", "at": "18:30", "p": "$275"},
    {"n": "Queens 5K", "t": "Corona", "u": "https://events.elitefeats.com/26nye", "k": "party", "w": "Three-loop run in the park, then snacks", "at": "19:00", "p": "$42.08"},
@@ -596,7 +597,6 @@
    {"n": "TV Eye", "t": "Ridgewood", "u": "https://wl.eventim.us/event/ny-night-train-18th-annual-dusk-til-dawn-new-years-ball/712514", "k": "party", "w": "Bands and dancing until 8 AM", "at": "20:00", "p": "$40", "o": 21},
    {"n": "Agenda", "t": "Astoria", "u": "https://www.showpass.com/agenda-queens-new-years-eve-party-2027/", "k": "party", "w": "The Last Toast, open until 5 AM", "at": "21:00", "p": "$35"},
    {"n": "Bohemian Hall & Beer Garden", "t": "Astoria", "u": "https://www.eventbrite.com/e/new-years-eve-2027-silent-disco-dance-party-astoria-queens-tickets-2004924277485", "k": "party", "w": "Silent disco with three DJs", "at": "21:00", "o": 21},
-   {"n": "Fifth Hammer Brewing", "t": "Long Island City", "u": "https://fifthhammerbrewing.com", "k": "party", "w": "No cover, open bar tickets if you want them", "at": "21:00", "p": "Free"},
    {"n": "H0L0", "t": "Ridgewood", "u": "https://events.extrachill.com/events/resolute-new-years-eve-and-day-extravaganza", "k": "party", "w": "ReSolute house and techno dance party", "at": "21:00", "p": "From $62.32", "o": 21},
    {"n": "Oliver's", "t": "Astoria", "u": "https://www.oliversastoria.com/new-years-eve-1", "k": "party", "w": "Champagne toast, open bar if you want it", "at": "21:00", "p": "Free", "to": "04:00"},
    {"n": "Partake", "t": "Long Island City", "u": "https://events.extrachill.com/events/partake-queens-new-years-eve-party-2027", "k": "party", "w": "Five DJs until 4 AM", "at": "21:00", "p": "From $40", "o": 21},
