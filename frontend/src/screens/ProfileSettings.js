@@ -369,6 +369,9 @@ export default function ProfileSettings({
     // Above the branch, because a hook has to run on every render.
     const backToYou = () => setProfileScreen('main');
     const edgeBack = useEdgeSwipeBack(backToYou);
+    // The You list is a new element after every settings page, so it is put back where it was.
+    const youListTop = React.useRef(0);
+    const youListRef = React.useCallback((el) => { if (el) el.scrollTop = youListTop.current; }, []);
     const interestInputRef = React.useRef(null);
     const addInterest = (typed) => {
       const draft = typed.trim();
@@ -740,7 +743,7 @@ export default function ProfileSettings({
           <h1 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'white', margin: 0 }}>{profileName}</h1>
         </div>
 
-        <div style={{ flex: 1, padding: '12px', overflowY: 'auto', marginTop: '-8px' }}>
+        <div ref={youListRef} onScroll={(e) => { youListTop.current = e.currentTarget.scrollTop; }} style={{ flex: 1, padding: '12px', overflowY: 'auto', marginTop: '-8px' }}>
           {statsNothingYet ? (
             <p data-stats-empty="true" style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', textAlign: 'center', margin: '4px 0 14px', lineHeight: 1.45 }}>Start a flock to get your streak going.</p>
           ) : (
