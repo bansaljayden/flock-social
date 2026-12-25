@@ -36,7 +36,7 @@ const open = (address, Page = NewYearsEve, now = BEFORE) => {
   window.history.pushState(null, '', address);
   return render(React.createElement(Page));
 };
-const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to plan/ })[n]);
+const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to vote/ })[n]);
 const bar = () => screen.queryByRole('region', { name: 'Your plan' });
 // Midnight is the end of the night.
 const order = (at) => (at < '06:00' ? `24${at}` : at);
@@ -190,8 +190,8 @@ describe('/new-years-eve/<area>', () => {
     const area = areaOf('lehigh-valley');
     open('/new-years-eve/lehigh-valley');
     const [first] = groupsOf(area)[0].places;
-    const link = screen.getAllByRole('button', { name: /^Add to plan/ })[0];
-    expect(link.getAttribute('href')).toBe(planHref(area, [first]));
+    const link = screen.getAllByRole('button', { name: /^Add to vote/ })[0];
+    expect(link.getAttribute('href')).toBe(planHref([first], area));
     // Opened in a new tab it is still that link.
     fireEvent.click(link, { ctrlKey: true });
     expect(bar()).toBeNull();
@@ -216,7 +216,7 @@ describe('/new-years-eve/<area>', () => {
 
     add(0);
     expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
-    const rest = screen.getAllByRole('button', { name: /^Add to plan/ });
+    const rest = screen.getAllByRole('button', { name: /^Add to vote/ });
     expect(rest.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
     fireEvent.click(rest[0]);
     expect(screen.getAllByRole('button', { name: /^Added/ })).toHaveLength(PICKS_MAX);
@@ -240,14 +240,14 @@ describe('/new-years-eve/<area>', () => {
     expect(within(bar()).getByRole('link').textContent).toBe('Put 4 places to a vote');
     expect(buttons()[second].getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(buttons()[second]);
-    expect([buttons()[first], buttons()[second]].map((b) => b.textContent)).toEqual(['Add to plan', 'Added']);
+    expect([buttons()[first], buttons()[second]].map((b) => b.textContent)).toEqual(['Add to vote', 'Added']);
     const go = within(bar()).getByRole('link');
     expect([go.textContent, go.getAttribute('href')]).toEqual(['Put 4 places to a vote', planHref(area, [...elsewhere, second].map((i) => rows[i]))]);
   });
 
   test('Space presses it too, and the picks are there after Back from the start form', () => {
     const { unmount } = open('/new-years-eve/lehigh-valley');
-    const button = screen.getAllByRole('button', { name: /^Add to plan/ })[0];
+    const button = screen.getAllByRole('button', { name: /^Add to vote/ })[0];
     fireEvent.keyDown(button, { key: 'a' });
     expect(bar()).toBeNull();
     fireEvent.keyDown(button, { key: ' ' });
@@ -260,14 +260,32 @@ describe('/new-years-eve/<area>', () => {
     expect(bar().textContent).toBe(said);
   });
 
-  test('a link to one kind of night keeps the picks on its own entry too', () => {
+  test('a place added on one page is in the plan on the next, and the same thing there is added already', () => {
+    const drop = DROPS.parts.flatMap((part) => part.places).find((p) => p.t.endsWith(', PA') && areaOf('lehigh-valley').places.some((q) => q.n === p.n));
+    open('/new-years-eve/drops', NewYearsEveDrops).unmount();
+    const drops = open('/new-years-eve/drops', NewYearsEveDrops);
+    fireEvent.click(screen.getByRole('button', { name: `Add to vote: ${drop.d}, ${drop.n}` }));
+    drops.unmount();
     open('/new-years-eve/lehigh-valley');
-    add(0);
-    const kept = window.history.state.picks;
-    expect(kept).toHaveLength(1);
-    window.history.pushState(null, '', '#party');
-    fireEvent(window, new Event('hashchange'));
-    expect(window.history.state.picks).toEqual(kept);
+    expect(screen.getAllByRole('button', { name: /^Added/ }).map((b) => b.getAttribute('aria-label'))).toEqual([`Added: ${drop.n}`]);
+    add(3);
+    expect(asked(within(bar()).getByRole('link').getAttribute('href')).getAll('where')[0]).toBe(`${drop.n}, ${drop.t}`);
+    const said = bar().textContent;
+    cleanup();
+    open('/new-years-eve/philadelphia');
+    expect(bar().textContent).toBe(said);
+  });
+
+  test('what is over by then has left the plan too', () => {
+    const early = KIDS.parts[0].places.find((p) => p.e && p.e < '16:00');
+    open('/new-years-eve/kids', NewYearsEveKids);
+    fireEvent.click(screen.getByRole('button', { name: `Add to vote: ${early.n}` }));
+    cleanup();
+    open('/new-years-eve/philadelphia', NewYearsEve, '2026-12-31T14:00:00Z');
+    expect(bar().textContent).toContain(early.n);
+    cleanup();
+    open('/new-years-eve/philadelphia', NewYearsEve, '2027-01-01T01:00:00Z');
+    expect(bar()).toBeNull();
   });
 
   test('the page-view question waits while the plan is at the foot of the page', () => {

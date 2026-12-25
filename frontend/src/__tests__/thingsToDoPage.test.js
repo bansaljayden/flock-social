@@ -147,7 +147,7 @@ describe('/things-to-do/<area>', () => {
   test('two places added go to a vote, on a plan named after what both have', () => {
     const area = areaOf('lehigh-valley');
     open('/things-to-do/lehigh-valley');
-    const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to plan/ })[n]);
+    const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to vote/ })[n]);
     add(0);
     add(0);
     const [first, second] = groupsOf(area, '2026-12-26')[0].places;
