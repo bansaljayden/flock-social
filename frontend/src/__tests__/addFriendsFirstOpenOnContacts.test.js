@@ -4,6 +4,23 @@
  */
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent } = require('@testing-library/react');
+const { profileProps } = require('./helpers/tools.cjs');
+
+jest.mock('../services/api', () => require('./helpers/tools.cjs').profileApi);
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: () => 'granted',
+  requestNotificationPermission: () => Promise.resolve(),
+}));
+jest.mock('@react-oauth/google', () => ({
+  useGoogleLogin: () => () => {},
+  GoogleOAuthProvider: ({ children }) => children,
+}));
+jest.mock('@capacitor-community/apple-sign-in', () => ({
+  SignInWithApple: { authorize: () => Promise.resolve({}) },
+}));
+
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -102,6 +119,16 @@ describe('where it is used, and where it is not', () => {
     expect((body.match(/r\.kind === 'friends' \? openAddFriendsFromNest\n/g) || []).length).toBe(1);
     expect((body.match(/openAddFriendsFromNest/g) || []).length).toBe(5);
     expect(body).not.toContain("setCurrentScreen('addFriends')");
+  });
+
+  test('the other ways in are unchanged', () => {
+    const ProfileSettings = require('../screens/ProfileSettings').default;
+    const p = profileProps({ flocksLoading: false, userStatsLoaded: true });
+    const { unmount } = render(React.createElement(ProfileSettings, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Add friends' }));
+    unmount();
+    expect(p.setCurrentScreen).toHaveBeenCalledWith('addFriends');
+    expect(read('screens', 'ExploreScreen.js')).toContain("setCurrentScreen('addFriends'); }}");
   });
 
   test('opening the tab asks for nothing: the contacts read is still behind its own button', () => {

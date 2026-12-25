@@ -46,6 +46,12 @@ describe('Add friends in the band', () => {
     render(<NestPulse {...props({ friends: null })} />);
     expect(screen.getByRole('button', { name: 'Add friends' })).toBeInTheDocument();
   });
+
+  test('the footer draws Add friends only when neither the no-friends row nor the band carries it', () => {
+    expect(HOME).toMatch(/<footer data-nest-band="footer"[\s\S]*?\{!nestNoFriendsRow && !\(friendCount > 0\) && \([\s\S]*?onClick=\{openAddFriendsFromNest\}[\s\S]*?Add friends[\s\S]*?<\/footer>/);
+    expect(HOME).toContain('const nestNoFriendsRow = friendCount === 0 && !myPulse && liveFlocks.length > 0;');
+    expect(HOME).toMatch(/\{nestNoFriendsRow && \(\s*<button type="button" onClick=\{openAddFriendsFromNest\}/);
+  });
 });
 
 describe('Plan with them stays with the names', () => {
