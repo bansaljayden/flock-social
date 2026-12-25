@@ -181,8 +181,8 @@ workflows:
           echo "This build sells Flock Pro, and REACT_APP_REVENUECAT_IOS_KEY is RevenueCat's Apple key (${#KEY} characters)."
       - name: Capacitor sync iOS
         script: |
-          # The website's screenshots are not used in the app.
-          rm -rf build/screenshots
+          # Pictures only the website shows.
+          rm -rf build/screenshots build/cards build/art/drops
           npx cap sync ios
       - name: Write and verify GoogleService-Info.plist (push notifications)
         script: |
@@ -463,8 +463,8 @@ workflows:
         script: REACT_APP_REVIEW_HIDE_LOCATION_BANNER=true REACT_APP_REVIEW_FORCE_LIGHT=true REACT_APP_PURCHASES=off npm run build
       - name: Capacitor sync iOS
         script: |
-          # The website's screenshots are not used in the app.
-          rm -rf build/screenshots
+          # Pictures only the website shows.
+          rm -rf build/screenshots build/cards build/art/drops
           npx cap sync ios
       - name: Firebase config for the recording build, optional
         script: |
