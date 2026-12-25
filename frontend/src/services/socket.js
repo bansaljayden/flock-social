@@ -53,7 +53,7 @@ function register(event, callback) {
 // A list being read while one of these arrives is read again (readList, api.js).
 [
   'new_message', 'flock_message_unsent', 'flock_invite_received', 'flock_invite_responded', 'flock_member_left',
-  'flock_deleted', 'flock_updated', 'venue_selected', 'guest_rsvp',
+  'flock_deleted', 'flock_updated', 'guest_rsvp',
 ].forEach((event) => register(event, () => noteChange('plans')));
 [
   'budget_updated', 'budget_locked', 'bill_created', 'share_settled', 'share_unsettled', 'bill_tally', 'ghost_committed',
@@ -646,10 +646,6 @@ export function onFlockInviteResponded(callback) {
 
 export function onNewVote(callback) {
   return register('new_vote', callback);
-}
-
-export function onVenueSelected(callback) {
-  return register('venue_selected', callback);
 }
 
 export function onFlockReactionAdded(callback) {

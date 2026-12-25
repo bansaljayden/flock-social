@@ -174,7 +174,7 @@ describe('live news', () => {
 
   test.each([
     ['flock_deleted', getFlocks], ['flock_updated', getFlocks], ['flock_invite_received', getFlocks], ['new_message', getFlocks],
-    ['venue_selected', getFlocks], ['guest_rsvp', getFlocks], ['bill_created', getFlocks],
+    ['guest_rsvp', getFlocks], ['bill_created', getFlocks],
     ['new_dm', getDMConversations], ['dm_message_unsent', getDMConversations],
     ['new_vote', () => getFlockVotes(3)], ['share_settled', () => getBillSplit(3)], ['budget_updated', () => getBudgetStatus(3)],
     ['dm_new_vote', () => getDmVenueVotes(7)], ['dm_venue_pinned', () => getDmPinnedVenue(7)],

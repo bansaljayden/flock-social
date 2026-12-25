@@ -863,39 +863,6 @@ describe('the flock_updated listener, lifted out of App.js and executed', () => 
   });
 });
 
-// The socket's confirm (select_venue) is the other writer of the venue block,
-// and its event now carries the block as the row holds it.
-const SELECTED_BODY = lift(
-  'const unsub = onVenueSelected((data) => {',
-  '\n    });\n    return unsub;\n  }, [showToast]);'
-);
-
-describe('the venue_selected listener, lifted out of App.js and executed', () => {
-  function runSelected(data, flocks) {
-    const setFlocks = jest.fn();
-    const showToast = jest.fn();
-    new Function('setFlocks', 'showToast', 'resolveVenuePhoto', 'data', SELECTED_BODY)(
-      setFlocks, showToast, (u) => (u ? `https://api.test${u}` : null), data
-    );
-    return setFlocks.mock.calls[0][0](flocks);
-  }
-  const KOME = { id: 1, venue: 'Kome', venueLat: 40.7, venueLng: -74.0, venueRating: '4.5', venuePhoto: 'kome.jpg' };
-  const by = { userId: 9, name: 'Jay' };
-
-  test('a move clears what the row cleared', () => {
-    const [after] = runSelected({
-      flockId: 1, venue_name: "Joe's Bar", venue_address: null, venue_id: 'ChIJjoes00001',
-      venue_latitude: null, venue_longitude: null, venue_rating: null, venue_photo_url: null, selected_by: by,
-    }, [KOME]);
-    expect(after).toMatchObject({ venue: "Joe's Bar", venueId: 'ChIJjoes00001', venueLat: null, venueLng: null, venueRating: null, venuePhoto: null });
-  });
-
-  test('an event from a server that sends no block keeps what this app holds', () => {
-    const [after] = runSelected({ flockId: 1, venue_name: 'Kome', venue_address: null, venue_id: null, selected_by: by }, [KOME]);
-    expect(after).toMatchObject({ venueLat: 40.7, venueLng: -74.0, venueRating: '4.5', venuePhoto: 'kome.jpg' });
-  });
-});
-
 // A plan handed on when its creator deleted their account while one member still owed
 // another (routes/users.js HAND_ON_OWED_PLANS_SQL).
 describe('a new host from an account deletion, through the same listener', () => {
