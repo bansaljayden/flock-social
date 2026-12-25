@@ -859,6 +859,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // New Year's Day: hikes, plunges, dinners and runs (website/NewYearsDay.js).
+    id: 'new-years-day',
+    test: (p) => p === '/new-years-day' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearsday" */ './website/NewYearsDay'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'new-years-day',
+    test: (p) => p.startsWith('/new-years-day/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "newyearsday" */ './website/NewYearsDay'),
+    Loading: PaperLoading,
+  },
+  {
     // /claim#<token> (components/auth/ClaimVenuePage.js).
     id: 'claim-venue',
     test: (p) => p === '/claim' && !isNativeShell,
