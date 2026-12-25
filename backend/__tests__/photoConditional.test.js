@@ -106,6 +106,15 @@ test('a photo is tagged with its cache key and the time our copy was fetched, an
   assert.equal(res.headers['x-content-type-options'], 'nosniff');
 });
 
+test('a copy that came with a type that is not an image is still served as one', async () => {
+  const ref = freshRef();
+  venueSearch.__test.storePhoto(photoCacheKey(ref, 400), { buffer: PIXELS, contentType: 'text/html', ts: Date.now() });
+  const res = await get(ref);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, PIXELS);
+  assert.equal(res.headers['content-type'], 'image/jpeg');
+});
+
 test('a revalidation after a deploy is a 304 with no database read and no Google call', async () => {
   const ref = freshRef();
   const first = await get(ref);
