@@ -23,7 +23,7 @@ are served to everyone as an HTML snapshot of the rendered page.
 /start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
-Updated: December 24, 2026.
+Updated: December 25, 2026.
 
 ## What Flock does
 
@@ -50,9 +50,11 @@ Updated: December 24, 2026.
   page that announces it. Pick up to four and friends vote on one link.
 - [New Year's Eve drops](https://www.flockcorp.com/new-years-eve/drops): What towns
   drop or raise that night (a pickle, a bologna, a 400-pound Peep) and the hour each
-  one falls.
+  one falls. Each has a page of its own under it, with the street, the hours of the
+  night and what else is near.
 - [New Year's Eve fireworks](https://www.flockcorp.com/new-years-eve/fireworks): The
-  public fireworks and drone shows of that night by state, with their hours.
+  public fireworks and drone shows of that night by state, with their hours. Each has
+  a page of its own under it, with where to watch from.
 - [Noon Year's Eve for kids](https://www.flockcorp.com/new-years-eve/kids): Noon
   countdowns, balloon drops and early parties for children on December 31, 2026, by
   area, with hours and prices.
