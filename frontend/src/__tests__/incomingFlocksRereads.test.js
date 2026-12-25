@@ -17,13 +17,13 @@ const lift = (code, scope) => new Function(...Object.keys(scope), code)(...Objec
 
 // App.js's own lines: the feed's reader, and the effect that asks for it again with what it runs on.
 const READER = blockFrom(APP, APP.indexOf('const loadIncomingFlocks = React.useCallback(async () => {'));
-const RUNS_ON = '}, [venueTab, docVisible, currentScreen, venueDashProfileLoaded, loadIncomingFlocks]);';
+const RUNS_ON = '}, [venueTab, docVisible, currentScreen, venueDashProfileLoaded, reconnectTick, loadIncomingFlocks]);';
 const AGAIN = blockFrom(APP, APP.includes(RUNS_ON) ? APP.lastIndexOf('useEffect(() => {', APP.indexOf(RUNS_ON)) : -1);
 const DEPS = RUNS_ON.slice(RUNS_ON.indexOf('[') + 1, RUNS_ON.indexOf(']')).split(', ');
 
 /* The dashboard as App.js holds it: the profile's answer marks it loaded and reads the feed, and
    the effect runs on its own dependency list. */
-function Owner({ server, tab = 'promotions', currentScreen = 'venueDashboard', docVisible = true }) {
+function Owner({ server, tab = 'promotions', currentScreen = 'venueDashboard', docVisible = true, reconnectTick = 0 }) {
   const [venueTab, setVenueTab] = React.useState(tab);
   const [realIncomingFlocks, setRealIncomingFlocks] = React.useState([]);
   const [venueListErrors, setVenueListErrors] = React.useState({});
@@ -36,7 +36,7 @@ function Owner({ server, tab = 'promotions', currentScreen = 'venueDashboard', d
   React.useEffect(() => {
     server.profile.then(() => { setVenueDashProfileLoaded(true); loadIncomingFlocks(); });
   }, [server, loadIncomingFlocks]);
-  const scope = { venueTab, docVisible, currentScreen, venueDashProfileLoaded, loadIncomingFlocks };
+  const scope = { venueTab, docVisible, currentScreen, venueDashProfileLoaded, reconnectTick, loadIncomingFlocks };
   React.useEffect(() => lift(AGAIN, scope), DEPS.map((name) => scope[name]));
   const [stubs] = React.useState(() => dashboardProps());
   if (currentScreen !== 'venueDashboard') return null;
@@ -89,11 +89,17 @@ test('and when the owner comes back to the dashboard from the rest of the app', 
   const server = venue();
   const view = render(<Owner server={server} tab="events" />);
   await settle();
+  const before = asked(server);
   view.rerender(<Owner server={server} currentScreen="home" />);
   server.flocks = [PARTY];
+  // Nothing draws the feed there, so nothing asks for it, whatever comes back.
+  view.rerender(<Owner server={server} currentScreen="home" docVisible={false} />);
+  view.rerender(<Owner server={server} currentScreen="home" reconnectTick={1} />);
   await settle();
-  view.rerender(<Owner server={server} />);
+  expect(asked(server)).toBe(before);
+  view.rerender(<Owner server={server} reconnectTick={1} />);
   await settle();
+  expect(asked(server)).toBe(before + 1);
   expect(screen.getByText('Party of 1')).toBeInTheDocument();
 });
 
@@ -122,17 +128,18 @@ test('nothing is asked for from a tab that does not draw the feed, or while nobo
   const before = asked(server);
   expect(before).toBe(1);
   view.rerender(<Owner server={server} docVisible={false} />);
-  view.rerender(<Owner server={server} />);
+  view.rerender(<Owner server={server} reconnectTick={1} />);
   press('Promotions');
   press('Reviews');
   await settle();
   expect(asked(server)).toBe(before);
   // Opened with the app behind another: asked for when it is looked at, not before.
-  view.rerender(<Owner server={server} docVisible={false} />);
+  view.rerender(<Owner server={server} docVisible={false} reconnectTick={1} />);
   press('Events');
+  view.rerender(<Owner server={server} docVisible={false} reconnectTick={2} />);
   await settle();
   expect(asked(server)).toBe(before);
-  view.rerender(<Owner server={server} />);
+  view.rerender(<Owner server={server} reconnectTick={2} />);
   await settle();
   expect(asked(server)).toBe(before + 1);
 });
@@ -166,4 +173,38 @@ test('a read again that fails says so above the rows it had, and the next one cl
   await settle();
   expect(screen.queryByText(NOT_READ)).toBeNull();
   expect(screen.getByText('Party of 1')).toBeInTheDocument();
+});
+
+test('one that failed on the way back is made again once the connection is up, with nothing pressed', async () => {
+  const server = venue();
+  const view = render(<Owner server={server} tab="events" />);
+  await settle();
+  view.rerender(<Owner server={server} docVisible={false} />);
+  server.down = true;
+  view.rerender(<Owner server={server} />);
+  await settle();
+  expect(screen.getByText(NOT_READ)).toBeInTheDocument();
+  server.down = false;
+  server.flocks = [PARTY];
+  view.rerender(<Owner server={server} reconnectTick={1} />);
+  await settle();
+  expect(screen.queryByText(NOT_READ)).toBeNull();
+  expect(screen.getByText('Party of 1')).toBeInTheDocument();
+});
+
+test('the Analytics tile, which has no Try again, gets its count back the same way', async () => {
+  const server = venue([PARTY]);
+  const view = render(<Owner server={server} tab="analytics" />);
+  await settle();
+  const tile = () => screen.getByText('In their vote').parentElement.textContent;
+  expect(tile()).toContain('1flock,');
+  view.rerender(<Owner server={server} docVisible={false} />);
+  server.down = true;
+  view.rerender(<Owner server={server} />);
+  await settle();
+  expect(tile()).toContain('\u2013flock,');
+  server.down = false;
+  view.rerender(<Owner server={server} reconnectTick={1} />);
+  await settle();
+  expect(tile()).toContain('1flock,');
 });
