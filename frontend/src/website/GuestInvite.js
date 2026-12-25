@@ -1696,7 +1696,7 @@ export default function GuestInvite() {
       aria-expanded={changing === what} aria-controls="gi-change"
       onClick={() => { hush('change'); setChanging(changing === what ? null : what); }}
     >
-      {changing === what ? 'Close' : 'Change'}
+      Change
     </button>
   );
   // What the host is offered to lock in: the place in the lead, their own vote first among equals.
@@ -1780,7 +1780,7 @@ export default function GuestInvite() {
                   <a key={app} className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={url}>{label}</a>
                 ))}
                 {thePick && <a className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={thePick.href}>{thePick.site}</a>}
-                {changeButton('where', changing === 'where' ? 'Close' : 'Change the place')}
+                {changeButton('where', 'Change the place')}
               </span>
             )}
           </Fact>
@@ -1798,6 +1798,7 @@ export default function GuestInvite() {
             weekly={!!weekly}
             busy={busy !== null}
             onSave={saveChanges}
+            onClose={closeChanges}
             onSkip={skipWeek}
             onCancel={cancelPlan}
             onProblem={(text) => complain('change', text)}

@@ -454,7 +454,7 @@ describe('a plan with one place on it', () => {
     mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }, typedOver));
     await loaded();
     fireEvent.click(button('Change the place'));
-    expect(button('Close')).toHaveAttribute('aria-expanded', 'true');
+    expect(button('Change the place')).toHaveAttribute('aria-expanded', 'true');
     const where = screen.getByLabelText('Where');
     expect(where).toHaveFocus();
     expect(where).toHaveValue('Bolete');
@@ -472,11 +472,12 @@ describe('a plan with one place on it', () => {
     asHost();
     mount(served({ chosenVenue: 'Bolete' }, { venues: ONE }));
     const box = await open();
-    expect(button('Close')).toHaveAttribute('aria-expanded', 'true');
+    expect(button('Change')).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(button('Change the place'));
     expect(form()).toBe(box);
     expect(screen.getByLabelText('Where')).toHaveFocus();
-    expect(button('Change')).toBeInTheDocument();
+    expect(button('Change')).toHaveAttribute('aria-expanded', 'false');
+    // Closed from inside it, and from the button that opened it.
     fireEvent.click(button('Close'));
     expect(form()).toBeNull();
   });
@@ -534,7 +535,7 @@ describe('a week that is off, and a plan that is', () => {
     expect(within(box).getByText(`Skip ${label(COMING)}? Everybody answers again for the week after.`)).toBeInTheDocument();
     expect(button('Keep it')).toHaveFocus();
     fireEvent.click(button('Keep it'));
-    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Skip this week', 'Cancel plan']);
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Close', 'Skip this week', 'Cancel plan']);
     expect(button('Skip this week')).toHaveFocus();
     expect(sent()).toEqual([]);
     fireEvent.click(button('Skip this week'));
@@ -562,7 +563,7 @@ describe('a week that is off, and a plan that is', () => {
     expect(button('Keep it')).toHaveFocus();
     expect(button('Save')).toBeNull();
     fireEvent.click(button('Keep it'));
-    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Cancel plan']);
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'Close', 'Cancel plan']);
     expect(button('Cancel plan')).toHaveFocus();
 
     fireEvent.click(button('Cancel plan'));
