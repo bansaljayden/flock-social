@@ -27,6 +27,12 @@ const painted = ({ list, a, d }) => {
   return /^(An?|The) /.test(thing) || !/^\S+( \S+)?'/.test(thing) ? thing.charAt(0).toLowerCase() + thing.slice(1) : thing;
 };
 
+// On a wide screen the name of the place stays on one line: "Noon ball drop at" / "Da Vinci Science Center".
+const Heading = ({ h }) => {
+  const [, before, name] = /^(.* (?:at|over) )(.+)$/.exec(h) || [null, h];
+  return <>{before}{name && <span className="ed-name">{name}</span>}</>;
+};
+
 const Facts = ({ page }) => {
   const { list, d, falls, at, spot, t, p, m } = page;
   const where = spot ? `${spot}, ${t}` : t;
@@ -144,7 +150,7 @@ export default function NewYearsEveDrop() {
   const event = eventOf(page, ORIGIN);
   return (
     <NightsPage
-      head={dropHead(page)}
+      head={{ ...dropHead(page), heading: <Heading h={h} /> }}
       path={path}
       card={{ image: `${ORIGIN}/cards/${list}/${page.id}.jpg?v=${v}`, alt: `${h}. A painting of ${painted(page)}.` }}
       fix={{ label: 'Fix this page', subject: `For flockcorp.com${path}` }}
