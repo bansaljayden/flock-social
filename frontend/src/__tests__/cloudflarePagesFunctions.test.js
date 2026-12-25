@@ -624,7 +624,7 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   const BEFORE = new Date('2026-12-31T04:59:00Z');
   const LAST = new Date('2027-01-01T04:59:00Z');
   const OVER = new Date('2027-01-01T05:00:00Z');
-  const FILES = ['/new-years-eve', '/new-years-eve/poconos'];
+  const FILES = ['/new-years-eve', '/new-years-eve/poconos', '/new-years-eve/drops/dillsburg-pickle-drop'];
   const file = async (req) => (FILES.includes(new URL(req.url).pathname)
     ? new Response('page', { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 }));
   const asked = async (address, now, fetch = file, headers = {}) => {
@@ -640,6 +640,10 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
     const to = async (address) => { const moved = await asked(address, LAST); return [moved.status, moved.headers.get('Location')]; };
     expect(await to('/new-years-eve/Poconos')).toEqual([301, '/new-years-eve/poconos']);
     expect(await to('/new-years-eve/atlantis')).toEqual([302, '/new-years-eve']);
+    expect((await asked('/new-years-eve/drops/dillsburg-pickle-drop', BEFORE)).status).toBe(200);
+    expect(await to('/new-years-eve/drops/Dillsburg-Pickle-Drop')).toEqual([301, '/new-years-eve/drops/dillsburg-pickle-drop']);
+    expect(await to('/new-years-eve/drops/atlantis')).toEqual([302, '/new-years-eve/drops']);
+    expect(await to('/new-years-eve/fireworks/atlantis')).toEqual([302, '/new-years-eve/fireworks']);
   });
 
   test('on the day it is written without what is over by then', async () => {
@@ -658,6 +662,7 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   test.each([
     ['/new-years-eve', '/tonight'], ['/new-years-eve/', '/tonight'], ['/new-years-eve/atlantis', '/tonight'],
     ['/new-years-eve/poconos', '/tonight/poconos'], ['/New-Years-Eve/Poconos/', '/tonight/poconos'],
+    ['/new-years-eve/drops', '/tonight'], ['/new-years-eve/drops/dillsburg-pickle-drop', '/tonight'],
   ])('after it, %s leads to %s', async (address, to) => {
     const assets = jest.fn(file);
     const res = await asked(address, OVER, assets);

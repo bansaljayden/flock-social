@@ -72,9 +72,11 @@ export const tonightPage = (context, request, url) => writtenPage(context, reque
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
-  if (!hourOfEve(now)) return areaFile(context, request, url, '/new-years-eve');
-  if (eveAhead(now)) return writtenPage(context, request, url, '/new-years-eve', (html) => forEve(html, now));
+  // A drop or a show has its page under its list's (website/NewYearsEveDrop.js).
+  const [, , area, one] = url.pathname.toLowerCase().split('/');
+  const list = one && /^(drops|fireworks)$/.test(area) ? `/new-years-eve/${area}` : '/new-years-eve';
+  if (!hourOfEve(now)) return areaFile(context, request, url, list);
+  if (eveAhead(now)) return writtenPage(context, request, url, list, (html) => forEve(html, now));
   // After the night, an area's address goes to its weekly nights.
-  const area = url.pathname.toLowerCase().split('/')[2];
   return leadTo(EVE_AREAS.includes(area) ? `/tonight/${area}` : '/tonight');
 }
