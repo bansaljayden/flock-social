@@ -159,6 +159,15 @@ describe('slider-to-pin update loop', () => {
   it('the slider state loads on the map tab, not only on analytics', () => {
     expect(APP).toContain("if ((venueTab !== 'analytics' && venueTab !== 'map') || !venueProfile) return;");
   });
+
+  it('the slider card is one definition shared by both tabs', () => {
+    for (const venueTab of ['analytics', 'map']) {
+      const { unmount } = dashboard({ venueTab, venueBusyNow: { available: true } });
+      expect(screen.getAllByRole('slider')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Set live number' })).toBeTruthy();
+      unmount();
+    }
+  });
 });
 
 
