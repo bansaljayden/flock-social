@@ -1,0 +1,42 @@
+/* One drop or show (NewYearsEveDrop.js), on the paper of the lists (Tonight.css). */
+.ed h1 { margin-bottom: 6px; }
+.ed-day { margin: 0 0 18px; font-size: 17px; font-weight: 600; color: var(--tn-ink-2); }
+.ed-plate { margin: 0 0 18px; border-radius: 24px; }
+.ed-plate img { display: block; width: 240px; height: 240px; margin: 0 auto; }
+/* The paintings are cut out on cream. */
+@media (prefers-color-scheme: dark) { .ed-plate { padding: 14px; background: #f1ede0; } }
+
+.ed-facts { margin: 0 0 22px; border-top: 1px solid var(--tn-rule); }
+.ed-facts > div { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--tn-rule); }
+.ed-facts dt { flex: 0 0 76px; font-size: 15px; color: var(--tn-ink-3); line-height: 1.45; }
+.ed-facts dd { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--tn-ink); overflow-wrap: anywhere; }
+.ed-maps { display: flex; flex-wrap: wrap; gap: 0 20px; margin-bottom: -8px; }
+.ed-maps a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+.ed-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--tn-edge);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--tn-ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tn a.ed-go { border-color: var(--tn-fill); background: var(--tn-fill); color: var(--tn-fill-ink); }
+.ed-btn:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; }
+.ed-said { min-height: 24px; margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--tn-ink); }
+
+.ed-hour, .ed-line { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--tn-rule); font-size: 16px; line-height: 1.4; }
+.ed-hour .tn-hour { flex-basis: 76px; line-height: 1.5; }
+.ed-from { margin: -14px 0 30px; }
+.ed-from a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+@media (hover: hover) { .ed-btn:not(.ed-go):hover { border-color: var(--tn-ink); } }

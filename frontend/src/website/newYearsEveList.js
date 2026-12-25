@@ -1,4 +1,5 @@
-// The words and links of /new-years-eve (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveKids.js).
+// The words and links of /new-years-eve (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveDrop.js,
+// NewYearsEveKids.js).
 import { NEW_YEARS_EVE } from './tonightNow';
 import { ownerOf } from './ownersNights';
 import { hourText, inTown, sameSpot, startWith, whereOf } from './tonightList';
@@ -30,9 +31,12 @@ export const asOwnersSay = (area, owners) => {
   return { ...area, places: [...area.places.filter((place) => !ownerOf(owners, place) || stands(place)), ...changed] };
 };
 
-/** Groups of places less what is over by `hour` (tonightNow.js), like a noon party at 3 PM: `e` is when. */
+/** Whether a place is over by `hour` (tonightNow.js), like a noon party at 3 PM: `e` is when. */
+export const isOver = (place, hour) => place.e <= hour;
+
+/** Groups of places less what is over by `hour`. */
 export const stillOn = (groups, hour = '') => groups
-  .map((group) => ({ ...group, places: group.places.filter((place) => !(place.e <= hour)) }))
+  .map((group) => ({ ...group, places: group.places.filter((place) => !isOver(place, hour)) }))
   .filter((group) => group.places.length > 0);
 
 /** An area's places by kind, each kind in clock order. */
@@ -137,6 +141,57 @@ export const showsHead = (groups) => ({
   description: `Where ${countIn(groups)} fireworks and drone shows are on New Year's Eve, from Pittsburgh to Connecticut, and when. ${LINK}`,
   heading: `New Year's Eve ${YEAR} fireworks`,
 });
+
+/** The address of one drop's or show's own page (newYearsEveDropPages.json). */
+export const pageOf = ({ list, id }) => `/new-years-eve/${list}/${id}`;
+
+const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
+
+/** What a drop's page calls the hour the thing comes down. */
+export const fallsWord = ({ list, up }) => (list === 'fireworks' ? 'Begins' : up ? 'Goes up' : 'Drops');
+
+/** The title, description and heading of one drop's or show's page. */
+export const dropHead = (page) => {
+  const { h, falls, at, spot, t, p } = page;
+  const starts = `starts at ${saidHour(at)}`;
+  const hours = falls ? [`${fallsWord(page).toLowerCase()} at ${saidHour(falls)}`, at !== falls && starts] : [starts];
+  const whole = `${h} ${YEAR}: New Year's Eve ${falls ? 'at' : 'from'} ${saidHour(falls || at)}`;
+  // A search result has room for about sixty letters, and the name comes first.
+  const title = whole.length <= 62 ? whole : `${h}, New Year's Eve ${YEAR}`;
+  return {
+    title: title.length <= 52 ? `${title} | Flock` : title,
+    description: [`${h} in ${t} on New Year's Eve: ${hours.filter(Boolean).join(', ')}`, spot, p, 'See what else is near.'].filter(Boolean).join('. '),
+    heading: h,
+  };
+};
+
+const MORNING_AFTER = '2027-01-01';
+const stamp = (at) => `${at < '06:00' ? MORNING_AFTER : NEW_YEARS_EVE}T${at}:00-05:00`;
+
+/** One drop or show as schema.org's Event, or nothing where no street is known. */
+export const eventOf = (page, origin) => {
+  const { h, spot, t, at, p, u, by, official, list, id, v } = page;
+  if (!spot) return null;
+  const price = p && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: h,
+    description: dropHead(page).description,
+    startDate: stamp(at),
+    eventStatus: 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    image: [`${origin}/cards/${list}/${id}.jpg?v=${v}`],
+    url: origin + pageOf(page),
+    location: {
+      '@type': 'Place',
+      name: spot.split(',')[0],
+      address: { '@type': 'PostalAddress', streetAddress: spot, addressLocality: t.replace(/, [A-Z]{2}$/, ''), addressRegion: t.slice(-2), addressCountry: 'US' },
+    },
+    ...(p && { isAccessibleForFree: price === 0, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: u, availability: 'https://schema.org/InStock' } }),
+    ...(by && { organizer: { '@type': 'Organization', name: by, ...(official && { url: u }) } }),
+  };
+};
 
 export const kidsHead = (groups) => ({
   title: `Noon Year's Eve ${YEAR} near you, for kids | Flock`,
