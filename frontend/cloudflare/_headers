@@ -250,6 +250,10 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/new-years-eve/:area>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/new-years-eve/:list/:drop
+  Link: <https://www.flockcorp.com/new-years-eve/:list/:drop>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 # A venue's own link (components/auth/ClaimVenuePage.js). Its token is behind the #, so every venue
 # is served this one page.
 /claim

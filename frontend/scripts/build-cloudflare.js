@@ -191,6 +191,7 @@ const PRERENDER = [
   { route: '/new-years-eve', file: 'new-years-eve.html' },
   ...['drops', 'fireworks', 'kids'].map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
   ...require('../src/website/newYearsEveAreas.json').map((id) => ({ route: '/new-years-eve/' + id, file: 'new-years-eve/' + id + '.html' })),
+  ...require('../src/website/newYearsEveDropPages.json').map(({ list, id }) => ({ route: '/new-years-eve/' + list + '/' + id, file: 'new-years-eve/' + list + '/' + id + '.html' })),
 ];
 
 // Scripts: the HTML is already the page, so nothing has to run before the first paint,
@@ -404,6 +405,9 @@ function serveBuild(out) {
   return new Promise((resolve) => { server.listen(0, '127.0.0.1', () => resolve(server)); });
 }
 
+// Pages open at the same time while they are written out.
+const AT_ONCE = 4;
+
 async function prerender(out) {
   let chromium;
   try {
@@ -436,7 +440,7 @@ async function prerender(out) {
       };
     });
     await context.route('**/*', (route) => (route.request().url().startsWith(base + '/') ? route.continue() : route.abort()));
-    for (const { route, file } of PRERENDER) {
+    const snapshotOf = async ({ route, file }) => {
       const page = await context.newPage();
       try {
         await page.goto(base + route, { waitUntil: 'load' });
@@ -455,7 +459,12 @@ async function prerender(out) {
       } finally {
         await page.close();
       }
-    }
+    };
+    const left = [...PRERENDER];
+    const next = async () => {
+      while (left.length) await snapshotOf(left.shift());
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, next));
   } catch (err) {
     console.warn('build:cloudflare: prerendering stopped (' + err.message.split('\n')[0] + '); the marketing routes stay client-rendered');
   } finally {

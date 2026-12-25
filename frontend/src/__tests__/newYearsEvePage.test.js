@@ -644,7 +644,7 @@ describe('where the pages live', () => {
     for (const route of ['/new-years-eve', ...EVERYWHERE_PAGES, ...AREA_IDS.map((id) => `/new-years-eve/${id}`)]) {
       expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, true, true]);
     }
-    expect(sitemap.match(/\/new-years-eve/g)).toHaveLength(AREA_IDS.length + EVERYWHERE.length + 1);
+    expect(sitemap.match(/\/new-years-eve(?!\/(drops|fireworks)\/)/g)).toHaveLength(AREA_IDS.length + EVERYWHERE.length + 1);
     const headers = read('cloudflare', '_headers');
     expect(headers).toContain('\n/new-years-eve\n  Link: <https://www.flockcorp.com/new-years-eve>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
     expect(headers).toContain('\n/new-years-eve/:area\n  Link: <https://www.flockcorp.com/new-years-eve/:area>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
