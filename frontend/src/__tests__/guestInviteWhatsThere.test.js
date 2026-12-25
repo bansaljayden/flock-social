@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import NIGHTS from '../website/tonight.json';
 import EVE from '../website/newYearsEve.json';
 import DROPS from '../website/newYearsEveDrops.json';
+import NEW_YEARS_DAY from '../website/newYearsDay.json';
 import THINGS from '../website/thingsToDo.json';
 import { DAYS } from '../website/tonightNow';
 import { hourText, whereOf } from '../website/tonightList';
@@ -103,6 +104,16 @@ describe('what the lists say of a place', () => {
     expect(lines['First Night Bradford']).toBe('At midnight \u00b7 A gazebo');
     expect(lines["Krumpe's Donut Drop"]).toBe('Starts at 5 PM \u00b7 A giant donut \u00b7 Free');
     expect(lines['First Night Oil City']).toMatch(/^At 6:30 PM \u00b7 Fireworks with a bonfire/);
+  });
+
+  test('what is on there on New Year\'s Day, and at midnight on the night before it', async () => {
+    const all = [...NEW_YEARS_DAY.lists.flatMap(({ parts }) => parts), ...NEW_YEARS_DAY.more].flatMap(({ places }) => places);
+    expect(all.length).toBeGreaterThan(100);
+    for (const { n, t, at, w } of all) {
+      const [h, m] = at.split(':').map(Number);
+      const name = `${n}, ${t}`;
+      expect([name, (await whatsThere([name], new Date(2027, 0, 1, h, m)))[name].line.length >= w.length - 20]).toEqual([name, true]);
+    }
   });
 
   test('what there is to do at a place with nothing on that night, until its season ends', async () => {

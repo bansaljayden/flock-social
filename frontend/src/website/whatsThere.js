@@ -2,7 +2,7 @@
 // Valley, PA"): what is on there that night, or else what there is to do. GuestInvite.js loads this
 // for a plan with such a name in it.
 import { dateKeyOf, nightOf } from '../lib/planTime';
-import { clockThere, DAYS, NEW_YEARS_EVE, nightNow } from './tonightNow';
+import { clockThere, DAYS, NEW_YEARS_DAY, NEW_YEARS_EVE, nightNow } from './tonightNow';
 import { asOwnersSay as nightsAsOwnersSay, hourText, whereOf } from './tonightList';
 import { asOwnersSay as eveAsOwnersSay, wordsFor } from './newYearsEveList';
 import { ownersNow } from './ownersNights';
@@ -25,6 +25,18 @@ const byName = (areas, rowsOf) => {
   return found;
 };
 
+// What starts at midnight on New Year's Day is still the night before.
+async function onNewYearsDay(found, isOn) {
+  const { default: { lists, more } } = await import('./newYearsDay.json');
+  for (const { places } of [...lists.flatMap(({ parts }) => parts), ...more]) {
+    for (const { n, t, at, u, w, p } of places.filter((place) => isOn(place.at))) {
+      const name = `${n}, ${t}`;
+      found.set(name, [...(found.get(name) || []), { at, url: u, words: [w, p] }]);
+    }
+  }
+  return found;
+}
+
 async function onThatNight(night) {
   const date = dateKeyOf(night);
   const owners = await ownersNow();
@@ -42,8 +54,9 @@ async function onThatNight(night) {
         if (!found.has(name)) found.set(name, [{ at: place.falls || place.at, falls: Boolean(place.falls), url: place.u, words: [what, place.p] }]);
       }
     }
-    return found;
+    return onNewYearsDay(found, (at) => at < '04:00');
   }
+  if (date === NEW_YEARS_DAY) return onNewYearsDay(new Map(), (at) => at >= '04:00');
   // A weekly night is most likely not on when its day is a holiday.
   const day = DAYS[(night.getDay() + 6) % 7][0];
   if (nightNow(new Date(night.getFullYear(), night.getMonth(), night.getDate(), 12)).notes[day]) return new Map();
