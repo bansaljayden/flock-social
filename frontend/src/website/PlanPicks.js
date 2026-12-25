@@ -79,7 +79,7 @@ export default function PlanPicks({ kinds, groups, keyOf, nameOf = itsName, lead
   return (
     <>
       {groups.length > 1 && (
-        <nav className="tn-kinds" aria-label={kinds}>
+        <nav className={many ? 'tn-kinds pk-many' : 'tn-kinds'} aria-label={kinds}>
           {groups.map(({ id, title, chip }) => <a key={id} className="tn-kind" href={`#${id}`}>{chip || title}</a>)}
         </nav>
       )}

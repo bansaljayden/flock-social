@@ -10,6 +10,21 @@
 .tn a.pk-add[aria-disabled] { color: var(--tn-ink-3); text-decoration: none; cursor: default; }
 .tn a.pk-added { background: var(--tn-fill); color: var(--tn-fill-ink); text-decoration: none; }
 
+/* Links to twenty areas would fill a phone's first screen, so they are three lines that slide. */
+@media (max-width: 40rem) {
+  .pk-many {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(3, auto);
+    justify-content: start;
+    margin-inline: calc(-1 * clamp(16px, 5vw, 40px));
+    padding: 3px clamp(16px, 5vw, 40px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tn .pk-many a.tn-kind { justify-content: center; white-space: nowrap; }
+}
+
 /* The plan so far, over the foot of the page. */
 .pk:has(.pk-bar) { padding-bottom: 188px; }
 .pk:has(.pk-bar) .tn-wrap a { scroll-margin-bottom: 128px; }
