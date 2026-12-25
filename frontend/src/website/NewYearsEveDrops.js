@@ -24,7 +24,7 @@ const leadOf = (place) => (
     {place.p && <span className="pk-price">{place.p}</span>}
   </>
 );
-const wordsOf = (place) => place.w.replace(/\b(from|at) (?=\d)/g, `$1${NBSP}`);
+const wordsOf = (place) => place.w.replace(' · ', `${NBSP}· `).replace(/\b(from|at) (?=\d)/g, `$1${NBSP}`);
 const hrefOf = (places) => planHref(null, places);
 
 export default function NewYearsEveDrops() {
