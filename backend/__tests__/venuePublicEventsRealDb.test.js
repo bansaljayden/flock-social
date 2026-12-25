@@ -257,6 +257,22 @@ test('a report takes the event off the reporter\'s card at once, and a takedown 
   assert.deepStrictEqual(await card(reporter, place), []);
 });
 
+test('an owner cannot reword an event that was taken down, only one that is still up', async () => {
+  const place = newPlace();
+  const owner = await venue('Reworded Bar', place);
+  const down = await event(owner, place, 'Rude night', dayAhead(5), { hidden: true });
+  const up = await event(owner, place, 'Trivia', dayAhead(5));
+  const titleOf = async (e) => (await pool.query('SELECT title FROM venue_events WHERE id = $1', [e.id])).rows[0].title;
+
+  const refused = await call('PUT', `/api/venue-dashboard/events/${down.id}`, owner, { title: 'Quiz night' });
+  assert.deepStrictEqual([refused.status, refused.body.code], [409, 'CONTENT_HIDDEN']);
+  assert.strictEqual(await titleOf(down), 'Rude night');
+
+  const saved = await call('PUT', `/api/venue-dashboard/events/${up.id}`, owner, { title: 'Quiz night' });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  assert.strictEqual(await titleOf(up), 'Quiz night');
+});
+
 test('the owner\'s list says which events people can see, by the card\'s own rules', async () => {
   const place = newPlace();
   const owner = await venue('Status Bar', place);
