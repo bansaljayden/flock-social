@@ -28,6 +28,18 @@ test('a check-in link with a broken escape opens the check-in screen instead of 
   expect(app).not.toMatch(/decodeURIComponent\(/);
 });
 
+test('the check-in screen is a mounted component, not a called builder with hooks', () => {
+  expect(app).toMatch(/^const NfcCheckinView = \(\{ placeId, sig, onViewVenue, onOpenApp \}\) => \{/m);
+  const at = app.indexOf('const NfcCheckinScreen = () => (');
+  const end = app.indexOf('\n  );', at);
+  expect(at).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(at);
+  const builder = app.slice(at, end);
+  expect(builder).toMatch(/<NfcCheckinView/);
+  expect(builder).not.toMatch(/useState|useEffect/);
+  expect(app).toMatch(/if \(currentScreen === 'nfcCheckin'\) return NfcCheckinScreen\(\);/);
+});
+
 test('"View venue" opens the venue sheet, and a refresh on the web stays in the app', () => {
   const at = app.indexOf('const NfcCheckinScreen = () => (');
   const builder = app.slice(at, app.indexOf('\n  );', at));
