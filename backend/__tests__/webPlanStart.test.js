@@ -984,8 +984,14 @@ test('a place as our own pages write it is never refused, and Hell\'s Kitchen is
       }
     }
   }
+  const { lists, more } = require('../../frontend/src/website/newYearsDay.json');
+  for (const { n: name, t } of [...lists.flatMap(({ parts }) => parts), ...more].flatMap(({ places }) => places)) {
+    assert.strictEqual(guest.placeProblem(`${name}, ${t}`), null, name);
+    assert.ok(`${name}, ${t}`.length <= guest.WEB_PLAN_PLACE_MAX, name);
+    n += 1;
+  }
   assert.ok(n > 1000, `${n} places`);
-  for (const typed of ["Rudy's, Hell's Kitchen", 'Rudy\u2019s, hell\u2019s kitchen', 'Rudys Hells Kitchen']) assert.strictEqual(guest.placeProblem(typed), null);
+  for (const typed of ["Rudy's, Hell's Kitchen", 'Rudy\u2019s, hell\u2019s kitchen', 'Rudys Hells Kitchen', 'Blue Knob All Seasons Resort']) assert.strictEqual(guest.placeProblem(typed), null);
   for (const typed of ['the hell bar', 'finch.club', 'escape.exe']) assert.ok(guest.placeProblem(typed), typed);
 
   const plan = await started({ venue: { name: "Dutch Fred's, Hell's Kitchen, NY" }, otherPlaces: [{ name: "Cock 'n Bull, Lahaska, PA" }] });
