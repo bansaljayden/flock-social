@@ -10976,7 +10976,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           {profilePic && (
             <button className="hit44 glass-btn glass-secondary" onClick={removePhoto} style={{ ...styles.gradientButton, background: 'var(--bg-card-solid)', color: colors.redText, border: '2px solid var(--border-mid)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>Remove photo</button>
           )}
-          <button className="hit44 glass-btn glass-secondary" onClick={() => setShowPicModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', padding: '8px', cursor: 'pointer' }}>Cancel</button>
+          <button className="hit44" onClick={() => setShowPicModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', padding: '8px', cursor: 'pointer' }}>Cancel</button>
         </div>
       </div>
     </div>
@@ -15447,9 +15447,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                       <span aria-hidden style={{ display: 'inline-flex' }}>{Icons.flag('currentColor', 16)}</span> Report {userProfileTarget.name}
                     </button>
                     <button
-                      className="hit44 glass-btn glass-danger"
+                      className="hit44 glass-btn"
                       onClick={() => setProfileBlockStep(true)}
-                      style={{ width: '100%', padding: '15px 16px', textAlign: 'left', border: 'none', borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: '#EF4444', display: 'flex', alignItems: 'center', gap: '10px' }}
+                      style={{ width: '100%', padding: '15px 16px', textAlign: 'left', border: 'none', borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--accent-red-text)', display: 'flex', alignItems: 'center', gap: '10px' }}
                     >
                       <span aria-hidden style={{ display: 'inline-flex', flexShrink: 0 }}>{Icons.ban('currentColor', 16)}</span>
                       Block {userProfileTarget.name}
