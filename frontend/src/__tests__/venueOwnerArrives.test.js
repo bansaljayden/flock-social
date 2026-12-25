@@ -1,6 +1,8 @@
 /** A venue owner's way in, and two places it gave out. */
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen } = require('@testing-library/react');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
@@ -81,6 +83,24 @@ describe('where the mark is written, read and removed', () => {
 
 describe('a place another owner holds', () => {
   const step1 = ONBOARDING.slice(ONBOARDING.indexOf('{venueOnboardingData.googlePlaceId ? ('), ONBOARDING.indexOf("<div style={{ position: 'relative' }}>"));
+
+  test('the sentence is drawn under the picked card', () => {
+    const VenueOnboarding = require('../screens/VenueOnboarding').default;
+    const held = 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.';
+    render(
+      <VenueOnboarding
+        venueOnboardingStep={1}
+        venueOnboardingData={{ googlePlaceId: 'place-1', businessName: 'The Blue Heron', location: 'Easton, PA', category: '', goals: [] }}
+        venueSearchError={held}
+        venueSearchQuery="The Blue Heron"
+        venueSearchResults={[]}
+        venueSearchState="idle"
+        venueSearchTimer={{ current: null }}
+      />
+    );
+    expect(screen.getByText('The Blue Heron')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(held);
+  });
 
   test('Continue waits while it stands', () => {
     expect(ONBOARDING).toMatch(/if \(venueOnboardingStep === 1\) return !!venueOnboardingData\.googlePlaceId && !venueSearchError;/);
