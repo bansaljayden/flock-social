@@ -23,11 +23,11 @@ const rowFor = (page) => listed.find((place) => place.n === page.n && place.t ==
 const withNear = PAGES.find((page) => page.near.length > 2 && page.also.length > 2 && page.falls === '00:00' && page.list === 'drops');
 
 const BEFORE = '2026-12-26T17:00:00Z';
-const open = (page, now = BEFORE) => {
+const open = (page, now = BEFORE, tree = React.createElement(NewYearsEveDrop)) => {
   jest.useFakeTimers('modern');
   jest.setSystemTime(new Date(now));
   window.history.pushState(null, '', pageOf(page));
-  return render(React.createElement(NewYearsEveDrop));
+  return render(tree);
 };
 const fact = (container, name) => {
   const row = [...container.querySelectorAll('.ed-facts > div')].find((div) => div.querySelector('dt').textContent === name);
@@ -234,6 +234,121 @@ describe('the page', () => {
     const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(links).toEqual([...(withNear.area ? [`/new-years-eve/${withNear.area.id}`] : []), '/new-years-eve/drops', '/new-years-eve/fireworks', '/new-years-eve/kids', '/new-years-eve']);
     for (const { id, area } of PAGES) expect([id, !area || EVE.areas.some((a) => a.id === area.id)]).toEqual([id, true]);
+  });
+});
+
+describe('the page-view question', () => {
+  const ConsentBanner = require('../components/ConsentBanner').default;
+  const { consentBarHeld, holdConsentBar } = require('../lib/consentBarHold');
+  const question = () => screen.queryByRole('dialog', { name: 'Analytics choice' });
+  const button = () => screen.queryByRole('link', { name: 'Plan it with friends' });
+  // As index.js has it: held from the boot, with the question after the page.
+  const openAsked = (page, now) => {
+    holdConsentBar(true);
+    return open(page, now, React.createElement(React.StrictMode, null, React.createElement(NewYearsEveDrop), React.createElement(ConsentBanner)));
+  };
+  // jsdom lays nothing out, so a test says whether the button is in the window.
+  let watching;
+  const inWindow = (...said) => act(() => watching.forEach(({ tell }) => tell(said.map((isIntersecting) => ({ isIntersecting })))));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    watching = new Set();
+    window.IntersectionObserver = class {
+      constructor(tell) { this.tell = tell; }
+      observe(target) { this.target = target; watching.add(this); }
+      disconnect() { watching.delete(this); }
+    };
+  });
+  afterEach(() => { delete window.IntersectionObserver; });
+
+  test('waits while any of the button to plan is in the window, and comes once that has left', () => {
+    openAsked(withNear);
+    expect([...watching].map(({ target }) => target)).toEqual([button()]);
+    expect([question(), consentBarHeld()]).toEqual([null, true]);
+    inWindow(true);
+    expect(question()).toBeNull();
+    inWindow(false);
+    expect(question()).toBeInTheDocument();
+    inWindow(true);
+    expect(question()).toBeNull();
+    // A fast scroll is told in one go, the latest last.
+    inWindow(true, false);
+    expect(question()).toBeInTheDocument();
+    expect(window.localStorage.getItem('flock_analytics_consent')).toBeNull();
+  });
+
+  test('never shows while the page opens, not even for one frame', () => {
+    const watch = new MutationObserver(() => {});
+    watch.observe(document.body, { childList: true, subtree: true });
+    const timesShown = () => watch.takeRecords().flatMap(({ addedNodes }) => [...addedNodes]).filter((node) => node.className === 'cb-wrap').length;
+    openAsked(withNear);
+    expect(timesShown()).toBe(0);
+    inWindow(false);
+    expect(timesShown()).toBe(1);
+    watch.disconnect();
+  });
+
+  test('leaves the foot of the page room to scroll clear of it', () => {
+    openAsked(withNear);
+    inWindow(false);
+    const [, padded] = question().querySelector('style').textContent.match(/#root:has\(([^)]+)\) \{ padding-bottom: var\(--cb-height, 0px\); \}/);
+    expect(screen.getByRole('main').matches(padded)).toBe(true);
+  });
+
+  test('comes at once when the event is over, which has no button', () => {
+    openAsked(PAGES.find((page) => page.e < '20:00'), '2027-01-01T01:00:00Z');
+    expect([button(), watching.size, consentBarHeld()]).toEqual([null, 0, false]);
+    expect(question()).toBeInTheDocument();
+  });
+
+  test('comes at once at an address with no page, on the way to the list', () => {
+    const real = window.location;
+    delete window.location;
+    window.location = { pathname: '/new-years-eve/drops/no-such-drop', replace: jest.fn() };
+    try {
+      openAsked({ list: 'drops', id: 'no-such-drop' });
+      expect(window.location.replace).toHaveBeenCalledWith('/new-years-eve/drops');
+      expect([watching.size, consentBarHeld()]).toEqual([0, false]);
+      expect(question()).toBeInTheDocument();
+    } finally {
+      window.location = real;
+    }
+  });
+
+  test('comes as it did in a browser that cannot say where the button is', () => {
+    delete window.IntersectionObserver;
+    openAsked(withNear);
+    expect(button()).toBeInTheDocument();
+    expect(question()).toBeInTheDocument();
+  });
+
+  test('is let go when the page is left', () => {
+    render(React.createElement(ConsentBanner));
+    const { unmount } = open(withNear);
+    inWindow(true);
+    expect([question(), consentBarHeld()]).toEqual([null, true]);
+    unmount();
+    expect([watching.size, consentBarHeld()]).toEqual([0, false]);
+    expect(question()).toBeInTheDocument();
+  });
+
+  test('is held back at the boot, before the page has loaded, and on none of the lists', () => {
+    jest.doMock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
+    const heldAt = (address) => {
+      window.history.pushState(null, '', address);
+      let held;
+      jest.isolateModules(() => {
+        require('../index');
+        held = require('../lib/consentBarHold').consentBarHeld();
+      });
+      return held;
+    };
+    const pages = [withNear, PAGES.find(({ list }) => list === 'fireworks')].map(pageOf);
+    expect(pages.filter((address) => heldAt(address))).toEqual(pages);
+    const lists = ['/new-years-eve', '/new-years-eve/drops', '/new-years-eve/fireworks', '/new-years-eve/kids', '/new-years-eve/lehigh-valley'];
+    expect(lists.filter((address) => heldAt(address))).toEqual([]);
+    jest.dontMock('react-dom/client');
   });
 });
 

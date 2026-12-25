@@ -886,12 +886,13 @@ const isMarketingRoot = !!LANDING_PAGE && !isNativeShell && !hasAppIntent
 
 const page = isMarketingRoot ? LANDING_PAGE : PAGES.find((r) => r.test(path));
 
-// Held back over the link a plan's host came to send and the answer a guest came to give. The page
-// keeps it in step from there.
+// Held back over the link a plan's host came to send, the answer a guest came to give and a drop's
+// button to plan. The page keeps it in step from there.
 if (page && page.id === 'guest-invite') {
   const { token } = guestLinkAt(rawPath);
   if (token && (startedPlanHere(token) || !answeredHere(token))) holdConsentBar(true);
 }
+if (page && page.id === 'new-years-eve-drop') holdConsentBar(true);
 
 // The native shell never shows a 404 or a marketing page, whatever path the WebView is on.
 const wantsApp = !page && (

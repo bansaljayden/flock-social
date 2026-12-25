@@ -1,8 +1,9 @@
 // /new-years-eve/drops/<id> and /new-years-eve/fireworks/<id>: one thing a town drops, or one show.
 // Where to stand, what happens when, and what else is near.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import PAGES from './newYearsEveDropPages.json';
 import NightsPage, { AreaLinks } from './NightsPage';
+import { holdConsentBar } from '../lib/consentBarHold';
 import { copyText } from '../lib/copyText';
 import { mapsChoices } from '../lib/mapsLinks';
 import { hourText } from './tonightList';
@@ -115,6 +116,22 @@ const Picture = ({ page }) => <img className="pk-pic" src={`/art/drops/${page.a}
 
 export default function NewYearsEveDrop() {
   const page = pageAt(window.location.pathname);
+  const go = useRef(null);
+  // The page-view question would lie over the button to plan, so it waits while any of that is in the window.
+  useEffect(() => {
+    const button = go.current;
+    if (!button || typeof IntersectionObserver !== 'function') {
+      holdConsentBar(false);
+      return undefined;
+    }
+    holdConsentBar(true);
+    const watch = new IntersectionObserver((entries) => holdConsentBar(entries[entries.length - 1].isIntersecting));
+    watch.observe(button);
+    return () => {
+      watch.disconnect();
+      holdConsentBar(false);
+    };
+  }, []);
   if (!page) {
     window.location.replace(`${BASE}/drops`);
     return null;
@@ -140,7 +157,7 @@ export default function NewYearsEveDrop() {
       <Facts page={page} />
       {isOver(page, now)
         ? <p className="ed-over">This one is over for this year.</p>
-        : <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
+        : <a ref={go} className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
       <ShareButton page={page} />
       {hours.length > 1 && (
         <section className="tn-day" aria-labelledby="ed-hours">
