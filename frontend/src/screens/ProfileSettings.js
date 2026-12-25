@@ -503,8 +503,9 @@ export default function ProfileSettings({
                 </div>
 
                 {showAddContact && (
-                  /* Without this the keyboard covers the lower two fields and Save. */
-                  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 1000, paddingBottom: 'max(var(--cb-height, 0px), var(--kb-inset, 0px))', transition: 'padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)', boxSizing: 'border-box' }}>
+                  /* Without the bottom padding the keyboard covers the lower two fields and Save.
+                     The top padding keeps the lifted sheet below the clock. */
+                  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', zIndex: 1000, paddingTop: 'var(--safe-top)', paddingBottom: 'max(var(--cb-height, 0px), var(--kb-inset, 0px))', transition: 'padding-bottom 250ms cubic-bezier(0.38, 0.7, 0.125, 1)', boxSizing: 'border-box' }}>
                     <DialogBehavior
                       onClose={() => { setShowAddContact(false); setEditingContact(null); setNewContact({ name: '', phone: '', email: '', relationship: '' }); }}
                       label={editingContact ? 'Edit contact' : 'Add trusted contact'}
