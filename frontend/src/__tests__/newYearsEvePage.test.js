@@ -327,6 +327,14 @@ describe('/new-years-eve/drops', () => {
     expect(hourText('00:00')).toBe('Midnight');
   });
 
+  test('every row has its picture, and no picture is left over', () => {
+    const { container } = open('/new-years-eve/drops', NewYearsEveDrops);
+    const shown = [...container.querySelectorAll('.tn-row .pk-pic')].map((img) => img.getAttribute('src'));
+    expect(shown).toEqual(all.map((place) => `/art/drops/${place.a}.webp`));
+    const files = fs.readdirSync(path.join(FRONTEND, 'public', 'art', 'drops'));
+    expect(files.sort()).toEqual([...new Set(all.map((place) => `${place.a}.webp`))].sort());
+  });
+
   test('a part is in the order things fall, midnight after the evening', () => {
     for (const { id, places } of DROPS.parts) {
       const fallen = places.filter((p) => p.falls).map((p) => order(p.falls));

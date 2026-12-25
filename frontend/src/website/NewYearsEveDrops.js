@@ -17,7 +17,13 @@ const keyOf = (place) => `${place.n}|${place.t}`;
 const nameOf = (place) => place.d;
 // The hour it falls, or the hour the night starts where nobody prints one.
 const whenOf = (place) => (place.falls ? hourText(place.falls) : `From ${hourText(place.at).replace(' ', NBSP)}`);
-const leadOf = (place) => <>{whenOf(place)}{place.p && <span className="pk-price">{place.p}</span>}</>;
+const leadOf = (place) => (
+  <>
+    <img className="pk-pic" src={`/art/drops/${place.a}.webp`} alt="" width="56" height="56" loading="lazy" decoding="async" />
+    {whenOf(place)}
+    {place.p && <span className="pk-price">{place.p}</span>}
+  </>
+);
 const wordsOf = (place) => place.w.replace(/\b(from|at) (?=\d)/g, `$1${NBSP}`);
 const hrefOf = (places) => planHref(null, places);
 
