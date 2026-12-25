@@ -9772,8 +9772,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, refreshFlockReactions]);
 
-  const simulateTyping = useCallback(() => {}, []);
-
   const shareVenueToChat = useCallback((flockId, venue) => {
     const venueData = {
       place_id: venue.place_id || null,
@@ -14769,7 +14767,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           setShowChatSearch,
           setShowNewDmModal,
           showChatSearch,
-          simulateTyping,
           styles,
         };
         return (
