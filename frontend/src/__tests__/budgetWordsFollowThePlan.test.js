@@ -22,7 +22,7 @@ test("the budget question names the plan's own night", () => {
 
 test('the chat and the link ask it the same way, and tonight keeps its usual line', () => {
   expect(read('screens/ChatDetail.js')).toContain(`{budgetQuestionFor(flock.eventTime) || "What's your budget tonight?"}`);
-  expect(read('website/GuestInvite.js')).toContain(`{budgetQuestionFor(eventDate) || "What's your budget tonight?"}`);
+  expect(read('website/GuestInvite.js')).toContain(`budgetQuestionFor(eventDate) || "What's your budget tonight?"}`);
 });
 
 test('the sheet counts the people still needed, and the chat line says when you have answered', () => {

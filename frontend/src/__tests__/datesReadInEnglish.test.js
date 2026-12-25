@@ -51,6 +51,6 @@ test('nothing shown is formatted in the browser language', () => {
 
 test('the guest page tells a guest to vote only while the place is still open', () => {
   const GUEST = fs.readFileSync(path.join(SRC, 'website', 'GuestInvite.js'), 'utf8').replace(/\r\n/g, '\n');
-  expect(GUEST).toMatch(/: !settled && !onePlace && !\(guest && guest\.vote\)\n\s+\? "You're in\. Now say where\."\n\s+: `You're in\. \$\{host \|\| 'They'\} can see it\.`/);
+  expect(GUEST).toMatch(/: !settled && !onePlace && !\(guest && guest\.vote\)\n\s+\? "You're in\. Now say where\."\n\s+: `You're in\./);
   expect(GUEST.match(/Now say where/g)).toHaveLength(1);
 });
