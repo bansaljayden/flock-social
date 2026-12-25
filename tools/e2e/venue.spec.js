@@ -51,10 +51,9 @@ async function openVotePanel(page) {
 }
 
 /** Everything else about the budget has to be testable regardless. */
-async function openCashPool(page) {
+async function openGroupBudget(page) {
   await IN_CHAT(page).click();
-  // "Group cash pool" on the old header rail, "Cash pool" on the tile.
-  await page.getByRole('button', { name: 'Cash pool', exact: true }).click();
+  await page.getByRole('button', { name: 'Group budget', exact: true }).click();
   await expect(sheet(page)).toBeVisible({ timeout: 20_000 });
 }
 
@@ -422,7 +421,7 @@ const AMOUNT_CHARLIE = 529.53;
 const EXPECTED_BAND = 270;
 
 async function submitBudget(page, amount) {
-  await openCashPool(page);
+  await openGroupBudget(page);
   const pool = sheet(page);
   await expect(pool.getByText(/what's your budget tonight/i)).toBeVisible({ timeout: 20_000 });
   const field = pool.getByRole('spinbutton', { name: /amount/i });
@@ -486,7 +485,7 @@ test('the group budget is one band everyone shares, and nobody else ever sees yo
   // One number, the same one, for everyone.
   for (const p of [alpha, bravo, charlie]) {
     await reenterFlock(p.page);
-    await openCashPool(p.page);
+    await openGroupBudget(p.page);
     await expect(sheet(p.page).getByText(new RegExp(`up to \\$${EXPECTED_BAND} per person`, 'i')))
       .toBeVisible({ timeout: 25_000 });
   }
@@ -532,7 +531,7 @@ test('someone who just accepted an invite can set the budget they were invited t
     .toBeVisible({ timeout: 25_000 });
 
   // And the sheet behind it has to be the budget.
-  await openCashPool(bravo.page);
+  await openGroupBudget(bravo.page);
   await expect(sheet(bravo.page).getByText(/what's your budget tonight/i))
     .toBeVisible({ timeout: 25_000 });
 
