@@ -34,7 +34,7 @@ const open = async ({ me = ME, plan = () => PLAN, vote = () => reply(404, {}) } 
   render(React.createElement(GuestInvite));
   await screen.findByRole('heading', { level: 1, name: /friday night out/i });
 };
-const box = () => screen.queryByLabelText('Suggest a place');
+const box = () => screen.queryByLabelText(/^(Add|Put) (a|another) place to (the|a) vote$/);
 const add = (text) => {
   fireEvent.change(box(), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
