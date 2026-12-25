@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { liftCallback } = require('./helpers/liftSource.cjs');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 // Defect 1 below is App.js's: the venue list, the batch scorer and the write-back effect
@@ -139,5 +140,30 @@ describe('pin overlaps', () => {
     expect(mapCode).toContain("map.on('moveend', overlapPass);");
     expect(mapCode).toContain('window.requestAnimationFrame(overlapPass)');
     expect(mapCode).toContain('PIN_OVERLAP_MIN_INTERVAL_MS - (performance.now() - lastOverlapAt)');
+  });
+});
+
+describe('pin size and anchor', () => {
+  it('the label and the owner chip sit outside the box MapLibre anchors', () => {
+    const scope = {
+      useCallback: (fn) => fn,
+      PIN_PX: 48,
+      PIN_ACTIVE_PX: 58,
+      photoCacheRef: { current: {} },
+      photoKey: () => 'photo',
+      paintPhoto: () => {},
+      buildPinSvg: () => '<svg></svg>',
+      buildDiscSvg: () => '<svg></svg>',
+      glyphCategoryFor: () => 'Food',
+      starSvgString: () => '<svg></svg>',
+      escapeHtml: (text) => String(text),
+    };
+    const source = `${liftCallback(MAP.replace(/\r\n/g, '\n'), 'buildMarkerEl')}\nreturn buildMarkerEl;`;
+    const el = new Function(...Object.keys(scope), source)(...Object.values(scope))({ id: 1, name: 'Hoppers', rating: 4.5 }, false);
+    const [pin, under] = el.children;
+    expect(pin.className).toBe('mlb-marker-inner');
+    expect(under.className).toBe('mlb-marker-under');
+    expect(under.querySelector('.mlb-marker-label .mlb-label-name').textContent).toBe('Hoppers');
+    expect(under.querySelector('.mlb-marker-label .mlb-label-rating').textContent.trim()).toBe('4.5');
   });
 });
