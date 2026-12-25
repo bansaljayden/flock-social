@@ -38,6 +38,8 @@ const open = (address, Page = NewYearsEve, now = BEFORE) => {
 };
 const add = (n) => fireEvent.click(screen.getAllByRole('button', { name: /^Add to vote/ })[n]);
 const bar = () => screen.queryByRole('region', { name: 'Your plan' });
+// A drop leads to its own page here, and anything else to the place's own site.
+const linkOf = (place) => (place.s ? `/new-years-eve/${place.s}` : place.u);
 // Midnight is the end of the night.
 const order = (at) => (at < '06:00' ? `24${at}` : at);
 
@@ -194,7 +196,7 @@ describe('/new-years-eve/<area>', () => {
     rows.forEach((row, i) => {
       const place = inOrder[i];
       expect(row.querySelector('.tn-hour').textContent).toBe(hourText(place.at) + (place.p || (place.k === 'drop' ? '' : 'Price?')));
-      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(place.u);
+      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(linkOf(place));
       const what = row.querySelector('.tn-what').textContent;
       expect(what.startsWith(place.w)).toBe(true);
       // The page is Philadelphia's already.
@@ -384,7 +386,7 @@ describe('what is dropped that night, and the public shows', () => {
       const place = drops[i];
       expect(loose(row.querySelector('.tn-hour').textContent)).toBe(leadOf(place));
       expect(row.querySelector('.tn-place').textContent).toBe(place.d);
-      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(place.u);
+      expect(row.querySelector('.tn-place').getAttribute('href')).toBe(linkOf(place));
       expect(loose(row.querySelector('.tn-what').textContent)).toBe(place.w);
     });
     expect(all.some((p) => p.falls === '00:00')).toBe(true);
