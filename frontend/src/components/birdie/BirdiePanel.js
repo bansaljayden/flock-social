@@ -439,8 +439,7 @@ export default function BirdiePanel({
                         const photoUrl = v.photo_url ? `${BASE_URL}${v.photo_url}` : null;
                         // Nothing about now on a card about another day (lib/cardOpenPill.js).
                         const pill = cardOpenPill(v);
-                        const pillBg = pill && (pill.tone === 'open' ? 'var(--accent-green-bg)' : pill.tone === 'later' ? 'var(--accent-amber-bg)' : 'var(--accent-red-bg)');
-                        const pillInk = pill && (pill.tone === 'open' ? 'var(--accent-green-text)' : pill.tone === 'later' ? 'var(--accent-amber-text)' : 'var(--accent-red-text)');
+                        const pillHue = pill && (pill.tone === 'later' ? 'amber' : 'red');
                         return (
                         <div key={vi} style={{ borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', overflow: 'hidden', boxShadow: 'var(--card-shadow-sm, 0 1px 3px rgba(0,0,0,0.05))', maxWidth: venueCardMax, animation: `fadeSlideIn 0.35s ease-out ${vi * 0.08}s both`, ...venueCardSurface }}>
                           {photoUrl && (
@@ -451,7 +450,7 @@ export default function BirdiePanel({
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                               <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.25, minWidth: 0, overflowWrap: 'anywhere' }}>{v.name}</h4>
                               {pill && (
-                                <span data-open-pill={pill.tone} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', padding: '2px 7px', borderRadius: 'var(--r-pill)', backgroundColor: pillBg, color: pillInk, flexShrink: 0, whiteSpace: 'nowrap' }}>{pill.text}</span>
+                                <span data-open-pill={pill.tone} style={{ fontSize: 'var(--t-meta)', fontWeight: '500', padding: '2px 7px', borderRadius: 'var(--r-pill)', backgroundColor: `var(--accent-${pillHue}-bg)`, color: `var(--accent-${pillHue}-text)`, flexShrink: 0, whiteSpace: 'nowrap' }}>{pill.text}</span>
                               )}
                             </div>
 

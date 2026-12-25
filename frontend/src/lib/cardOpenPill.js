@@ -1,4 +1,4 @@
-// Returns { text, tone } with tone 'open', 'later' or 'closed', or null for no pill.
+// Returns { text, tone } with tone 'later' or 'closed', or null: a place open now has no pill.
 import { isLaterDay } from './usualNight';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -39,7 +39,6 @@ export function cardOpenPill(v, now = new Date()) {
     const [y, mo, d] = v.for_date.split('-').map(Number);
     return { text: `Closed ${DAYS_SHORT[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]}`, tone: 'closed' };
   }
-  if (v.is_open === true) return { text: 'Open', tone: 'open' };
   if (v.is_open === false) {
     const opens = opensLaterToday(v.opens_at, now, v.opens_tz);
     return opens ? { text: `Opens ${opens}`, tone: 'later' } : { text: 'Closed', tone: 'closed' };
