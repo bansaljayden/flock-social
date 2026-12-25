@@ -103,7 +103,7 @@ const EXPENSES = {
 };
 
 const HEALTH = {
-  collector: { status: 'ok', state: 'fresh', latestAt: '2026-09-25T13:07:00.000Z', minutesSinceLatest: 20, rows24h: 3412, hours24h: 24, lastAlertOn: null, lateAfterMinutes: 150 },
+  collector: { status: 'ok', state: 'fresh', latestAt: '2026-09-25T13:07:00.000Z', minutesSinceLatest: 20, rows24h: 3412, hours24h: 24, lateAfterMinutes: 150 },
   backups: { recorded: false },
 };
 

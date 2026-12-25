@@ -69,7 +69,7 @@ const HUB = {
     },
   },
   pricing: { stated: [], internal: [], unreferenced: [], appStore: [], offering: { status: 'unavailable', identifier: null, findings: [] }, mismatches: 0, paywallNote: '' },
-  health: { collector: { status: 'ok', state: 'fresh', latestAt: '2026-11-20T14:07:00.000Z', minutesSinceLatest: 20, rows24h: 3000, hours24h: 24, lastAlertOn: null, lateAfterMinutes: 150 }, backups: { recorded: false } },
+  health: { collector: { status: 'ok', state: 'fresh', latestAt: '2026-11-20T14:07:00.000Z', minutesSinceLatest: 20, rows24h: 3000, hours24h: 24, lateAfterMinutes: 150 }, backups: { recorded: false } },
   ownerActions: { items: [], counts: { todo: 0, optionalTodo: 0, done: 0, unknown: 0, checkYourself: 0 } },
 };
 

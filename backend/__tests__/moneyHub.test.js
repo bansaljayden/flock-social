@@ -345,7 +345,6 @@ function hubHandlers({ collectorMinutesAgo = 20, premiumIds = [5, 7, 14], accura
       ? { rows: [], rowCount: 0 }
       : { rows: [{ collected_at: new Date(Date.now() - collectorMinutesAgo * 60000) }], rowCount: 1 })],
     [/COUNT\(DISTINCT date_trunc/, () => ({ rows: [{ n: 3000, hours: 24 }], rowCount: 1 })],
-    [/FROM ops_alert_ledger/, () => ({ rows: [{ last: null }], rowCount: 1 })],
     // The round trip the operator's database step times.
     [/^SELECT 1$/, () => ({ rows: [{ '?column?': 1 }], rowCount: 1 })],
   ];

@@ -2270,9 +2270,6 @@ async function readHealth(db = pool, now = new Date()) {
         WHERE collection_mode = 'realtime'
           AND collected_at > NOW() - INTERVAL '24 hours'`
     );
-    const alert = await db.query(
-      `SELECT MAX(sent_on)::text AS last FROM ops_alert_ledger WHERE alert_key = 'collection_heartbeat'`
-    );
     const at = latest.rows[0] && latest.rows[0].collected_at ? new Date(latest.rows[0].collected_at) : null;
     const minutes = at ? Math.max(0, Math.round((now.getTime() - at.getTime()) / 60000)) : null;
     const state = minutes === null
@@ -2285,7 +2282,6 @@ async function readHealth(db = pool, now = new Date()) {
       minutesSinceLatest: minutes,
       rows24h: Number(window.rows[0] && window.rows[0].n) || 0,
       hours24h: Number(window.rows[0] && window.rows[0].hours) || 0,
-      lastAlertOn: alert.rows[0] && alert.rows[0].last ? String(alert.rows[0].last).slice(0, 10) : null,
       lateAfterMinutes: COLLECTOR_LATE_MINUTES,
     };
   } catch (err) {
