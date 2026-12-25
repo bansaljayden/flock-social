@@ -82,12 +82,13 @@ describe('every control is withheld when it would be clipped', () => {
        ResizeObserver it never fires at all. */
     const line = SRC.match(/\n\s*const roomFor = [^;\n]+;/);
     expect(line).toBeTruthy();
-    const roomAt = (surfaceHeight) => new Function('surfaceHeight', `${line[0]}\nreturn roomFor;`)(surfaceHeight);
+    const roomAt = (surfaceHeight, mapReady = true) => new Function('surfaceHeight', 'mapReady', `${line[0]}\nreturn roomFor;`)(surfaceHeight, mapReady);
     for (const name of ['FITS_MY_LOCATION', 'FITS_SATELLITE', 'FITS_ZOOM']) {
       const { total } = constant(name);
       expect(roomAt(null)(total)).toBe(true);
       expect(roomAt(total)(total)).toBe(true);
       expect(roomAt(total - 1)(total)).toBe(false);
+      expect(roomAt(null, false)(total)).toBe(false);
     }
   });
 
