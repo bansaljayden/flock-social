@@ -327,10 +327,17 @@ export default function StartPlan() {
     setWhen(settleWhen(day, t, hours, clock()));
   };
 
+  // A field that was missing is being filled in, so the line that asked for it goes.
+  const filling = (field) => {
+    if (bad !== field) return;
+    setBad('');
+    setProblem('');
+  };
+
   const nameIt = (value) => {
     own.current.title = true;
     setTitle(value);
-    if (bad === 'title') setBad('');
+    filling('title');
     const next = whenOf(picked.current, value, placeHours, now);
     const was = whenOf(picked.current, title, placeHours, now);
     if (next.day !== was.day || next.hour !== was.hour) setWhen(next);
@@ -676,8 +683,7 @@ export default function StartPlan() {
                 className="gi-input"
                 type="text"
                 value={name}
-                onChange={(e) => { setName(e.target.value); if (bad === 'name') setBad(''); }}
-                placeholder="Tommy"
+                onChange={(e) => { setName(e.target.value); filling('name'); }}
                 autoComplete="given-name"
                 enterKeyHint="go"
                 maxLength={NAME_MAX}

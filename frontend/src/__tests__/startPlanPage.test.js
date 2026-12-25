@@ -460,9 +460,13 @@ describe('a send that does not make a plan', () => {
     expect(problem()).toBe('Give the plan a name first.');
     expect(screen.getByLabelText('What is the plan?').getAttribute('aria-invalid')).toBe('true');
     fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner Friday' } });
+    // The line goes as soon as what it asked for is being typed.
+    expect(problem()).toBe('');
     send();
     expect(problem()).toBe('Put your first name in so they know who is asking.');
     expect(screen.getByLabelText('Your first name').getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'S' } });
+    expect(problem()).toBe('');
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
