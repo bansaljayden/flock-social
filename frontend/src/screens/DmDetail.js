@@ -314,8 +314,12 @@ export default function DmDetail({
   const canSendDmText = chatInputHasText && dmComposerHasRealText;
 
   const [dmPlusOpen, setDmPlusOpen] = React.useState(false);
+  /* The thread's box: a row's menu opens inside it, never over what sits above or under it. */
+  const dmScrollerRef = React.useRef(null);
+  const registerDmScroller = useStableFn((el) => { dmScrollerRef.current = el; keyboard.registerList(el); });
   const openDmActions = (m, detail) => {
-    setDmActionRect(detail && detail.rect ? { top: detail.rect.top, bottom: detail.rect.bottom } : null);
+    const thread = dmScrollerRef.current ? dmScrollerRef.current.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    setDmActionRect(detail && detail.rect ? { top: detail.rect.top, bottom: detail.rect.bottom, threadTop: thread.top, threadBottom: thread.bottom } : null);
     setShowDmReactionPicker(m.id);
   };
   const closeDmActions = () => {
@@ -334,8 +338,8 @@ export default function DmDetail({
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 640;
     if (!dmActionRect) return Math.max(12, Math.round(viewportH / 2) - 28);
     const below = dmActionRect.bottom + 8;
-    if (below + 56 <= viewportH) return below;
-    return Math.max(12, dmActionRect.top - 64);
+    if (below + 56 <= dmActionRect.threadBottom) return below;
+    return Math.max(dmActionRect.threadTop + 12, dmActionRect.top - 64);
   })();
 
   const startDmReply = (m) => {
@@ -725,7 +729,7 @@ export default function DmDetail({
       {/* dmRows is the filtered, quote-resolved, highlighted view of the thread. */}
       <MessageList
         /* The scroller, handed to the dock. */
-        registerScroller={keyboard.registerList}
+        registerScroller={registerDmScroller}
         onTouch={keyboard.dismissOnDrag}
         rows={dmRows}
         threadKey={`${selectedDmId}:${tapSeq || 0}`}
@@ -884,7 +888,7 @@ export default function DmDetail({
           <div
             role="group"
             aria-label="Message actions"
-            style={{ position: 'absolute', top: `${dmActionTop}px`, left: '50%', transform: 'translateX(-50%)', maxWidth: 'calc(100% - 24px)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '4px', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-lg)', padding: '4px 8px', boxShadow: 'var(--card-shadow)' }}
+            style={{ position: 'absolute', top: `${dmActionTop}px`, left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 24px)', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '4px', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-lg)', padding: '4px 8px', boxShadow: 'var(--card-shadow)' }}
           >
             {dmReactions.map(emoji => (
               <button aria-label={`React with ${emoji}`} className="hit44" key={emoji} onClick={(e) => { e.stopPropagation(); const m = dmActionMessage; setShowDmReactionPicker(null); toggleDmReaction(emoji, m); }} style={{ fontSize: 'var(--t-title)', background: 'none', border: 'none', cursor: 'pointer', padding: '4px', borderRadius: 'var(--r-sm)', transition: 'transform 0.15s' }}
