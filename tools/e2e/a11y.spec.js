@@ -77,7 +77,7 @@ async function tabWalk(page, steps) {
 }
 
 // Three of the tiles behind the flock chat's "+".
-const CHAT_PLUS_UNIQUE = ['Vote on a venue', 'Search chat', 'Group budget'];
+const CHAT_PLUS_UNIQUE = ['Vote on a venue', 'Search chat', 'Split the bill'];
 const DISCOVER_NAV = ['Recenter the map on me', 'Events', 'Friends'];
 
 /** The tiles inside the composer's plus sheet, and whether the sheet is there. */
