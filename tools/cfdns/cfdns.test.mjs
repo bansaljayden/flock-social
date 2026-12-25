@@ -276,14 +276,13 @@ test('loadToken: --token-file beats CF_DNS_TOKEN, which beats the default file',
   assert.equal(loadToken({ env: { CF_DNS_TOKEN: 'from-the-env' }, home, tokenFile: named }).token, 'from-the-named-file');
 });
 
-test('a missing token file is a plain message naming the file, CF_DNS_TOKEN and the README, and exits 2 before any call', async () => {
+test('a missing token file is a plain message naming the file and CF_DNS_TOKEN, and exits 2 before any call', async () => {
   const home = tempHome();
   const fake = new FakeCloudflare();
   const r = await run(['list'], fake, { env: {}, home });
   assert.equal(r.code, EXIT.USAGE);
   assert.ok(r.err.includes(defaultTokenPath(home)), r.err);
   assert.match(r.err, /CF_DNS_TOKEN/);
-  assert.match(r.err, /README\.md/);
   assert.equal(fake.calls.length, 0);
 });
 
@@ -401,7 +400,7 @@ test('a refusal from Cloudflare exits 1 with its code and the token setup', asyn
   const fake = new FakeCloudflare({ dnsWrite: false });
   const r = await run([...ADD_MX, '--yes'], fake);
   assert.equal(r.code, EXIT.API);
-  assert.match(r.err, /POST \/zones\/0+f001\/dns_records -> HTTP 403: 10000 Authentication error \(README\.md beside this tool has the token setup: Zone DNS Edit and Zone Read/);
+  assert.match(r.err, /POST \/zones\/0+f001\/dns_records -> HTTP 403: 10000 Authentication error \(the token needs Zone DNS Edit and Zone Read/);
 });
 
 

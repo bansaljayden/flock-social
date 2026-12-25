@@ -48,7 +48,6 @@ Write (prints its exact call; --dry-run stops there, --yes makes it):
 
 Options: --token-file <file>  --dry-run  --yes  --help
 Token: --token-file, else CODEMAGIC_TOKEN, else ${path.join('~', '.secrets', 'flock', 'codemagic-token')}
-  (README.md beside this file has the one-time setup).
 App: --app, else CODEMAGIC_APP_ID, else the one app the token can see.
 Exit codes: 0 done, 1 an API call failed, 2 usage or configuration,
   3 refused before the write, 4 not confirmed (add --yes),
@@ -109,7 +108,7 @@ export const loadToken = (options) => readToken({ vendor: 'Codemagic', envName: 
 const enc = encodeURIComponent;
 
 function describe(json, res) {
-  const hint = res.status === 401 ? ' (Codemagic did not accept the token; README.md beside this tool says how to make one)' : '';
+  const hint = res.status === 401 ? ' (Codemagic did not accept the token)' : '';
   if (!json) return hint;
   const parts = json.detail ? [String(json.detail)] : [];
   for (const e of Array.isArray(json.errors) ? json.errors : []) {

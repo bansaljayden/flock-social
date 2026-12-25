@@ -272,14 +272,13 @@ test('loadToken: --token-file beats CODEMAGIC_TOKEN, which beats the default fil
   assert.equal(loadToken({ env: { CODEMAGIC_TOKEN: '   ' }, home }).token, 'from-the-default-file');
 });
 
-test('a missing token file is a plain message naming the file, CODEMAGIC_TOKEN and the README, and exits 2 before any call', async () => {
+test('a missing token file is a plain message naming the file and CODEMAGIC_TOKEN, and exits 2 before any call', async () => {
   const home = tempDir('cm-home-');
   const fake = new FakeCodemagic();
   const r = await run(['recent'], fake, { env: {}, home });
   assert.equal(r.code, EXIT.USAGE);
   assert.ok(r.err.includes(defaultTokenPath(home)), r.err);
   assert.match(r.err, /CODEMAGIC_TOKEN/);
-  assert.match(r.err, /README\.md/);
   assert.equal(fake.calls.length, 0);
   const named = await run(['recent', '--token-file', path.join(home, 'nope')], fake, { env: {}, home });
   assert.equal(named.code, EXIT.USAGE);
@@ -585,7 +584,7 @@ test("an API error exits 1 with Codemagic's own detail, and a 401 says to check 
   const unauth = new FakeCodemagic({ errorFor: { test: () => true, answer: () => response(401, { status_code: 401, detail: 'Authentication is missing or invalid', errors: [] }) } });
   const u = await run(['apps'], unauth);
   assert.equal(u.code, EXIT.API);
-  assert.match(u.err, /HTTP 401: Authentication is missing or invalid \(Codemagic did not accept the token; README\.md/);
+  assert.match(u.err, /HTTP 401: Authentication is missing or invalid \(Codemagic did not accept the token\)/);
 });
 
 test('no output line carries the token, even an error that echoes it', async () => {
