@@ -1,7 +1,5 @@
-/**
- * HomeScreen is called inside FlockAppInner and cannot be rendered on its own, so the
- * page's order and the gates are read off App.js's source.
- */
+// HomeScreen is called inside FlockAppInner and cannot be rendered on its own, so the
+// page's order and the gates are read off App.js's source.
 const fs = require('fs');
 const path = require('path');
 
