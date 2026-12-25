@@ -12,6 +12,7 @@ import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
 import { publicVenue } from '../lib/publicVenue';
+import { copyText } from '../lib/copyText';
 import { NEW_YEARS_EVE, clockThere, momentThere } from './tonightNow';
 import HEAD from './startPlanHead.json';
 import './GuestInvite.css';
@@ -392,7 +393,7 @@ export default function StartPlan() {
   const linkUrl = linkHere ? `${window.location.origin}/w/${encodeURIComponent(linkHere)}` : '';
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(linkUrl);
+      await copyText(linkUrl);
       setCopied({ kind: 'note', text: 'Link copied.' });
     } catch {
       setCopied({ kind: 'problem', text: 'That did not copy. Select the link above and copy it.' });

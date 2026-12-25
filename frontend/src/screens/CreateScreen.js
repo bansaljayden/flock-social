@@ -9,6 +9,7 @@ import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
+import { copyText } from '../lib/copyText';
 import { searchRetryHelps } from '../lib/searchRetry';
 import { planDmSends } from '../lib/planAsDm';
 import { nameList } from '../components/chat/StatusLine';
@@ -453,7 +454,7 @@ export default function CreateScreen({
       }
       // The chat then opens on its invite sheet with the link on show, to copy by hand.
       try {
-        await navigator.clipboard.writeText(url);
+        await copyText(url);
         if (late()) return;
         showToast('Invite link copied');
       } catch {

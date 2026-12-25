@@ -1,3 +1,5 @@
+import { copyText } from './copyText';
+
 export const FRIEND_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const BODY = `[${FRIEND_CODE_ALPHABET}]{8}`;
 const BODY_ONLY = new RegExp(`^${BODY}$`);
@@ -148,7 +150,7 @@ export async function shareFriendCode({
     }
   }
   try {
-    await nav.clipboard.writeText(link ? `${text} ${link}` : text);
+    await copyText(link ? `${text} ${link}` : text, nav);
     showToast(copiedNote);
     return 'copied';
   } catch {

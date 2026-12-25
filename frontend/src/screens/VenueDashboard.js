@@ -45,6 +45,7 @@ import { initialOf } from '../lib/initialOf';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import { planLinkFor } from '../lib/planLink';
 import { publicVenue } from '../lib/publicVenue';
+import { copyText } from '../lib/copyText';
 import { venueClosingAsks, venueTimesReadable, readHoursRows, VENUE_TIME_HINT } from '../lib/venueTime';
 import { venueWords, venueGoalLabel, venueSeatingAsks } from '../lib/venueWords';
 import { qrCardFile, saveQrFile } from '../lib/qrImage';
@@ -487,7 +488,7 @@ export default function VenueDashboard({
     const flockLinkRef = React.useRef(null);
     const flockQrRef = React.useRef(null);
     const copyFlockLink = async () => {
-      try { await navigator.clipboard.writeText(flockLink); showToast('Link copied'); } catch {
+      try { await copyText(flockLink); showToast('Link copied'); } catch {
         try {
           const range = document.createRange();
           range.selectNodeContents(flockLinkRef.current);
@@ -1182,7 +1183,7 @@ export default function VenueDashboard({
               <button className="hit44"
                 onClick={async () => {
                   const snippet = `<img src="${BASE_URL}/api/badge/${venueProfile.google_place_id}.svg" alt="How busy is ${venueData.name}? From Flock" height="36">`;
-                  try { await navigator.clipboard.writeText(snippet); showToast('Embed code copied'); } catch { showToast('Could not copy', 'error'); }
+                  try { await copyText(snippet); showToast('Embed code copied'); } catch { showToast('Could not copy', 'error'); }
                 }}
                 style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: `1.5px dashed ${colors.steel}`, backgroundColor: 'transparent', color: colors.steel, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}
               >
