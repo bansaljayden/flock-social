@@ -2197,7 +2197,7 @@ export default function GuestInvite() {
       {/* One place is in the Where line already. Whoever is in can put another up beside it. */}
       {(!onePlace || (!closed && (canVote || canChange))) && (
       <section className="gi-sec" aria-labelledby="gi-vote-h">
-        <h2 id="gi-vote-h" ref={voteHeadRef} tabIndex={-1}>{onePlace ? 'Somewhere else?' : 'Where should it be?'}</h2>
+        <h2 id="gi-vote-h" ref={voteHeadRef} tabIndex={-1}>{onePlace ? 'Somewhere else?' : closed ? 'The vote' : 'Where should it be?'}</h2>
 
         {!onePlace && (venues.length === 0 ? (
           <p className="gi-sub">
