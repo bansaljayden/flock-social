@@ -1123,6 +1123,7 @@ export default function ChatDetail({
             memberCount={flock.memberCount ?? (flock.members || []).length}
             isHost={!poll.closed && !!flock.creatorId && String(flock.creatorId) === String(authUser?.id)}
             lockedName={poll.lockedName}
+            closed={poll.closed}
             /* Toggle, matching the venue card row on this same screen: a tap on the
                option you already picked takes the vote back. */
             onVote={poll.closed ? undefined : (o) => {

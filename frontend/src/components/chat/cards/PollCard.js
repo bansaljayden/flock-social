@@ -13,6 +13,7 @@ export default function PollCard({
   memberCount,
   isHost = false,
   lockedName = null,
+  closed = false,
   onVote,
   onLock,
   onOpen,
@@ -26,7 +27,7 @@ export default function PollCard({
   const leaders = topCount > 0 ? rows.filter((o) => countOf(o) === topCount) : [];
   const tied = leaders.length > 1;
   const hasVoted = rows.some((o) => !!o.voted);
-  const state = locked ? 'locked' : (tied ? 'tie' : (hasVoted ? 'voted' : 'open'));
+  const state = locked ? 'locked' : (closed ? 'closed' : (tied ? 'tie' : (hasVoted ? 'voted' : 'open')));
 
   // A figure is a figure only when the parent sent a number.
   const isCount = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -57,7 +58,7 @@ export default function PollCard({
           className="chat-truncate"
           style={{ fontSize: 'var(--t-body)', fontWeight: 700, color: 'var(--text-primary)', lineHeight: '20px' }}
         >
-          {locked ? `Locked: ${lockedName}` : 'Where are we going?'}
+          {locked ? `Locked: ${lockedName}` : (closed ? 'The vote' : 'Where are we going?')}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -153,7 +154,7 @@ export default function PollCard({
                   </span>
                 )}
 
-                {!locked && tied && isLeader && (
+                {!locked && !closed && tied && isLeader && (
                   <span
                     style={{ position: 'relative', flexShrink: 0, fontSize: 'var(--t-micro)', fontWeight: 600, color: 'var(--text-secondary)' }}
                   >
