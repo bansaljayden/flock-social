@@ -1232,23 +1232,9 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
 // The pool is built HERE, not at module load.
 function createPool() {
   require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env') });
-  if (!process.env.DATABASE_URL && process.env.PGHOST) {
-    const host = process.env.PGHOST;
-    const port = process.env.PGPORT || 5432;
-    const user = process.env.PGUSER || 'postgres';
-    const pass = process.env.PGPASSWORD || '';
-    const db = process.env.PGDATABASE || 'railway';
-    process.env.DATABASE_URL = `postgresql://${user}:${pass}@${host}:${port}/${db}`;
-  }
-  const { Pool } = require('pg');
-  return new Pool({
-    connectionString: process.env.DATABASE_URL,
-    // An explicit PGSSLMODE wins — see config/database.js.
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-    // Server-enforced read-only. Any INSERT/UPDATE/DELETE/DDL from this process
-    // fails with 25006 instead of touching production.
-    options: '-c default_transaction_read_only=on',
-  });
+  // Server-enforced read-only. Any INSERT/UPDATE/DELETE/DDL from this process
+  // fails with 25006 instead of touching production.
+  return require('../corpusPool').corpusPool({ options: '-c default_transaction_read_only=on' });
 }
 
 // The two flags. Anything else is refused rather than ignored: a misspelt
