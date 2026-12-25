@@ -91,6 +91,10 @@ describe('back in a DM after the connection dropped', () => {
     expect(c.calls).toEqual([['dmMessages', 5], ['dmSlots', 5]]);
   });
 
+  test('the reader is the one the thread opens with', () => {
+    expect(APP).toMatch(/\}, \[loadDmVenueVotes\]\);\n {2}readDmVenueSlotsRef\.current = readDmVenueSlots;/);
+  });
+
   test('and the plan chat reads what it read before', () => {
     const c = catchUp({ screen: 'chatDetail', flockId: 7, dmId: null });
     c.runCatchUp();
