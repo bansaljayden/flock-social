@@ -31,7 +31,10 @@ const Facts = ({ page }) => {
   const where = spot ? `${spot}, ${t}` : t;
   // m is what a map finds where the words for people would lose it.
   const find = m || where;
-  const maps = mapsChoices({ place: { name: find }, googleUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(find)}` });
+  const maps = mapsChoices({
+    place: { name: find },
+    googleUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(find)}`,
+  });
   return (
     <dl className="ed-facts">
       {list === 'drops' && (
