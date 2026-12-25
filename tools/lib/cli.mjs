@@ -113,11 +113,13 @@ export function jsonClient({
   return async function request(method, p, body) {
     const retries = method === 'GET' ? 2 : 0;
     for (let attempt = 0; ; attempt += 1) {
+      // Outside the try: a key that cannot sign is not a network error.
+      const sent = { ...headers(), Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) };
       let res;
       try {
         res = await fetchImpl(base + p, {
           method,
-          headers: { ...headers(), Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+          headers: sent,
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(60000),
         });

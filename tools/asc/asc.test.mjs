@@ -890,6 +890,18 @@ test('the token sent to the API is an ES256 JWT for the configured key', async (
   }
 });
 
+test('a key file that is no key is named at once, with no call and no retry', async () => {
+  const fake = new FakeAsc();
+  let waits = 0;
+  const { code, err } = await run(['builds', 'list'], fake, {
+    config: { appId: APP_ID, keyId: KEY_ID, issuerId: ISSUER_ID, keyPem: 'not a key' }, token: undefined, sleep: async () => { waits += 1; },
+  });
+  assert.notEqual(code, EXIT.OK);
+  assert.match(err, /Could not parse the private key/);
+  assert.doesNotMatch(err, /could not reach/);
+  assert.deepEqual([fake.calls.length, waits], [0, 0]);
+});
+
 test('loadConfig: each environment variable beats the file, and a gap names what is missing without values', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-cfg-'));
   try {
