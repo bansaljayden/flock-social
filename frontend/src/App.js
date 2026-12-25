@@ -11617,6 +11617,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockDate(planDayChoice(when.day));
     setFlockTime(when.time || hoursForVenue(venue).first);
   }, []);
+  // For a day ahead picked on the Plans calendar.
+  const planOnDay = useCallback((key) => {
+    planAutoWhenRef.current = null;
+    setFlockDate(planDayChoice(key));
+  }, []);
   // A plan for one of them would be refused until they accept.
   const waitingDmIds = useMemo(() => new Set(directMessages
     .filter((d) => d && hasWaiting(d.messages))
@@ -14690,6 +14695,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           newEventTime,
           newEventTitle,
           newEventVenue,
+          planOnDay,
           removeCalendarEvent,
           saveCalendarEvent,
           selectedDate,
