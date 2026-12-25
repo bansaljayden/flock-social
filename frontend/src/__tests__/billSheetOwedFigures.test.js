@@ -298,6 +298,41 @@ describe('a posted bill whose payer deleted their account is drawn as a bill, no
   });
 });
 
+/* The sheet drew a payerless bill straight under the button, with no gap between the two. */
+describe('Split the bill and the bill the sheet draws under it', () => {
+  const budgetPlan = () => ({ ...FLOCK, budgetEnabled: true });
+  const settledBudget = { budgetEnabled: true, budgetLocked: true, ceiling: 30, submissionCount: 3, totalMembers: 4, memberCount: 4, isReady: true };
+  const estimate = () => bill([share(3, 'Cy', 30, { committed: true })], {
+    hasPayer: false, paidBy: { id: null, name: null }, totalAmount: 120, totalWithTip: 120,
+  });
+  const payerGone = () => bill([share(9, 'Jay', 45), share(3, 'Cy', 45)], {
+    hasPayer: false, estimate: false, paidBy: { id: null, name: null }, totalAmount: 90, totalWithTip: 90,
+  });
+  // The sheet's next block after the one the button is in.
+  const under = (button) => button.parentElement.nextElementSibling;
+
+  test.each([
+    ['an estimate on a budget plan', estimate, { getSelectedFlock: budgetPlan, budgetStatus: settledBudget }, 'Estimated share: $30.00 each'],
+    ['a bill whose payer has gone, on a plan with no budget', payerGone, {}, 'Total: $90.00'],
+  ])('the bill starts a gap below the button, not against it: %s', (_label, makeBill, over, heading) => {
+    mount(makeBill(), over);
+    const button = screen.getByRole('button', { name: 'Split the bill' });
+    expect(within(under(button)).getByText(heading)).toBeTruthy();
+    // jsdom lays nothing out: the gap is the margin that makes it.
+    expect(button.style.marginBottom).toBe('14px');
+  });
+
+  test.each([
+    ['a budget plan', { getSelectedFlock: budgetPlan, budgetStatus: settledBudget }],
+    ['a plan with no budget', {}],
+  ])('with no bill yet the button ends the sheet and adds no space under itself: %s', (_label, over) => {
+    mount(null, over);
+    const button = screen.getByRole('button', { name: 'Split the bill' });
+    expect(under(button).textContent).toBe('');
+    expect(parseFloat(button.style.marginBottom) || 0).toBe(0);
+  });
+});
+
 test('a bill total withheld from a viewer with a hidden share says so without the budget\'s words', () => {
   // billing.js sends a null total to a viewer who has somebody's share hidden by a block,
   // because the total less the visible rows is that share.
