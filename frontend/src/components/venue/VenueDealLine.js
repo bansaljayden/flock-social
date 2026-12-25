@@ -23,8 +23,8 @@ export function dealSpokenText(deal) {
   return d ? `Deal: ${[d.title, d.time_slot, d.days].filter(Boolean).join(', ')}` : '';
 }
 
-// When the deal wraps, "5 PM" stays on one line and a dot stays with the words before it.
-const wrapsWell = (s) => s.replace(/(\d)\s+([AaPp]\.?[Mm]\b\.?)/g, '$1\u00a0$2').replace(/ · /g, '\u00a0· ');
+// When the deal wraps, "5 PM" and "5 to 7" stay on one line and a dot stays with the words before it.
+export const wrapsWell = (s) => s.replace(/(\d)\s+([AaPp]\.?[Mm]\b\.?)/g, '$1\u00a0$2').replace(/(\d) to (?=\d)/g, '$1\u00a0to\u00a0').replace(/ · /g, '\u00a0· ');
 
 export default function VenueDealLine({ deal, iconColor = 'currentColor', style, className }) {
   const d = dealOf(deal);
