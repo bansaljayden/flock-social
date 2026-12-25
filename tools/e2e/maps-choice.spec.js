@@ -110,7 +110,7 @@ test('a plan and its venue card each offer Apple Maps, first on an iPhone', asyn
   await host.page.getByRole('button', { name: /^details$/i }).click();
   const getDirections = host.page.getByRole('button', { name: /get directions/i });
   await expect(getDirections).toBeVisible({ timeout: 25_000 });
-  await expect(host.page.getByText('Loading details...')).toBeHidden({ timeout: 25_000 });
+  await expect(host.page.getByText('Loading details')).toBeHidden({ timeout: 25_000 });
 
   // Escape and a tap outside each close the chooser and leave the venue sheet.
   await getDirections.click();

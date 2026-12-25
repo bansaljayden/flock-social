@@ -22,7 +22,7 @@ async function newSignedInPhone(browser, name, errors) {
 async function acceptInvite(page) {
   await page.reload();
   await page.getByRole('button', { name: /^Messages(,|$)/ }).click();
-  await page.getByRole('button', { name: /accept invite/i }).click({ timeout: 40_000 });
+  await page.getByRole('button', { name: `Join ${FLOCK_NAME}` }).click({ timeout: 40_000 });
   await expect(page.getByRole('button', { name: 'Open the plan' })).toContainText(FLOCK_NAME, { timeout: 25_000 });
   await expect(IN_CHAT(page)).toBeVisible({ timeout: 25_000 });
 }
@@ -198,7 +198,7 @@ test('a venue search that fails says so in words a person can act on, and invent
 
   // The other half. Eight hardcoded bars with invented ratings and place ids
   // of seed_1 through seed_8 used to be swapped in on exactly this path.
-  await expect(page.getByRole('button', { name: /see all results/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^see (all \d+|1 result)$/i })).toHaveCount(0);
 
   // And it must not be the server's internal wording either.
   const said = (await failure.innerText()).trim();
