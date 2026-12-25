@@ -235,18 +235,19 @@ test('picking exactly one person turns Create flock into a message, and says so 
 
   await goTab(host.page, 'Nest');
   await host.page.getByRole('button', { name: /start a flock/i }).first().click();
-  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue(`Solo ${host.surname}`);
-  await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
+  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue('', { timeout: 20_000 });
+  await expect(host.page.getByText(/just you so far, venue by vote/i)).toBeVisible();
 
-  // The same plan, tapped again, is still one plan, waiting where it was.
+  // Picked again on the empty form, they are only opened: the plan stays one, waiting.
+  await typeInto(host.page.getByLabel(/search people by name/i), mate.surname);
+  await host.page.getByRole('button', { name: new RegExp(`${mate.name}[\\s\\S]*Add`) }).click({ timeout: 20_000 });
   await messageMate.click();
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
   await host.page.waitForTimeout(2_000);
   await expect(said).toHaveCount(1);
   await expect(waiting).toBeVisible();
 
-  // They read it beside accept, and accepting delivers it. Nothing is left for
-  // the host to do, and the form, untouched all this while, is done.
+  // They read it beside accept, and accepting delivers it.
   await goTab(mate.page, 'Nest');
   await mate.page.getByRole('button', { name: /add friends/i }).first().click();
   await expect(mate.page.getByRole('tab', { name: /^Requests/ })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
@@ -259,11 +260,6 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeEnabled();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(new RegExp(`Solo ${host.surname} · `)).first()).toBeVisible({ timeout: 30_000 });
-
-  await goTab(host.page, 'Nest');
-  await host.page.getByRole('button', { name: /start a flock/i }).first().click();
-  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue('', { timeout: 20_000 });
-  await expect(host.page.getByText(/just you so far, venue by vote/i)).toBeVisible();
 
   expect(host.errors).toEqual([]);
   expect(mate.errors).toEqual([]);
