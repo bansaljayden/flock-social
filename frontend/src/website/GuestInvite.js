@@ -1205,8 +1205,8 @@ export default function GuestInvite() {
     setEditingName(false);
     setFeedback({ where: 'rsvp', kind: 'note', text: '', answer: status === 'in' ? 'in' : 'out' });
     const read = load({ quiet: true });
-    // The read redraws the page, which stops a scroll on its way.
-    if (status === 'in' && !next.vote && !settled && !onePlace && !joinAfterAnswer.current) {
+    // The read redraws the page, which stops a scroll on its way. Somebody changing their name stays at it.
+    if (status === 'in' && !next.vote && !settled && !onePlace && !joinAfterAnswer.current && !(editingName && said)) {
       Promise.race([read, new Promise((done) => { setTimeout(done, 800); })]).then(() => setTimeout(showPlaces, 60));
     }
     return next;
@@ -1535,8 +1535,10 @@ export default function GuestInvite() {
   const lockIn = async (place) => {
     if (await changePlan({ place }, 'vote')) {
       say('vote', place ? 'Locked in. Send the link again so your group sees it.' : 'The vote is open again. Send the link again so your group sees it.');
-      // Of several places offered, the button tapped may be gone.
-      if (lockRef.current) lockRef.current.focus();
+      // Of several places offered, the button tapped may be gone. With no votes in, opening the vote
+      // again leaves none to lock in.
+      if (!place) voteHeadRef.current.focus({ preventScroll: true });
+      else if (lockRef.current) lockRef.current.focus();
     }
   };
 
