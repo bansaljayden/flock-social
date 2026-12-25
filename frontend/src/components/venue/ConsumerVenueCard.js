@@ -7,98 +7,8 @@ import { isLaterDay } from '../../lib/usualNight';
 import { submitVenueFeedback } from '../../services/api';
 import { useTableSummary } from '../../lib/tableSummaries';
 import TableAvailability from './TableAvailability';
+import AnimatedDial from './AnimatedDial';
 import { onVenuePhotoError } from '../../lib/venuePhoto';
-
-// Under Reduce Motion the reading is drawn at once.
-const AnimatedDial = React.memo(function AnimatedDial({ score, color }) {
-  const textRef = React.useRef(null);
-  const canvasRef = React.useRef(null);
-
-  React.useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cssSize = 60;
-    const size = Math.round(cssSize * dpr);
-    const center = size / 2;
-    const radius = Math.round(26 * dpr);
-    const lineWidth = Math.round(6 * dpr);
-    canvas.width = size;
-    canvas.height = size;
-
-    const finalText = `${Math.round(score)}%`;
-    // A WebView can refuse a 2D context under memory pressure; the figure stays without the ring.
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      if (textRef.current) textRef.current.textContent = finalText;
-      return undefined;
-    }
-
-    const trackColor = getComputedStyle(document.documentElement).getPropertyValue('--border-default').trim() || '#334155';
-
-    const trackCanvas = document.createElement('canvas');
-    trackCanvas.width = size;
-    trackCanvas.height = size;
-    const tctx = trackCanvas.getContext('2d');
-    if (tctx) {
-      tctx.beginPath();
-      tctx.arc(center, center, radius, 0, Math.PI * 2);
-      tctx.strokeStyle = trackColor;
-      tctx.lineWidth = lineWidth;
-      tctx.stroke();
-    }
-
-    let raf;
-    const start = performance.now();
-    const ease = t => 1 - Math.pow(1 - t, 3);
-
-    const draw = (val) => {
-      ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(trackCanvas, 0, 0);
-      if (val > 0) {
-        ctx.beginPath();
-        ctx.arc(center, center, radius, -Math.PI / 2, -Math.PI / 2 + (val / 100) * Math.PI * 2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lineWidth;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-      }
-    };
-
-    const tick = now => {
-      const t = Math.min((now - start) / 1200, 1);
-      const val = ease(t) * score;
-      draw(val);
-      if (textRef.current) textRef.current.textContent = `${Math.round(val)}%`;
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-
-    const reduceMotion = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion) {
-      draw(score);
-      if (textRef.current) textRef.current.textContent = finalText;
-      return undefined;
-    }
-
-    draw(0);
-    if (textRef.current) textRef.current.textContent = '0%';
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [score, color]);
-
-  return (
-    <div style={{ width: '60px', height: '60px', position: 'relative', flexShrink: 0 }}>
-      {/* The glow is a SIBLING of the canvas: on a parent, every frame would re-rasterize the
-          shadow. */}
-      <div aria-hidden style={{ position: 'absolute', inset: 0, borderRadius: '50%', boxShadow: `0 4px 12px rgba(0,0,0,0.3), 0 0 8px ${color}30`, pointerEvents: 'none' }} />
-      <canvas ref={canvasRef} style={{ width: '60px', height: '60px', position: 'absolute', top: 0, left: 0, transform: 'translateZ(0)' }} />
-      <div style={{ position: 'absolute', inset: '6px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-card-solid)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <span ref={textRef} style={{ fontSize: 'var(--t-body)', fontWeight: '600', color, lineHeight: 1 }}>0%</span>
-      </div>
-    </div>
-  );
-});
 
 const realityOptionStyle = (on, busy) => ({
   padding: '4px 12px',
@@ -616,7 +526,7 @@ export function CrowdForecastPanel({
                   ) : !cd ? (
                     <div className="skeleton" style={{ width: '60px', height: '60px', borderRadius: 'var(--r-pill)', flexShrink: 0 }} />
                   ) : (
-                    <AnimatedDial score={score} color={crowdColor} />
+                    <AnimatedDial score={score} color={crowdColor} ink={crowdInkFor(score, colors) || crowdColor} />
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {noEstimate && !isClosed ? (
