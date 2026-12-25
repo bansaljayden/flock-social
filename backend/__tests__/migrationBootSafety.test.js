@@ -566,8 +566,7 @@ test("048 reaches a database that applied 003 before the is_hidden ALTERs existe
 // When the conflicting lock then clears before 067's next ALTER times out too, the file
 // commits and is recorded, and nothing ever runs it again.
 
-// utils/systemMessages.js writeSystemMessage, verbatim: the one statement that
-// writes a system row.
+// The row migration 067 makes room for.
 const SYSTEM_ROW_INSERT = `INSERT INTO messages (flock_id, sender_id, message_text, message_type, system_kind)
        VALUES ($1, $2, $3, 'system', $4)
        RETURNING *`;

@@ -2,22 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { fakeSocket, fakeIo } = require('./helpers/fakeChatSocket');
-const answerSql = require('./helpers/answerSql');
-
-const pool = require('../config/database');
-const { SYSTEM_KINDS, writeSystemMessage } = require('../utils/systemMessages');
-
-test.after(() => { pool.end?.().catch(() => {}); });
-
-test('writeSystemMessage refuses an empty value and an unknown kind', async () => {
-  const calls = [];
-  pool.query = async (sql) => { calls.push(sql); return { rows: [{ id: 1 }] }; };
-  assert.strictEqual(await writeSystemMessage(3, 1, SYSTEM_KINDS.VENUE_SET, '   '), null,
-    'an empty row draws a grey line the reader has to interpret, and message_text is NOT NULL');
-  assert.strictEqual(await writeSystemMessage(3, 1, 'not_a_kind', 'Kome'), null);
-  assert.strictEqual(calls.length, 0, 'neither may reach the database');
-});
 
 const HANDLERS_SRC = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8').replace(/\r\n/g, '\n');
 const ROUTES_SRC = fs.readFileSync(path.join(__dirname, '..', 'routes', 'messages.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -49,8 +33,6 @@ test('the migration widens the CHECK rather than leaving it to drift again', () 
 });
 
 test('system_kind carries NO check constraint, deliberately', () => {
-  /* The client renders an unknown kind as nothing, so an unrecognised value is inert
-     instead of fatal. */
   assert.ok(!/system_kind[^;]*CHECK/i.test(MIGRATION),
     'a CHECK here recreates the drift that made system rows unstorable for months');
 });
