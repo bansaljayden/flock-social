@@ -16,7 +16,7 @@ const row = (emoji, userId, name) => ({ emoji, user_id: userId, user_name: name 
 // follows it.
 function handlerSource() {
   const from = APP.indexOf('const addReactionToMessage');
-  const to = APP.indexOf('const simulateTyping', from);
+  const to = APP.indexOf('const shareVenueToChat', from);
   expect(from).toBeGreaterThan(-1);
   expect(to).toBeGreaterThan(from);
   const src = APP.slice(from, to);
