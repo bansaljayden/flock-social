@@ -178,7 +178,7 @@ export default function PlanChanges({
         />
       ) : (
         <Sure
-          question="Cancel this plan? It can't be opened again." yes="Cancel plan" bad busy={busy}
+          question="Cancel this plan? You can't undo it." yes="Cancel plan" bad busy={busy}
           onYes={onCancel} onKeep={() => setAsking(null)}
         />
       )}
