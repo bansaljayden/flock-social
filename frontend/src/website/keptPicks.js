@@ -1,16 +1,17 @@
 // The places added on the lists, kept for the tab: one made on a New Year's Eve page is still there
-// on the next of them. /start empties both shelves once it has made a plan.
-import { hourOfEve } from './tonightNow';
+// on the next of them. /start empties the shelves once it has made a plan.
+import { hourOn, NEW_YEARS_DAY, NEW_YEARS_EVE } from './tonightNow';
 
 /** The start form's own limit (StartPlan.js). */
 export const PICKS_MAX = 4;
-const KEYS = { eve: 'flock_picks_eve', things: 'flock_picks_things' };
+const KEYS = { eve: 'flock_picks_eve', day: 'flock_picks_day', things: 'flock_picks_things' };
+const DATES = { eve: NEW_YEARS_EVE, day: NEW_YEARS_DAY };
 const isPlace = (p) => !!p && typeof p.n === 'string' && typeof p.t === 'string';
 
 export function keptPicks(shelf) {
   try {
     const kept = JSON.parse(window.sessionStorage.getItem(KEYS[shelf]));
-    const over = (p) => shelf === 'eve' && p.e <= hourOfEve();
+    const over = (p) => Boolean(DATES[shelf]) && p.e <= hourOn(DATES[shelf]);
     return Array.isArray(kept) ? kept.filter((p) => isPlace(p) && !over(p)).slice(0, PICKS_MAX) : [];
   } catch {
     return [];
