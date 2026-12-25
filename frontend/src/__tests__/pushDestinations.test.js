@@ -414,7 +414,7 @@ describe('every type the app declares has somewhere to go', () => {
         const screen = readSource('frontend', 'src', 'screens', file);
         const end = screen.indexOf('}, [tapSeq]);');
         const effect = screen.slice(screen.lastIndexOf('React.useEffect(() => {', end), end);
-        expect(effect).toContain('photo.close();');
+        expect(screen).toMatch(/usePhotoViewer\(.+, tapSeq\);/);
         expect(effect).toContain(shut);
         expect(screen).toContain('threadKey={`${' + id + '}:${tapSeq || 0}`}');
       }

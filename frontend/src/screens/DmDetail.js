@@ -164,7 +164,7 @@ export default function DmDetail({
     return false;
   };
 
-  const photo = usePhotoViewer('image_url', getDmMessageImage);
+  const photo = usePhotoViewer('image_url', getDmMessageImage, tapSeq);
   const connectionState = useConnectionState();
 
   /* Two arrays: the thread's rows, and the rows the stream draws. Do not send the second to a
@@ -324,7 +324,6 @@ export default function DmDetail({
   };
   // A notification tapped for this same chat: what was open over it closes.
   React.useEffect(() => {
-    photo.close();
     setDmPlusOpen(false);
     setDmActionRect(null);
   }, [tapSeq]);
