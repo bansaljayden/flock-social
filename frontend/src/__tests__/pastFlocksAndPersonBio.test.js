@@ -5,7 +5,10 @@
 
 const fs = require('fs');
 const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent } = require('@testing-library/react');
 const { liftCallback } = require('./helpers/liftSource.cjs');
+const EditProfileForm = require('../components/EditProfileForm').default;
 
 // The bio state it seeds from (profileBio) stayed in App.js, so both files are read: the
 // state resolves in the first, the mount in the second.
@@ -97,6 +100,18 @@ describe('own bio editing', () => {
   );
   it('profileBio is real state seeded from the account, with a setter', () => {
     expect(APP).toContain("const [profileBio, setProfileBio] = useState(authUser?.bio || '')");
+  });
+
+  it('the form has a bio textarea capped at 200 with a live counter', () => {
+    render(React.createElement(EditProfileForm, { authUser: { email: 'sam@example.com' }, colors: {}, styles: {}, profileBio: 'Night owl', profileName: 'Sam', profilePhone: '' }));
+    const bio = screen.getByLabelText('Bio');
+    expect(bio.tagName).toBe('TEXTAREA');
+    expect(bio.maxLength).toBe(200);
+    expect(screen.getByText('9/200')).toBeTruthy();
+    // A paste is cut too, whatever the attribute lets through.
+    fireEvent.change(bio, { target: { value: 'a'.repeat(250) } });
+    expect(bio.value).toHaveLength(200);
+    expect(screen.getByText('200/200')).toBeTruthy();
   });
 
   it('the bio rides the existing save, optimistically, and rolls back on error', () => {
