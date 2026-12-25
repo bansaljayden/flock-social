@@ -680,7 +680,7 @@ app.use('/api/flocks', apiLimiter, venueRoutes); // Handles /api/flocks/:id/vote
 app.use('/api/stories', apiLimiter, storyRoutes);     // Handles /api/stories
 app.use('/api/friends', apiLimiter, friendRoutes);    // Handles /api/friends, /api/friends/request, etc.
 app.use('/api/crowd', apiLimiter, crowdRoutes);       // Handles /api/crowd/:placeId, /api/crowd/batch, /api/crowd/:placeId/alternatives
-app.use('/api/feedback', apiLimiter, feedbackRoutes); // Handles /api/feedback, /api/feedback/venue/:placeId
+app.use('/api/feedback', apiLimiter, feedbackRoutes); // Handles /api/feedback
 app.use('/api/weather', apiLimiter, weatherRoutes);   // Handles /api/weather?lat=...&lon=...
 app.use('/api/budget', apiLimiter, budgetRoutes);     // Handles /api/budget/:flockId/*
 app.use('/api/billing', apiLimiter, billingRoutes);   // Handles /api/billing/:flockId/*
@@ -1175,7 +1175,11 @@ async function boot() {
 
   // Google's terms allow Places photos to be cached only for a while, so expired ones are deleted.
   const { prunePhotoStore } = require('./services/photoStore');
-  const photoPrune = () => prunePhotoStore().catch((e) => console.error('[photoStore] prune failed:', e.message));
+  const { prunePhotoMemory } = require('./routes/venueSearch');
+  const photoPrune = () => {
+    prunePhotoMemory();
+    return prunePhotoStore().catch((e) => console.error('[photoStore] prune failed:', e.message));
+  };
   photoPruneInterval = setInterval(photoPrune, 60 * 60 * 1000);
   photoPruneKickoff = setTimeout(photoPrune, 75 * 1000);
 

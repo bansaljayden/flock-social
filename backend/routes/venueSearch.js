@@ -145,8 +145,7 @@ function readPhotoMemory(cacheKey) {
   return null;
 }
 
-// server.js runs prunePhotoStore() hourly for the durable copies: Google's terms require the
-// deletion.
+// server.js runs this hourly beside prunePhotoStore(): Google's terms require the deletion.
 function prunePhotoMemory(now = Date.now()) {
   let dropped = 0;
   for (const [k, v] of photoCache) {
