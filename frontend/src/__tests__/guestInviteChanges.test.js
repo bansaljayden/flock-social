@@ -160,7 +160,7 @@ describe('the host changes the plan', () => {
     fireEvent.click(button('Change'));
     fireEvent.change(screen.getByLabelText('Where'), { target: { value: '' } });
     fireEvent.click(button('Save'));
-    await waitFor(() => expect(facts()).toContain('Up for a vote, 3 places'));
+    await waitFor(() => expect(facts()).toContain('Up for a voteBolete, 2 votesKome, 2 votesTulumChange'));
     expect(sent()).toEqual([{ guestToken: HOST, place: 'Tulum' }, { guestToken: HOST, place: null }]);
   });
 

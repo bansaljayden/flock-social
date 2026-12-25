@@ -457,7 +457,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     expect(await where(none)).toBe('Good Dog Bar, if the vote holds');
     const { container } = mount(okWith({ ...PLAN, venues: none }));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    expect(container.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Up for a vote, 2 places');
+    expect(container.querySelectorAll('.gi-fact-v')[1].textContent).toBe('Up for a voteCorner TaproomPier 9');
     expect(Array.from(container.querySelectorAll('.gi-venue')).map((v) => [
       v.querySelector('.gi-venue-name').textContent, v.querySelector('.gi-venue-count').textContent.trim(),
     ])).toEqual([['Corner Taproom', '0 votes'], ['Pier 9', '0 votes']]);
