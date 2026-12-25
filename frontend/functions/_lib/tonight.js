@@ -1,9 +1,10 @@
 // The public lists for the day they are asked for. Their files were made on the day of the build. In
 // the weekly nights (website/Tonight.js) today, the holidays ahead, the nights that have begun or
 // ended since and the kind of night the link names go in here; from the things to do
-// (website/ThingsToDo.js) a place whose season is over comes out. New Year's Eve's pages
-// (website/NewYearsEve.js) are served as they are until that day, and on it what is over comes out.
-import { eveAhead, hourOfEve, nightNow } from '../../src/website/tonightNow.js';
+// (website/ThingsToDo.js) a place whose season is over comes out. The pages of New Year's Eve and
+// New Year's Day (website/NewYearsEve.js, website/NewYearsDay.js) are served as they are until
+// their day, and on it what is over comes out.
+import { dayAhead, eveAhead, hourOfEve, hourOn, NEW_YEARS_DAY, nightNow } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
@@ -13,35 +14,39 @@ const SHOWN = /<li class="tn-row" data-kind="([a-z -]*)"(?![^>]* hidden="")/g;
 const CHIP = /(<a class="tn-kind" data-kind="([a-z-]+)" href="[^"]*")(?: hidden="")?/g;
 const SEASON = /<li class="tn-row" data-until="([\d-]+)">.*?<\/li>/g;
 const EVE = /<p class="tn-eve">.*?<\/p>/;
+const DATED_LINK = /<li class="tn-dated">.*?<\/li>/;
 const ENDS = /<li class="tn-row" data-until="(\d\d:\d\d)">.*?<\/li>/g;
 const EMPTY = /<section class="tn-day" id="([a-z-]+)"[^>]*><h2[^>]*>[^<]*<\/h2><ul><\/ul><\/section>/g;
 const PART = /<a class="tn-kind" href="#([a-z-]+)">[^<]*<\/a>/g;
+// Links to one part alone lead nowhere.
+const ONE_PART = /<nav class="tn-kinds[^>]*>(?:<a [^>]*>[^<]*<\/a>)?<\/nav>/;
+
+// The ways to New Year's Eve's and New Year's Day's own pages, until each is over.
+const lessPast = (html, now) => html.replace(EVE, (all) => (eveAhead(now) ? all : '')).replace(DATED_LINK, (all) => (dayAhead(now) ? all : ''));
 
 export function forTonight(html, show, now = new Date()) {
   const { day, date, through, notes } = nightNow(now);
   const dated = html.replace(DATED, (all, row, from, until) => row + (from > through ? ' data-from="' + from + '"' : '')
     + (until ? ' data-until="' + until + '"' : '') + (from > through || until < date ? ' hidden=""' : '') + '>');
   const here = new Set([...dated.matchAll(SHOWN)].flatMap(([, kinds]) => kinds.split(' ')));
-  return dated
+  return lessPast(dated, now)
     .replace(LIST, (all, before, between) => before + day + between + (here.has(show) ? show : '') + '"')
     .replace(NOTE, (all, open, id) => open + (notes[id] || ''))
-    .replace(CHIP, (all, chip, id) => chip + (here.has(id) ? '' : ' hidden=""'))
-    .replace(EVE, (all) => (eveAhead(now) ? all : ''));
+    .replace(CHIP, (all, chip, id) => chip + (here.has(id) ? '' : ' hidden=""'));
 }
 
 export function forToday(html, now = new Date()) {
   const { date } = nightNow(now);
-  return html
-    .replace(SEASON, (row, until) => (until < date ? '' : row))
-    .replace(EVE, (all) => (eveAhead(now) ? all : ''));
+  return lessPast(html, now).replace(SEASON, (row, until) => (until < date ? '' : row));
 }
 
-export function forEve(html, now = new Date()) {
-  const hour = hourOfEve(now);
+function lessOver(html, hour) {
   const left = html.replace(ENDS, (row, until) => (until <= hour ? '' : row));
   const gone = [...left.matchAll(EMPTY)].map(([, id]) => id);
-  return left.replace(EMPTY, '').replace(PART, (link, id) => (gone.includes(id) ? '' : link));
+  return left.replace(EMPTY, '').replace(PART, (link, id) => (gone.includes(id) ? '' : link)).replace(ONE_PART, '');
 }
+export const forEve = (html, now = new Date()) => lessOver(html, hourOfEve(now));
+export const forNewYearsDay = (html, now = new Date()) => lessOver(html.replace(DATED_LINK, (all) => (eveAhead(now) ? all : '')), hourOn(NEW_YEARS_DAY, now));
 
 const leadTo = (path) => new Response(null, { status: 302, headers: { Location: path, 'Cache-Control': 'no-store' } });
 
@@ -79,4 +84,10 @@ export async function newYearsEvePage(context, request, url, now = new Date()) {
   if (eveAhead(now)) return writtenPage(context, request, url, list, (html) => forEve(html, now));
   // After the night, an area's address goes to its weekly nights.
   return leadTo(EVE_AREAS.includes(area) ? `/tonight/${area}` : '/tonight');
+}
+
+export async function newYearsDayPage(context, request, url, now = new Date()) {
+  if (!hourOn(NEW_YEARS_DAY, now)) return areaFile(context, request, url, '/new-years-day');
+  if (dayAhead(now)) return writtenPage(context, request, url, '/new-years-day', (html) => forNewYearsDay(html, now));
+  return leadTo('/things-to-do');
 }
