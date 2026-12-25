@@ -504,10 +504,9 @@ test('declining is honoured and the host roster does not grow', async ({ browser
   await host.page.reload();
   await goTab(host.page, 'Nest');
   await host.page.getByRole('heading', { name, exact: true }).click();
-  // Bea was asked and said no: one going of the two asked, and her name is
-  // not among the faces.
+  // Bea was asked and said no: one going of the two asked, and it says so under Bea's face.
   await expect(host.page.getByRole('heading', { name: /going \(1 of 2\)/i })).toBeVisible({ timeout: 25_000 });
-  await expect(host.page.getByText(mate.firstName, { exact: true })).toHaveCount(0);
+  await expect(host.page.getByRole('button', { name: `About ${mate.name}` })).toContainText("Can't go");
 
   expect(host.errors).toEqual([]);
   expect(mate.errors).toEqual([]);
