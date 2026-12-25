@@ -28,7 +28,7 @@ export default function NewYearsDay() {
   return (
     <NightsPage head={dayHead(list)} path={path} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
       {!list && links}
-      <PlanPicks kinds="Where" shelf="day" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={dayWords} hrefOf={dayHref} />
+      <PlanPicks kinds="Where" many={Boolean(list) && list.parts.length > 8} shelf="day" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={dayWords} hrefOf={dayHref} />
       {list && list.id === 'first-day-hikes' && <AreaLinks id="tn-states" title="More from the state parks" areas={STATE_LISTS} />}
       {list && links}
       <OtherLists here={BASE} />
