@@ -391,6 +391,18 @@ describe('the host takes a place off the vote', () => {
       expect(await say(page({ chosenVenue: 'Bolete' }, { venues: [{ venue_name: 'Bolete', votes: 1 }] }), "I'm in")).toEqual([]);
       expect(await say(page(), "Can't make it")).toEqual([]);
     });
+
+    test('and not under a name being changed', async () => {
+      asRiley();
+      mount({ '': () => reply(200, page()), '/me': () => reply(200, me(false, 'Riley')), '/rsvp': () => reply(200, { guestToken: RILEY, status: 'in' }) });
+      await loaded();
+      fireEvent.click(button('Change name'));
+      fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley P' } });
+      fireEvent.click(button('Save'));
+      await waitFor(() => expect(stored().name).toBe('Riley P'));
+      await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+      expect(seen).toEqual([]);
+    });
   });
 
   test('nobody else is, nor once there is nothing left to pick', async () => {
@@ -459,6 +471,17 @@ describe('the host locks a place in from the vote', () => {
     await screen.findByText(`Locked in. ${SEND_AGAIN}`);
     expect(facts()).toMatch(/WhereBoleteChange$/);
     expect(button('Open the vote again')).toHaveFocus();
+  });
+
+  test('opening the vote again leaves the focus at the vote, where nobody has voted and no place is offered', async () => {
+    asHost();
+    const none = THREE.map((v) => ({ ...v, votes: 0 }));
+    mount(served({ chosenVenue: 'Kome', status: 'confirmed' }, { venues: none }, () => ({ chosenVenue: null, status: 'planning' })));
+    await loaded();
+    fireEvent.click(button('Open the vote again'));
+    await screen.findByText(`The vote is open again. ${SEND_AGAIN}`);
+    expect(screen.queryByRole('button', { name: /^Lock in/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Where should it be?' })).toHaveFocus();
   });
 
   test('not among several nobody has voted for, and the only one there is', async () => {
