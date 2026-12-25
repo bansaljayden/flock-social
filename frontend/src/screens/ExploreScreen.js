@@ -170,13 +170,7 @@ export default function ExploreScreen({
       const list = budgetFilteredVenues || [];
       return category && category !== 'All' ? list.filter((v) => venueMatchesCategory(v, category)).length : list.length;
     }
-    if (!boxAnswerInHand) return 0;
-    const seen = new Set();
-    return venueResults.filter((v) => {
-      if (!v || seen.has(v.place_id)) return false;
-      seen.add(v.place_id);
-      return withinBudget(v);
-    }).length;
+    return boxAnswerInHand ? shownResults.length : 0;
   })();
 
   // Rows that answer an older query send the search the box is owed.

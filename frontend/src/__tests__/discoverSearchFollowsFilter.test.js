@@ -1,7 +1,7 @@
-/** Under a category filter a search's button, its rows and the list it opens hold the same places. */
+/** Under a category filter a search's button, rows and count chip hold what the list they open holds. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import ExploreScreen from '../screens/ExploreScreen';
+import ExploreScreen, { resultsChipLabel } from '../screens/ExploreScreen';
 import SearchResultsOverlay from '../components/SearchResultsOverlay';
 import { VENUE_FILTERS } from '../lib/venueCategory';
 import { categorizeVenueTypes } from '../lib/categoryGlyph';
@@ -154,4 +154,23 @@ test('a place the answer repeats is one pin, so it is promised once and drawn on
   render(<ExploreScreen {...box({ venueResults: answer })} />);
   expect(promised()).toBe(2);
   expect(rows()).toEqual(['The Anchor', 'Blue Note Jazz']);
+});
+
+describe('the count chip over the map, while the pins still answer older words', () => {
+  // Pins of another search: one of them is live music, none of the box's answer below is.
+  const older = venuesToMapPins([NOODLE, GYM, LANES, HALL]);
+  const map = (over) => box({ showSearchDropdown: false, budgetFilteredVenues: older, allVenues: older, ...over });
+  const chip = () => screen.queryByRole('button', { name: /^(1 result|All \d+ results)$/ });
+
+  test.each(VENUE_FILTERS)('%s: it counts the box\'s answer as the list its tap opens holds it', (category) => {
+    const list = listed(ANSWER, { category });
+    render(<ExploreScreen {...map({ category, venueResults: ANSWER })} />);
+    expect(chip().textContent).toBe(resultsChipLabel(list.count));
+  });
+
+  test('it is not drawn for an answer the filter leaves nothing of', () => {
+    expect(listed([ANCHOR, PUB, NOODLE], { category: 'Live Music' }).count).toBe(0);
+    render(<ExploreScreen {...map({ category: 'Live Music', venueResults: [ANCHOR, PUB, NOODLE] })} />);
+    expect(chip()).toBeNull();
+  });
 });
