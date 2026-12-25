@@ -165,12 +165,20 @@ export const pageOf = ({ list, id }) => `/new-years-eve/${list}/${id}`;
 
 const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
 
-/** What a drop's page calls the hour the thing comes down. */
-export const fallsWord = ({ list, up }) => (list === 'fireworks' ? 'Begins' : up ? 'Goes up' : 'Drops');
+/** What a drop's page calls the hour of the thing itself. */
+export const fallsWord = ({ list, a, up, say }) => {
+  if (say) return say;
+  if (list === 'fireworks') return a.startsWith('drone') ? 'Drones' : 'Fireworks';
+  return up ? 'Goes up' : 'Drops';
+};
+
+/** When a drop's day starts, which its row on a list of parties can put later. */
+export const startOf = ({ first, at }) => first || at;
 
 /** The title, description and heading of one drop's or show's page. */
 export const dropHead = (page) => {
-  const { h, falls, at, spot, t, p } = page;
+  const { h, falls, spot, t, p } = page;
+  const at = startOf(page);
   const starts = `starts at ${saidHour(at)}`;
   const hours = falls ? [`${fallsWord(page).toLowerCase()} at ${saidHour(falls)}`, at !== falls && starts] : [starts];
   const whole = `${h} ${YEAR}: New Year's Eve ${falls ? 'at' : 'from'} ${saidHour(falls || at)}`;
@@ -188,7 +196,7 @@ const stamp = (at) => `${at < '06:00' ? MORNING_AFTER : NEW_YEARS_EVE}T${at}:00-
 
 /** One drop or show as schema.org's Event, or nothing where no street is known. */
 export const eventOf = (page, origin) => {
-  const { h, spot, t, at, p, u, by, official, list, id, v } = page;
+  const { h, spot, t, p, u, by, official, list, id, v } = page;
   if (!spot) return null;
   const price = p && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
   return {
@@ -196,7 +204,7 @@ export const eventOf = (page, origin) => {
     '@type': 'Event',
     name: h,
     description: dropHead(page).description,
-    startDate: stamp(at),
+    startDate: stamp(startOf(page)),
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     image: [`${origin}/cards/${list}/${id}.jpg?v=${v}`],
