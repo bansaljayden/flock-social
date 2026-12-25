@@ -1,11 +1,12 @@
 // /new-years-eve/drops: what is dropped or raised that night and the public fireworks, everywhere
 // on one page.
-import React from 'react';
+import React, { useMemo } from 'react';
 import DROPS from './newYearsEveDrops.json';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import PlanPicks from './PlanPicks';
 import { hourText } from './tonightList';
-import { dropsHead, planHref } from './newYearsEveList';
+import { hourOfEve } from './tonightNow';
+import { dropsHead, planHref, stillOn } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
 const PATH = `${BASE}/drops`;
@@ -28,9 +29,10 @@ const wordsOf = (place) => place.w.replace(' · ', `${NBSP}· `).replace(/\b(fro
 const hrefOf = (places) => planHref(null, places);
 
 export default function NewYearsEveDrops() {
+  const parts = useMemo(() => stillOn(DROPS.parts, hourOfEve()), []);
   return (
     <NightsPage head={dropsHead(DROPS.parts)} path={PATH} card={PATH} fix={FIX} className="pk">
-      <PlanPicks kinds="Where" groups={DROPS.parts} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={hrefOf} />
+      <PlanPicks kinds="Where" groups={parts} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={hrefOf} />
       <AreaLinks id="tn-near" title="Parties, dinners and live music" base={BASE} areas={NO_AREAS} all />
       <OtherLists />
     </NightsPage>

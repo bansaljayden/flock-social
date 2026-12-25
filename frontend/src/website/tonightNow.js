@@ -54,3 +54,11 @@ export function nightNow(now = new Date()) {
 /** The night /new-years-eve is about, and whether it is still to come or on now. */
 export const NEW_YEARS_EVE = '2026-12-31';
 export const eveAhead = (now = new Date()) => nightNow(now).date <= NEW_YEARS_EVE;
+
+/** The hour it is there on that day, "15:05": before it nothing is over, after it all is. */
+export function hourOfEve(now = new Date()) {
+  const { date } = nightNow(now);
+  if (date !== NEW_YEARS_EVE) return date < NEW_YEARS_EVE ? '' : '24:00';
+  const at = clockThere(now);
+  return [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+}

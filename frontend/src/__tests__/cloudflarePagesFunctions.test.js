@@ -621,6 +621,7 @@ describe('the things to do pages (functions/_lib/tonight.js)', () => {
 });
 
 describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
+  const BEFORE = new Date('2026-12-31T04:59:00Z');
   const LAST = new Date('2027-01-01T04:59:00Z');
   const OVER = new Date('2027-01-01T05:00:00Z');
   const FILES = ['/new-years-eve', '/new-years-eve/poconos'];
@@ -631,14 +632,27 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
     return newYearsEvePage(context, context.request, new URL(context.request.url), now);
   };
 
-  test('until the night is over each is its file as it was made', async () => {
+  test('until that day each is its file as it was made', async () => {
     const assets = jest.fn(file);
-    const res = await asked('/new-years-eve/poconos', LAST, assets, { 'If-None-Match': '"abc"' });
+    const res = await asked('/new-years-eve/poconos', BEFORE, assets, { 'If-None-Match': '"abc"' });
     expect([res.status, res.headers.get('ETag'), await res.text()]).toEqual([200, '"abc"', 'page']);
     expect(assets.mock.calls[0][0].headers.get('If-None-Match')).toBe('"abc"');
     const to = async (address) => { const moved = await asked(address, LAST); return [moved.status, moved.headers.get('Location')]; };
     expect(await to('/new-years-eve/Poconos')).toEqual([301, '/new-years-eve/poconos']);
     expect(await to('/new-years-eve/atlantis')).toEqual([302, '/new-years-eve']);
+  });
+
+  test('on the day it is written without what is over by then', async () => {
+    const row = (until) => `<li class="tn-row"${until ? ` data-until="${until}"` : ''}>${until || 'late'}</li>`;
+    const part = (id, ...rows) => `<section class="tn-day" id="${id}" aria-labelledby="pk-${id}"><h2 id="pk-${id}">${id}</h2><ul>${rows.join('')}</ul></section>`;
+    const link = (id) => `<a class="tn-kind" href="#${id}">${id}</a>`;
+    const page = `<nav>${link('party')}${link('family')}</nav>${part('party', row(), row('14:00'))}${part('family', row('12:30'), row('13:00'))}`;
+    const assets = jest.fn(async () => new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }));
+    const at = async (iso) => { const res = await asked('/new-years-eve/poconos', new Date(iso), assets, { 'If-None-Match': '"abc"' }); return [res.headers.get('ETag'), await res.text()]; };
+    expect(await at('2026-12-31T05:00:00Z')).toEqual([null, page]);
+    expect(await at('2026-12-31T17:30:00Z')).toEqual([null, page.replace(row('12:30'), '')]);
+    expect(await at('2026-12-31T19:00:00Z')).toEqual([null, `<nav>${link('party')}</nav>${part('party', row())}`]);
+    expect(assets.mock.calls[0][0].headers.get('If-None-Match')).toBeNull();
   });
 
   test.each([

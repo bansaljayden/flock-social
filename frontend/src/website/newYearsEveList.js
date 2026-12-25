@@ -29,14 +29,19 @@ export const asOwnersSay = (area, owners) => {
   return { ...area, places: [...area.places.filter((place) => !ownerOf(owners, place) || stands(place)), ...changed] };
 };
 
+/** Groups of places less what is over by `hour` (tonightNow.js), like a noon party at 3 PM: `e` is when. */
+export const stillOn = (groups, hour = '') => groups
+  .map((group) => ({ ...group, places: group.places.filter((place) => !(place.e <= hour)) }))
+  .filter((group) => group.places.length > 0);
+
 /** An area's places by kind, each kind in clock order. */
-export const groupsOf = (area) => KINDS.map(([id, title]) => ({
+export const groupsOf = (area, hour) => stillOn(KINDS.map(([id, title]) => ({
   id,
   title,
   places: area.places
     .filter((place) => place.k === id)
     .sort((a, b) => byHour(a.at, b.at) || a.n.localeCompare(b.n)),
-})).filter((group) => group.places.length > 0);
+})), hour);
 
 /** The start form with these places filled in, at the hour of the first of them. */
 export const planHref = (area, places) => startWith(area, places, {

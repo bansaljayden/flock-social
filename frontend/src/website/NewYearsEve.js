@@ -5,6 +5,7 @@ import NightsPage, { AreaLinks, AreasByState, OtherLists } from './NightsPage';
 import PlanPicks from './PlanPicks';
 import { hourText, inTown } from './tonightList';
 import { useOwners } from './ownersNights';
+import { hourOfEve } from './tonightNow';
 import { asOwnersSay, groupsOf, headOf, planHref } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
@@ -18,7 +19,7 @@ const leadOf = (place) => <>{hourText(place.at)}{place.p && <span className="pk-
 
 function AreaPlaces({ area }) {
   const owners = useOwners();
-  const groups = useMemo(() => groupsOf(asOwnersSay(area, owners)), [area, owners]);
+  const groups = useMemo(() => groupsOf(asOwnersSay(area, owners), hourOfEve()), [area, owners]);
   return (
     <PlanPicks
       kinds="What kind of night"
