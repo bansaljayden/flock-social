@@ -1636,6 +1636,9 @@ export default function GuestInvite() {
 
   // The path the page was opened on, so a /w/ link is never handed on as an /i/ one.
   const planLink = `${window.location.origin}/${linkPath}/${encodeURIComponent(token)}`;
+  // Too long for a phone's line: it breaks after its last slash, not a few letters from the end.
+  const shownLink = planLink.replace(/^https?:\/\//, '');
+  const linkCut = shownLink.lastIndexOf('/') + 1;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const copy = async (link, done, refused) => {
     try {
@@ -1753,7 +1756,7 @@ export default function GuestInvite() {
         <div className="gi-join gi-host" role="region" aria-labelledby="gi-host-h">
           <div className="gi-join-body">
             <h2 id="gi-host-h" ref={hostBandRef} tabIndex={-1}>Send this link to your group</h2>
-            <p className="gi-host-link">{planLink.replace(/^https?:\/\//, '')}</p>
+            <p className="gi-host-link">{shownLink.slice(0, linkCut)}<wbr />{shownLink.slice(linkCut)}</p>
             <div className="gi-host-row">
               <button type="button" className="gi-join-btn" onClick={copyLink}>Copy link</button>
               {canShare && (
