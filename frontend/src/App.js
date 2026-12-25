@@ -13298,6 +13298,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return false;
     }
   }, []);
+  // Nothing pushes a new plan here, so it is read again when its tab opens or the app comes back.
+  useEffect(() => {
+    if (currentScreen !== 'venueDashboard' || !venueDashProfileLoaded || !docVisible) return;
+    if (venueTab === 'events' || venueTab === 'analytics') loadIncomingFlocks();
+  }, [venueTab, docVisible, currentScreen, venueDashProfileLoaded, loadIncomingFlocks]);
 
   // The client half of 'content_removed' in backend/routes/admin.js, through the socket registry.
   React.useEffect(() => {
