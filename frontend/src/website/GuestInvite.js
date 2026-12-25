@@ -1738,7 +1738,7 @@ export default function GuestInvite() {
 
         <div className="gi-facts">
           <Fact glyph="calendar" label="When">
-            {when ? `${when}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}
+            <span>{when ? `${when}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}</span>
             {(showCalendar || canChange) && (
               <span className="gi-fact-links">
                 {showCalendar && (
@@ -1751,7 +1751,7 @@ export default function GuestInvite() {
             )}
           </Fact>
           <Fact glyph="mapPin" label="Where">
-            {settled && flock.chosenVenue
+            <span>{settled && flock.chosenVenue
               ? flock.chosenVenue
               : flock.chosenVenue
                 // A host can set a venue at creation, before a single vote exists, so an
@@ -1761,7 +1761,7 @@ export default function GuestInvite() {
                   ? 'Never settled'
                   : venues.length > 0
                     ? `Up for a vote, ${venues.length} ${venues.length === 1 ? 'place' : 'places'}`
-                    : 'Not decided yet'}
+                    : 'Not decided yet'}</span>
             {thePick && <span className="gi-fact-what">{thePick.line}</span>}
             {pickDeal && <span className="gi-fact-what"><Deal deal={pickDeal} /></span>}
             {(pickMaps.length > 0 || canChange) && (
@@ -2023,8 +2023,7 @@ export default function GuestInvite() {
           <h2 id="gi-still-h">Still in?</h2>
           {reconfirm && (
             <p className="gi-sub">
-              {reconfirm.count} of {reconfirm.total} have said so.
-              {reconfirmDeadline ? ` Answer by ${timeLabel(reconfirmDeadline)}.` : ''}
+              {`${reconfirm.count} of ${reconfirm.total} have said so.${reconfirmDeadline ? ` Answer by ${timeLabel(reconfirmDeadline)}.` : ''}`}
             </p>
           )}
           {reconfirm && !said && !inApp && (
@@ -2034,7 +2033,7 @@ export default function GuestInvite() {
             <p className="gi-sub">You're down as out.</p>
           )}
           {reconfirm && answered && rsvpStatus === 'in' && (guest.reconfirmed ? (
-            <p className="gi-sub">You're in. {reconfirm.count} of {reconfirm.total} still in.</p>
+            <p className="gi-sub">{`You're in. ${reconfirm.count} of ${reconfirm.total} still in.`}</p>
           ) : (
             <div className="gi-row">
               <button
@@ -2311,7 +2310,7 @@ export default function GuestInvite() {
                     <span className="gi-venue-top">
                       <span className="gi-venue-name">{v.venue_name}</span>
                       <span className="gi-venue-count">
-                        {v.votes} {v.votes === 1 ? 'vote' : 'votes'}
+                        {`${v.votes} ${v.votes === 1 ? 'vote' : 'votes'}`}
                       </span>
                     </span>
                     <span className="gi-bar" style={{ '--gi-fill': `${pct}%` }} aria-hidden="true">
