@@ -1,7 +1,7 @@
 /** Pinned messages, the client half (migration 068). */
 
 const React = require('react');
-const { render, screen } = require('@testing-library/react');
+const { render, screen, fireEvent, cleanup } = require('@testing-library/react');
 const fs = require('fs');
 const path = require('path');
 
@@ -13,6 +13,29 @@ const chatDetailSrc = read('screens', 'ChatDetail.js');
 const apiSrc = read('services', 'api.js');
 const socketSrc = read('services', 'socket.js');
 const PinnedMessageBar = require('../components/chat/sheets/PinnedMessageBar').default;
+
+// The chat screen's socket and push imports reach the network or the Capacitor bridge.
+jest.mock('../services/socket', () => ({
+  leaveFlock: jest.fn(),
+  getSocket: jest.fn(() => ({ connected: true })),
+}));
+jest.mock('../services/firebase', () => ({
+  getNotificationStatus: jest.fn(() => 'granted'),
+  requestNotificationPermission: jest.fn(),
+}));
+
+const ChatDetail = require('../screens/ChatDetail').default;
+const { chatDefaults } = require('./helpers/screenProps.cjs');
+
+const DOOR = { id: 5, sender: 'Maya', senderId: 3, text: 'Door code 4417', time: '9:00 PM' };
+const VENMO = { id: 6, sender: 'Maya', senderId: 3, text: 'Venmo @maya', time: '9:01 PM' };
+
+function openChat(pins, over = {}) {
+  const flock = { id: 1, name: 'Saturday', creatorId: 9, status: 'planning', members: [], memberCount: 2, messages: [DOOR, VENMO], pins };
+  const props = { ...chatDefaults(), billSplit: [], messagePreview: (m) => m.text, getSelectedFlock: () => flock, ...over };
+  render(React.createElement(ChatDetail, props));
+  return props;
+}
 
 describe('the list is the server\'s answer, never assembled here', () => {
   test('both actions return the WHOLE list and it replaces what was held', () => {
@@ -51,6 +74,13 @@ describe('the list can change under you', () => {
     expect(chatDetailSrc).toMatch(/activeIndex=\{Math\.min\(pinIndex, pinnedForBar\.length - 1\)\}/);
   });
 
+  test('the index lives in the screen, not in the bar', () => {
+    openChat([DOOR, VENMO]);
+    expect(screen.getByRole('button', { name: 'Go to pinned message 1 of 2: Door code 4417' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next pinned message' }));
+    expect(screen.getByRole('button', { name: 'Go to pinned message 2 of 2: Venmo @maya' })).toBeInTheDocument();
+  });
+
   test('the bar is not drawn at all when there is nothing pinned', () => {
     expect(chatDetailSrc).toMatch(/\{pinnedForBar\.length > 0 && \(/);
   });
@@ -79,6 +109,19 @@ describe('the preview and the jump', () => {
 });
 
 describe('the control', () => {
+  test('one button, and its label says which way the tap goes', () => {
+    const fresh = openChat([], { showReactionPicker: DOOR.id });
+    fireEvent.click(screen.getByRole('button', { name: 'Pin message' }));
+    expect(fresh.pinMessage).toHaveBeenCalledWith(1, DOOR.id);
+    expect(fresh.unpinMessage).not.toHaveBeenCalled();
+    cleanup();
+
+    const pinned = openChat([DOOR], { showReactionPicker: DOOR.id });
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin message' }));
+    expect(pinned.unpinMessage).toHaveBeenCalledWith(1, DOOR.id);
+    expect(pinned.pinMessage).not.toHaveBeenCalled();
+  });
+
   test('it is offered only on a message the server has actually stored', () => {
     // A temp id is Date.now(), which is above int4; there is nothing to pin.
     const branch = chatDetailSrc.slice(chatDetailSrc.indexOf('PIN, and only on a row the server'), chatDetailSrc.indexOf('View photo full size'));
