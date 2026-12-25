@@ -7,7 +7,7 @@ const path = require('path');
 const { test, expect } = require('@playwright/test');
 const {
   PASSWORD, randomTag, withDb, confirmEmail, phoneContext, signUp, composer,
-  pressAndHold, sendInFlock, pinToLocalApi, failOnPageErrors,
+  pressAndHold, sendInFlock, pinToLocalApi, failOnPageErrors, openEmergencySheet,
 } = require('./helpers');
 
 const CAST_FILE = path.join(os.tmpdir(), 'flock-e2e-chat-cast.json');
@@ -892,7 +892,7 @@ test.describe('direct messages, with two people watching them', () => {
       },
       SOS: async () => {
         await page.getByRole('button', { name: 'Nest' }).click();
-        await page.getByRole('button', { name: 'Safety and emergency SOS' }).click();
+        await openEmergencySheet(page);
       },
     };
     // The SOS sheet is an alertdialog.

@@ -5,6 +5,7 @@ const path = require('path');
 const { test, expect } = require('@playwright/test');
 const {
   WEB, PASSWORD, randomTag, withDb, confirmEmail, phoneContext, signUp, failOnPageErrors,
+  openEmergencySheet,
 } = require('./helpers');
 const { zoneForLocalHour, localTime } = require('./clock');
 
@@ -612,7 +613,7 @@ test('the data export hands something over, and is honest about how', async ({ p
 
 test('the SOS sheet explains itself and Call 911 is the loudest thing on it', async ({ page }) => {
   const { errors } = await enterApp(page, 'Safety Tester');
-  await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+  await openEmergencySheet(page);
 
   const sheet = page.getByRole('alertdialog');
   await expect(sheet.getByRole('heading', { name: 'Emergency' })).toBeVisible();
@@ -663,7 +664,7 @@ for (const [when, hour, theme, part] of [['by day', 13, 'light', 'afternoon'], [
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('[data-nest-band="header"] p').first()).toHaveText(new RegExp(`^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day ${part}$`));
 
-      await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+      await openEmergencySheet(page);
       const sheet = page.getByRole('alertdialog');
       await expect(sheet.getByText(/your contacts were alerted/i)).toBeVisible();
       const ok = sheet.getByRole('button', { name: /tell them i'm ok/i });
@@ -701,7 +702,7 @@ test('an alert whose answer is lost is not called unsent, and the all clear stay
   let asked = 0;
   await page.route('**/api/safety/alert', (route) => { asked += 1; return route.abort('connectionreset'); });
 
-  await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+  await openEmergencySheet(page);
   const sheet = page.getByRole('alertdialog');
   await sheet.getByRole('button', { name: /alert contacts/i }).click();
   await sheet.getByRole('button', { name: /tap again to confirm/i }).click();
@@ -715,7 +716,7 @@ test('an alert whose answer is lost is not called unsent, and the all clear stay
   // Kept through a restart, which is when a person comes back to it.
   await page.reload();
   await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+  await openEmergencySheet(page);
   await expect(sheet.getByText(/may have been alerted\. Flock could not confirm it/i)).toBeVisible();
   await expect(sheet.getByRole('button', { name: /tell them i'm ok/i })).toBeEnabled();
   expect(errors).toEqual([]);
@@ -735,7 +736,7 @@ test.describe('across 20:00', () => {
     await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-    await page.getByRole('button', { name: /safety and emergency sos/i }).click();
+    await openEmergencySheet(page);
     const sheet = page.getByRole('alertdialog');
     await expect(sheet.getByText(/your contacts were alerted/i)).toBeVisible();
     await page.route('**/api/safety/alert/cancel', (route) => route.abort('connectionrefused'));

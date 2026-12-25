@@ -180,6 +180,13 @@ async function pressAndHold(page, locator) {
 
 const IN_CHAT = (page) => page.getByRole('button', { name: 'More to send' });
 
+/** Open the emergency sheet and wait until it takes taps: the click of the tap that opened it is
+ *  dropped (frontend/src/lib/tapClick.js). */
+async function openEmergencySheet(page) {
+  await page.getByRole('button', { name: 'Safety and emergency SOS' }).click();
+  await page.waitForTimeout(450);
+}
+
 /** Assert the page is inside THIS flock's chat. */
 async function expectInFlockChat(page, name, timeout = 25_000) {
   await expect(page.getByRole('button', { name: 'Open the plan' })).toContainText(name, { timeout });
@@ -239,6 +246,6 @@ function failOnPageErrors(page, errors) {
 module.exports = {
   API_BASE, WEB, PASSWORD, newEmail, randomTag, adultDob, clientIp, withDb, confirmEmail, phoneContext,
   signUp, signUpConfirmed, newPerson, goTab, typeInto, composer, pressAndHold, sendInFlock,
-  intoTheApp, createFlockNamed, createFlockWith, IN_CHAT, expectInFlockChat, expectToast,
+  intoTheApp, openEmergencySheet, createFlockNamed, createFlockWith, IN_CHAT, expectInFlockChat, expectToast,
   pinToLocalApi, failOnPageErrors,
 };
