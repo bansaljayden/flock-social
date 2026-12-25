@@ -595,6 +595,15 @@ test('list: a declined member is collapsed to the same card as an invitee', asyn
   for (const field of PRIVATE_FLOCK_FIELDS) assert.strictEqual(card[field], undefined);
 });
 
+test('both invite cards say whether the plan is over, whichever way it ended', async () => {
+  for (const [status, over] of [['planning', false], ['completed', true], ['cancelled', true]]) {
+    flocks.get(10).status = status;
+    const card = (await (await call('GET', '/api/flocks', 'carol')).json()).flocks.find((f) => f.id === 10);
+    const { flock } = await (await call('GET', '/api/flocks/10', 'carol')).json();
+    assert.deepStrictEqual([card.finished, flock.finished], [over, over], status);
+  }
+});
+
 test('list: a departed member stops seeing the flock on the very next request', async () => {
   const before = await (await call('GET', '/api/flocks', 'erin')).json();
   assert.ok(before.flocks.some((f) => f.id === 10));
