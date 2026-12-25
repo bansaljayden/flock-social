@@ -3688,13 +3688,13 @@ class EnclosureFiles(unittest.TestCase):
         for name in ('Body (printed, navy)', 'Sensor pill (printed, cream)', 'Flux wordmark (cream)',
                      'Back (printed, navy)', 'Screen clamps (printed, 4)', 'Raspberry Pi 5',
                      'PureThermal 3 + Lepton 3.5', 'Decibel meter', 'Anker A1336 battery',
-                     '7 inch touchscreen', 'CHARGE port', 'Stand (printed, cream)', 'Stand screw (1/4-20 x 5/8)',
+                     '7 inch touchscreen', 'Magnets (8)', 'Stand (printed, cream)', 'Stand screw (1/4-20 x 5/8)',
                      'CAMVATE wall arm (24007)', 'RPi5 PD Power board (52Pi)',
                      'SIM7600G-H 4G HAT', '4G antenna strip'):
             self.assertIn(name, step, name)
         # Every connection is in the model as a named cable, so nothing is
         # left to guess at the bench.
-        for cable in ('back CHARGE port to battery', 'battery to PD board', 'PD board to Pi USB-C',
+        for cable in ('battery to PD board', 'PD board to Pi USB-C',
                       'heat camera to Pi USB', 'screen touch to Pi USB', 'screen video ribbon to Pi HDMI',
                       'sound meter to Pi pins', '4G board to Pi USB', '4G antenna lead'):
             self.assertIn(f'Cable: {cable}', step, cable)

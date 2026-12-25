@@ -90,7 +90,7 @@ def main():
         'body (printed)': sl, 'sensor pill': c.sensor_pill(), 'wordmark': c.logo_inlay(),
         'back (printed)': c.back_sheet(), 'screen': c.screen_body(), 'screen clamps': c.screen_clamps(),
         'battery': c.battery_body(), 'battery plugs': c.battery_plugs(), 'sound meter': c.meter_body(),
-        'sound meter plug': c.meter_plug(), 'PD board': c.pd_board(), 'charging port': c.charge_jack(),
+        'sound meter plug': c.meter_plug(), 'PD board': c.pd_board(),
         'mount nut': c.mount_nut(), '4G antenna': c.antenna_body(),
     }
     # What a vendor part is meant to touch: the board it sits on.

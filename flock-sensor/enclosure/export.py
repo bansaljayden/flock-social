@@ -149,12 +149,10 @@ def paper_pages(cad):
     back = ([c.face_outline()],
             [rect(b(c.BATT_X1), b(c.BATT_X0), c.BATT_Z0, c.BATT_Z1),
              rect(b(c.PI_X0 + c.pi_w), b(c.PI_X0), c.PI_ZBOT, c.PI_ZBOT + c.pi_d),
-             rect(b(c.PD_X0 + c.pd_pcb[0]), b(c.PD_X0), c.PD_Z0, c.PD_Z0 + c.pd_pcb[1]),
-             Pos(b(c.CHG_POS[0]), c.CHG_POS[1]) * SlotOverall(*c.chg_hole)]
-            + dots(mirror + pd, 2.7) + dots([(b(x), z) for x, z in c.BACK_HOLES], 3.4),
+             rect(b(c.PD_X0 + c.pd_pcb[0]), b(c.PD_X0), c.PD_Z0, c.PD_Z0 + c.pd_pcb[1])]
+            + dots(mirror + pd, 2.7) + dots([(b(x), z) for x, z in c.BACK_HOLES], c.magnet_dia),
             [('BATTERY: stand it', b((c.BATT_X0 + c.BATT_X1) / 2), 80), ('against this', b((c.BATT_X0 + c.BATT_X1) / 2), 75),
-             ('RASPBERRY PI', b(c.PI_X0 + 42), c.PI_ZBOT + 28), ('POWER BOARD', b(c.PI_X0 + 42), c.PD_Z0 + 28),
-             ('CHARGE', b(c.CHG_POS[0]), c.CHG_POS[1] + 10)])
+             ('RASPBERRY PI', b(c.PI_X0 + 42), c.PI_ZBOT + 28), ('POWER BOARD', b(c.PI_X0 + 42), c.PD_Z0 + 28)])
     return [('1 of 2: the front', front), ('2 of 2: the back, seen from behind', back)]
 
 
