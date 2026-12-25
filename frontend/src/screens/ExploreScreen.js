@@ -1,5 +1,5 @@
 import React from 'react';
-import { VENUE_FILTERS, venueMatchesCategory } from '../lib/venueCategory';
+import { VENUE_FILTERS, filterWord, venueMatchesCategory } from '../lib/venueCategory';
 import { AnimatePresence } from 'framer-motion';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -8,7 +8,7 @@ import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib/eventWhereWhen';
 import { formatDistance, haversineKm, nearestFirst } from '../lib/distance';
-import { CategoryGlyph, glyphCategoryFor } from '../lib/categoryGlyph';
+import { CategoryGlyph, categorizeVenueTypes, glyphCategoryFor } from '../lib/categoryGlyph';
 import { useTableSummaries } from '../lib/tableSummaries';
 import { searchRetryHelps } from '../lib/searchRetry';
 import TableAvailability from '../components/venue/TableAvailability';
@@ -146,6 +146,18 @@ export default function ExploreScreen({
   const searchListOpen = showSearchDropdown && (venueSearching || venueResults.length > 0 || (venueQuery.trim().length >= 2 && !venueSearching && venueResults.length === 0));
   const maxPriceLevel = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
   const withinBudget = (v) => !v.price_level || v.price_level <= maxPriceLevel;
+  // The answer as the list it opens draws it: each place once, under the budget, and in the
+  // filter by the category its pin is given (venuesToMapPins).
+  const answerPlaces = (() => {
+    const seen = new Set();
+    return venueResults.filter((v) => {
+      if (!v || seen.has(v.place_id)) return false;
+      seen.add(v.place_id);
+      return true;
+    });
+  })();
+  const inBudget = answerPlaces.filter(withinBudget);
+  const shownResults = inBudget.filter((v) => venueMatchesCategory({ ...v, category: categorizeVenueTypes(v.types) }, category));
 
   const boxWords = venueQuery.trim();
   const boxAheadOfPins = boxWords.length >= 2 && boxWords !== pinsFor;
@@ -270,7 +282,7 @@ export default function ExploreScreen({
               <ListSkeleton count={3} thumb={44} thumbRadius="var(--r-sm)" label="Searching venues" />
             </div>
           )}
-          {venueResults.length > 0 && (
+          {shownResults.length > 0 && (
             <div aria-busy={rowsStale || undefined} style={{ padding: '4px 12px 8px', opacity: rowsStale ? 0.5 : 1, transition: 'opacity 0.15s ease' }}>
               <button
                 className="hit44 glass-btn glass-navy"
@@ -278,10 +290,10 @@ export default function ExploreScreen({
                 style={{ width: '100%', padding: '11px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: '4px 0 8px', transition: 'opacity 0.2s', boxShadow: '0 2px 8px rgba(13,40,71,0.10)' }}
               >
                 {Icons.filter('white', 13)}
-                <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'white' }}>{seeAllLabel(venueResults.length)}</span>
+                <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'white' }}>{seeAllLabel(shownResults.length)}</span>
                 {Icons.arrowRight('white', 14)}
               </button>
-              {nearestFirst(venueResults.filter(withinBudget), userLocation, venueResultsFor).slice(0, 4).map((venue) => (
+              {nearestFirst(shownResults, userLocation, venueResultsFor).slice(0, 4).map((venue) => (
                 <button
                   key={venue.place_id}
                   onClick={() => {
@@ -331,6 +343,10 @@ export default function ExploreScreen({
                 <GoogleMapsMark />
               </div>
             </div>
+          )}
+          {/* An answer the budget or the filter leaves nothing of says which, as the list does. */}
+          {answerPlaces.length > 0 && shownResults.length === 0 && (
+            <BirdNote layout="row" bird={WARM_BIRD} size={48} body={inBudget.length === 0 ? (answerPlaces.length === 1 ? "The one spot here is above your group's budget, so it does not show. The search worked." : `All ${answerPlaces.length} spots here are above your group's budget, so none show. The search worked.`) : `No ${filterWord(category)} spots here. Pick another filter.`} style={{ padding: '12px 16px' }} />
           )}
           {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && venueLoadError && (
             <BirdNote layout="row" size={48} role="alert" body={venueLoadError} style={{ padding: '12px 16px' }} action={searchRetryHelps(venueLoadError) ? (
