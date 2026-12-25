@@ -22,7 +22,7 @@ const demoRelayFunction = require('../../functions/api/demo-relay.js');
 const appSiteAssociationFunction = require('../../functions/api/apple-app-site-association.js');
 const inviteOgFunction = require('../../functions/api/invite-og.js');
 const { withByteRanges } = require('../../functions/_lib/range.js');
-const { forToday, forTonight, newYearsEvePage } = require('../../functions/_lib/tonight.js');
+const { forToday, forTonight, newYearsDayPage, newYearsEvePage } = require('../../functions/_lib/tonight.js');
 const { edgeCached } = require('../../functions/_lib/edge-cache.js');
 const { runNodeHandler } = require('../../functions/_lib/node-adapter.js');
 const { cardSignature, sameSignature, MIN_SECRET } = require('../../functions/_lib/card-signature.js');
@@ -676,6 +676,32 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   });
 });
 
+describe("New Year's Day's pages (functions/_lib/tonight.js)", () => {
+  const PAGE = '<ul><li class="tn-row" data-until="09:00">early</li><li class="tn-row" data-until="13:00">late</li></ul>';
+  const file = async (req) => (['/new-years-day', '/new-years-day/runs'].includes(new URL(req.url).pathname)
+    ? new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 }));
+  const asked = async (address, iso) => {
+    const context = pagesContext(SITE + address, { env: { ASSETS: { fetch: file } } });
+    const res = await newYearsDayPage(context, context.request, new URL(context.request.url), new Date(iso));
+    return [res.status, res.headers.get('Location') || res.headers.get('ETag'), await res.text()];
+  };
+
+  test('each is its file until that day, without what is over on it, and leads to things to do after it', async () => {
+    expect(await asked('/new-years-day/runs', '2027-01-01T04:59:00Z')).toEqual([200, '"abc"', PAGE]);
+    expect(await asked('/new-years-day/runs', '2027-01-01T15:00:00Z')).toEqual([200, null, '<ul><li class="tn-row" data-until="13:00">late</li></ul>']);
+    expect(await asked('/New-Years-Day/Runs', '2026-12-26T17:00:00Z')).toEqual([301, '/new-years-day/runs', '']);
+    expect(await asked('/new-years-day/atlantis', '2026-12-26T17:00:00Z')).toEqual([302, '/new-years-day', '']);
+    for (const address of ['/new-years-day', '/new-years-day/runs', '/new-years-day/atlantis']) expect(await asked(address, '2027-01-02T05:00:00Z')).toEqual([302, '/things-to-do', '']);
+  });
+
+  test('the site hands them their addresses and no longer word', async () => {
+    const { context } = await run(SITE + '/new-years-day/runs', { env: { ASSETS: { fetch: file } } });
+    expect(context.next).not.toHaveBeenCalled();
+    const { context: longer, res } = await run(SITE + '/new-years-daybreak');
+    expect(res === longer.staticAnswer).toBe(true);
+  });
+});
+
 describe('every route the app answers is a 200, and any other path a 404', () => {
   const ROUTES = JSON.parse(read('cloudflare/_routes.json'));
   const REWRITES = build.parseRedirects(read('cloudflare/_redirects'));
@@ -852,7 +878,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 
