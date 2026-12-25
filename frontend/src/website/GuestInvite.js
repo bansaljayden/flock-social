@@ -187,10 +187,12 @@ const placeOf = (flock) => (
   flock && ['confirmed', 'locked', 'completed'].includes(flock.status) && flock.chosenVenue ? flock.chosenVenue : null
 );
 // What this browser keeps, with the vote the server says is theirs. One from before it said leaves it as it was.
+// A vote the server has no more went with its place: `lost` names it until they pick another.
 const votedAs = (entry, vote) => {
   if (vote === undefined) return entry;
-  const { vote: was, ...rest } = entry;
-  return vote ? { ...rest, vote } : rest;
+  const { vote: was, lost, ...rest } = entry;
+  if (vote) return { ...rest, vote };
+  return was || lost ? { ...rest, lost: was || lost } : rest;
 };
 // "Kome, Center Valley, PA": a place as the site's own lists put it into a plan.
 const IN_FULL = /, [A-Z]{2}$/;
@@ -794,6 +796,11 @@ export default function GuestInvite() {
   }, [holdQuestion]);
   // A place locked in closes the vote, here as on the server.
   const canVote = answered && !closed && !settled && rsvpStatus === 'in';
+  // The place they had picked, once it is on the list no more. A full list may only have cut it off.
+  const isUp = (name) => venues.some((v) => samePlace(v.venue_name, name));
+  const lostPlace = canVote && !isHost && !askedAgain && !onePlace && venues.length > 0
+    ? [guest.vote && venues.length < VENUES_SENT_MAX && guest.vote, guest.lost].find((name) => name && !isUp(name)) || null
+    : null;
   const savingRsvp = busy && busy.kind === 'rsvp' ? busy.key : null;
 
   const say = (where, text) => setFeedback({ where, kind: 'note', text });
@@ -1249,7 +1256,7 @@ export default function GuestInvite() {
     trackGuest((api) => api.trackGuestVenueVote());
     // The plan may have had the place already, under its own spelling.
     const picked = isNew && typeof body.venueName === 'string' && body.venueName ? body.venueName : venueName;
-    const next = { ...guest, vote: picked };
+    const next = votedAs(guest, picked);
     setGuest(next);
     writeStore(storageKey, next);
     if (isNew) setPlaceText('');
@@ -1497,7 +1504,7 @@ export default function GuestInvite() {
   };
   const removePlace = async (name) => {
     if (!await changePlan({ remove: name }, 'vote')) return;
-    say('vote', `${name} is off the list.`);
+    say('vote', `${name} is off the list.${people.length > 1 ? ' Send the link again so your group sees it.' : ''}`);
     // Its row went with the button, so focus moves to the heading over the list.
     if (voteHeadRef.current) voteHeadRef.current.focus();
   };
@@ -1890,6 +1897,15 @@ export default function GuestInvite() {
             <button type="button" className="gi-btn" onClick={() => answer('out')} aria-disabled={busy !== null}>
               Can't make it
             </button>
+          </div>
+        </div>
+      )}
+
+      {lostPlace && (
+        <div className="gi-notice" role="status">
+          <p><strong>{`${lostPlace} was taken off the list. Pick another.`}</strong></p>
+          <div className="gi-row">
+            <button type="button" className="gi-btn" onClick={() => voteHeadRef.current && voteHeadRef.current.focus()}>See the places</button>
           </div>
         </div>
       )}
