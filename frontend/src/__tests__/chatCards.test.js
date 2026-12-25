@@ -92,6 +92,18 @@ describe('CardShell and MemberAvatar', () => {
     expect(screen.getByRole('img', { name: 'Sam, pre-committed' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Ava' })).toBeTruthy();
   });
+
+  test('a picture that fails to load gives way to the initial, and a new one is tried', () => {
+    const { container, rerender } = render(
+      <MemberAvatar name="Ava" src="https://cdn.test/old.png" badge="committed" />
+    );
+    fireEvent.error(container.querySelector('img'));
+    expect(container.querySelector('img')).toBeNull();
+    expect(textOf(screen.getByRole('img', { name: 'Ava, pre-committed' }))).toBe('A');
+
+    rerender(<MemberAvatar name="Ava" src="https://cdn.test/new.png" badge="committed" />);
+    expect(container.querySelector('img').getAttribute('src')).toBe('https://cdn.test/new.png');
+  });
 });
 
 describe('NudgeRow', () => {
@@ -317,6 +329,22 @@ describe('BillCard, the posted bill', () => {
     bill.shares[2] = { ...bill.shares[2], settled: true };
     render(<BillCard bill={bill} viewerId={3} onSettle={() => {}} />);
     expect(screen.getByText('3 of 5 settled')).toBeTruthy();
+  });
+
+  test('one member\'s picture failing to load draws their initial and leaves the others alone', () => {
+    const roster = {
+      4: { avatarUrl: 'https://cdn.test/sam.png' },
+      5: { avatarUrl: 'https://cdn.test/joy.png' },
+    };
+    const { rerender } = render(<BillCard bill={realBill()} viewerId={3} members={roster} />);
+    const sam = () => screen.getByRole('img', { name: 'Sam, pre-committed' });
+    fireEvent.error(sam().querySelector('img'));
+    // The chat draws the card again on every update, with the same address.
+    rerender(<BillCard bill={realBill()} viewerId={3} members={{ ...roster }} />);
+    expect(sam().querySelector('img')).toBeNull();
+    expect(textOf(sam())).toBe('S');
+    expect(screen.getByRole('img', { name: 'Joy' }).querySelector('img').getAttribute('src'))
+      .toBe('https://cdn.test/joy.png');
   });
 });
 

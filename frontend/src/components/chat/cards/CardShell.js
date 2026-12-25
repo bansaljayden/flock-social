@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import './cards.css';
 import Icons from '../../ui/Icons';
 import { initialOf } from '../../../lib/initialOf';
@@ -88,6 +88,8 @@ export function MemberAvatar({
     : (name || 'Member');
   const initial = (name || '').trim() ? initialOf(name) : '';
   const badgeSize = Math.max(10, Math.round(size * 0.4));
+  // The address that failed, so a new picture gets its own try.
+  const [brokenSrc, setBrokenSrc] = useState(null);
 
   return (
     <div
@@ -114,12 +116,13 @@ export function MemberAvatar({
           boxSizing: 'border-box',
         }}
       >
-        {src ? (
+        {src && src !== brokenSrc ? (
           <img
             src={src}
             alt=""
             loading="lazy"
             decoding="async"
+            onError={() => setBrokenSrc(src)}
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         ) : (
