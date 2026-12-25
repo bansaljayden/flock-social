@@ -566,11 +566,11 @@ test('only the host can lock the plan in, and locking it changes what everyone s
 
   // A member who did not create the flock cannot lock it. PUT /api/flocks/:id
   // answers 403, so offering the control would be a lie.
-  await expect(bravo.page.getByRole('button', { name: /^lock it in$/i })).toHaveCount(0);
+  await expect(bravo.page.getByRole('button', { name: /^lock /i })).toHaveCount(0);
   await expect(bravo.page.getByText('Planning', { exact: true })).toBeVisible();
 
-  // The host can, and is told what it does before tapping it.
-  await alpha.page.getByRole('button', { name: /^lock it in$/i }).click();
+  // The host can. Another place has more votes, so the button names the one it keeps.
+  await alpha.page.getByRole('button', { name: 'Lock in The Wren Room' }).click();
 
   await expect(alpha.page.getByText(/locked in\. everyone in the flock has been told/i))
     .toBeVisible({ timeout: 30_000 });
