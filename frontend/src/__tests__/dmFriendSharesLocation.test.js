@@ -83,4 +83,23 @@ describe("a friend's shared location in a direct message thread", () => {
     expect(within(strip).getByRole('button', { name: 'Stop' })).toBeTruthy();
     expect(theirLine()).toBeNull();
   });
+
+  test.each(['in the strip', 'beside the composer'])("Stop %s ends this person's share and the friend's is still said", (where) => {
+    const base = dmProps();
+    // The thread with the two values its parent keeps, so a Stop can be followed to what shows next.
+    function Thread() {
+      const [dmSharingLocation, setDmSharingLocation] = React.useState(7);
+      const [dmMemberLocation, setDmMemberLocation] = React.useState(THEIR_PIN);
+      return React.createElement(DmDetail, { ...base, dmSharingLocation, setDmSharingLocation, dmMemberLocation, setDmMemberLocation });
+    }
+    render(React.createElement(Thread));
+    const strip = ownLine().parentElement;
+    const stops = screen.getAllByRole('button', { name: 'Stop' });
+    expect(stops).toHaveLength(2);
+    fireEvent.click(stops.find((button) => strip.contains(button) === (where === 'in the strip')));
+    expect(socketMock.dmStopSharingLocation).toHaveBeenCalledWith(7);
+    expect(ownLine()).toBeNull();
+    expect(theirLine()).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
 });
