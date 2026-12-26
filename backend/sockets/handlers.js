@@ -1015,7 +1015,7 @@ function registerHandlers(io, socket) {
         replyRow = replyResult.rows[0] || null;
         if (!replyRow) {
           // Foreign, hidden, unsent, or nonexistent target.
-          socket.emit('error', { message: 'That message is no longer there to reply to.' });
+          socket.emit('error', { message: 'That message is no longer there to reply to.', ...(clientId ? { client_id: clientId } : {}) });
           return;
         }
       }
@@ -1345,7 +1345,7 @@ function registerHandlers(io, socket) {
         replyRow = replyResult.rows[0] || null;
         if (!replyRow) {
           // Foreign, hidden, or nonexistent reply target. Said out loud, as REST's 400 is.
-          socket.emit('error', { message: 'That message is no longer there to reply to.' });
+          socket.emit('error', { message: 'That message is no longer there to reply to.', ...(clientId ? { client_id: clientId } : {}) });
           return;
         }
       }

@@ -41,7 +41,7 @@ const HELPERS = [
   'sameContentId', 'applyTakedownToFlocks', 'mapFlockRow', 'mapDmRow', 'messagePreview',
   'FAILED_MSG_KEY', 'readFailedStore', 'writeFailedStore', 'readFailedFlockMessages',
   'dmFailedKey', 'writeFailedFlockMessages', 'persistFailedFlockMessage', 'removeFailedFlockMessage',
-  'TYPING_REFRESH_MS', 'TYPING_EXPIRE_MS', 'NOT_CONNECTED_HINT',
+  'TYPING_REFRESH_MS', 'TYPING_EXPIRE_MS', 'NOT_CONNECTED_HINT', 'REPLY_GONE', 'REPLY_GONE_HINT',
   'withRowAt', 'FLOCK_PIN_SEATS',
 ];
 const H = (() => {
@@ -94,7 +94,10 @@ function liftListener(source, opener) {
 function runLifted(src, scope) {
   // userMessage is api.js's own (App.js imports it): a catch shows an error's
   // text only when api.js wrote it for people.
-  const full = { localeTime, localeDate, localeDateTime, userMessage: api.userMessage, ...scope };
+  const full = {
+    localeTime, localeDate, localeDateTime, userMessage: api.userMessage,
+    REPLY_GONE: H.REPLY_GONE, REPLY_GONE_HINT: H.REPLY_GONE_HINT, ...scope,
+  };
   return new Function(...Object.keys(full), src)(...Object.values(full));
 }
 
@@ -1129,6 +1132,65 @@ describe('a photo sent over REST whose row a history read already brought in', (
   });
 });
 
+describe('a reply refused because the quoted message is gone', () => {
+  const quote = { id: 20, text: 'oops', sender: 'Bo' };
+  const refused = () => Object.assign(new Error('Invalid reply target'), { status: 400 });
+
+  test('over HTTP: the bubble fails without the quote, so Retry sends the words alone', async () => {
+    const run = liftedFlockTransmit([{ id: 7, messages: [], pins: [] }]);
+    const sending = run.transmit(7, 'same here', { reply_to_id: 20, reply_to: quote });
+    await flush();
+    run.sends[0].reject(refused());
+    await sending;
+    expect(run.state.flocks[0].messages).toMatchObject([{ text: 'same here', failed: true, reply_to: null }]);
+  });
+
+  test('the DM twin, and the reason is said', async () => {
+    const run = liftedDmTransmit([{ userId: 5, messages: [] }]);
+    run.transmit(5, { text: 'same here', message_type: 'text', reply_to_id: 20, reply_to: quote });
+    await flush();
+    run.sends[0].reject(refused());
+    await flush();
+    expect(run.state.threads[0].messages).toMatchObject([{ text: 'same here', failed: true, reply_to: null }]);
+    expect(run.state.toasts).toEqual(['That message is no longer there to reply to.']);
+  });
+
+  test('any other failure keeps the quote', async () => {
+    const run = liftedFlockTransmit([{ id: 7, messages: [], pins: [] }]);
+    const sending = run.transmit(7, 'same here', { reply_to_id: 20, reply_to: quote });
+    await flush();
+    run.sends[0].reject(new Error('Failed to fetch'));
+    await sending;
+    expect(run.state.flocks[0].messages[0].reply_to).toEqual(quote);
+  });
+
+  test('over the socket, the refusal finds its own send in a plan chat and in a DM', () => {
+    const state = { threads: [{ userId: 5, messages: [{ ...bubble('temp-1', 'yes', { clientId: 'cD' }), reply_to: quote }, bubble('temp-2', 'no', { clientId: 'cE' })] }], toasts: [] };
+    const cleared = [];
+    let planRefused = 0;
+    const handler = runLifted(`return ${liftListener(appSource, 'return onSocketError(')};`, {
+      NOT_CONNECTED_HINT: H.NOT_CONNECTED_HINT,
+      pendingEchoRef: { current: new Map([[1, { clientId: 'cP', timer: 't-plan', quoteGone: () => { planRefused += 1; } }]]) },
+      dmEchoRef: { current: new Map([
+        ['temp-1', { userId: 5, payload: { clientId: 'cD' }, timer: 't-dm' }],
+        ['temp-2', { userId: 5, payload: { clientId: 'cE' }, timer: 't-other' }],
+      ]) },
+      clearTimeout: (t) => cleared.push(t),
+      sendWithRequest: () => {},
+      setDirectMessages: setterOn(state, 'threads'),
+      socketRefusalToShow: (m) => m,
+      showToast: (m) => state.toasts.push(m),
+    });
+    handler({ message: H.REPLY_GONE, client_id: 'cD' });
+    expect(state.threads[0].messages[0]).toMatchObject({ failed: true, pending: false, reply_to: null });
+    expect(state.threads[0].messages[1].pending).toBe(true);
+    handler({ message: H.REPLY_GONE, client_id: 'cP' });
+    expect(planRefused).toBe(1);
+    expect(cleared).toEqual(['t-dm', 't-plan']);
+    expect(state.toasts).toEqual([H.REPLY_GONE, H.REPLY_GONE]);
+  });
+});
+
 describe('a live row built before a block does not bring back a quote of the blocked person', () => {
   // Cy (9) is blocked by the time these rows land. Bo (2) is not.
   const quoteOf = (id, text, senderId, name) => ({ id, message_text: text, message_type: 'text', sender_id: senderId, sender_name: name });
@@ -1444,6 +1506,14 @@ describe('a send delivered while its echo was lost never comes back as a failed 
     expect(ids(run)).toEqual([20, 21]);
     expect(run.state.flocks[0].messages.filter((m) => m.failed || m.pending)).toEqual([]);
     expect(run.state.toasts).toEqual([]);
+  });
+
+  test('a refusal of the quote fails the send at once, and what is kept has no quote', async () => {
+    const run = liftedSocketSendAndRead([{ id: 7, messages: [row(20, 'before')], pins: [] }]);
+    await run.transmit(7, 'on my way', { reply_to_id: 20, reply_to: { id: 20, text: 'before', sender: 'Bo' } });
+    [...run.pendingEchoRef.current.values()][0].quoteGone();
+    expect(run.state.flocks[0].messages[1]).toMatchObject({ failed: true, reply_to: null });
+    expect(H.readFailedFlockMessages(7)).toMatchObject([{ text: 'on my way', reply_to: null }]);
   });
 
   test('a send no read has accounted for still fails, and is kept for the next launch', async () => {

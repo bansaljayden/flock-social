@@ -1334,6 +1334,9 @@ const messagePreview = (m) => {
 };
 
 const NOT_CONNECTED_HINT = /connected with/i;
+// Both transports' refusal of a reply whose quoted message is gone. The words can still go alone.
+const REPLY_GONE = 'That message is no longer there to reply to.';
+const REPLY_GONE_HINT = /no longer there to reply to|invalid reply target/i;
 
 const withVenueCrowd = (list, placeId, score, label) => {
   let changed = false;
@@ -9631,7 +9634,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const msgType = opts.message_type || (venueData ? 'venue_card' : image ? 'image' : 'text');
     // An id for the server, and a shape for the bubble to draw before the echo.
     const replyToId = opts.reply_to_id || null;
-    const replyQuote = replyToId ? (opts.reply_to || null) : null;
+    let replyQuote = replyToId ? (opts.reply_to || null) : null;
     // Once, so the socket and the HTTP fallback carry the same pair.
     const sentBy = currentAccount();
     const thumb = image ? await makeChatThumb(image) : null;
@@ -9664,7 +9667,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       trackFlockMessageSent({ message_type: msgType, image_url: image, venue_data: venueData });
       // A connected socket doesn't prove persistence: a rate limit, moderation or a DB failure
       // drops the message with no echo.
-      const timer = setTimeout(() => {
+      const giveUp = () => {
         if (!pendingEchoRef.current.has(tempId)) return;
         pendingEchoRef.current.delete(tempId);
         sendFailuresRef.current.set(tempId, {
@@ -9673,10 +9676,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         });
         setFlocks(prev => prev.map(f => {
           if (f.id !== flockId) return f;
-          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true } : m)) };
+          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true, reply_to: replyQuote && m.reply_to } : m)) };
         }));
-      }, image ? 30000 : 8000);
-      pendingEchoRef.current.set(tempId, { flockId, text, message_type: msgType, image, venue_data: venueData, clientId, timer });
+      };
+      const timer = setTimeout(giveUp, image ? 30000 : 8000);
+      const quoteGone = () => { replyQuote = null; giveUp(); };
+      pendingEchoRef.current.set(tempId, { flockId, text, message_type: msgType, image, venue_data: venueData, quoteGone, clientId, timer });
     } else {
       try {
         const data = await apiSendMessage(flockId, text, { message_type: msgType, image_url: image || undefined, thumb_url: thumb || undefined, venue_data: venueData || undefined, client_id: clientId, reply_to_id: replyToId || undefined });
@@ -9690,17 +9695,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           return { ...f, messages: orderByServerId((f.messages || []).map(m => (m.id === tempId ? { ...m, ...(isServerId(savedId) ? { id: savedId } : {}), ...(data?.message?.created_at ? { sentAt: data.message.created_at } : {}), status: data?.message?.status || null, pending: false } : m))) };
         }));
       } catch (err) {
+        const quoteGone = REPLY_GONE_HINT.test(err?.message || '');
+        if (quoteGone) replyQuote = null;
         // Failed only if the newest state still shows it sending (sendFailuresRef).
         sendFailuresRef.current.set(tempId, {
           flockId,
           report: () => {
-            showToast(userMessage(err, "That didn't send. Tap it to retry."), 'error');
+            showToast(quoteGone ? REPLY_GONE : userMessage(err, "That didn't send. Tap it to retry."), 'error');
             persistFailedFlockMessage(flockId, { id: tempId, sender: 'You', senderId: authUser?.id, time: 'Now', text, reactions: [], message_type: msgType, reply_to: replyQuote, clientId, afterId, ...(image ? { image } : {}), ...(venueData ? { venue_data: venueData } : {}), failed: true });
           },
         });
         setFlocks(prev => prev.map(f => {
           if (f.id !== flockId) return f;
-          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true } : m)) };
+          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true, reply_to: replyQuote && m.reply_to } : m)) };
         }));
       }
     }
@@ -11697,8 +11704,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           sendWithRequest(userId, tempId, { ...payload, client_id: clientId });
           return;
         }
-        showToast(userMessage(err, "That message didn't send. Tap it to retry."), 'error');
-        settle({ pending: false, failed: true });
+        const quoteGone = REPLY_GONE_HINT.test(err?.message || '');
+        showToast(quoteGone ? REPLY_GONE : userMessage(err, "That message didn't send. Tap it to retry."), 'error');
+        settle({ pending: false, failed: true, ...(quoteGone ? { reply_to: null } : {}) });
       });
     }
   }, [authUser, showToast, sendWithRequest]);
@@ -11832,6 +11840,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         dmEchoRef.current.delete(tempId);
         sendWithRequest(userId, tempId, { ...payload, client_id: payload.clientId });
         return;
+      }
+      if (REPLY_GONE_HINT.test(message) && data.client_id) {
+        const plan = [...pendingEchoRef.current.values()].find(p => p.clientId === data.client_id);
+        if (plan) {
+          clearTimeout(plan.timer);
+          plan.quoteGone();
+        }
+        const dm = [...dmEchoRef.current.entries()].find(([, p]) => p.payload.clientId === data.client_id);
+        if (dm) {
+          clearTimeout(dm[1].timer);
+          dmEchoRef.current.delete(dm[0]);
+          setDirectMessages(prev => prev.map(d => (d.userId === dm[1].userId
+            ? { ...d, messages: d.messages.map(m => (m.id === dm[0] ? { ...m, pending: false, failed: true, reply_to: null } : m)) }
+            : d)));
+        }
       }
       // Only a sentence written for people is shown (lib/socketRefusals.js).
       const shown = socketRefusalToShow(message);
