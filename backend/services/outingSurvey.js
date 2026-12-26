@@ -1,6 +1,6 @@
 'use strict';
-// How often a friend group went out in the month before Flock and in the last month. Asked once,
-// of accounts at least a month old.
+// How often a friend group went out in the month before Flock and in the last month. Asked once of
+// everybody.
 const pool = require('../config/database');
 
 const MAX_COUNT = 99;
@@ -11,12 +11,14 @@ const MAX_PUT_OFFS = 2;
 const surveyOn = () => process.env.FLOCK_SURVEY === 'on';
 
 // Role 'user' and not banned, as on the console's People card.
-const OLD_ENOUGH = "u.role = 'user' AND u.is_banned IS NOT TRUE AND u.created_at <= NOW() - INTERVAL '1 month'";
+const MAY_ANSWER = "u.role = 'user' AND u.is_banned IS NOT TRUE";
+// Only these can compare a month with Flock to the month before it.
+const HAD_A_MONTH = "s.answered_at >= u.created_at + INTERVAL '1 month'";
 
 async function surveyState(userId, db = pool) {
   if (!surveyOn()) return { state: 'closed', ask: false };
   const r = await db.query(
-    `SELECT u.role, (${OLD_ENOUGH}) AS old_enough, s.answered_at,
+    `SELECT (${MAY_ANSWER}) AS may_answer, s.answered_at,
             (s.put_off_at IS NULL
              OR (s.put_off_times < ${MAX_PUT_OFFS}
                  AND s.put_off_at < NOW() - INTERVAL '${PUT_OFF_DAYS} days')) AS due
@@ -25,9 +27,8 @@ async function surveyState(userId, db = pool) {
     [userId]
   );
   const row = r.rows[0];
-  if (!row || row.role !== 'user') return { state: 'closed', ask: false };
+  if (!row || !row.may_answer) return { state: 'closed', ask: false };
   if (row.answered_at) return { state: 'answered', ask: false };
-  if (!row.old_enough) return { state: 'too_new', ask: false };
   return { state: 'open', ask: row.due === true };
 }
 
@@ -36,7 +37,7 @@ async function saveAnswer(userId, before, lastMonth, db = pool) {
   if (!surveyOn()) return false;
   const r = await db.query(
     `INSERT INTO outing_survey (user_id, before_count, last_month_count, answered_at)
-     SELECT u.id, $2, $3, NOW() FROM users u WHERE u.id = $1 AND ${OLD_ENOUGH}
+     SELECT u.id, $2, $3, NOW() FROM users u WHERE u.id = $1 AND ${MAY_ANSWER}
      ON CONFLICT (user_id) DO UPDATE
         SET before_count = EXCLUDED.before_count,
             last_month_count = EXCLUDED.last_month_count,
@@ -52,7 +53,7 @@ async function putOff(userId, db = pool) {
   if (!surveyOn()) return;
   await db.query(
     `INSERT INTO outing_survey (user_id, put_off_at, put_off_times)
-     SELECT u.id, NOW(), 1 FROM users u WHERE u.id = $1 AND ${OLD_ENOUGH}
+     SELECT u.id, NOW(), 1 FROM users u WHERE u.id = $1 AND ${MAY_ANSWER}
      ON CONFLICT (user_id) DO UPDATE
         SET put_off_at = NOW(), put_off_times = outing_survey.put_off_times + 1
       WHERE outing_survey.answered_at IS NULL AND outing_survey.put_off_times < ${MAX_PUT_OFFS}`,
@@ -62,16 +63,22 @@ async function putOff(userId, db = pool) {
 
 // Counts only, never a person.
 async function surveyResults(db = pool) {
-  const [able, pairs] = await Promise.all([
-    db.query(`SELECT COUNT(*)::int AS n FROM users u WHERE ${OLD_ENOUGH}`),
+  const [able, pairs, month] = await Promise.all([
+    db.query(`SELECT COUNT(*)::int AS n FROM users u WHERE ${MAY_ANSWER}`),
     db.query(
       `SELECT s.before_count AS before, s.last_month_count AS last_month, COUNT(*)::int AS people
          FROM outing_survey s JOIN users u ON u.id = s.user_id
-        WHERE s.answered_at IS NOT NULL AND ${OLD_ENOUGH}
+        WHERE s.answered_at IS NOT NULL AND ${MAY_ANSWER}
         GROUP BY 1, 2 ORDER BY 1, 2`
     ),
+    db.query(
+      `SELECT COUNT(*)::int AS answered, ROUND(AVG(s.before_count), 1)::float AS before,
+              ROUND(AVG(s.last_month_count), 1)::float AS last_month
+         FROM outing_survey s JOIN users u ON u.id = s.user_id
+        WHERE ${HAD_A_MONTH} AND ${MAY_ANSWER}`
+    ),
   ]);
-  const out = { on: surveyOn(), asked: able.rows[0].n, answered: 0, more: 0, same: 0, fewer: 0, averageBefore: null, averageLastMonth: null, pairs: pairs.rows };
+  const out = { on: surveyOn(), asked: able.rows[0].n, answered: 0, more: 0, same: 0, fewer: 0, averageBefore: null, averageLastMonth: null, hadAMonth: month.rows[0], pairs: pairs.rows };
   let before = 0;
   let last = 0;
   for (const p of pairs.rows) {

@@ -51,14 +51,14 @@ const read = async (who) => (await call('GET', '/api/survey', who)).body;
 const answer = (who, before, last) => call('POST', '/api/survey', who, { before, last_month: last });
 const results = () => require('../services/outingSurvey').surveyResults();
 
-test('only a person who has had Flock for a month is asked, and only while it is on', async () => {
+test('everybody is asked, new accounts too, and only while it is on', async () => {
   const old = await user(32);
-  const fresh = await user(20);
+  const fresh = await user(0);
   const owner = await user(90, { role: 'venue_owner' });
   assert.deepStrictEqual(await read(old), { state: 'open', ask: true });
-  assert.deepStrictEqual(await read(fresh), { state: 'too_new', ask: false });
+  assert.deepStrictEqual(await read(fresh), { state: 'open', ask: true });
   assert.deepStrictEqual(await read(owner), { state: 'closed', ask: false });
-  assert.strictEqual((await answer(fresh, 1, 2)).status, 409);
+  assert.strictEqual((await answer(fresh, 1, 2)).status, 201);
   assert.strictEqual((await answer(owner, 1, 2)).status, 409);
   assert.strictEqual((await call('GET', '/api/survey')).status, 401);
   process.env.FLOCK_SURVEY = 'true';
@@ -97,17 +97,20 @@ test('Not now brings it back once, a week later, and the answer still goes in', 
 
 test('the console counts answers, and a deleted account takes its answer with it', async () => {
   const people = [await user(40), await user(50), await user(60), await user(70), await user(5)];
+  const none = { answered: 0, before: null, last_month: null };
   assert.deepStrictEqual(await results(), {
-    on: true, asked: 4, answered: 0, more: 0, same: 0, fewer: 0, averageBefore: null, averageLastMonth: null, pairs: [],
+    on: true, asked: 5, answered: 0, more: 0, same: 0, fewer: 0, averageBefore: null, averageLastMonth: null, hadAMonth: none, pairs: [],
   });
   await answer(people[0], 1, 4);
   await answer(people[1], 1, 4);
   await answer(people[2], 3, 2);
+  await answer(people[4], 1, 1);
   const r = await results();
   assert.deepStrictEqual(r, {
-    on: true, asked: 4, answered: 3, more: 2, same: 0, fewer: 1, averageBefore: 1.7, averageLastMonth: 3.3,
-    pairs: [{ before: 1, last_month: 4, people: 2 }, { before: 3, last_month: 2, people: 1 }],
+    on: true, asked: 5, answered: 4, more: 2, same: 1, fewer: 1, averageBefore: 1.5, averageLastMonth: 2.8,
+    hadAMonth: { answered: 3, before: 1.7, last_month: 3.3 },
+    pairs: [{ before: 1, last_month: 1, people: 1 }, { before: 1, last_month: 4, people: 2 }, { before: 3, last_month: 2, people: 1 }],
   });
   await pool.query('DELETE FROM users WHERE id = $1', [people[2].id]);
-  assert.strictEqual((await results()).answered, 2);
+  assert.strictEqual((await results()).answered, 3);
 });

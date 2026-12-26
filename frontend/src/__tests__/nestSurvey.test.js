@@ -53,7 +53,7 @@ test('both numbers are needed, and a failed send keeps what was typed', async ()
 });
 
 test('nothing shows for an account it is not open to', async () => {
-  api.getOutingSurvey.mockResolvedValue({ state: 'too_new', ask: false });
+  api.getOutingSurvey.mockResolvedValue({ state: 'closed', ask: false });
   const { container } = await draw();
   expect(container.firstChild).toBeNull();
 });
@@ -85,9 +85,9 @@ test('the answer link opens the questions, or says why not', async () => {
   expect(screen.getByLabelText(SURVEY_BEFORE)).toBeTruthy();
   cleanup();
   forgetSurveyReads();
-  api.getOutingSurvey.mockResolvedValue({ state: 'too_new', ask: false });
+  api.getOutingSurvey.mockResolvedValue({ state: 'answered', ask: false });
   await draw({ link: 'true' });
-  expect(screen.getByRole('status').textContent).toBe("The survey opens once you've had Flock for a month.");
+  expect(screen.getByRole('status').textContent).toBe('You already answered this one. Thank you.');
 });
 
 test('only the two known links count', () => {

@@ -6,7 +6,6 @@ export const SURVEY_BEFORE = 'In the month before you got Flock, how many times 
 export const SURVEY_LAST_MONTH = 'In the last month, how many times did your friend group go out?';
 
 const NOT_OPEN = {
-  too_new: "The survey opens once you've had Flock for a month.",
   answered: 'You already answered this one. Thank you.',
 };
 

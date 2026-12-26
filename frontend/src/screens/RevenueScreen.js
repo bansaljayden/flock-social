@@ -2734,10 +2734,11 @@ function HubSurvey({ colors }) {
       {error && <HubNotice status="error" reason={error} />}
       {r && (
         <>
-          <HubRow navy={navy} label="Answered" value={`${hubCount(r.answered)} of ${hubCount(r.asked)}`} note={r.on ? 'Out of accounts at least a month old.' : 'The survey is off.'} />
+          <HubRow navy={navy} label="Answered" value={`${hubCount(r.answered)} of ${hubCount(r.asked)}`} note={r.on ? undefined : 'The survey is off.'} />
           <HubRow navy={navy} label="Average in the month before Flock" value={times(r.averageBefore)} />
           <HubRow navy={navy} label="Average in the last month" value={times(r.averageLastMonth)} />
           {r.answered > 0 && <HubRow navy={navy} label="Going out more now" value={hubCount(r.more)} sub={`${hubCount(r.same)} the same, ${hubCount(r.fewer)} less`} />}
+          {r.hadAMonth?.answered > 0 && <HubRow navy={navy} label="Had Flock a month or longer" value={hubPlural(r.hadAMonth.answered, 'person', 'people')} sub={`${times(r.hadAMonth.before)} before, ${times(r.hadAMonth.last_month)} in the last month`} />}
           {r.pairs.map((p) => (
             <HubRow key={`${p.before}-${p.last_month}`} navy={navy} label={`${p.before} before, ${p.last_month} in the last month`} value={hubPlural(p.people, 'person', 'people')} />
           ))}
