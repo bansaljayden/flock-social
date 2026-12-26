@@ -32,10 +32,12 @@ test('no readable time is no night to be over', () => {
   expect(isNightOver(null, NOW)).toBe(false);
 });
 
-test('only a cancelled plan that is still ahead, or has no time, was called off for certain', () => {
+test('a cancelled plan was called off until the sweep could have closed it, or when it has no time', () => {
   expect(wasCalledOff('cancelled', at(3 * 3600 * 1000), NOW)).toBe(true);
   expect(wasCalledOff('cancelled', at(0), NOW)).toBe(true);
-  expect(wasCalledOff('cancelled', at(-1), NOW)).toBe(false);
+  expect(wasCalledOff('cancelled', at(-10 * 60 * 1000), NOW)).toBe(true);
+  expect(wasCalledOff('cancelled', at(-12 * 3600 * 1000), NOW)).toBe(true);
+  expect(wasCalledOff('cancelled', at(-12 * 3600 * 1000 - 1), NOW)).toBe(false);
   for (const eventTime of [null, undefined, '', 'not a date']) expect(wasCalledOff('cancelled', eventTime, NOW)).toBe(true);
   for (const status of ['planning', 'voting', 'confirmed', 'completed', undefined]) {
     expect(wasCalledOff(status, at(3 * 3600 * 1000), NOW)).toBe(false);

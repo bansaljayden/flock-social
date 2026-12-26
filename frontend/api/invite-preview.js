@@ -166,9 +166,9 @@ function describe(payload) {
   const going = Number(payload && payload.going);
   const goingLabel = Number.isFinite(going) && going > 0 ? going + ' going' : '';
 
-  // A plan that is off is not an invitation. One nobody locked in is 'cancelled' the morning after
-  // too (backend/services/flockSweep.js), so past its time it is only over.
-  if (status === 'cancelled' && !(new Date(flock.when || NaN).getTime() < Date.now())) {
+  // A plan that is off is not an invitation. One nobody locked in is 'cancelled' too, twelve hours
+  // after its time (backend/services/flockSweep.js), so from then on it is only over.
+  if (status === 'cancelled' && !(new Date(flock.when || NaN).getTime() + 12 * 60 * 60 * 1000 < Date.now())) {
     return composed(
       (name || 'This plan') + ' was called off',
       date ? 'Nothing to answer. It was set for ' + date + '.' : 'Nothing to answer.'

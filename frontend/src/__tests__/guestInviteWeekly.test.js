@@ -314,6 +314,13 @@ describe('a plan whose time has gone', () => {
     expect(again()).toBeNull();
   });
 
+  test('one its host cancels just after its start was called off too', async () => {
+    mount({ '': () => reply(200, page({ when: new Date(Date.now() - 15 * 60 * 1000).toISOString(), status: 'cancelled' })) });
+    await loaded();
+    expect(screen.getByText('This plan was called off.')).toBeInTheDocument();
+    expect(again()).toBeNull();
+  });
+
   test('one for New Year\'s Eve is not offered again for the next week', async () => {
     const eve = new Date(new Date().getFullYear() - 1, 11, 31, 20);
     mount({ '': () => reply(200, page({ name: "New Year's Eve", when: eve.toISOString(), status: 'completed' })) });
@@ -435,6 +442,8 @@ describe('the card a chat app shows for the link', () => {
     expect(over.title).toBe('Trivia team is over');
     expect(over.description).toMatch(/^It was .+\. Answers and votes are closed\.$/);
     expect(card(page({ status: 'cancelled' })).title).toBe('Trivia team was called off');
+    const justNow = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    expect(card(page({ when: justNow, status: 'cancelled' })).title).toBe('Trivia team was called off');
     expect(card(page({ when: LAST.toISOString(), status: 'completed' })).title).toBe('Trivia team already happened');
   });
 });
