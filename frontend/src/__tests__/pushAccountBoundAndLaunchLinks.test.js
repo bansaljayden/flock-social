@@ -209,6 +209,34 @@ describe('App.js', () => {
     expect(app).toMatch(/\? SIGNED_OUT_LINK_NOTES\.invite\n/);
   });
 
+  test('an invite opened signed out outlives the app closing before the email is confirmed', () => {
+    const { rememberInvite, pendingInvite } = require('../services/inviteHandoff');
+    const from = APP.indexOf('watchPendingNavigation((waiting) => {') + 'watchPendingNavigation('.length;
+    const src = APP.slice(from, APP.indexOf('\n  }), []);', from) + 4);
+    const scope = {
+      setCheckinNote: () => {}, setInviteNote: () => {}, SIGNED_OUT_LINK_NOTES: {},
+      rememberFriendCode: () => {}, pendingFriendCode: () => null, rememberInvite, pendingInvite,
+    };
+    // eslint-disable-next-line no-new-func
+    const watcher = new Function(...Object.keys(scope), `return ${src};`)(...Object.values(scope));
+    localStorage.removeItem('flock_pending_invite');
+    watcher({ screen: 'invite', token: 'linktoken1234', type: 'link' });
+    expect(pendingInvite()).toMatchObject({ token: 'linktoken1234' });
+
+    // One already kept with the answer given on the web page keeps that answer.
+    const guestToken = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    rememberInvite('linktoken1234', { guestToken, flockName: 'Friday' });
+    watcher({ screen: 'invite', token: 'linktoken1234', type: 'link' });
+    expect(pendingInvite()).toMatchObject({ guestToken, flockName: 'Friday' });
+    localStorage.removeItem('flock_pending_invite');
+  });
+
+  test('an invite still in the queue is joined once: the first list read leaves it to the push router', () => {
+    const at = APP.indexOf("if (peekPendingNavigation()?.screen !== 'invite') loadFlocks();");
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(handlerStart);
+  });
+
   test('a screen a launch intent chose is not replaced by the venue boot routing', () => {
     // The push router marks it for every intent that picks a screen.
     expect(handler).toContain("if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;");

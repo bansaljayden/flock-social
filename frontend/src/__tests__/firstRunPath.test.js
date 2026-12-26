@@ -153,7 +153,7 @@ describe('the confirmation link says what happened', () => {
 
 describe('a failed list read is not an empty account', () => {
   it('the flock fetch records the failure instead of emptying the list', () => {
-    const loader = codeOnly(region(APP, 'const loadFlocks = useCallback(', 'useEffect(() => { loadFlocks(); }'));
+    const loader = codeOnly(region(APP, 'const loadFlocks = useCallback(', '// loadFlocks holds no reactive value'));
     expect(loader).toMatch(/setFlocksError\(/);
     // setFlocks([]) in the catch is the defect verbatim: it is indistinguishable
     // from an account with no plans in it.

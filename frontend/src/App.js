@@ -23,7 +23,7 @@ import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onFo
 import { forgetVenueIntent, hasVenueIntent, keepVenueFind, rememberVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
-import { checkinPlaceFrom } from './services/pushNavigation';
+import { checkinPlaceFrom, peekPendingNavigation } from './services/pushNavigation';
 import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
@@ -5372,8 +5372,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (pendingInvite()) loadFlocks();
   }, [emailUnconfirmed, authUser?.email_verified, loadFlocks]);
 
-  // loadFlocks holds no reactive value, so this cannot become a refetch loop.
-  useEffect(() => { loadFlocks(); }, [loadFlocks]);
+  // loadFlocks holds no reactive value, so this cannot become a refetch loop. An invite still
+  // queued loads the list itself, and joining it here too would open the plan twice.
+  useEffect(() => {
+    if (peekPendingNavigation()?.screen !== 'invite') loadFlocks();
+  }, [loadFlocks]);
 
   const [acceptingInviteId, setAcceptingInviteId] = useState(null);
   const acceptingInviteRef = useRef(null);
@@ -16121,6 +16124,8 @@ const FlockApp = () => {
     setCheckinNote(screen === 'checkin' ? SIGNED_OUT_LINK_NOTES.checkin : '');
     setInviteNote(screen === 'invite' ? SIGNED_OUT_LINK_NOTES.invite : '');
     if (screen === 'addFriend' && waiting.code) rememberFriendCode(waiting.code);
+    // The queue is memory only, and the app can close before the email is confirmed.
+    if (screen === 'invite' && waiting.token && pendingInvite()?.token !== waiting.token) rememberInvite(waiting.token);
     if (screen !== 'invite' && (screen === 'addFriend' || pendingFriendCode())) setInviteNote(SIGNED_OUT_LINK_NOTES.addFriend);
   }), []);
   // See EMAIL_VERIFIED_COPY.
