@@ -238,6 +238,44 @@ SCREENS.forEach((screen) => {
   });
 });
 
+describe('giving up the new account on the sign-in screen', () => {
+  it('Sign in with email instead leaves no year field on the email form', async () => {
+    const utils = SCREENS[0].open();
+    await firstTap(utils, SCREENS[0]);
+    fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: '2000' } });
+    fireEvent.click(utils.getByRole('button', { name: 'Sign in with email instead' }));
+    expect(utils.getByLabelText('Email')).toBeTruthy();
+    expect(yearFields(utils).length).toBe(0);
+  });
+
+  it('nor does Not now, after the other provider has no account either', async () => {
+    const utils = SCREENS[0].open();
+    await firstTap(utils, SCREENS[0]);
+    mockAppleAuthorize.mockResolvedValueOnce({
+      response: { identityToken: 'apple-token', authorizationCode: 'apple-code', user: 'apple-user' },
+    });
+    api.appleLogin.mockRejectedValueOnce(noAccount('Apple'));
+    fireEvent.click(appleButton(utils));
+    await waitFor(() => expect(createButton(utils)).not.toBeNull());
+    fireEvent.click(utils.getByRole('button', { name: 'Not now' }));
+    expect(yearFields(utils).length).toBe(0);
+  });
+
+  it('a full date the server asked an existing account for stays', async () => {
+    const utils = SCREENS[0].open();
+    sheetGives();
+    api.googleLogin.mockRejectedValueOnce(httpError(403, 'Add your date of birth to continue.', { needsDob: true }));
+    fireEvent.click(googleButton(utils));
+    await waitFor(() => expect(utils.getByLabelText('Date of birth')).toBeTruthy());
+    sheetGives();
+    api.googleLogin.mockRejectedValueOnce(noAccount());
+    fireEvent.click(googleButton(utils));
+    await waitFor(() => expect(createButton(utils)).not.toBeNull());
+    fireEvent.click(utils.getByRole('button', { name: 'Not now' }));
+    expect(utils.getByLabelText('Date of birth')).toBeTruthy();
+  });
+});
+
 describe('the sign-in screen on the web', () => {
   it('holds the GIS access token the same way, so a new account needs one popup', async () => {
     delete window.Capacitor;

@@ -248,8 +248,17 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
     }
   };
 
+  // The year belongs to the account being made, so giving that up takes the field off the form.
+  const dropYearAsk = () => {
+    if (!askYearOnly) return;
+    setNeedsDob(false);
+    setDobGranularity(null);
+    setBirthYear('');
+  };
+
   const notNow = () => {
     closeOffer();
+    dropYearAsk();
     setCreateFor(null);
   };
 
@@ -614,7 +623,7 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin, in
         <button
           type="button"
           className="auth-textbtn"
-          onClick={() => { leaveSteps(); setError(''); setCreateFor(null); }}
+          onClick={() => { leaveSteps(); dropYearAsk(); setError(''); setCreateFor(null); }}
           style={{ display: 'block', margin: '16px auto 0' }}
         >
           Sign in with email instead
