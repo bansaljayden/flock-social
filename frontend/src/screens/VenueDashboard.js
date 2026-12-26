@@ -2236,7 +2236,7 @@ export default function VenueDashboard({
                     setPromotions(prev => prev.map(p => p.id === editingPromo.id ? updated : p));
                   } else {
                     const created = await createVenuePromotion({ title: form.title, description: form.desc, timeSlot: form.time, days: form.days });
-                    setPromotions(prev => [created, ...prev]);
+                    setPromotions(prev => [created, ...prev.filter(p => p.id !== created.id)]);
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That promotion couldn't be saved. Try again."), 'error');
@@ -2263,7 +2263,7 @@ export default function VenueDashboard({
                     setVenueEventsList(prev => prev.map(e => e.id === editingEvent.id ? toRow(updated) : e));
                   } else {
                     const created = await createVenueEvent({ title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly });
-                    setVenueEventsList(prev => [toRow(created), ...prev]);
+                    setVenueEventsList(prev => [toRow(created), ...prev.filter(e => e.id !== created.id)]);
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That event couldn't be saved. Try again."), 'error');

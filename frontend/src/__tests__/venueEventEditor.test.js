@@ -198,7 +198,7 @@ describe('the dashboard around the form', () => {
   test('keeps the server\'s answer on every saved row', () => {
     expect(DASH).toContain('public_status: saved.public_status || null');
     expect(DASH).toContain('toRow(updated)');
-    expect(DASH).toContain('[toRow(created), ...prev]');
+    expect(DASH).toContain('[toRow(created), ...prev.filter(e => e.id !== created.id)]');
     expect(APP).toContain('public_status: e.public_status || null,');
   });
 

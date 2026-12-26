@@ -218,6 +218,19 @@ describe('a save holds its button from the tap until the server answers', () => 
     expect(props[setEditing].mock.calls).toEqual([[null]]);
   });
 
+  test.each([
+    ['deal', { showPromoModal: true }, 'PromoModal', 'createVenuePromotion', 'setPromotions'],
+    ['event', { showEventModal: true }, 'EventModal', 'createVenueEvent', 'setVenueEventsList'],
+  ])('a %s answered with the row already in the list is there once', async (_, open, Modal, call, setList) => {
+    api[call].mockResolvedValue({ id: 5, title: 'Trivia' });
+    let form;
+    const { props } = dashboard({ ...open, [Modal]: (p) => { form = p; return null; } });
+    await settle();
+    await act(async () => { await form.onSave({ title: 'Trivia' }, () => true); });
+    const [add] = props[setList].mock.calls[0];
+    expect(add([{ id: 6 }, { id: 5 }]).map(({ id }) => id)).toEqual([5, 6]);
+  });
+
   test('a form whose row a moderator took down closes, and marks the row', async () => {
     api.updateVenuePromotion.mockRejectedValue(Object.assign(new Error('Taken down.'), { status: 409, code: 'CONTENT_HIDDEN', userFacing: true }));
     let form;
