@@ -99,3 +99,52 @@ describe('who can be named as the payer once somebody has promised', () => {
     expect(screen.queryByText('Who paid?')).toBeNull();
   });
 });
+
+describe('a posted bill with a wrong figure on it', () => {
+  test('the payer opens it filled in and sends the corrected one', async () => {
+    api.createBillSplit.mockResolvedValue({ bill: bill({ totalAmount: 24, tipPercent: 0, totalWithTip: 24 }) });
+    const showToast = jest.fn();
+    mount({ billSplit: bill({ paidBy: JAY }) }, { showToast });
+    open('Change the bill');
+    expect(screen.getByLabelText('Bill before tip').value).toBe('240');
+    expect(screen.getByRole('button', { name: '20%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Total: $288.00')).toBeNull();
+    type('24');
+    open('None');
+    open('Save the bill');
+    expect(await screen.findByText('Total: $24.00')).toBeTruthy();
+    expect(api.createBillSplit).toHaveBeenCalledWith(1, { totalAmount: 24, tipPercent: 0, splitType: 'equal', paidBy: 9 });
+    expect(showToast).toHaveBeenCalledWith('Bill changed');
+    expect(screen.queryByText('Who paid?')).toBeNull();
+  });
+
+  test('the payer can say somebody else paid until somebody has paid them back', () => {
+    const shares = [share(1, 'Ava', 96), share(9, 'Jay', 96, { settled: true, outstanding: 0 }), share(3, 'Cy', 96)];
+    const { unmount } = mount({ billSplit: bill({ paidBy: JAY, shares }) });
+    open('Change the bill');
+    expect(payers()).toEqual(['Me', 'Ava', 'Cy']);
+    unmount();
+    shares[0] = share(1, 'Ava', 96, { settled: true, outstanding: 0 });
+    mount({ billSplit: bill({ paidBy: JAY, shares }) });
+    open('Change the bill');
+    expect(payers()).toEqual(['Me']);
+  });
+
+  test('the host corrects it with the payer left as it was', async () => {
+    api.createBillSplit.mockResolvedValue({ bill: bill({ paidBy: { id: 3, name: 'Cy' } }) });
+    mount({ billSplit: bill({ paidBy: { id: 3, name: 'Cy' } }) }, { authUser: AVA });
+    open('Change the bill');
+    expect(payers()).toEqual(['Cy']);
+    open('Save the bill');
+    await waitFor(() => expect(api.createBillSplit).toHaveBeenCalledWith(1, { totalAmount: 240, tipPercent: 20, splitType: 'equal', paidBy: 3 }));
+    expect(await screen.findByText('Total: $288.00')).toBeTruthy();
+  });
+
+  test('nobody else is offered it, and nobody on a bill from before August 27', () => {
+    const { unmount } = mount({ billSplit: bill() });
+    expect(screen.queryByRole('button', { name: 'Change the bill' })).toBeNull();
+    unmount();
+    mount({ billSplit: bill({ quarantined: true }) }, { authUser: AVA });
+    expect(screen.queryByRole('button', { name: 'Change the bill' })).toBeNull();
+  });
+});

@@ -79,7 +79,8 @@ describe('the older of two reset links', () => {
 
 describe("the bill's payer", () => {
   test('somebody who did not make the plan is offered themselves for a first bill', () => {
-    expect(CHAT).toMatch(/\(flock\.creatorId && String\(flock\.creatorId\) === String\(authUser\?\.id\)\) \? \(flock\.members \|\| \[\]\) : \[\]\)\.filter\(m => typeof m === 'object' && m\.id && String\(m\.id\) !== String\(authUser\?\.id\)/);
+    expect(CHAT).toMatch(/canNamePayer \? \(flock\.members \|\| \[\]\) : \[\]\)\.filter\(m => typeof m === 'object' && m\.id && String\(m\.id\) !== String\(authUser\?\.id\)/);
+    expect(CHAT).toContain('const canNamePayer = billChanging ? iPaidBill && !paidBack : (flock.creatorId && String(flock.creatorId) === String(authUser?.id));');
     const server = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'billing.js'), 'utf8');
     expect(server).toContain('existingBill.rows.length === 0 && payerId !== userId && userId !== flockCreatorId');
   });

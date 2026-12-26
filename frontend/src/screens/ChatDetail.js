@@ -531,6 +531,8 @@ export default function ChatDetail({
     /* The ref is the guard, read first because two taps can land before a repaint; the
        state is what the card and the sheet draw. */
     const [billPending, setBillPending] = React.useState(null);
+    // The posted bill being corrected in the form, by its id.
+    const [billChangingId, setBillChangingId] = React.useState(null);
     const billPendingRef = React.useRef(null);
     /* 'submit', 'skip', 'lock' or 'remind'. */
     const [budgetPending, setBudgetPending] = React.useState(null);
@@ -582,6 +584,22 @@ export default function ChatDetail({
         || flock.status === 'completed'
         || (flock.status === 'confirmed'
           && !!(budgetStatus?.userSubmitted || budgetStatus?.budgetLocked)));
+    // The two people POST /create lets rewrite a posted bill; only the payer can hand it on.
+    const iPaidBill = !!billSplit && String(billSplit.paidBy?.id ?? '') === String(authUser?.id ?? '');
+    const billCanChange = !!billSplit && !moneyError && !billSplitQuarantined && billSplit.hasPayer !== false && (iPaidBill || isCreator);
+    const billChanging = billCanChange && billChangingId === billSplit.id;
+    const billFormOpen = showCreateBill && (!billSplit || billSplitIsShell || billChanging);
+    // The server refuses a new payer once anybody has paid the first one back.
+    const paidBack = (billSplit?.shares || []).some((s) => String(s.userId) !== String(authUser?.id)
+      && ((s.settled && Number(s.amount) > 0) || Number(s.paidAmount) > 0));
+    const canNamePayer = billChanging ? iPaidBill && !paidBack : (flock.creatorId && String(flock.creatorId) === String(authUser?.id));
+    const changeBill = () => {
+      setBillTotal(typeof billSplit.totalAmount === 'number' ? String(billSplit.totalAmount) : '');
+      setBillTip(Number(billSplit.tipPercent) || 0);
+      setBillPaidBy(billSplit.paidBy?.id ?? null);
+      setBillChangingId(billSplit.id);
+      setShowCreateBill(true);
+    };
     const estimatedShare = budgetStatus?.ceiling != null && Number.isFinite(Number(budgetStatus.ceiling))
       ? Number(budgetStatus.ceiling)
       : null;
@@ -1971,12 +1989,12 @@ export default function ChatDetail({
                   </div>
                 )}
 
-                {showCreateBill && (!billSplit || billSplitIsShell) && (
+                {billFormOpen && (
                   <div>
                     <div style={{ marginBottom: '14px' }}>
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Who paid?</label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {[{ id: authUser?.id, name: 'Me' }, ...(/* A bill nobody has paid can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ (flock.creatorId && String(flock.creatorId) === String(authUser?.id)) ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
+                        {[...(billChanging && !iPaidBill ? [{ id: billSplit.paidBy.id, name: billSplit.paidBy.name || 'A member' }] : [{ id: authUser?.id, name: 'Me' }]), ...(/* A bill nobody has paid can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ canNamePayer ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
                           <button key={m.id || m.name} className="hit44 glass-btn glass-secondary" aria-pressed={(billPaidBy || authUser?.id) === m.id} onClick={() => setBillPaidBy(m.id || authUser?.id)}
                             style={{ padding: '8px 14px', borderRadius: 'var(--r-pill)', border: (billPaidBy || authUser?.id) === m.id ? `2px solid ${colors.steel}` : '1.5px solid var(--border-color)', backgroundColor: (billPaidBy || authUser?.id) === m.id ? `${colors.steel}12` : 'var(--bg-card-solid)', fontSize: 'var(--t-meta)', fontWeight: '600', color: (billPaidBy || authUser?.id) === m.id ? colors.steel : colors.navy, cursor: 'pointer' }}>
                             {m.name}
@@ -2039,7 +2057,7 @@ export default function ChatDetail({
                           setBillPaidBy(null);
                           setBillTip(18);
                         }
-                        showToast('Bill split created');
+                        showToast(billChanging ? 'Bill changed' : 'Bill split created');
                       } catch (err) {
                         if (err?.status === 403) {
                           try {
@@ -2055,14 +2073,14 @@ export default function ChatDetail({
                         }
                       }
                     }} style={{ ...styles.gradientButton, padding: '14px', opacity: (billCreating || !billTotal || parseFloat(billTotal) <= 0) ? 0.4 : 1 }}>
-                      {billCreating ? 'Creating...' : 'Create split'}
+                      {billChanging ? (billCreating ? 'Saving...' : 'Save the bill') : (billCreating ? 'Creating...' : 'Create split')}
                     </button>
                   </div>
                 )}
 
                 {/* Not while the form above is open over the same shell, or
                     the sheet shows an estimate and the real total at once. */}
-                {billSplit && !(showCreateBill && billSplitIsShell) && (
+                {billSplit && !billFormOpen && (
                   <div>
                     <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -2166,6 +2184,11 @@ export default function ChatDetail({
                       && String(billSplit.paidBy?.id ?? '') !== String(authUser?.id ?? '') && billSplit.hasPayer !== false && (
                       <button className="hit44 glass-btn glass-secondary" disabled={!!billBusy} onClick={undoMySettle} style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'transparent', color: 'var(--text-tertiary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', opacity: billBusy ? 0.6 : 1 }}>
                         That was a mistake, I have not paid
+                      </button>
+                    )}
+                    {billCanChange && (
+                      <button className="hit44 glass-btn glass-secondary" onClick={changeBill} style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
+                        Change the bill
                       </button>
                     )}
                     {billBar.all && (
