@@ -1,6 +1,6 @@
 export const PLAN_LINK_BASE = 'https://flockcorp.com';
 // backend/routes/guest.js takes 60.
-export const START_DAYS_AHEAD = 59;
+export const START_DAYS_AHEAD = 99;
 
 // The shape the server checks (backend/utils/places.js).
 const PLACE_ID = /^[A-Za-z0-9_-]{6,128}$/;

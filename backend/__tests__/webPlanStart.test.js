@@ -344,7 +344,7 @@ test('the name, the place and the guest token are checked', async () => {
   }
 });
 
-test('a time is required, in the future, and at most 60 days ahead', async () => {
+test('a time is required, in the future, and at most 100 days ahead', async () => {
   const missing = await start({ eventTime: undefined });
   assert.strictEqual(missing.status, 400);
   assert.match(missing.body.error, /Pick a day and a time/);
@@ -353,10 +353,10 @@ test('a time is required, in the future, and at most 60 days ahead', async () =>
   const past = await start({ eventTime: inDays(-1) });
   assert.strictEqual(past.status, 400);
   assert.match(past.body.error, /has not passed/);
-  const far = await start({ eventTime: inDays(61) });
+  const far = await start({ eventTime: inDays(101) });
   assert.strictEqual(far.status, 400);
-  assert.match(far.body.error, /next 60 days/);
-  const edge = await start({ eventTime: inDays(59) });
+  assert.match(far.body.error, /next 100 days/);
+  const edge = await start({ eventTime: inDays(99) });
   assert.strictEqual(edge.status, 201);
 });
 
@@ -1434,7 +1434,7 @@ test('the host moves the time, and the answers and votes stay', async () => {
   const link = await one('SELECT expires_at FROM flock_invite_links WHERE token = $1', [plan.token]);
   assert.ok(link.expires_at.getTime() >= new Date(later).getTime() + 7 * 24 * 60 * 60 * 1000 - 1000);
 
-  for (const eventTime of [inDays(-1), inDays(61), 'soon', null, [later], 5]) {
+  for (const eventTime of [inDays(-1), inDays(101), 'soon', null, [later], 5]) {
     assert.strictEqual((await change(plan, { eventTime })).status, 400, JSON.stringify(eventTime));
   }
   for (const body of [{}, { change: 'explode' }, { change: ['off'] }, { place: ['x'] }, { place: '' },
@@ -1709,11 +1709,11 @@ test('the host skips a week, and everybody is asked about the next one', async (
   assert.ok(new Date(nextOne.body.flock.when) > new Date(skipped.body.flock.when));
   assert.strictEqual((await change(plan, { change: 'skip', when: 'last week' })).status, 400);
 
-  // Sixty days on is as far as a plan goes, skipped there or not.
+  // A hundred days on is as far as a plan goes, skipped there or not.
   let last = nextOne;
-  for (let i = 0; i < 9 && last.status === 200; i += 1) last = await change(plan, { change: 'skip' });
+  for (let i = 0; i < 16 && last.status === 200; i += 1) last = await change(plan, { change: 'skip' });
   assert.strictEqual(last.status, 400);
-  assert.ok(await timeOf(plan.flockId) <= new Date(inDays(60)));
+  assert.ok(await timeOf(plan.flockId) <= new Date(inDays(100)));
 });
 
 test('a weekly plan moved by a day keeps its answers, and moved to another week asks again', async () => {
