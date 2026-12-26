@@ -531,6 +531,22 @@ describe('a stored session that was already dead when the page loaded', () => {
     expect(pendingInvite()).toEqual({ token: 'abcdefgh12', flockName: 'Friday', guestToken: GUEST });
   });
 
+  it("keeps the name given on that invite's page for the sign-up form, and no other invite's", async () => {
+    const boot = async (token) => {
+      const api = freshApi();
+      seedDevice();
+      stashInvite();
+      sessionStorage.setItem('flock_join_name', JSON.stringify({ token, guestToken: GUEST, name: 'Sam' }));
+      global.fetch.mockResolvedValue(jsonRes({ error: 'Token expired' }, 401));
+      await expect(api.getCurrentUser()).rejects.toMatchObject({ sessionExpired: true });
+      await api.logout();
+      return require('../services/inviteHandoff').pendingGuestName();
+    };
+    expect(await boot('abcdefgh12')).toBe('Sam');
+    expect(await boot('zzzzzzzz99')).toBe('');
+    expect(sessionStorage.getItem('flock_join_name')).toBeNull();
+  });
+
   it('a session that ran in this page load takes the invite with it when it expires', async () => {
     const api = freshApi();
     seedDevice();

@@ -407,6 +407,8 @@ export const RESET_EMAIL_KEY = 'flock_password_reset_email';
 const INVITE_HANDOFF_KEY = 'flock_pending_invite';
 // From the /add/ page, waiting for the same sign-in (lib/friendCode.js).
 const FRIEND_CODE_HANDOFF_KEY = 'flock_pending_friend_code';
+// The name answered under, in the tab that tapped Join (services/inviteHandoff.js).
+const JOIN_NAME_HANDOFF_KEY = 'flock_join_name';
 
 function holdInviteHandoff() {
   const held = [];
@@ -453,6 +455,17 @@ function holdPlanPlace() {
   }
 }
 
+// Goes with the invite it was given on, for the sign-up form.
+function holdJoinName(held) {
+  try {
+    const invite = held.find(([key]) => key === INVITE_HANDOFF_KEY);
+    const raw = invite ? window.sessionStorage.getItem(JOIN_NAME_HANDOFF_KEY) : null;
+    return raw !== null && JSON.parse(raw).token === JSON.parse(invite[1]).token ? raw : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   // Until a yes turns it back on (startAnalytics in index.js).
   if (analyticsFollowsAccount()) {
@@ -472,6 +485,7 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   accountSwitchAnnounced = false;
   const held = keepInviteHandoff ? holdInviteHandoff() : [];
   const heldPlace = keepInviteHandoff ? holdPlanPlace() : null;
+  const heldName = holdJoinName(held);
   try { sweepStore(window.localStorage); } catch (_) { /* storage blocked */ }
   try { sweepStore(window.sessionStorage); } catch (_) { /* storage blocked */ }
   // Memory, not storage, and they belong to the session all the same.
@@ -483,6 +497,9 @@ export function clearLocalSession({ keepInviteHandoff = false } = {}) {
   });
   if (heldPlace !== null) {
     try { window.sessionStorage.setItem(KEPT_PLAN_KEY, heldPlace); } catch (_) { /* storage blocked */ }
+  }
+  if (heldName !== null) {
+    try { window.sessionStorage.setItem(JOIN_NAME_HANDOFF_KEY, heldName); } catch (_) { /* storage blocked */ }
   }
   clearFlockDrafts();
   // On the website the bar opens again for whoever signs in next.
