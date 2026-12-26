@@ -215,7 +215,7 @@ describe('/tonight', () => {
   test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/tonight');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Trivia nights and live music near you');
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...DATA.areas.map((a) => `/tonight/${a.id}`), '/things-to-do', '/new-years-day'].sort());
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...DATA.areas.map((a) => `/tonight/${a.id}`), '/things-to-do', '/winter', '/new-years-day'].sort());
     const under = (title) => within(screen.getByRole('region', { name: title })).getAllByRole('link').map((a) => areaOf(a.getAttribute('href').split('/').pop()).state);
     expect(new Set(under('Pennsylvania'))).toEqual(new Set(['PA']));
     expect(new Set(under('New York and Connecticut'))).toEqual(new Set(['NY', 'CT']));

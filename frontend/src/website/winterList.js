@@ -1,0 +1,125 @@
+// The words and links of /winter (Winter.js), from winter.json.
+import DATA from './winter.json';
+import { nightNow } from './tonightNow';
+import { hourText, startWith, whereOf } from './tonightList';
+
+const YEAR = 2027;
+const LINK = 'Pick up to four and friends vote on one link.';
+const DOT = String.fromCharCode(0xb7);
+const NBSP = String.fromCharCode(0xa0);
+const MONTHS = ['January', 'February', 'March'];
+
+// What a list goes by among the others, what a plan of it is called, and its page's head.
+const KINDS = {
+  'ice-festivals': {
+    pic: 'ice',
+    many: 'festivals',
+    name: 'Ice festivals',
+    plan: 'Ice festival',
+    heading: `Ice festivals ${YEAR}`,
+    title: `Ice festivals ${YEAR} in PA, NJ, NY, MD, CT and DE | Flock`,
+    description: (n) => `${n} ice festivals and fire and ice nights from January to March ${YEAR}, with their dates and what gets carved. ${LINK}`,
+  },
+  'restaurant-weeks': {
+    pic: 'dining',
+    many: 'weeks',
+    name: 'Restaurant weeks',
+    plan: 'Restaurant week',
+    heading: `Restaurant weeks, winter ${YEAR}`,
+    title: `Winter restaurant weeks ${YEAR}: PA, NJ, NY, MD and CT | Flock`,
+    description: (n) => `${n} restaurant weeks from January to March ${YEAR}, from Philadelphia to Pittsburgh, with dates and menu prices. ${LINK}`,
+  },
+  'shows-and-fairs': {
+    pic: 'fairs',
+    many: 'shows',
+    name: 'Shows and fairs',
+    plan: 'Show or fair',
+    heading: `Shows and fairs, winter ${YEAR}`,
+    title: `Winter shows ${YEAR}: Farm Show, flowers, cars, comics | Flock`,
+    description: (n) => `${n} farm, flower, auto, train, boat and comic shows from January to March ${YEAR}, with dates and ticket prices. ${LINK}`,
+  },
+  'polar-plunges': {
+    pic: 'plunges',
+    many: 'plunges',
+    name: 'Polar bear plunges',
+    plan: 'Polar bear plunge',
+    heading: `Polar bear plunges, winter ${YEAR}`,
+    title: `Polar bear plunges ${YEAR}: PA, NJ, NY, CT, MD and DE | Flock`,
+    description: (n) => `${n} polar bear plunges after New Year's Day, from January to March ${YEAR}, with dates and what it costs to jump. ${LINK}`,
+  },
+};
+
+const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
+const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase()).replace(' ', NBSP);
+const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${NBSP}${Number(date.slice(8))}`;
+
+/** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7". */
+export const daysText = ({ d, e }) => {
+  if (d === e) return saidDay(d);
+  return `${saidDay(d)} to${NBSP}${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : saidDay(e)}`;
+};
+
+/** The lists, each with its parts. A pick carries its list with it, which names the plan. */
+export const LISTS = DATA.lists.map(({ id, parts }) => ({
+  id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id })) })),
+}));
+
+/** Everything on the lists, by the month it starts in. */
+export const byMonth = () => {
+  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places));
+  return MONTHS.map((title, i) => ({
+    id: title.toLowerCase(),
+    title,
+    places: all.filter(({ d }) => Number(d.slice(5, 7)) === i + 1).sort((a, b) => a.d.localeCompare(b.d) || a.e.localeCompare(b.e) || a.n.localeCompare(b.n)),
+  })).filter(({ places }) => places.length > 0);
+};
+
+/** Without what was over before that date. */
+export const stillAhead = (parts, date) => parts
+  .map((part) => ({ ...part, places: part.places.filter(({ e }) => e >= date) }))
+  .filter(({ places }) => places.length > 0);
+
+/** The lists as links, each with how many it holds. */
+export const listLinks = () => LISTS.map(({ id, pic, many, name, parts }) => {
+  const first = parts.flatMap(({ places }) => places.map(({ d }) => d)).sort()[0];
+  return { id, name, pic: `/art/winter/${pic}.webp`, towns: `${countIn(parts)} ${many} from ${saidDay(first)}` };
+});
+
+/** The title, description and heading of a list's page, or of the page of all of them. */
+export const winterHead = (list) => {
+  if (list) return { title: list.title, description: list.description(countIn(list.parts)), heading: list.heading };
+  return {
+    title: `Winter ${YEAR} festivals, shows and restaurant weeks | Flock`,
+    description: `Ice festivals, restaurant weeks, the Farm Show, flower and auto shows and polar plunges, January to March ${YEAR}. ${LINK}`,
+    heading: `Winter ${YEAR} festivals and shows`,
+  };
+};
+
+/** What a row says: its town, what it is, and what somebody has to know before they set out. */
+export const winterWords = ({ t, w, d, e, h, r, o, k }) => [
+  `${t.slice(0, -', PA'.length)} ${DOT} ${w}`,
+  // Something of several days keeps other hours on the others.
+  h && d === e && `${k === 'polar-plunges' ? 'in at' : 'from'} ${saidHour(h)}`,
+  r && 'sign up first',
+  o && `${o} and over`,
+].filter(Boolean).join(', ');
+
+// The day to plan for: a thing's last Saturday, or its last day when it has none ahead.
+const dayFor = ({ d, e }) => {
+  const saturday = new Date(`${e}T12:00:00Z`);
+  saturday.setUTCDate(saturday.getUTCDate() - ((saturday.getUTCDay() + 1) % 7));
+  const date = saturday.toISOString().slice(0, 10);
+  return date >= d && date >= nightNow().date ? date : e;
+};
+
+/** The start form with these places filled in. The hour is known only for a thing of one day. */
+export const winterHref = (places) => {
+  const kinds = new Set(places.map(({ k }) => k));
+  const [only] = kinds;
+  const [first] = [...places].sort((a, b) => dayFor(a).localeCompare(dayFor(b)));
+  return startWith(places.map((place) => whereOf(null, place)), {
+    plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
+    on: dayFor(first),
+    ...(first.d === first.e && first.h ? { at: first.h } : {}),
+  });
+};

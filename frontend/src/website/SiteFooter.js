@@ -1,5 +1,5 @@
 import React from 'react';
-import { dayAhead, eveAhead } from './tonightNow';
+import { dayAhead, eveAhead, winterOn } from './tonightNow';
 
 // The one footer for the public pages.
 
@@ -46,6 +46,7 @@ export default function SiteFooter({
             <li><a href="/tonight">Trivia nights near you</a></li>
             {eveAhead() ? <li><a href="/new-years-eve">New Year&apos;s Eve near you</a></li> : null}
             {dayAhead() ? <li><a href="/new-years-day">New Year&apos;s Day near you</a></li> : null}
+            {winterOn() ? <li><a href="/winter">Winter festivals and shows</a></li> : null}
             <li><a href="/ai">How the AI works</a></li>
             <li><a href="/flux">Flux</a></li>
             <li><a href="/research">Research</a></li>

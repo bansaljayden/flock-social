@@ -1,0 +1,166 @@
+/** Winter: /winter and its lists of ice festivals, restaurant weeks, shows and plunges. */
+const fs = require('fs');
+const path = require('path');
+const React = require('react');
+const { render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
+const DATA = require('../website/winter.json');
+const { WINTER_ENDS } = require('../website/tonightNow');
+const { byMonth, daysText, LISTS, winterHref, winterWords } = require('../website/winterList');
+const { PAGE_CARDS } = require('../website/shareCard');
+const { START_DAYS_AHEAD } = require('../lib/planLink');
+const { forToday, forWinter, winterPage } = require('../../functions/_lib/tonight.js');
+const Winter = require('../website/Winter').default;
+const ThingsToDo = require('../website/ThingsToDo').default;
+
+jest.mock('../lib/consentBarHold', () => ({ holdConsentBar: jest.fn() }));
+
+const FRONTEND = path.join(__dirname, '..', '..');
+const read = (...p) => fs.readFileSync(path.join(FRONTEND, ...p), 'utf8').replace(/\r\n/g, '\n');
+const IDS = DATA.lists.map(({ id }) => id);
+const ROUTES = ['/winter', ...IDS.map((id) => `/winter/${id}`)];
+const placesOf = (groups) => groups.flatMap(({ places }) => places);
+const everyPlace = LISTS.flatMap(({ parts }) => placesOf(parts));
+const asked = (href) => new URLSearchParams(new URL(href, 'https://flockcorp.com').hash.slice(1));
+const plain = (text) => text.replace(/\s+/g, ' ');
+
+const BEFORE = '2026-12-26T17:00:00Z';
+const open = (address, Page = Winter, now = BEFORE) => {
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date(now));
+  window.history.pushState(null, '', address);
+  return render(React.createElement(Page));
+};
+const namesOf = (container) => [...container.querySelectorAll('.tn-row .tn-place')].map((a) => a.textContent);
+
+beforeEach(() => {
+  document.head.innerHTML = '<meta name="description" content="Before.">';
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
+  window.history.pushState(null, '', '/');
+});
+
+test('each thing has a town, its days, a page that says so and a name the start form takes', () => {
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date(BEFORE));
+  expect(everyPlace.length).toBeGreaterThan(80);
+  for (const place of everyPlace) {
+    const { n, t, u, w, d, e, h, p, r, o } = place;
+    const day = /^2027-0[1-3]-[0-3]\d$/;
+    expect([n, /^https?:\/\/[^\s"<>]+$/.test(u), /^\S.*, (PA|NJ|DE|NY|CT|MD)$/.test(t), n.length <= 44, w.length <= 46, /[<>"\u2013\u2014!]|\.$/.test(n + w)]).toEqual([n, true, true, true, true, false]);
+    expect([n, day.test(d), day.test(e), d >= '2027-01-02' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
+    expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
+    const q = asked(winterHref([place]));
+    expect([n, q.get('where'), q.get('where').length <= 80, q.get('on') >= d && q.get('on') <= e]).toEqual([n, `${n}, ${t}`, true, true]);
+  }
+  expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(everyPlace.length);
+});
+
+test('a plan can be made today for the last day of it', () => {
+  expect((Date.parse(WINTER_ENDS) - Date.parse('2026-12-26')) / 864e5).toBeLessThanOrEqual(START_DAYS_AHEAD);
+});
+
+test('a row says its days, and the hour only when there is one', () => {
+  const place = { t: 'Media, PA', w: 'Carvers at work', d: '2027-01-29', e: '2027-02-07', h: '16:00', k: 'ice-festivals' };
+  const one = { ...place, e: place.d };
+  expect([place, { ...place, e: '2027-01-31' }, one].map((p) => plain(daysText(p)))).toEqual(['Jan 29 to Feb 7', 'Jan 29 to 31', 'Jan 29']);
+  expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }].map((p) => plain(winterWords(p)))).toEqual([
+    'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over']);
+});
+
+test('/winter leads to its lists and holds everything on them by month', () => {
+  const { container } = open('/winter');
+  const links = within(screen.getByRole('region', { name: 'What to do' })).getAllByRole('link');
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(IDS.map((id) => `/winter/${id}`));
+  links.forEach((a, i) => {
+    const src = a.querySelector('img').getAttribute('src');
+    expect([src, fs.existsSync(path.join(FRONTEND, 'public', src))]).toEqual([src, true]);
+    expect(plain(a.textContent)).toContain(`${placesOf(LISTS[i].parts).length} `);
+  });
+  expect(namesOf(container)).toEqual(placesOf(byMonth()).map(({ n }) => n));
+  expect(namesOf(container)).toHaveLength(everyPlace.length);
+});
+
+test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and leads to the others', (id) => {
+  const { container } = open(`/winter/${id}`);
+  const { parts } = LISTS.find((list) => list.id === id);
+  expect(namesOf(container)).toEqual(placesOf(parts).map(({ n }) => n));
+  for (const part of parts) expect(part.places.map(({ d }) => d)).toEqual(part.places.map(({ d }) => d).sort());
+  expect([...container.querySelectorAll('.tn-kind')].map((a) => a.textContent).filter((text) => text.length > 16)).toEqual([]);
+  expect(within(screen.getByRole('region', { name: 'Also this winter' })).getAllByRole('link').map((a) => a.getAttribute('href')))
+    .toEqual([...IDS.filter((other) => other !== id).map((other) => `/winter/${other}`), '/winter']);
+});
+
+test('a plan goes by its kind, on the last Saturday still ahead, or else the last day', () => {
+  jest.useFakeTimers('modern');
+  const place = { n: 'Fire and Ice', t: 'Media, PA', d: '2027-02-12', e: '2027-02-21', h: '16:00', k: 'ice-festivals' };
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', null]);
+  expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', null]);
+  expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '11:00']);
+});
+
+test('what was picked on one list is there on the next', () => {
+  const [a, b] = ['ice-festivals', 'shows-and-fairs'].map((id) => placesOf(LISTS.find((list) => list.id === id).parts)[0]);
+  const add = ({ n }) => fireEvent.click(screen.getAllByRole('button', { name: `Add to vote: ${n}` })[0]);
+  const { unmount } = open('/winter/ice-festivals');
+  add(a);
+  unmount();
+  open('/winter/shows-and-fairs');
+  add(b);
+  const q = asked(within(screen.getByRole('region', { name: 'Your plan' })).getByRole('link').getAttribute('href'));
+  expect(q.getAll('where')).toEqual([`${a.n}, ${a.t}`, `${b.n}, ${b.t}`]);
+});
+
+test('each page has a title and description of its own, short enough for a search result', () => {
+  const seen = new Set();
+  for (const route of ROUTES) {
+    const { unmount } = open(route);
+    const description = document.head.querySelector('meta[name="description"]').getAttribute('content');
+    expect([route, document.title.length <= 65, description.length <= 160]).toEqual([route, true, true]);
+    expect(document.title).toMatch(/2027.* \| Flock$/);
+    seen.add(document.title).add(description);
+    expect(document.head.querySelector('meta[property="og:image"]').getAttribute('content')).toBe(PAGE_CARDS[route].image);
+    unmount();
+  }
+  expect(seen.size).toBe(2 * ROUTES.length);
+});
+
+test('what is over leaves, in the page and in the file as it is served', () => {
+  // Where a plan starts is worked out again on the day by the page itself.
+  const noStart = (html) => html.replace(/href="\/start#[^"]*"/g, '');
+  for (const route of ROUTES) {
+    const page = (now) => { const { container, unmount } = open(route, Winter, now); const html = container.innerHTML; unmount(); return noStart(html); };
+    const file = page(BEFORE);
+    expect([route, forWinter(file, new Date(BEFORE)) === file]).toEqual([route, true]);
+    for (const now of ['2027-02-10T17:00:00Z', '2027-03-20T17:00:00Z']) expect([route, now, forWinter(file, new Date(now)) === page(now)]).toEqual([route, now, true]);
+  }
+});
+
+test('after March the address leads to the things to do', async () => {
+  const url = new URL('https://www.flockcorp.com/winter/ice-festivals');
+  const env = { ASSETS: { fetch: async () => new Response('<p>file</p>', { headers: { 'Content-Type': 'text/html' } }) } };
+  const answer = async (iso) => { const res = await winterPage({ env }, new Request(url), url, new Date(iso)); return [res.status, res.headers.get('Location')]; };
+  expect(await answer('2027-04-01T03:59:00Z')).toEqual([200, null]);
+  expect(await answer('2027-04-01T04:00:00Z')).toEqual([302, '/things-to-do']);
+});
+
+test('the other lists lead here', () => {
+  const { container } = open('/things-to-do/poconos', ThingsToDo);
+  expect(container.innerHTML).toContain('href="/winter"');
+  expect(forToday(container.innerHTML, new Date('2027-02-10T17:00:00Z'))).toContain('href="/winter"');
+});
+
+test('the pages live on the website, never in the iPhone app, and search is sent to each', () => {
+  expect(read('src', 'index.js').match(/id: 'winter',\n\s*test: \(p\) => (?:p === '\/winter'|p\.startsWith\('\/winter\/'\)) && !isNativeShell,/g)).toHaveLength(2);
+  const { PRERENDER } = require('../../scripts/build-cloudflare.js');
+  const sitemap = read('public', 'sitemap.xml');
+  for (const route of ROUTES) {
+    expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route), read('public', 'llms.txt').includes(`(https://www.flockcorp.com${route})`)]).toEqual([route, true, true, true]);
+  }
+  const headers = read('cloudflare', '_headers');
+  for (const at of ['/winter', '/winter/:list']) expect(headers).toContain(`\n${at}\n  Link: <https://www.flockcorp.com${at}>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n`);
+});

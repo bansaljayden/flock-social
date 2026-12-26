@@ -165,7 +165,7 @@ describe('/new-years-eve', () => {
   test('lists the areas by state, each with a page of its own', () => {
     const { container } = open('/new-years-eve');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("New Year's Eve 2026 near you");
-    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...AREA_IDS.map((id) => `/new-years-eve/${id}`), ...EVERYWHERE_PAGES, '/new-years-day', '/things-to-do', '/tonight'].sort());
+    expect([...container.querySelectorAll('.tn-area')].map((a) => a.getAttribute('href')).sort()).toEqual([...AREA_IDS.map((id) => `/new-years-eve/${id}`), ...EVERYWHERE_PAGES, '/winter', '/new-years-day', '/things-to-do', '/tonight'].sort());
     expect(container.querySelector('.tn-row')).toBeNull();
   });
 

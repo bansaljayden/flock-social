@@ -721,6 +721,7 @@ const NAV_LINKS = [
   ['/things-to-do', 'Things to do with friends near you'],
   ['/new-years-eve', "New Year's Eve near you"],
   ['/new-years-day', "New Year's Day near you: hikes, plunges, dinners and runs"],
+  ['/winter', 'Winter festivals, shows and restaurant weeks near you'],
   ['/how-it-works', 'How it works: a plan step by step'],
   ['/ai', 'How the AI works: the four models in Flock'],
   ['/flux', 'Flux: the people counter for venues'],

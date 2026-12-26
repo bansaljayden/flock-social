@@ -4,7 +4,7 @@
 // (website/ThingsToDo.js) a place whose season is over comes out. The pages of New Year's Eve and
 // New Year's Day (website/NewYearsEve.js, website/NewYearsDay.js) are served as they are until
 // their day, and on it what is over comes out.
-import { dayAhead, eveAhead, hourOfEve, hourOn, NEW_YEARS_DAY, nightNow } from '../../src/website/tonightNow.js';
+import { dayAhead, eveAhead, hourOfEve, hourOn, NEW_YEARS_DAY, nightNow, winterOn } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
@@ -40,11 +40,12 @@ export function forToday(html, now = new Date()) {
   return lessPast(html, now).replace(SEASON, (row, until) => (until < date ? '' : row));
 }
 
-function lessOver(html, hour) {
-  const left = html.replace(ENDS, (row, until) => (until <= hour ? '' : row));
+const lessOver = (html, hour) => lessEmpty(html.replace(ENDS, (row, until) => (until <= hour ? '' : row)));
+function lessEmpty(left) {
   const gone = [...left.matchAll(EMPTY)].map(([, id]) => id);
   return left.replace(EMPTY, '').replace(PART, (link, id) => (gone.includes(id) ? '' : link)).replace(ONE_PART, '');
 }
+export const forWinter = (html, now = new Date()) => lessEmpty(forToday(html, now));
 export const forEve = (html, now = new Date()) => lessOver(html, hourOfEve(now));
 export const forNewYearsDay = (html, now = new Date()) => lessOver(html.replace(DATED_LINK, (all) => (eveAhead(now) ? all : '')), hourOn(NEW_YEARS_DAY, now));
 
@@ -83,6 +84,10 @@ export async function tonightPage(context, request, url) {
   return status === 200 ? leadTo(`/tonight/${area}`) : page;
 }
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
+
+// Winter's festivals and shows (website/Winter.js), without the ones that are over.
+export const winterPage = (context, request, url, now = new Date()) => (winterOn(now)
+  ? writtenPage(context, request, url, '/winter', (html) => forWinter(html, now)) : Promise.resolve(leadTo('/things-to-do')));
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
   // A drop or a show has its page under its list's (website/NewYearsEveDrop.js).

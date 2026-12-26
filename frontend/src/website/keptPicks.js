@@ -4,7 +4,7 @@ import { hourOn, NEW_YEARS_DAY, NEW_YEARS_EVE } from './tonightNow';
 
 /** The start form's own limit (StartPlan.js). */
 export const PICKS_MAX = 4;
-const KEYS = { eve: 'flock_picks_eve', day: 'flock_picks_day', things: 'flock_picks_things' };
+const KEYS = { eve: 'flock_picks_eve', day: 'flock_picks_day', things: 'flock_picks_things', winter: 'flock_picks_winter' };
 const DATES = { eve: NEW_YEARS_EVE, day: NEW_YEARS_DAY };
 const isPlace = (p) => !!p && typeof p.n === 'string' && typeof p.t === 'string';
 
