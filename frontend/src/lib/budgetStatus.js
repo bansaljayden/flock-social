@@ -38,6 +38,12 @@ export function mergeBudgetUpdate(prev, data) {
   };
 }
 
+/** Everybody has answered and too few of them gave an amount. */
+export function budgetShortOfAmounts(status) {
+  const total = Number(status?.totalMembers) || 0;
+  return total > 0 && !status.budgetLocked && !status.isReady && (Number(status.submissionCount) || 0) >= total;
+}
+
 /** How many people can make the three: accepted members only. */
 export function budgetCrowdSize(status) {
   const members = Number(status?.memberCount);

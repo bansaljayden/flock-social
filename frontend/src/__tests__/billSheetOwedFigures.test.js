@@ -439,6 +439,17 @@ describe('the three-amount rule, with guests on the plan', () => {
     expect(container.textContent).toMatch(/Waiting on amounts · 2 of 4 answered/);
   });
 
+  test('everyone answered with too few amounts says what is missing, not that answers are still coming', () => {
+    const { container } = mount(null, {
+      getSelectedFlock: () => guestFlock,
+      budgetStatus: status({ submissionCount: 6, totalMembers: 6, memberCount: 4 }),
+    });
+    expect(screen.queryByText('Waiting on more answers')).toBeNull();
+    expect(container.textContent).not.toMatch(/Waiting on amounts/);
+    expect(container.textContent).toMatch(/Everyone answered · a group number needs three amounts from the chat/);
+    expect(screen.getByText('Everyone has answered, but it takes three amounts from people in the chat. Anyone who skipped can still set one.')).toBeTruthy();
+  });
+
   test('a server that does not send memberCount keeps the old reading rather than none', () => {
     const { container } = mount(null, {
       getSelectedFlock: () => guestFlock,

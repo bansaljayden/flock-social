@@ -32,7 +32,7 @@ import {
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { isEstimateBill, isQuarantinedBill, owedOn, shellEstimate } from '../lib/billShares';
-import { mergeBudgetUpdate, budgetCrowdSize } from '../lib/budgetStatus';
+import { mergeBudgetUpdate, budgetCrowdSize, budgetShortOfAmounts } from '../lib/budgetStatus';
 import { askedCount } from '../lib/planAsked';
 import { lsSet } from '../lib/storage';
 import { createDraftStore } from '../lib/draftStore';
@@ -1576,6 +1576,7 @@ export default function ChatDetail({
                     ? 'Budget closed · no group number to show'
                     : budgetCrowdSize(budgetStatus) > 0 && budgetCrowdSize(budgetStatus) < 3
                       ? (budgetStatus.userSubmitted ? 'You answered · a group number needs three in the chat' : 'A group number needs three in the chat')
+                      : budgetShortOfAmounts(budgetStatus) ? 'Everyone answered · a group number needs three amounts from the chat'
                       : `Waiting on amounts · ${budgetStatus.submissionCount || 0} of ${budgetStatus.totalMembers || '?'} answered`}
                 </p>
               )}
@@ -1886,6 +1887,13 @@ export default function ChatDetail({
                             <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>No group number yet</p>
                             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
                               It takes three amounts from people in the group chat before Flock can show one, because with fewer than that the number would give away what somebody answered. There {budgetCrowdSize(budgetStatus) === 1 ? 'is' : 'are'} {budgetCrowdSize(budgetStatus)} of you in the chat.{(Number(budgetStatus?.totalMembers) || 0) > budgetCrowdSize(budgetStatus) ? ' Guest answers from the link do not count toward the three.' : ''} {budgetCrowdSize(budgetStatus) === 1 ? 'Invite two more people to join' : 'Invite one more person to join'}, or just talk about it.
+                            </p>
+                          </>
+                        ) : budgetShortOfAmounts(budgetStatus) ? (
+                          <>
+                            <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>No group number yet</p>
+                            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                              Everyone has answered, but it takes three amounts from people in the chat. Anyone who skipped can still set one.
                             </p>
                           </>
                         ) : (
