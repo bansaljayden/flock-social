@@ -40,6 +40,13 @@ describe('a tapped invite lands on the invite', () => {
     const used = [...links.matchAll(/[`']\/\?(\w+)=/g)].map((m) => m[1]);
     expect(used).toEqual(expect.arrayContaining(['dm', 'tab', 'venue', 'invite', 'flock']));
     expect(used.filter((p) => !params.includes(p))).toEqual([]);
+
+    // The worker tells the app from the website by the same addresses.
+    const worker = readSource('frontend', 'public', 'firebase-messaging-sw.js');
+    expect(worker.match(/var APP_PARAMS = \[([^\]]*)\]/)[1].match(/\w+/g)).toEqual(params);
+    const appPath = new RegExp(worker.match(/var APP_PATH = \/(.*)\/;/)[1]);
+    for (const p of ['/app', '/app/x', '/signup', '/checkin/abc', '/f/3', '/flock/3', '/dm/3']) expect([p, appPath.test(p)]).toEqual([p, true]);
+    for (const p of ['/', '/tonight', '/i/abc', '/apple', '/plan/abc', '/w/abc']) expect([p, appPath.test(p)]).toEqual([p, false]);
   });
 
   test('App.js routes the invite intent to the plans list, not to a chat', () => {

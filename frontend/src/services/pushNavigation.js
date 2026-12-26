@@ -391,6 +391,10 @@ export function startPushNavigation() {
     navigator.serviceWorker.addEventListener('message', (event) => {
       const msg = event?.data;
       if (!msg) return;
+      if (msg.type === 'FLOCK_APP_PING') {
+        event.ports?.[0]?.postMessage('app');
+        return;
+      }
       if (msg.type === 'NOTIFICATION_CLICK') {
         // The URL is for a notification sent before deep links existed.
         openFromNotification(intentFromData(msg.data) || intentFromUrl(msg.url));

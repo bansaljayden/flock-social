@@ -112,14 +112,43 @@ function dataFromNotification(notification) {
   return data;
 }
 
+// The addresses only the app answers: APP_PATHS and APP_INTENT_PARAMS in src/index.js.
+var APP_PATH = /^\/(app(\/|$)|signup$|checkin\/.|(f|flock|dm)\/\d+$)/;
+var APP_PARAMS = ['flock', 'invite', 'dm', 'tab', 'admin', 'venue', 'email_verified'];
+// Firefox lets a click open a window for one second only.
+var APP_ANSWER_MS = 500;
+
+// A website page on the same origin has nothing listening. The app also runs at '/', so a window
+// whose address does not say is asked (src/services/pushNavigation.js answers).
+function runsApp(client) {
+  try {
+    var url = new URL(client.url);
+    if (url.origin !== self.location.origin) return Promise.resolve(false);
+    if (APP_PATH.test(url.pathname)) return Promise.resolve(true);
+    if (url.pathname === '/' && APP_PARAMS.some(function (p) { return url.searchParams.has(p); })) return Promise.resolve(true);
+  } catch (err) {
+    return Promise.resolve(false);
+  }
+  return new Promise(function (resolve) {
+    var channel = new MessageChannel();
+    var done = function (answer) {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(answer);
+    };
+    var timer = setTimeout(function () { done(false); }, APP_ANSWER_MS);
+    channel.port1.onmessage = function () { done(true); };
+    client.postMessage({ type: 'FLOCK_APP_PING' }, [channel.port2]);
+  });
+}
+
 async function openTarget(url, data) {
   var list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  var app = await Promise.all(list.map(runsApp));
 
   for (var i = 0; i < list.length; i++) {
     var client = list[i];
-    var sameOrigin = false;
-    try { sameOrigin = new URL(client.url).origin === self.location.origin; } catch (err) { sameOrigin = false; }
-    if (!sameOrigin) continue;
+    if (!app[i]) continue;
 
     // The app is already open. Hand it the destination and let it route in
     // place — a reload here would throw away the screen the user was on.

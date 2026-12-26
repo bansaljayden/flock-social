@@ -686,6 +686,7 @@ function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.
     shown: [],
     opened: [],
     posted: [],
+    asked: [],
     focused: [],
     pending: [],
   };
@@ -695,6 +696,9 @@ function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.
     // A fresh vm context gets ECMAScript built-ins only.
     URL,
     URLSearchParams,
+    MessageChannel,
+    setTimeout,
+    clearTimeout,
     importScripts() {},
     firebase: {
       initializeApp(config) { state.initializedWith = config; },
@@ -710,10 +714,15 @@ function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.
       },
       clients: {
         async matchAll() {
-          return clients.map((clientUrl) => ({
-            url: clientUrl,
-            focus() { state.focused.push(clientUrl); return this; },
-            postMessage(msg) { state.posted.push(msg); },
+          return clients.map((c) => (typeof c === 'string' ? { url: c } : c)).map((c) => ({
+            url: c.url,
+            visibilityState: c.visible ? 'visible' : 'hidden',
+            focus() { state.focused.push(c.url); return this; },
+            postMessage(msg, transfer) {
+              if (msg.type !== 'FLOCK_APP_PING') { state.posted.push(msg); return; }
+              state.asked.push(c.url);
+              if (c.app) transfer[0].postMessage('app');
+            },
           }));
         },
         async openWindow(target) { state.opened.push(target); },
@@ -803,7 +812,7 @@ test('a tap never navigates off our own origin, whatever the payload says', asyn
 });
 
 test('an open app is handed the destination instead of being reloaded', async () => {
-  const sw = loadServiceWorker({ clients: ['https://flockcorp.com/'] });
+  const sw = loadServiceWorker({ clients: [{ url: 'https://flockcorp.com/', app: true }] });
   await sw.click({ type: 'flock_message', flockId: '7', link: '/?flock=7' });
 
   assert.strictEqual(sw.state.opened.length, 0, 'a second window would lose the screen the user was on');
@@ -814,6 +823,24 @@ test('an open app is handed the destination instead of being reloaded', async ()
     url: 'https://flockcorp.com/?flock=7',
   }]);
   assert.strictEqual(sw.state.stopped, true, 'the SDK must not also open its own window');
+});
+
+test('a website page left open does not swallow the tap', async () => {
+  const site = ['https://flockcorp.com/tonight', 'https://flockcorp.com/', 'https://flockcorp.com/i/abc'];
+  const alone = loadServiceWorker({ clients: site });
+  await alone.click({ type: 'flock_message', flockId: '7' });
+  assert.deepStrictEqual(alone.state.posted, []);
+  assert.deepStrictEqual(alone.state.focused, []);
+  assert.deepStrictEqual(alone.state.opened, ['https://flockcorp.com/?flock=7']);
+
+  for (const app of ['https://flockcorp.com/app', 'https://flockcorp.com/?flock=4', 'https://flockcorp.com/dm/4']) {
+    const both = loadServiceWorker({ clients: [...site, app] });
+    await both.click({ type: 'flock_message', flockId: '7' });
+    assert.deepStrictEqual(both.state.focused, [app]);
+    assert.strictEqual(both.state.posted.length, 1);
+    assert.deepStrictEqual(both.state.opened, []);
+    assert.ok(!both.state.asked.includes(app), 'its address already says');
+  }
 });
 
 test('a foreign window is not treated as our app', async () => {
