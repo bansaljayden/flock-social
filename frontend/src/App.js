@@ -8450,15 +8450,26 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [reconnectTick, runCatchUp]);
 
   // The bill divides by a count only the server has, so a join or a leave in the open chat reads it.
+  // An open budget counts guests too.
   useEffect(() => {
     const isOpen = (flockId) => catchUpTargetRef.current.screen === 'chatDetail' && catchUpTargetRef.current.flockId === flockId;
     const reread = spacedReads((flockId) => { if (isOpen(flockId)) refreshFlockRosterRef.current?.(flockId); }, ROSTER_REREAD_GAP_MS);
-    const heard = (data) => { if (data && isOpen(data.flockId)) reread(data.flockId); };
+    // The counts alone are taken, so an answer being changed keeps its form.
+    const recount = spacedReads((flockId) => {
+      const plan = flocksRef.current.find(f => f.id === flockId);
+      if (!isOpen(flockId) || !plan?.budgetEnabled || plan.budgetLocked) return;
+      getBudgetStatus(flockId)
+        .then(data => setBudgetStatus(prev => (prev && data.budgetEnabled && prev.flockId === flockId ? mergeBudgetUpdate(prev, data) : prev)))
+        .catch(() => {});
+    }, ROSTER_REREAD_GAP_MS);
+    const crowd = (data) => { if (data && isOpen(data.flockId)) recount(data.flockId); };
+    const heard = (data) => { if (data && isOpen(data.flockId)) { reread(data.flockId); recount(data.flockId); } };
     const offs = [
       onFlockInviteResponded((data) => { if (data?.action === 'accepted') heard(data); }),
       onFlockMemberLeft(heard),
+      onGuestRsvp(crowd),
     ];
-    return () => { offs.forEach((off) => off()); reread.stop(); };
+    return () => { offs.forEach((off) => off()); reread.stop(); recount.stop(); };
   }, []);
   useEffect(() => {
     const onVisible = () => {
