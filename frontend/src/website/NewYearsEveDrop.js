@@ -1,20 +1,16 @@
 // /new-years-eve/drops/<id> and /new-years-eve/fireworks/<id>: one thing a town drops, or one show.
 // Where to stand, what happens when, and what else is near.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import PAGES from './newYearsEveDropPages.json';
 import NightsPage, { AreaLinks } from './NightsPage';
-import { holdConsentBar } from '../lib/consentBarHold';
-import { copyText } from '../lib/copyText';
-import { mapsChoices } from '../lib/mapsLinks';
+import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
 import { hourText, inTown } from './tonightList';
 import { hourOfEve } from './tonightNow';
 import { dropHead, eventOf, EVERYWHERE, fallsWord, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
-const ORIGIN = 'https://www.flockcorp.com';
 const BASE = '/new-years-eve';
-const siteOf = (url) => new URL(url).hostname.replace(/^www\./, '');
 const pageAt = (pathname) => {
   const [, , list, id] = pathname.toLowerCase().split('/');
   return PAGES.find((page) => page.id === id && page.list === list);
@@ -41,12 +37,6 @@ const Facts = ({ page }) => {
   const { list, d, falls, spot, t, p, m } = page;
   const starts = startOf(page);
   const where = spot ? `${spot}, ${t}` : t;
-  // m is what a map finds where the words for people would lose it.
-  const find = m || where;
-  const maps = mapsChoices({
-    place: { name: find },
-    googleUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(find)}`,
-  });
   return (
     <dl className="ed-facts">
       {list === 'drops' && (
@@ -71,9 +61,8 @@ const Facts = ({ page }) => {
         <dt>Where</dt>
         <dd>
           {where}
-          <span className="ed-maps">
-            {maps.map(({ app, label, url }) => <a key={app} href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}
-          </span>
+          {/* m is what a map finds where the words for people would lose it. */}
+          <MapLinks find={m || where} />
         </dd>
       </div>
       {p && (
@@ -85,33 +74,6 @@ const Facts = ({ page }) => {
     </dl>
   );
 };
-
-function ShareButton({ page }) {
-  const [said, setSaid] = useState('');
-  const share = async () => {
-    const url = ORIGIN + pageOf(page);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: page.h, url });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
-    try {
-      await copyText(url);
-      setSaid('Link copied.');
-    } catch {
-      setSaid('That did not copy. Try it in your own browser.');
-    }
-  };
-  return (
-    <>
-      <button type="button" className="ed-btn" onClick={share}>Share this page</button>
-      <p className="ed-said" role="status">{said}</p>
-    </>
-  );
-}
 
 const Row = ({ until, lead, name, href, words }) => (
   <li className="tn-row" data-until={until}>
@@ -128,20 +90,7 @@ const Picture = ({ page }) => <img className="pk-pic" src={`/art/drops/${page.a}
 export default function NewYearsEveDrop() {
   const page = pageAt(window.location.pathname);
   const top = useRef(null);
-  // The page-view question would lie over the hour, the place and the button to plan, so it waits until those have left the window.
-  useEffect(() => {
-    if (!top.current || typeof IntersectionObserver !== 'function') {
-      holdConsentBar(false);
-      return undefined;
-    }
-    holdConsentBar(true);
-    const watch = new IntersectionObserver((entries) => holdConsentBar(entries[entries.length - 1].isIntersecting));
-    watch.observe(top.current);
-    return () => {
-      watch.disconnect();
-      holdConsentBar(false);
-    };
-  }, []);
+  useQuietTop(top);
   if (!page) {
     window.location.replace(`${BASE}/drops`);
     return null;
@@ -170,7 +119,7 @@ export default function NewYearsEveDrop() {
           ? <p className="ed-over">This one is over for this year.</p>
           : <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
       </div>
-      <ShareButton page={page} />
+      <ShareButton title={h} path={path} />
       {hours.length > 1 && (
         <section className="tn-day" aria-labelledby="ed-hours">
           <h2 id="ed-hours">{hours.every(inDaylight) ? 'The day' : 'The night'}</h2>
