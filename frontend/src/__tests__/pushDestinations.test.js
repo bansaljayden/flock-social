@@ -60,22 +60,45 @@ describe('a tapped invite lands on the invite', () => {
     expect(APP).toMatch(/That invite is no longer open\./);
   });
 
-  test('a failed list read holds the tap, rather than calling a live invite closed', () => {
-    // On a cold start whose GET /api/flocks fails, loading ends with both lists empty and
-    // flocksError set.
+  const invitedEffect = (reread = { current: null }) => {
     const at = APP.indexOf('if (!pushInviteFlockId || flocksLoading) return;');
     const start = APP.lastIndexOf('useEffect(() => {', at);
     const end = APP.indexOf('\n  }, [', at);
     const body = APP.slice(start + 'useEffect('.length, end + '\n  }'.length);
     const NAMES = ['pushInviteFlockId', 'flocksLoading', 'flocksError', 'pendingFlockInvites', 'flocks',
-      'setHighlightedInviteId', 'setSelectedFlockId', 'setCurrentTab', 'setCurrentScreen', 'showToast', 'setPushInviteFlockId'];
-    const run = (state) => {
-      const calls = { setHighlightedInviteId: jest.fn(), setSelectedFlockId: jest.fn(), setCurrentTab: jest.fn(), setCurrentScreen: jest.fn(), showToast: jest.fn(), setPushInviteFlockId: jest.fn() };
-      const scope = { ...state, ...calls };
+      'setHighlightedInviteId', 'setSelectedFlockId', 'setCurrentTab', 'setCurrentScreen', 'showToast', 'setPushInviteFlockId',
+      'loadFlocks', 'pushInviteRereadRef'];
+    return (state) => {
+      const calls = { setHighlightedInviteId: jest.fn(), setSelectedFlockId: jest.fn(), setCurrentTab: jest.fn(), setCurrentScreen: jest.fn(), showToast: jest.fn(), setPushInviteFlockId: jest.fn(), loadFlocks: jest.fn() };
+      const scope = { ...state, ...calls, pushInviteRereadRef: reread };
       new Function(...NAMES, `return ${body};`)(...NAMES.map((n) => scope[n]))();
       return calls;
     };
+  };
 
+  test('an invite newer than the lists on screen is looked for again before it is called closed', () => {
+    const run = invitedEffect();
+    const older = { pushInviteFlockId: 12, flocksLoading: false, flocksError: '', pendingFlockInvites: [], flocks: [{ id: 3 }] };
+    const first = run(older);
+    expect(first.loadFlocks).toHaveBeenCalledTimes(1);
+    expect(first.showToast).not.toHaveBeenCalled();
+    expect(first.setPushInviteFlockId).not.toHaveBeenCalled();
+
+    const found = run({ ...older, pendingFlockInvites: [{ id: 12 }] });
+    expect(found.setHighlightedInviteId).toHaveBeenCalledWith(12);
+
+    // Missing from a fresh read too: closed, and read once only.
+    run(older);
+    const gone = run(older);
+    expect(gone.loadFlocks).not.toHaveBeenCalled();
+    expect(gone.showToast).toHaveBeenCalledWith('That invite is no longer open.');
+    expect(gone.setPushInviteFlockId).toHaveBeenCalledWith(null);
+  });
+
+  test('a failed list read holds the tap, rather than calling a live invite closed', () => {
+    // On a cold start whose GET /api/flocks fails, loading ends with both lists empty and
+    // flocksError set.
+    const run = invitedEffect();
     const failed = run({ pushInviteFlockId: 12, flocksLoading: false, flocksError: 'Your flocks are not loading right now.', pendingFlockInvites: [], flocks: [] });
     expect(failed.showToast).not.toHaveBeenCalled();
     expect(failed.setPushInviteFlockId).not.toHaveBeenCalled();

@@ -6146,6 +6146,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // From a notification tap, held until the invite and flock lists have loaded.
   const [pushInviteFlockId, setPushInviteFlockId] = useState(null);
+  // The lists were read again for this one.
+  const pushInviteRereadRef = useRef(null);
   // So the list can say which invite the tap was about.
   const [highlightedInviteId, setHighlightedInviteId] = useState(null);
   const [pushAdminIntent, setPushAdminIntent] = useState(false);
@@ -6281,11 +6283,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setSelectedFlockId(pushInviteFlockId);
       setCurrentTab('chat');
       setCurrentScreen('chatDetail');
+    } else if (pushInviteRereadRef.current !== pushInviteFlockId) {
+      // The lists on screen can be older than the invite.
+      pushInviteRereadRef.current = pushInviteFlockId;
+      loadFlocks();
+      return;
     } else {
       showToast('That invite is no longer open.');
     }
+    pushInviteRereadRef.current = null;
     setPushInviteFlockId(null);
-  }, [pushInviteFlockId, flocksLoading, flocksError, pendingFlockInvites, flocks, showToast]);
+  }, [pushInviteFlockId, flocksLoading, flocksError, pendingFlockInvites, flocks, showToast, loadFlocks]);
 
   useEffect(() => {
     if (!highlightedInviteId) return undefined;
