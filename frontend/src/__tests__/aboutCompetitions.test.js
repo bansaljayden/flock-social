@@ -104,7 +104,7 @@ describe('competitions.js keeps to its rules', () => {
 
   test('Asad is on DECA, the Diamond Challenge and Conrad; the rest are Jayden\'s alone', () => {
     const withAsad = COMPETITIONS.filter((c) => /Asad Ali/.test(c.team)).map((c) => c.name);
-    expect(withAsad).toEqual(['Start-Up Business Plan', 'Diamond Challenge', 'Conrad Challenge']);
+    expect(withAsad).toEqual(['Diamond Challenge', 'Start-Up Business Plan', 'Conrad Challenge']);
     for (const c of COMPETITIONS) {
       // "By", never "Entered by": an upcoming entry has not been entered.
       expect([c.name, c.team]).toEqual([c.name, expect.stringMatching(/^By Jayden Bansal( and Asad Ali \(Growth & Competitions Lead\))?$/)]);

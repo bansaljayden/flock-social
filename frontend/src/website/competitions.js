@@ -14,19 +14,19 @@ const logo = (file, width, height) => ({ src: `/logos/competitions/${file}`, wid
 // renders; `date` is its machine-readable date.
 export const COMPETITIONS = [
   {
-    name: 'Start-Up Business Plan',
-    organizer: 'DECA',
-    logo: logo('deca.png', 640, 132),
-    status: 'Entering, December 2026',
-    date: '2026-12',
-    team: JAYDEN_AND_ASAD,
-  },
-  {
     name: 'Diamond Challenge',
     organizer: 'University of Delaware Horn Entrepreneurship',
     logo: logo('diamond-challenge.png', 582, 192),
     status: 'Entering, January 2027',
     date: '2027-01',
+    team: JAYDEN_AND_ASAD,
+  },
+  {
+    name: 'Start-Up Business Plan',
+    organizer: 'DECA',
+    logo: logo('deca.png', 640, 132),
+    status: 'Entering, February 2027',
+    date: '2027-02',
     team: JAYDEN_AND_ASAD,
   },
   {
