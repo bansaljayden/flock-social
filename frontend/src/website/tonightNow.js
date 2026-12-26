@@ -59,6 +59,10 @@ export const eveAhead = (now = new Date()) => nightNow(now).date <= NEW_YEARS_EV
 export const NEW_YEARS_DAY = '2027-01-01';
 export const dayAhead = (now = new Date()) => nightNow(now).date <= NEW_YEARS_DAY;
 
+/** The last day /winter has anything on. */
+export const WINTER_ENDS = '2027-03-31';
+export const winterOn = (now = new Date()) => nightNow(now).date <= WINTER_ENDS;
+
 /** The hour it is there on a day, "15:05": before the day nothing is over, after it all is. */
 export function hourOn(day, now = new Date()) {
   const { date } = nightNow(now);

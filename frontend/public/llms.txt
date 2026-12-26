@@ -18,9 +18,9 @@ www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
-/research, /papers/owl and the /tonight, /things-to-do, /new-years-eve and
-/new-years-day pages are served to everyone as an HTML snapshot of the rendered
-page.
+/research, /papers/owl and the /tonight, /things-to-do, /new-years-eve,
+/new-years-day and /winter pages are served to everyone as an HTML snapshot of the
+rendered page.
 /start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
@@ -68,6 +68,13 @@ Updated: December 25, 2026.
   [pork and sauerkraut dinners](https://www.flockcorp.com/new-years-day/pork-and-sauerkraut),
   [brunch and dinner](https://www.flockcorp.com/new-years-day/brunch)
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
+- [Winter 2027 festivals and shows](https://www.flockcorp.com/winter): What is on
+  from January 2 to March 31, 2027, in the same six states, by month, with dates
+  and the page that announces each. It has four lists by state:
+  [ice festivals](https://www.flockcorp.com/winter/ice-festivals),
+  [restaurant weeks](https://www.flockcorp.com/winter/restaurant-weeks),
+  [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs)
+  and [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges).
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

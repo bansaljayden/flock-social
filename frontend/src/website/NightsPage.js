@@ -1,9 +1,10 @@
 // What the public lists share: the brand line, the plan somebody started here, the heading, the lists
-// of areas and the links at the foot (Tonight.js, NewYearsEve.js, NewYearsDay.js, ThingsToDo.js).
+// of areas and the links at the foot (Tonight.js, NewYearsEve.js, NewYearsDay.js, Winter.js,
+// ThingsToDo.js).
 import React, { useEffect } from 'react';
 import EVE_AREAS from './newYearsEveAreas.json';
 import START from './startPlanHead.json';
-import { dayAhead, eveAhead } from './tonightNow';
+import { dayAhead, eveAhead, winterOn } from './tonightNow';
 import { shareThisPage } from './shareCard';
 import YourPlans from './YourPlans';
 import './Tonight.css';
@@ -48,6 +49,7 @@ const LISTS = [['/tonight', 'Trivia nights', '/trivia'], ['/things-to-do', 'Thin
 // files once its day is over.
 const EVE = ['/new-years-eve', "New Year's Eve"];
 const DAY = ['/new-years-day', "New Year's Day"];
+const WINTER = ['/winter', 'Winter festivals and shows'];
 const nameIn = (area) => `in ${area.short || area.in || area.name}`;
 
 /** The other lists of the same area, or with no area the other lists. */
@@ -60,6 +62,7 @@ export const OtherLists = ({ area, here }) => {
         {LISTS.filter(([base]) => base !== here).map(([base, name, under]) => (
           <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}${under}` : base}><span className="tn-area-name">{name}</span></a></li>
         ))}
+        {here !== WINTER[0] && winterOn() && <li><a className="tn-area" href={WINTER[0]}><span className="tn-area-name">{WINTER[1]}</span></a></li>}
         {dated && <li className="tn-dated"><a className="tn-area" href={dated[0]}><span className="tn-area-name">{dated[1]}</span></a></li>}
       </ul>
     </section>

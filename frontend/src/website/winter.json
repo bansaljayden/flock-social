@@ -1,0 +1,268 @@
+{"lists": [
+  {"id": "ice-festivals", "parts": [
+    {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
+      {"n": "Fire & Frost Fun", "t": "Lahaska, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Fire shows and ice carving, Jan 8-9 and 15-16", "d": "2027-01-08", "e": "2027-01-16", "p": "Free"},
+      {"n": "Ice on State", "t": "Media, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Live ice carving on State Street from noon", "d": "2027-01-23", "e": "2027-01-24", "p": "Free"},
+      {"n": "Fire & Ice Festival", "t": "Ambler, PA", "u": "https://www.amblermainstreet.org/", "w": "Save the date, hours and program to come", "d": "2027-02-06", "e": "2027-02-06"},
+      {"n": "Founders Philly Freeze Out", "t": "Philadelphia, PA", "u": "https://manayunk.com/mnyk-events/founders-philly-freeze-out/", "w": "Over 25 ice sculptures along the street", "d": "2027-02-06", "e": "2027-02-06", "h": "11:00"},
+      {"n": "Valentine's Day Fire & Ice Party", "t": "Philadelphia, PA", "u": "https://www.delawareriverwaterfront.com/what-to-do/fireandice-party-2027", "w": "Party at the river rink with fire and ice acts", "d": "2027-02-13", "e": "2027-02-13", "h": "19:00", "r": 1},
+      {"n": "Fire and Ice Fest", "t": "Skippack, PA", "u": "https://skippackvillage.com/event/fire-and-ice-fest-2/", "w": "Ice sculptures, fire acts and live music", "d": "2027-02-26", "e": "2027-02-27", "h": "17:00"}
+    ]},
+    {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Wally Ice Fest", "t": "Newfoundland, PA", "u": "https://www.wallyicefest.com/registration/", "w": "Pond hockey to watch, bonfires and live bands", "d": "2027-02-06", "e": "2027-02-07", "h": "08:00"},
+      {"n": "Jim Thorpe WinterFest", "t": "Jim Thorpe, PA", "u": "https://www.poconomountains.com/jim-thorpe/christmas-winter/", "w": "Ice carving and mug walk, Feb 6-7 and 13-14", "d": "2027-02-06", "e": "2027-02-14"},
+      {"n": "WinterFest", "t": "Stroudsburg, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Ice sculptures and painted snowmen downtown", "d": "2027-02-13", "e": "2027-02-13", "p": "Free"}
+    ]},
+    {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
+      {"n": "Ice 'N Spice Festival", "t": "West Reading, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Ice sculptures and a fire dancer", "d": "2027-01-22", "e": "2027-01-24", "p": "Free"},
+      {"n": "Lititz Fire & Ice Festival", "t": "Lititz, PA", "u": "https://lititzpa.com/fire-ice-events", "w": "50+ ice sculptures, Feb 12-15 and Feb 18-21", "d": "2027-02-12", "e": "2027-02-21", "h": "16:00"}
+    ]},
+    {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
+      {"n": "IceFest", "t": "Chambersburg, PA", "u": "https://www.icefestpa.com/events", "w": "A double ice slide and live carving", "d": "2027-01-28", "e": "2027-01-31", "h": "17:00", "p": "Free"},
+      {"n": "Ice Art Fest", "t": "Carlisle, PA", "u": "https://www.lovecarlisle.com/ice-art-fest", "w": "Over 100 ice sculptures around downtown", "d": "2027-02-05", "e": "2027-02-07", "h": "16:00"},
+      {"n": "Ice & Fire Festival", "t": "Harrisburg, PA", "u": "https://www.harrisburgpa.gov/events/ice_and_fire_festival.php", "w": "Ice sculptures, an ice slide and fire dancers", "d": "2027-03-06", "e": "2027-03-06", "h": "11:00", "p": "Free"}
+    ]},
+    {"id": "northern-pa", "title": "Scranton to State College", "chip": "North and center", "places": [
+      {"n": "Downtown On Ice", "t": "Scranton, PA", "u": "https://www.visitnepa.org/events/major-events-and-festivals/downtown-on-ice/", "w": "Ice sculptures and live carving", "d": "2027-02-05", "e": "2027-02-07", "h": "18:00", "p": "Free"},
+      {"n": "Heart of Lewisburg Ice Festival", "t": "Lewisburg, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Ice sculptures, music, chili and a 5K run", "d": "2027-02-05", "e": "2027-02-07"},
+      {"n": "Winter Wine & Chocolate Walk", "t": "Dushore, PA", "u": "https://endlessmountains.org/event/winter-wine-chocolate-walk-2/", "w": "Local wineries pouring inside the shops", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "p": "Free"},
+      {"n": "Winter Weekend in Wellsboro: Ice & Spice", "t": "Wellsboro, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Ice carvings, winter games, a chili cookoff", "d": "2027-02-13", "e": "2027-02-14", "p": "Free"},
+      {"n": "Clarks Summit Festival of Ice", "t": "Clarks Summit, PA", "u": "https://www.visitnepa.org/events/major-events-and-festivals/clarks-summit-festival-of-ice/", "w": "Ice sculptures along State Street", "d": "2027-02-19", "e": "2027-02-21", "p": "Free"}
+    ]},
+    {"id": "western-pa", "title": "Pittsburgh and the west", "chip": "Pittsburgh", "places": [
+      {"n": "Fire & Ice Festival", "t": "Somerset, PA", "u": "https://uptownsomerset.org/fireandice/", "w": "50 ice sculptures on a storybook theme", "d": "2027-01-15", "e": "2027-01-17", "h": "14:00"},
+      {"n": "Spice & Ice Crawl", "t": "Bedford, PA", "u": "https://www.downtownbedford.com/spice--ice-crawl.html", "w": "Ice sculptures, chili and hot chocolate", "d": "2027-01-15", "e": "2027-01-17", "p": "Free"},
+      {"n": "Franklin on Ice Festival", "t": "Franklin, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Ice carving, a chili cook-off, carriage rides", "d": "2027-02-06", "e": "2027-02-06"},
+      {"n": "Carved in Ice", "t": "Butler, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Live carving, food trucks and an ice slide", "d": "2027-02-19", "e": "2027-02-20", "p": "Free"},
+      {"n": "Chocolate Walk", "t": "Bedford, PA", "u": "https://www.downtownbedford.com/", "w": "A walk between downtown shops for chocolate", "d": "2027-02-20", "e": "2027-02-20", "h": "11:00"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Fire & Ice Festival", "t": "Mount Holly, NJ", "u": "https://mainstreetmountholly.org/tag/fire-ice-festival/", "w": "Live ice carving, chili and food trucks", "d": "2027-01-30", "e": "2027-01-30", "h": "10:00"},
+      {"n": "Lambertville-New Hope Winter Festival", "t": "Lambertville, NJ", "u": "https://winterfestival.net/events", "w": "A Friday concert and a Sunday chili cook-off", "d": "2027-02-05", "e": "2027-02-07"},
+      {"n": "Rose City Chocolate Walk", "t": "Madison, NJ", "u": "https://www.madisonnjchamber.org/events/rose-city-chocolate-walk/", "w": "Chocolate stops at downtown businesses", "d": "2027-02-06", "e": "2027-02-06", "h": "10:00"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Delaware's Fire & Ice Festival", "t": "Bethany Beach, DE", "u": "https://www.fireandicede.com/events/", "w": "Ice sculptures, food trucks and fire pits", "d": "2027-01-29", "e": "2027-01-31", "h": "15:00", "p": "Free"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Cambridge Ice & Oyster Fest", "t": "Cambridge, MD", "u": "https://visitdorchester.org/", "w": "An ice slide, oysters and carving shows", "d": "2027-01-15", "e": "2027-01-16", "h": "17:00"},
+      {"n": "Harbor Point Ice Festival", "t": "Baltimore, MD", "u": "https://harborpoint.com/hp-ice-festival", "w": "Live ice carving and a walk of sculptures", "d": "2027-01-23", "e": "2027-01-23"},
+      {"n": "Fire in Ice", "t": "Frederick, MD", "u": "https://www.visitfrederick.org/events/annual-events/fire-in-ice/", "w": "Fire shows Friday, ice walk, slide Saturday", "d": "2027-02-05", "e": "2027-02-07", "h": "18:00"},
+      {"n": "Fire & Ice Festival", "t": "Port Deposit, MD", "u": "https://portdeposit.org/events", "w": "Vendors, live music, snow and rental igloos", "d": "2027-02-13", "e": "2027-02-13", "h": "16:30", "p": "Free"},
+      {"n": "Winter Fest", "t": "Oakland, MD", "u": "https://msa.maryland.gov/msa/mdmanual/01glance/arts/html/artsfestivals.html", "w": "Winter festival in downtown Oakland", "d": "2027-02-13", "e": "2027-02-13"},
+      {"n": "Chesapeake Fire & Ice Festival", "t": "Easton, MD", "u": "https://discovereaston.com/fireandice/", "w": "Ice sculptures around downtown", "d": "2027-02-19", "e": "2027-02-20", "h": "17:00", "p": "Free"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Governors Island Ice Sculpture Show", "t": "New York, NY", "u": "https://www.govisland.com/things-to-do/events/governors-island-winter-ice-sculpture-show", "w": "Artists compete to carve ice outdoors", "d": "2027-03-06", "e": "2027-03-06", "h": "12:00"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Winter Festival at Burr Pond State Park", "t": "Torrington, CT", "u": "https://whitememorialcc.org/?p=20985", "w": "Ice sculptures, bonfires and live animals", "d": "2027-02-06", "e": "2027-02-06", "h": "10:00"},
+      {"n": "Jumpfest", "t": "Salisbury, CT", "u": "https://jumpfest.org/", "w": "A winter weekend of ski jumping", "d": "2027-02-12", "e": "2027-02-14"},
+      {"n": "Fire & Ice Festival", "t": "Putnam, CT", "u": "https://discoverputnam.com/fire---ice", "w": "Over 60 ice carvings and a big bonfire", "d": "2027-02-27", "e": "2027-02-27", "h": "12:00", "p": "Free"}
+    ]}
+  ]},
+  {"id": "restaurant-weeks", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Hellertown-Lower Saucon Restaurant Week", "t": "Hellertown, PA", "u": "https://www.discoverlehighvalley.com/blog/restaurant-week-in-lehigh-valley/", "w": "Special menus at 5 restaurants so far", "d": "2027-01-10", "e": "2027-01-16"},
+      {"n": "Pittsburgh Restaurant Week", "t": "Pittsburgh, PA", "u": "https://pittsburghrestaurantweek.com/", "w": "Special menus all over the Pittsburgh area", "d": "2027-01-11", "e": "2027-01-17"},
+      {"n": "New Hope & Lambertville Restaurant Week", "t": "New Hope, PA", "u": "https://buckscountyparent.com/bucks-county-restaurant-weeks/", "w": "Two river towns, set menus from $25 to $55", "d": "2027-01-11", "e": "2027-01-24", "p": "From $25"},
+      {"n": "Ambler Restaurant Week", "t": "Ambler, PA", "u": "https://www.amblermainstreet.org/", "w": "Specials and set menus around town", "d": "2027-01-18", "e": "2027-01-25"},
+      {"n": "Erie Restaurant Week", "t": "Erie, PA", "u": "https://www.visiterie.com/", "w": "60 restaurants with set menus and deals", "d": "2027-01-22", "e": "2027-01-31"},
+      {"n": "Historic Downtown Bethlehem Restaurant Week", "t": "Bethlehem, PA", "u": "https://bethlehempa.org/events/category/restaurant-week/", "w": "Set menus for breakfast, lunch and dinner", "d": "2027-01-24", "e": "2027-01-30"},
+      {"n": "Center City District Restaurant Week", "t": "Philadelphia, PA", "u": "https://centercityphila.org/explore-center-city/ccd-restaurant-week", "w": "100+ places, lunch $20, dinner $45 or $60", "d": "2027-01-24", "e": "2027-02-06", "p": "From $20"},
+      {"n": "Downtown Allentown Winter Restaurant Week", "t": "Allentown, PA", "u": "https://www.discoverlehighvalley.com/blog/restaurant-week-in-lehigh-valley/", "w": "Specials and set menus, list due in January", "d": "2027-02-05", "e": "2027-02-12"},
+      {"n": "Raystaurant Week", "t": "Huntingdon, PA", "u": "https://raystown.org/raystaurant-week", "w": "Free phone pass, points for prizes and deals", "d": "2027-02-20", "e": "2027-02-28"},
+      {"n": "West Chester Restaurant Week", "t": "West Chester, PA", "u": "https://www.downtownwestchester.com/restaurantweek/", "w": "Set menus of several courses, $40 to $60", "d": "2027-02-21", "e": "2027-02-28", "p": "From $40"},
+      {"n": "Manayunk Restaurant Week", "t": "Philadelphia, PA", "u": "https://manayunk.com/restaurant-week/", "w": "Set menus at $15, $25, $35 or $45 a person", "d": "2027-03-01", "e": "2027-03-07", "p": "From $15"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Freehold Area Restaurant Week", "t": "Freehold, NJ", "u": "https://www.freeholdarearestaurantweek.com/", "w": "Set menus, helps feed local families", "d": "2027-01-22", "e": "2027-01-31"},
+      {"n": "Elizabeth Restaurant Week", "t": "Elizabeth, NJ", "u": "https://www.goelizabethnj.com/restaurant-week", "w": "Special menus from many cuisines", "d": "2027-01-25", "e": "2027-02-07"},
+      {"n": "Taste Atlantic City", "t": "Atlantic City, NJ", "u": "https://www.visitatlanticcity.com/taste-ac/faqs/", "w": "50+ restaurants, lunch $20, dinner from $30", "d": "2027-03-01", "e": "2027-03-31", "p": "From $20"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Baltimore Restaurant Week", "t": "Baltimore, MD", "u": "https://baltimorerestaurantweek.com/", "w": "Special menus across the city", "d": "2027-01-15", "e": "2027-01-24"},
+      {"n": "Charles County Restaurant Week", "t": "La Plata, MD", "u": "https://msa.maryland.gov/msa/mdmanual/01glance/foods/html/foodfest.html", "w": "Specials at restaurants around the county", "d": "2027-01-15", "e": "2027-01-24"},
+      {"n": "Berlin Restaurant Week", "t": "Berlin, MD", "u": "https://berlinmd.gov/town-events/2027-01-18/", "w": "Eat out 3 times for a chance at gift cards", "d": "2027-01-18", "e": "2027-01-24"},
+      {"n": "Baltimore County Restaurant Week", "t": "Towson, MD", "u": "https://www.baltimorecountyrestaurantweek.com/", "w": "Towson, Timonium, Pikesville and more", "d": "2027-01-22", "e": "2027-01-31"},
+      {"n": "Howard County Restaurant Weeks", "t": "Ellicott City, MD", "u": "https://www.visithowardcounty.com/howard-county-restaurant-weeks", "w": "Special menus and local drinks for two weeks", "d": "2027-01-25", "e": "2027-02-07"},
+      {"n": "Harford County Restaurant Week", "t": "Bel Air, MD", "u": "https://msa.maryland.gov/msa/mdmanual/01glance/foods/html/foodfest.html", "w": "Special menus and deals around the county", "d": "2027-01-28", "e": "2027-02-11"},
+      {"n": "Savor Bethesda Restaurant Week", "t": "Bethesda, MD", "u": "https://www.bethesda.org/bethesda/savor-bethesda", "w": "Deals at $10, $20 and $35", "d": "2027-02-18", "e": "2027-02-28", "p": "From $10"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "NYC Restaurant Week", "t": "New York, NY", "u": "https://www.nyctourism.com/restaurant-week", "w": "Hundreds of places, $30 to $60, no Saturdays", "d": "2027-01-19", "e": "2027-02-11", "p": "From $30"},
+      {"n": "Long Island Restaurant Week", "t": "Long Island, NY", "u": "https://www.longislandrestaurantweek.com/", "w": "3 courses $30, $40 or $48, 2-course lunch $25", "d": "2027-01-24", "e": "2027-01-31", "p": "From $25"},
+      {"n": "Savor the Bronx", "t": "Bronx, NY", "u": "https://www.ilovethebronx.com/", "w": "A set menu or a discount at each restaurant", "d": "2027-02-15", "e": "2027-02-21"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Fairfield Restaurant Week", "t": "Fairfield, CT", "u": "https://www.experiencefairfieldct.org/eats", "w": "Winter edition, two weeks of menus", "d": "2027-01-25", "e": "2027-02-07"},
+      {"n": "Taste 2 Towns Restaurant Week", "t": "Mansfield, CT", "u": "https://taste2towns.com/", "w": "Breakfast, lunch, dinner and late treats", "d": "2027-01-25", "e": "2027-02-07"}
+    ]}
+  ]},
+  {"id": "shows-and-fairs", "parts": [
+    {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
+      {"n": "Greater Philadelphia Home Show", "t": "King of Prussia, PA", "u": "https://greaterphillyhomeshows-vf.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-08", "e": "2027-01-10", "h": "11:00", "p": "Free", "r": 1},
+      {"n": "Philadelphia Fishing Show", "t": "Oaks, PA", "u": "https://www.phillyfishingshow.com/", "w": "Tackle dealers, charters and seminars", "d": "2027-01-08", "e": "2027-01-10", "h": "12:00", "p": "$12"},
+      {"n": "Philadelphia Tattoo Arts Festival", "t": "Philadelphia, PA", "u": "https://villainarts.com/tattoo-art-festivals/philadelphia-pa", "w": "Tattoo artists at work and stage acts", "d": "2027-01-08", "e": "2027-01-10", "h": "14:00", "p": "$25"},
+      {"n": "Greenberg's Train and Toy Show", "t": "Oaks, PA", "u": "https://phillyexpocenter.com/events/greenbergs-great-train-and-toy-show-267-876-256-465/", "w": "Model railroads running and for sale", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00"},
+      {"n": "Philadelphia Area Gaming Expo", "t": "Oaks, PA", "u": "https://phillyexpocenter.com/events/philadelphia-area-gaming-expo-3/", "w": "Tabletop and roleplaying games all day", "d": "2027-01-14", "e": "2027-01-17", "h": "11:00"},
+      {"n": "Philadelphia Auto Show", "t": "Philadelphia, PA", "u": "https://phillyautoshow.com/info/", "w": "New cars from many makers in one hall", "d": "2027-01-16", "e": "2027-01-24", "h": "10:00", "p": "From $20"},
+      {"n": "Motorsports Racecar and Trade Show", "t": "Oaks, PA", "u": "https://motorsportstradeshow.com", "w": "Racecars and parts sellers under one roof", "d": "2027-01-22", "e": "2027-01-23", "h": "14:00", "p": "$20"},
+      {"n": "Philadelphia Golf Show", "t": "Oaks, PA", "u": "https://philadelphiagolfshow.com", "w": "Club deals, lessons and travel booths", "d": "2027-02-05", "e": "2027-02-07", "h": "13:00", "p": "$15"},
+      {"n": "Plantella", "t": "Oaks, PA", "u": "https://phillyexpocenter.com/events/plantella/", "w": "Houseplant sellers and plant talks", "d": "2027-02-06", "e": "2027-02-07", "h": "10:00", "r": 1},
+      {"n": "Philly Home + Garden Show", "t": "Oaks, PA", "u": "https://www.phillyhomeshow.com/", "w": "Remodelers, landscapers and stage talks", "d": "2027-02-19", "e": "2027-02-21"},
+      {"n": "Jurassic Quest", "t": "Oaks, PA", "u": "https://www.jurassicquest.com/events/0WFGSC", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-02-26", "e": "2027-02-28", "h": "13:00", "p": "$28"},
+      {"n": "Zolocon", "t": "King of Prussia, PA", "u": "https://zolocon.com/pages/event-page", "w": "Collectible toys, comics and gaming", "d": "2027-02-27", "e": "2027-02-28", "h": "12:00"},
+      {"n": "Greater Philadelphia Pet Expo", "t": "Oaks, PA", "u": "https://www.familypetshows.com/greater-philadelphia-pet-expo", "w": "Pet shows and shopping, leashed pets welcome", "d": "2027-03-05", "e": "2027-03-07", "h": "15:00", "p": "From $15"},
+      {"n": "The Philly Show", "t": "Oaks, PA", "u": "https://www.phillyshow.com", "w": "Sports cards and athlete autographs", "d": "2027-03-05", "e": "2027-03-07", "h": "13:00", "p": "From $15"},
+      {"n": "Greater Philadelphia Boat Show", "t": "Oaks, PA", "u": "https://www.phillyboatshow.com", "w": "New boats from area dealers", "d": "2027-03-12", "e": "2027-03-14", "h": "12:00", "p": "$12"},
+      {"n": "Bucks & Montgomery County Home Show", "t": "Newtown, PA", "u": "https://bucksmontcohomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-03-13", "e": "2027-03-14", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Philadelphia Flower Show", "t": "Philadelphia, PA", "u": "https://phsonline.org/the-flower-show", "w": "Large garden displays and plant shopping", "d": "2027-03-13", "e": "2027-03-21", "h": "10:00"},
+      {"n": "Philadelphia RV Show", "t": "Oaks, PA", "u": "https://rvsupershows.com/events/philadelphia-rv-show-attendee-tickets", "w": "Campers and motor homes to walk through", "d": "2027-03-18", "e": "2027-03-21", "h": "10:00", "p": "$15", "r": 1}
+    ]},
+    {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Lehigh Valley Pet Expo", "t": "Allentown, PA", "u": "https://www.familypetshows.com/lehigh-valley-pet-expo", "w": "Animal shows and shops, leashed pets welcome", "d": "2027-02-05", "e": "2027-02-07", "h": "15:00", "p": "From $12"},
+      {"n": "Eastern PA Lehigh Valley Spring Home Show", "t": "Allentown, PA", "u": "https://jenksproductions.com/event/eastern-pennsylvania-spring/", "w": "Local builders, remodelers and garden firms", "d": "2027-03-05", "e": "2027-03-07", "h": "16:00", "p": "$10"}
+    ]},
+    {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
+      {"n": "Suburban Pennsylvania Home Show", "t": "Lancaster, PA", "u": "https://lancasterhomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Cabin Fever Expo", "t": "Lebanon, PA", "u": "https://www.cabinfeverexpo.com/", "w": "Model engines and hobby machining", "d": "2027-01-15", "e": "2027-01-16", "h": "09:00", "p": "$20"},
+      {"n": "Pennsylvania Fly Fishing Show", "t": "Lancaster, PA", "u": "https://flyfishingshow.com/pennsylvania/", "w": "Casting lessons, fly tying and gear", "d": "2027-03-13", "e": "2027-03-14", "h": "09:00", "p": "From $22.50"},
+      {"n": "Zenkaikon", "t": "Lancaster, PA", "u": "https://www.zenkaikon.com/", "w": "Anime, science fiction and cosplay weekend", "d": "2027-03-18", "e": "2027-03-21"}
+    ]},
+    {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
+      {"n": "Pennsylvania Farm Show", "t": "Harrisburg, PA", "u": "https://www.pa.gov/agencies/farmshow/pa-farm-show/plan-your-visit", "w": "Farm animals, food court and contests", "d": "2027-01-09", "e": "2027-01-16", "h": "08:00", "p": "Free"},
+      {"n": "Pennsylvania Auto Show", "t": "Harrisburg, PA", "u": "https://www.autoshowharrisburg.com", "w": "New cars, trucks and supercars on show", "d": "2027-01-28", "e": "2027-01-31", "h": "13:00", "p": "$10"},
+      {"n": "For the Love of Orchids Show", "t": "Hershey, PA", "u": "https://www.hersheygardens.org/?p=10002724", "w": "Orchids to see and buy, with garden entry", "d": "2027-01-29", "e": "2027-01-31", "h": "09:00"},
+      {"n": "Great American Outdoor Show", "t": "Harrisburg, PA", "u": "https://www.greatamericanoutdoorshow.org/plan-your-trip/attendee-faq/", "w": "Hunting, fishing, boats and archery halls", "d": "2027-02-06", "e": "2027-02-14", "h": "09:00"},
+      {"n": "Motorama", "t": "Harrisburg, PA", "u": "https://www.motoramaevents.com/tickets", "w": "Custom cars and indoor racing, Saturday $35", "d": "2027-02-20", "e": "2027-02-21", "h": "09:00", "p": "From $30"},
+      {"n": "Pennsylvania RV Supershow", "t": "Harrisburg, PA", "u": "https://rvsupershows.com/events/pennsylvania-rv-supershow-attendee-tickets", "w": "Campers and motor homes to walk through", "d": "2027-02-25", "e": "2027-02-28", "h": "11:00", "p": "$20", "r": 1},
+      {"n": "Horse World Expo", "t": "Harrisburg, PA", "u": "https://www.horseworldexpo.com/pa-show/", "w": "Riding clinics, shows and tack shopping", "d": "2027-03-04", "e": "2027-03-07", "h": "12:00", "p": "$18"},
+      {"n": "PA Home + Garden Show", "t": "Harrisburg, PA", "u": "https://www.pahomeshow.com/attendee-info/show-info", "w": "Remodelers, landscapers and stage talks", "d": "2027-03-04", "e": "2027-03-07", "h": "12:00", "p": "$12"},
+      {"n": "York RV Show", "t": "York, PA", "u": "https://www.yorkrvshow.net", "w": "Campers and motor homes to walk through", "d": "2027-03-19", "e": "2027-03-21", "h": "11:00", "p": "From $11"}
+    ]},
+    {"id": "northern-pa", "title": "Scranton to State College", "chip": "North and center", "places": [
+      {"n": "Happy Valley Comic Convention", "t": "State College, PA", "u": "https://www.eventeny.com/events/happy-valley-comic-and-collectibles-convention-28742/", "w": "Comic book sellers and artists", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00"}
+    ]},
+    {"id": "western-pa", "title": "Pittsburgh and the west", "chip": "Pittsburgh", "places": [
+      {"n": "Pittsburgh RV & Boat Show", "t": "Pittsburgh, PA", "u": "https://pittrvshow.com/", "w": "Campers and boats, Friday to Sunday only", "d": "2027-01-08", "e": "2027-01-17", "h": "12:00", "p": "$15"},
+      {"n": "Pittsburgh Travel Showcase", "t": "Pittsburgh, PA", "u": "https://www.pittsburghcc.com/events/2027-pittsburgh-travel-showcase/", "w": "Tour and cruise companies, open to all", "d": "2027-01-22", "e": "2027-01-24"},
+      {"n": "Pittsburgh World of Wheels", "t": "Pittsburgh, PA", "u": "https://autorama.com/attend/pittsburgh/", "w": "Hot rods and custom cars, $29 at the gate", "d": "2027-01-22", "e": "2027-01-24", "h": "15:00"},
+      {"n": "Pittsburgh International Auto Show", "t": "Pittsburgh, PA", "u": "https://www.pittautoshow.com/tickets/", "w": "New cars in one hall, half price on Monday", "d": "2027-02-12", "e": "2027-02-15", "h": "10:00", "p": "$16"},
+      {"n": "Horror Realm", "t": "Pittsburgh, PA", "u": "https://www.horrorrealmcon.com/?page_id=2", "w": "Horror film guests and vendors", "d": "2027-02-26", "e": "2027-02-28", "h": "17:00", "p": "From $20"},
+      {"n": "Pittsburgh Home & Garden Show", "t": "Pittsburgh, PA", "u": "https://www.pghhome.com/phgs/", "w": "Hundreds of remodeling and yard displays", "d": "2027-03-05", "e": "2027-03-14", "h": "10:00", "p": "From $10"},
+      {"n": "Jurassic Quest", "t": "Monroeville, PA", "u": "https://www.jurassicquest.com/events/C7HR2Y", "w": "Moving dinosaurs for kids, closed on Easter", "d": "2027-03-26", "e": "2027-03-29", "h": "13:00", "p": "$28"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Super Pet Expo", "t": "Edison, NJ", "u": "https://superpetexpo.com/edison/", "w": "Animal shows and shopping, pets welcome", "d": "2027-01-08", "e": "2027-01-10", "h": "15:00", "p": "From $17"},
+      {"n": "Wildwood Fishing & Boating Expo", "t": "Wildwood, NJ", "u": "https://www.fishingexpowildwood.com/", "w": "Tackle sellers, captains and seminars", "d": "2027-01-08", "e": "2027-01-10", "h": "13:00", "p": "$12"},
+      {"n": "Wild Con", "t": "Wildwood, NJ", "u": "https://wildwoodsnj.com/?post_type=event&p=1907881", "w": "Comic books, toys, cards and cosplay", "d": "2027-01-16", "e": "2027-01-16", "h": "10:00", "p": "$15"},
+      {"n": "Jersey Shore Home Show", "t": "Lincroft, NJ", "u": "https://njhomeshow-br.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-16", "e": "2027-01-17", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "The Chocolate Expo", "t": "East Rutherford, NJ", "u": "https://thechocolateexpo.com/tickets-american-dream", "w": "Tastings and sweets from many makers", "d": "2027-01-17", "e": "2027-01-17", "h": "10:00", "p": "From $20"},
+      {"n": "New Jersey Fly Fishing Show", "t": "Edison, NJ", "u": "https://flyfishingshow.com/new-jersey/", "w": "Casting lessons, fly tying and gear", "d": "2027-01-22", "e": "2027-01-24", "h": "09:00", "p": "From $22.50"},
+      {"n": "Garden State Home Show", "t": "Secaucus, NJ", "u": "https://njhomeshow-me.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "New Jersey Boat Sale and Expo", "t": "Edison, NJ", "u": "https://www.jerseyboatexpo.com/new-jersey-boat-sale-and-expo/", "w": "Hundreds of new boats on sale", "d": "2027-02-04", "e": "2027-02-07", "h": "12:00", "p": "$15"},
+      {"n": "New Jersey Home & Garden Show", "t": "Edison, NJ", "u": "https://www.njhomeandgardenshow.com/", "w": "Remodelers, garden ideas and laundry camp", "d": "2027-02-19", "e": "2027-02-21", "h": "15:00", "p": "From $10"},
+      {"n": "Atlantic City Boat Show", "t": "Atlantic City, NJ", "u": "https://www.acboatshow.com/", "w": "Yachts and small boats to climb aboard", "d": "2027-02-24", "e": "2027-02-28", "h": "12:00"},
+      {"n": "South Jersey Home Show", "t": "Voorhees, NJ", "u": "https://njhomeshow-vc.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Monster-Mania Con", "t": "Cherry Hill, NJ", "u": "https://www.monstermania.net", "w": "Horror film stars, autographs and vendors", "d": "2027-03-05", "e": "2027-03-07"},
+      {"n": "The Chocolate Expo", "t": "Edison, NJ", "u": "https://thechocolateexpo.com/tickets-nj-expo-center", "w": "Tastings and sweets from many makers", "d": "2027-03-06", "e": "2027-03-07", "h": "10:00", "p": "From $20"},
+      {"n": "NJ Saltwater Fishing Expo", "t": "Edison, NJ", "u": "https://saltwater.sportshows.com/", "w": "Tackle booths and captains giving seminars", "d": "2027-03-19", "e": "2027-03-21", "h": "12:00"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Jurassic Quest", "t": "Harrington, DE", "u": "https://www.jurassicquest.com/events/DX4LW9", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-03-05", "e": "2027-03-07", "h": "13:00", "p": "$28"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Jurassic Quest", "t": "Timonium, MD", "u": "https://www.jurassicquest.com/events/GVBC0M", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-01-15", "e": "2027-01-18", "h": "13:00", "p": "$26"},
+      {"n": "Suburban Maryland Home Show", "t": "Upper Marlboro, MD", "u": "https://mdhomeshows-sp.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-16", "e": "2027-01-17", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Chesapeake Bay Boat Show", "t": "Timonium, MD", "u": "https://thechesapeakebayboatshow.com/", "w": "Hundreds of boats under one roof", "d": "2027-01-22", "e": "2027-01-24", "h": "10:00"},
+      {"n": "Baltimore Home Show", "t": "Baltimore, MD", "u": "https://mdhomeshows-bc.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "World of Pets Expo", "t": "Timonium, MD", "u": "https://www.worldofpets.org/maryland-world-of-pets-tickets.php", "w": "Animal shows, demos and shopping", "d": "2027-01-29", "e": "2027-01-31", "h": "14:00", "p": "$15"},
+      {"n": "Farpoint", "t": "Towson, MD", "u": "https://farpointcon.com/", "w": "Science fiction guests, panels and art", "d": "2027-02-05", "e": "2027-02-07", "h": "13:00"},
+      {"n": "Katsucon", "t": "National Harbor, MD", "u": "https://www.katsucon.org/katsucon-2027-registration/", "w": "Anime and cosplay, $95 all weekend at door", "d": "2027-02-12", "e": "2027-02-14", "p": "From $60"},
+      {"n": "Seaside Boat Show", "t": "Ocean City, MD", "u": "https://ocberlinoptimistclub.org/seaside-boat-show/", "w": "Boat dealers and a pontoon boat giveaway", "d": "2027-02-12", "e": "2027-02-14"},
+      {"n": "American Craft Made Baltimore", "t": "Baltimore, MD", "u": "https://www.craftcouncil.org/baltimore", "w": "Handmade work sold by its makers", "d": "2027-02-19", "e": "2027-02-21", "h": "10:00"},
+      {"n": "Suburban Maryland Home Show", "t": "Boyds, MD", "u": "https://mdhomeshows-ds.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Maryland Home + Garden Show", "t": "Timonium, MD", "u": "https://mdhomeandgarden.com/attendee-info/show-info", "w": "Gardens and remodelers, closed March 8 to 11", "d": "2027-03-06", "e": "2027-03-14", "h": "10:00", "p": "From $10"},
+      {"n": "Maryland Fly Fishing Show", "t": "Towson, MD", "u": "https://marylandflyfishingshow.com/", "w": "Fly tiers, casting help and gear", "d": "2027-03-20", "e": "2027-03-20", "h": "09:00"},
+      {"n": "Gem, Mineral and Fossil Show", "t": "Gaithersburg, MD", "u": "https://www.glmsmc.com/show.shtml", "w": "Stones and crystals, with panning for kids", "d": "2027-03-20", "e": "2027-03-21", "h": "10:00", "p": "$7"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "New York Boat Show", "t": "New York, NY", "u": "https://www.nyboatshow.com/", "w": "Yachts and small boats to climb aboard", "d": "2027-01-20", "e": "2027-01-24", "h": "12:00"},
+      {"n": "The Winter Show", "t": "New York, NY", "u": "https://thewintershow.org/visitor-information", "w": "Fine art, antiques and design dealers", "d": "2027-01-22", "e": "2027-01-31", "h": "12:00", "p": "$45"},
+      {"n": "New York Travel & Adventure Show", "t": "New York, NY", "u": "https://travelshows.com/shows/new-york/event-info/", "w": "Trip planners, talks and food demos", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "From $19"},
+      {"n": "Westminster Kennel Club Dog Show", "t": "New York, NY", "u": "https://www.westminsterkennelclub.org/tickets/purchase/", "w": "Agility Saturday, breeds and Best Mon and Tue", "d": "2027-01-30", "e": "2027-02-02", "h": "07:00", "r": 1},
+      {"n": "New York Metro ReptileExpo", "t": "White Plains, NY", "u": "https://reptileexpo.com/new-york-metro-reptileexpo/", "w": "Snakes, lizards and frogs from breeders", "d": "2027-01-31", "e": "2027-01-31", "h": "09:00", "p": "$12"},
+      {"n": "Empire State Outdoor Expo", "t": "Suffern, NY", "u": "https://www.eventbrite.com/e/empire-state-outdoor-expo-2027-tickets-2006555086278", "w": "Fishing, hunting and archery, Friday from noon", "d": "2027-02-19", "e": "2027-02-21"},
+      {"n": "Long Island Home Show", "t": "Brentwood, NY", "u": "https://lihomeshows-sc.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-20", "e": "2027-02-21", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Ward Melville Saltwater Fishing Expo", "t": "East Setauket, NY", "u": "https://wardmelvillefishingclub.com/2027expo/", "w": "Tackle tables across a whole school", "d": "2027-03-06", "e": "2027-03-07", "h": "09:00", "p": "Free"},
+      {"n": "Long Island Pet Expo", "t": "Brentwood, NY", "u": "https://www.familypetshows.com/long-island-pet-expo-suffolk", "w": "Animal shows and shops, leashed pets welcome", "d": "2027-03-13", "e": "2027-03-14", "h": "10:00", "p": "From $15"},
+      {"n": "Westchester Spring Home Show", "t": "White Plains, NY", "u": "https://jenksproductions.com/event/westchester-spring-home-show/", "w": "Builders, remodelers and garden firms", "d": "2027-03-13", "e": "2027-03-14", "h": "11:00", "p": "$10"},
+      {"n": "Affordable Art Fair New York", "t": "New York, NY", "u": "https://affordableartfair.com/fairs/new-york-spring/", "w": "Art for sale from $100 to $12,000", "d": "2027-03-17", "e": "2027-03-21"},
+      {"n": "Outsider Art Fair", "t": "New York, NY", "u": "https://www.outsiderartfair.com/visit", "w": "Self taught art shown by galleries", "d": "2027-03-18", "e": "2027-03-21"},
+      {"n": "Jurassic Quest", "t": "Uniondale, NY", "u": "https://www.jurassicquest.com/events/NVFDZM", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-03-19", "e": "2027-03-21", "h": "13:00", "p": "$26"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Hartford Home Show", "t": "Middletown, CT", "u": "https://homeshowhartford.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Hartford Boat Show", "t": "Uncasville, CT", "u": "https://hartfordboatshow.com/", "w": "New boats, $15 ahead or $17 at the door", "d": "2027-01-28", "e": "2027-01-31", "h": "12:00"},
+      {"n": "Northeast RV & Camping Show", "t": "Hartford, CT", "u": "https://www.ctconventions.com/event/41st-northeast-rv-camping-show-2/", "w": "Campers, trailers and campground booths", "d": "2027-01-29", "e": "2027-01-31", "h": "12:00", "p": "$15"},
+      {"n": "Connecticut Flower & Garden Show", "t": "Hartford, CT", "u": "https://www.ctflowershow.com/", "w": "Landscaped displays and garden talks", "d": "2027-02-18", "e": "2027-02-21", "h": "10:00", "p": "From $17"},
+      {"n": "Mohegan Sun Home & Garden Show", "t": "Uncasville, CT", "u": "https://jenksproductions.com/event/annual-southeastern-ct-home-and-garden-show/", "w": "Builders, remodelers and garden firms", "d": "2027-02-19", "e": "2027-02-21", "h": "17:00", "p": "$15"},
+      {"n": "Jurassic Quest", "t": "Hartford, CT", "u": "https://www.jurassicquest.com/events/XNWQPD", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-02-26", "e": "2027-02-28", "h": "13:00", "p": "$28"},
+      {"n": "Connecticut Home & Remodeling Show", "t": "Hartford, CT", "u": "https://www.ctconventions.com/event/79-connecticut-home-remodeling-show/", "w": "Kitchen, bath and yard companies", "d": "2027-03-05", "e": "2027-03-07", "h": "12:00"},
+      {"n": "Western New England Home Show", "t": "Danbury, CT", "u": "https://jenksproductions.com/event/western-ne-home-show/", "w": "Builders, remodelers and garden firms", "d": "2027-03-13", "e": "2027-03-14", "h": "11:00", "p": "$10"},
+      {"n": "Connecticut Fishing & Outdoor Show", "t": "Uncasville, CT", "u": "https://ctfishingoutdoorshow.com/dates-hours-pricing/", "w": "Tackle, guides and hunting gear", "d": "2027-03-19", "e": "2027-03-21", "h": "15:00", "p": "From $12"}
+    ]}
+  ]},
+  {"id": "polar-plunges", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Beaver County Polar Plunge", "t": "Beaver, PA", "u": "https://plungepa.org/plunge/beaver/", "w": "Marina plunge, food, music, teams welcome", "d": "2027-02-06", "e": "2027-02-06", "h": "12:00", "r": 1},
+      {"n": "Lewisburg Polar Bear Plunge", "t": "Lewisburg, PA", "u": "https://www.tickettailor.com/events/lewisburgneighborhoods/2569782", "w": "Susquehanna River, group tickets, costumes", "d": "2027-02-06", "e": "2027-02-06", "h": "14:00", "p": "From $10"},
+      {"n": "Ridge & Valley Polar Plunge", "t": "Hollidaysburg, PA", "u": "https://plungepa.org/plunge/ridge-valley/", "w": "Canoe Creek lake, food, music, teams welcome", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "r": 1},
+      {"n": "Lehigh Valley Polar Plunge", "t": "Allentown, PA", "u": "https://plungepa.org/plunge/lehigh-valley/", "w": "Cold water at the ballpark, food trucks, teams", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1},
+      {"n": "Philadelphia Polar Plunge", "t": "Philadelphia, PA", "u": "https://plungepa.org/plunge/philadelphia/", "w": "Cold water, mascots, music, teams welcome", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1},
+      {"n": "Northeast Polar Plunge", "t": "Scranton, PA", "u": "https://plungepa.org/plunge/northeast/", "w": "Friday night plunge at the ski hill, teams", "d": "2027-02-26", "e": "2027-02-26", "h": "17:30", "r": 1},
+      {"n": "Pittsburgh Happy Hour Plunge", "t": "Pittsburgh, PA", "u": "https://plungepa.org/plunge/pittsburgh-happy-hour/", "w": "Street plunge by PNC Park, band, teams", "d": "2027-02-26", "e": "2027-02-26", "h": "15:00", "r": 1},
+      {"n": "Capital Area Polar Plunge", "t": "Wellsville, PA", "u": "https://plungepa.org/plunge/capital-area/", "w": "State park lake, food trucks, teams welcome", "d": "2027-02-27", "e": "2027-02-27", "h": "12:00", "r": 1},
+      {"n": "Pittsburgh Polar Plunge", "t": "Pittsburgh, PA", "u": "https://plungepa.org/plunge/pittsburgh/", "w": "Food, music, very cold water, teams welcome", "d": "2027-02-27", "e": "2027-02-27", "h": "11:00", "r": 1},
+      {"n": "Camp Fitch Polar Bear Plunge", "t": "North Springfield, PA", "u": "https://secure.qgiv.com/event/polarbearplunge2027/", "w": "Lake Erie, free lunch, duck race, teams", "d": "2027-03-13", "e": "2027-03-13", "h": "14:00", "r": 1}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "LADACIN Plunge", "t": "Manasquan, NJ", "u": "https://ladacin.org/event/2027-ladacin-plunge/", "w": "Atlantic Ocean, teams, costume prizes", "d": "2027-01-16", "e": "2027-01-16", "r": 1},
+      {"n": "Polar Bear Plunge at Wildwood", "t": "Wildwood, NJ", "u": "https://wildwoodsnj.com/event/polar-bear-plunge/", "w": "Atlantic Ocean, costumes, free lunch after", "d": "2027-01-16", "e": "2027-01-16", "h": "13:00", "r": 1},
+      {"n": "Patriot Polar Plunge", "t": "Sea Girt, NJ", "u": "https://runsignup.com/Race/Events/NJ/SeaGirt/SeaGirtPolarPlunge", "w": "Atlantic Ocean for veterans, hoodie, party", "d": "2027-01-30", "e": "2027-01-30", "h": "10:30", "p": "$60", "r": 1},
+      {"n": "Valentine Plunge", "t": "Manasquan, NJ", "u": "https://www.valentineplunge.com", "w": "Atlantic Ocean for ALS patients, teams welcome", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "r": 1},
+      {"n": "Fallen Hero Polar Plunge", "t": "North Wildwood, NJ", "u": "https://wildwoodsnj.com/event/fallen-hero-plunge/", "w": "Atlantic Ocean, prizes for team costumes", "d": "2027-02-27", "e": "2027-02-27", "h": "11:00", "p": "$40", "r": 1},
+      {"n": "Polar Bear Plunge at Seaside Heights", "t": "Seaside Heights, NJ", "u": "https://www.plungeseaside.org/event-information", "w": "Atlantic Ocean, teams, each raises the minimum", "d": "2027-02-27", "e": "2027-02-27", "h": "13:00", "p": "From $110", "r": 1},
+      {"n": "Denville Polar Plunge", "t": "Denville, NJ", "u": "https://runsignup.com/Race/Events/NJ/Denville/DenvillePolarPlunge", "w": "Cooks Pond, music, hot pizza, bring a friend", "d": "2027-03-20", "e": "2027-03-20", "h": "12:00", "p": "From $30", "r": 1}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Lewes Polar Bear Plunge", "t": "Rehoboth Beach, DE", "u": "https://www.plungede.org/", "w": "Atlantic Ocean, teams, each raises $100", "d": "2027-02-07", "e": "2027-02-07", "h": "13:00", "r": 1}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Maryland Polar Bear Plunge", "t": "Annapolis, MD", "u": "https://plungemd.com/", "w": "Chesapeake Bay, 11 or 2, teams, raise $100", "d": "2027-01-30", "e": "2027-01-30", "h": "11:00", "r": 1},
+      {"n": "Deep Creek Dunk", "t": "Deep Creek Lake, MD", "u": "https://dunkmd.com/", "w": "Frozen Deep Creek Lake, each raises $100", "d": "2027-02-20", "e": "2027-02-20", "h": "11:00", "r": 1},
+      {"n": "Oxford Plunge", "t": "Oxford, MD", "u": "https://www.ticketsignup.io/TicketEvent/OxfordPlunge2027", "w": "Full plunge or knee dip, music and crab soup", "d": "2027-03-13", "e": "2027-03-13", "p": "From $52.16", "r": 1}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Port Polar Plunge", "t": "Port Jervis, NY", "u": "https://runsignup.com/Race/NY/PortJervis/PortPolarPlunge", "w": "Delaware River for the fire rescue team, fires", "d": "2027-01-16", "e": "2027-01-16", "h": "09:00", "p": "$27.50", "r": 1},
+      {"n": "North Hempstead Polar Plunge", "t": "Port Washington, NY", "u": "https://events.nyso.org/site/TR?fr_id=3741&pg=entry", "w": "Beach plunge for Special Olympics, teams", "d": "2027-02-06", "e": "2027-02-06", "h": "10:15", "r": 1},
+      {"n": "Long Beach Polar Bear Splash", "t": "Long Beach, NY", "u": "https://www.longbeachpolarbears.org/", "w": "Atlantic Ocean, on Super Bowl Sunday", "d": "2027-02-14", "e": "2027-02-14"},
+      {"n": "Dutchess Community College Polar Plunge", "t": "Poughkeepsie, NY", "u": "https://events.nyso.org/site/TR?fr_id=3772&pg=entry", "w": "Cold water, teams, raise $125 for a hoodie", "d": "2027-02-26", "e": "2027-02-26", "h": "12:00", "r": 1},
+      {"n": "Escape from Sing Sing Plunge", "t": "Ossining, NY", "u": "https://gullottahouse.org/escape-from-sing-sing-plunge/", "w": "Hudson River, team of 5 for $300", "d": "2027-02-27", "e": "2027-02-27", "h": "10:00", "p": "$75", "r": 1},
+      {"n": "Headless Horseman Plunge", "t": "Sleepy Hollow, NY", "u": "https://gullottahouse.org/gullotta-house-headless-horseman-plunge/", "w": "Hudson River, team of 5 for $300", "d": "2027-02-27", "e": "2027-02-27", "h": "13:30", "p": "$75", "r": 1},
+      {"n": "Heritage Financial Park Polar Plunge", "t": "Wappingers Falls, NY", "u": "https://events.nyso.org/site/TR?fr_id=3773&pg=entry", "w": "Cold water at the park, raise $125 for hoodie", "d": "2027-02-27", "e": "2027-02-27", "h": "12:00", "r": 1},
+      {"n": "Eastdale Village Polar Plunge", "t": "Poughkeepsie, NY", "u": "https://events.nyso.org/site/TR?fr_id=3774&pg=entry", "w": "Cold water, teams, raise $125 for a hoodie", "d": "2027-02-28", "e": "2027-02-28", "h": "12:00", "r": 1},
+      {"n": "Oyster Bay Polar Plunge", "t": "Massapequa, NY", "u": "https://events.nyso.org/site/TR?fr_id=3742&pg=entry", "w": "Teams, raise $150 for the sweatshirt", "d": "2027-03-20", "e": "2027-03-20", "h": "11:00", "r": 1}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "SoundWaters Super Splash", "t": "Stamford, CT", "u": "https://SoundWaters.org/Supersplash", "w": "Long Island Sound, cocoa and donuts, teams", "d": "2027-02-07", "e": "2027-02-07", "h": "12:00", "p": "$30", "r": 1},
+      {"n": "Sloper Plunge", "t": "Southington, CT", "u": "https://sccymca.org/sloperplunge", "w": "Cold dip for camp scholarships, bring a team", "d": "2027-02-27", "e": "2027-02-27", "h": "13:00", "r": 1},
+      {"n": "Groton Penguin Plunge", "t": "Groton, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-02-28", "e": "2027-02-28", "p": "$30", "r": 1},
+      {"n": "Ellington Penguin Plunge", "t": "Ellington, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-03-06", "e": "2027-03-06", "p": "$30", "r": 1},
+      {"n": "Middletown Penguin Plunge", "t": "Middletown, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-03-07", "e": "2027-03-07", "p": "$30", "r": 1},
+      {"n": "Brookfield Penguin Plunge", "t": "Brookfield, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-03-20", "e": "2027-03-20", "p": "$30", "r": 1},
+      {"n": "Monroe Penguin Plunge", "t": "Monroe, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-03-20", "e": "2027-03-20", "p": "$30", "r": 1}
+    ]}
+  ]}
+]}

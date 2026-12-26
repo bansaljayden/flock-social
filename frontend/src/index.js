@@ -872,6 +872,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // Winter's festivals, shows, restaurant weeks and plunges (website/Winter.js).
+    id: 'winter',
+    test: (p) => p === '/winter' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winter" */ './website/Winter'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'winter',
+    test: (p) => p.startsWith('/winter/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winter" */ './website/Winter'),
+    Loading: PaperLoading,
+  },
+  {
     // /claim#<token> (components/auth/ClaimVenuePage.js).
     id: 'claim-venue',
     test: (p) => p === '/claim' && !isNativeShell,
