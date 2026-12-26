@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { answerOutingSurvey, getOutingSurvey, putOffOutingSurvey } from '../../services/api';
+import { answerOutingSurvey, getOutingSurvey, putOffOutingSurvey, userMessage } from '../../services/api';
 import { BAND_GAP } from './nestBand';
 
 export const SURVEY_BEFORE = 'In the month before you got Flock, how many times did your friend group go out?';
@@ -90,7 +90,7 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
         done.add(userId);
       } catch (err) {
         setSending(false);
-        setError((err && err.message) || 'That did not send. Try again.');
+        setError(userMessage(err, 'That did not send. Try again.'));
         return;
       }
       setSending(false);

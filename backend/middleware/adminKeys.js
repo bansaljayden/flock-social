@@ -34,6 +34,7 @@ const ADMIN_MOUNT = '/api/admin';
 const ADMIN_KEY_ROUTES = Object.freeze([
   { method: 'GET', path: '/api/admin/whoami', scope: 'admin', why: 'Who the key acts as, and when it expires.' },
   { method: 'GET', path: '/api/admin/money', scope: 'admin', why: 'The money hub.' },
+  { method: 'GET', path: '/api/admin/survey', scope: 'admin', why: "The survey's counts, never a person." },
   { method: 'GET', path: '/api/admin/costs', scope: 'admin', why: 'The cost panel.' },
   { method: 'POST', path: '/api/admin/costs/reconciled', scope: 'admin', why: "A vendor's bill recorded against a reconciled cost line." },
   { method: 'GET', path: '/api/admin/expenses', scope: 'admin', why: 'The expense list.' },

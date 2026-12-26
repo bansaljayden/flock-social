@@ -4,6 +4,7 @@ jest.mock('../services/api', () => ({
   getOutingSurvey: jest.fn(),
   answerOutingSurvey: jest.fn(),
   putOffOutingSurvey: jest.fn(),
+  userMessage: (err, fallback) => fallback,
 }));
 
 const React = require('react');
@@ -47,7 +48,7 @@ test('both numbers are needed, and a failed send keeps what was typed', async ()
   api.answerOutingSurvey.mockRejectedValueOnce(new Error('No connection'));
   type(SURVEY_LAST_MONTH, '4');
   await press('Send');
-  expect(screen.getByRole('alert').textContent).toBe('No connection');
+  expect(screen.getByRole('alert').textContent).toBe('That did not send. Try again.');
   expect(screen.getByLabelText(SURVEY_LAST_MONTH).value).toBe('4');
 });
 
