@@ -504,7 +504,7 @@ async function guestBudgetSummary(link) {
 const WEB_PLAN_TITLE_MAX = 60;
 const WEB_PLAN_PLACE_MAX = 80;
 const WEB_PLAN_PLACES = 4;
-const WEB_PLAN_MAX_DAYS_AHEAD = 60;
+const WEB_PLAN_MAX_DAYS_AHEAD = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Counted in web_plan_starts (migration 144), so keeping a plan or a deploy gives nothing back. A
 // whole school or bar can share one address.
