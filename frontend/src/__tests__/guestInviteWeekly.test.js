@@ -28,9 +28,11 @@ const label = (d) => d.toLocaleDateString('en-US', {
 });
 const everyWeek = (d) => ({ day: d.getDay(), time: '19:00' });
 
-const COMING = daysAway(5);
+// The page offers no repeat for New Year's Eve.
+const SOON = daysAway(5).getMonth() === 11 && daysAway(5).getDate() === 31 ? 4 : 5;
+const COMING = daysAway(SOON);
 const LAST = daysAway(-2);
-const THIS = daysAway(5);
+const THIS = daysAway(SOON);
 
 const page = (flock = {}, over = {}) => ({
   flock: { name: 'Trivia team', when: COMING.toISOString(), status: 'planning', chosenVenue: null, weekly: null, ...flock },
@@ -128,9 +130,9 @@ describe('the host says a plan is on every week', () => {
     asHost();
     const share = jest.fn(() => Promise.resolve());
     Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
-    // The midnight that ends day 5 is 0:00 of day 6, and the server's clock says that day.
-    const end = daysAway(6, 0);
-    const day = DAYS[daysAway(5).getDay()];
+    // The midnight that ends a day is 0:00 of the next, and the server's clock says that day.
+    const end = daysAway(SOON + 1, 0);
+    const day = DAYS[daysAway(SOON).getDay()];
     let weekly = null;
     mount({
       '': () => reply(200, page({ when: end.toISOString(), weekly })),
@@ -138,7 +140,7 @@ describe('the host says a plan is on every week', () => {
       '/weekly': () => { weekly = { day: end.getDay(), time: '00:00' }; return reply(200, { weekly }); },
     });
     await loaded();
-    expect(document.querySelector('.gi-facts').textContent).toContain(`${label(daysAway(5))} \u00b7 Midnight`);
+    expect(document.querySelector('.gi-facts').textContent).toContain(`${label(daysAway(SOON))} \u00b7 Midnight`);
     expect(repeat()).toHaveAccessibleName(`Repeat every ${day}`);
     fireEvent.click(repeat());
     await screen.findByText(`This link is good for every ${day} now. Everybody answers again each week.`);
