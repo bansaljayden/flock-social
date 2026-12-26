@@ -2,12 +2,13 @@
  * Near you now: open places around the person and how busy each one is. It leads the Nest while
  * there is no plan on it, so the page has something for a person whose friends are not here yet.
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import Icons from '../ui/Icons';
 import { GoogleMapsMark } from '../ui/GoogleCredit';
 import { CategoryGlyph, glyphCategoryFor } from '../../lib/categoryGlyph';
 import { crowdChipFor, crowdLabelFor } from '../../lib/crowd';
 import { formatDistance, haversineKm } from '../../lib/distance';
+import { closedNow } from '../../lib/venueHours';
 import { onVenuePhotoError } from '../../lib/venuePhoto';
 import { BAND_HEAD, BAND_GAP } from './nestBand';
 
@@ -23,7 +24,7 @@ const CUT = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
 
 /** Places not closed right now, the ones with a crowd level first, in Google's order otherwise. */
 export const nearbyRows = (places, predictions = {}) => (Array.isArray(places) ? places : [])
-  .filter((v) => v && v.place_id && v.opening_hours?.openNow !== false)
+  .filter((v) => v && v.place_id && !closedNow(v))
   .map((v) => {
     const score = predictions[v.place_id]?.score;
     return { ...v, score: Number.isFinite(score) ? score : null };
@@ -31,7 +32,15 @@ export const nearbyRows = (places, predictions = {}) => (Array.isArray(places) ?
   .sort((a, b) => (a.score === null) - (b.score === null))
   .slice(0, NEARBY_ROWS);
 
-export default function NestNearby({ places, predictions, origin, loading, ListSkeleton, onOpen, onLook }) {
+export default function NestNearby({ places, predictions, origin, loading, ListSkeleton, onOpen, onLook, onSeen }) {
+  // The app can sit in the background for hours, so the places are looked at again on the way back.
+  useEffect(() => {
+    if (!onSeen) return undefined;
+    const seen = () => { if (document.visibilityState !== 'hidden') onSeen(); };
+    seen();
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [onSeen]);
   const rows = origin ? nearbyRows(places, predictions) : [];
   if (!origin) {
     return (

@@ -26,6 +26,7 @@ function rig({ saved = null, enabled = true } = {}) {
   const scope = {
     pinsSeqRef: { current: 0 },
     pinsTakenRef: { current: 0 },
+    nearbyReadRef: { current: null },
     locationAskRef: { current: 0 },
     locationEnabledRef: { current: enabled },
     searchCacheRef: { current: {} },
@@ -111,6 +112,59 @@ describe('the pins answer the newest place asked about', () => {
     scope.loadVenuesAtLocation(HOME.lat, HOME.lng);
     await searches[0].fail();
     expect(screen).toMatchObject({ pins: [], loaded: true, failed: 'Venues are not loading right now. Try again in a moment.' });
+  });
+});
+
+describe('the Nest looks at its places again once they are old', () => {
+  const NEARBY_TTL_MS = 31 * 60 * 1000;
+  const start = Date.now();
+  let clock;
+  beforeEach(() => { clock = jest.spyOn(Date, 'now').mockReturnValue(start); });
+  afterEach(() => clock.mockRestore());
+  const look = (scope) => lifted('refreshNearbyPlaces', { ...scope, NEARBY_TTL_MS, userLocation: HOME })();
+
+  test('and leaves the pins of a committed search on the map', async () => {
+    const { screen, searches, scope } = rig();
+    scope.loadVenuesAtLocation(HOME.lat, HOME.lng);
+    await searches[0].answer(['cafe']);
+    scope.commitSearchPins(['pizza'], null, 'pizza');
+    look(scope);
+    expect(searches).toHaveLength(1);
+    clock.mockReturnValue(start + NEARBY_TTL_MS);
+    look(scope);
+    look(scope);
+    expect(searches.map((s) => s.where)).toEqual([at(HOME), at(HOME)]);
+    await searches[1].answer(['bar']);
+    expect(screen).toMatchObject({ nearby: ['bar'], pins: ['pizza'], pinsFor: 'pizza' });
+    expect(screen.scored).toEqual([['cafe'], ['bar']]);
+  });
+
+  test('the Nest is handed the look', () => {
+    expect(APP).toMatch(/<NestNearby[^]*?onSeen=\{refreshNearbyPlaces\}/);
+  });
+
+  test('a look that fails keeps the places and is tried on the next one', async () => {
+    const { screen, searches, scope } = rig();
+    scope.loadVenuesAtLocation(HOME.lat, HOME.lng);
+    await searches[0].answer(['cafe']);
+    clock.mockReturnValue(start + NEARBY_TTL_MS);
+    look(scope);
+    await searches[1].fail();
+    expect(screen).toMatchObject({ nearby: ['cafe'], failed: '' });
+    look(scope);
+    expect(searches).toHaveLength(3);
+  });
+
+  test('an answer for the last place does not land over a newer one', async () => {
+    const { screen, searches, scope } = rig();
+    scope.loadVenuesAtLocation(HOME.lat, HOME.lng);
+    await searches[0].answer(['cafe']);
+    clock.mockReturnValue(start + NEARBY_TTL_MS);
+    look(scope);
+    scope.loadVenuesAtLocation(AWAY.lat, AWAY.lng);
+    await searches[2].answer(['away']);
+    await searches[1].answer(['late']);
+    expect(screen.nearby).toEqual(['away']);
   });
 });
 
@@ -210,7 +264,7 @@ test('pins are built with the scores in hand when the answer lands', () => {
   const crowdPredictionsRef = { current: {} };
   const pins = lifted('venuesToMapPins', { crowdPredictionsRef, categorizeVenue: () => 'Food' });
   crowdPredictionsRef.current = { a: { score: 61, label: 'Busy' } };
-  expect(pins([{ place_id: 'a', name: 'A' }])[0]).toMatchObject({ crowd: 61, crowdLabel: 'Busy' });
+  expect(pins([{ place_id: 'a', name: 'A', utcOffsetMinutes: -300 }])[0]).toMatchObject({ crowd: 61, crowdLabel: 'Busy', utcOffsetMinutes: -300 });
 });
 
 test("a venue owner's map keeps its pins when the nearby load lands after it", async () => {

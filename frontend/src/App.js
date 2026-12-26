@@ -1563,6 +1563,8 @@ const flockTileInitial = (name) => {
 
 const CROWD_FRESH_MS = 5 * 60 * 1000;
 const CROWD_SCORE_TTL_MS = 30 * 60 * 1000;
+// A minute past the scores, which land after the places they are for.
+const NEARBY_TTL_MS = CROWD_SCORE_TTL_MS + 60 * 1000;
 const lockedCrowdPrediction = (placeId, at) => ({ placeId, score: null, label: null, crowdLocked: true, fetchedAt: at });
 // An owner's live reading carries its expiry; a list row must not print
 // the owner's number past it.
@@ -3656,6 +3658,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         location: v.location || null,
         types: v.types || [],
         opening_hours: v.opening_hours || null,
+        utcOffsetMinutes: v.utcOffsetMinutes != null ? v.utcOffsetMinutes : null,
       };
     });
   }, [categorizeVenue]);
@@ -6916,6 +6919,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [mapVenuesLoaded, setMapVenuesLoaded] = useState(false);
   // For the Nest. A search on the map replaces its pins, not these.
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
+  const nearbyReadRef = useRef(null); // { at }
   // For the Nest: what is on near the person in the coming week.
   const [nightsNear, setNightsNear] = useState([]);
   const nightsSpot = locationEnabled ? roughSpot(userLocation) : null;
@@ -6958,6 +6962,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const show = (venues) => {
       const pins = venuesToMapPins(venues);
       setAllVenues(pins);
+      nearbyReadRef.current = { at: Date.now() };
       setNearbyPlaces(lat === NO_LOCATION_VIEW.lat && lng === NO_LOCATION_VIEW.lng ? [] : pins);
       setPinsFor('');
       setMapVenuesLoaded(true);
@@ -6986,6 +6991,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setVenueLoadError(userMessage(err, 'Venues are not loading right now. Try again in a moment.'));
       });
   }, [venuesToMapPins, requestCrowdScores]);
+
+  // For the Nest, once its places are old. The map keeps its own pins.
+  const refreshNearbyPlaces = useCallback(() => {
+    const last = nearbyReadRef.current;
+    if (!userLocation || !last || Date.now() - last.at < NEARBY_TTL_MS) return;
+    const mine = { at: Date.now() };
+    nearbyReadRef.current = mine;
+    searchVenues('popular restaurants cafes bars fast food', `${userLocation.lat},${userLocation.lng}`)
+      .then((data) => {
+        if (nearbyReadRef.current !== mine) return;
+        const venues = data.venues || [];
+        setNearbyPlaces(venuesToMapPins(venues));
+        requestCrowdScores(venues);
+      })
+      // The next look asks again.
+      .catch(() => { if (nearbyReadRef.current === mine) nearbyReadRef.current = last; });
+  }, [userLocation, venuesToMapPins, requestCrowdScores]);
 
   const rememberLocation = useCallback((lat, lng) => {
     setLocationError('');
@@ -12609,6 +12631,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             origin={locationEnabled ? userLocation : null}
             loading={!mapVenuesLoaded}
             ListSkeleton={ListSkeleton}
+            onSeen={refreshNearbyPlaces}
             onOpen={(v) => openVenueDetail(v.place_id, { name: v.name, formatted_address: v.addr, place_id: v.place_id, rating: v.stars, price_level: v.price_level, photo_url: v.photo_url, photo_attribution: v.photo_attribution })}
             onLook={() => {
               setCurrentTab('explore');

@@ -90,3 +90,10 @@ export const openStatus = (openingHours, { now = new Date(), utcOffsetMinutes } 
   const day = DAY_NAMES[Math.floor((best.start % WEEK_MIN) / 1440)];
   return { open: false, text: sameDay ? `Opens ${clockWords(best.start)}` : `Opens ${day} ${clockWords(best.start)}` };
 };
+
+/** Shut at this moment: by its hours when they and its clock are known, else by Google's flag from when it was read. */
+export const closedNow = (venue, now = new Date()) => {
+  const offset = venue?.utcOffsetMinutes;
+  const status = Number.isFinite(offset) ? openStatus(venue.opening_hours, { now, utcOffsetMinutes: offset }) : null;
+  return status ? !status.open : venue?.opening_hours?.openNow === false;
+};

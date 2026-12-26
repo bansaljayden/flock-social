@@ -23,6 +23,37 @@ test('closed places are left out, and one with a crowd level comes before one wi
   expect(rows.map((r) => r.place_id)).toEqual(['c', 'a', 'd']);
 });
 
+test('hours decide what is open, not what was open when the places were read', () => {
+  const daily = (open, close) => [0, 1, 2, 3, 4, 5, 6].map((day) => ({ open: { day, hour: open }, close: { day: close < open ? (day + 1) % 7 : day, hour: close } }));
+  const cafe = place('cafe', { utcOffsetMinutes: -300, opening_hours: { openNow: true, periods: daily(7, 15) } });
+  const bar = place('bar', { utcOffsetMinutes: -300, opening_hours: { openNow: false, periods: daily(17, 2) } });
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-27T03:00:00Z'));
+  try {
+    expect(nearbyRows([cafe, bar]).map((r) => r.place_id)).toEqual(['bar']);
+    jest.setSystemTime(new Date('2026-12-26T15:00:00Z'));
+    expect(nearbyRows([cafe, bar]).map((r) => r.place_id)).toEqual(['cafe']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('it says when it is seen: on opening, and each time the app comes back', () => {
+  const onSeen = jest.fn();
+  const visible = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const { unmount } = draw({ places: [place('a')], onSeen });
+  expect(onSeen).toHaveBeenCalledTimes(1);
+  visible.mockReturnValue('hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(onSeen).toHaveBeenCalledTimes(1);
+  visible.mockReturnValue('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(onSeen).toHaveBeenCalledTimes(2);
+  unmount();
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(onSeen).toHaveBeenCalledTimes(2);
+  visible.mockRestore();
+});
+
 test('it shows a few places, and a tap opens the one tapped', () => {
   const onOpen = jest.fn();
   const places = ['a', 'b', 'c', 'd', 'e'].map((id) => place(id));

@@ -5,6 +5,7 @@ import { GoogleMapsMark } from './ui/GoogleCredit';
 import { crowdLabelFor } from '../lib/crowd';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 import { formatDistance } from '../lib/distance';
+import { closedNow } from '../lib/venueHours';
 import { useTableSummaries } from '../lib/tableSummaries';
 import { searchRetryHelps } from '../lib/searchRetry';
 import TableAvailability from './venue/TableAvailability';
@@ -155,7 +156,7 @@ export default function SearchResultsOverlay({
                     const crowdInk = crowdInkFor(crowdScore, colors) || 'var(--text-secondary)';
                     const crowdLabel = prediction ? prediction.label : crowdLabelFor(crowdScore);
                     // A closed place gets that said, not a crowd guess.
-                    const closedNow = venue.opening_hours?.openNow === false;
+                    const isClosed = closedNow(venue);
 
                     return (
                       <button className="hit44"
@@ -179,7 +180,7 @@ export default function SearchResultsOverlay({
                                   <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--accent-amber-text)' }}>Top rated</span>
                                 </div>
                               )}
-                              {crowdScore != null && !closedNow && (
+                              {crowdScore != null && !isClosed && (
                               <div
                                 role="img"
                                 aria-label={ownerReportShown(prediction)
@@ -216,18 +217,18 @@ export default function SearchResultsOverlay({
                                 {Icons.mapPin(colors.steel, 12)} {formatDistance(dist)}
                               </span>
                             )}
-                            {closedNow && (
+                            {isClosed && (
                               <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: 'var(--r-sm)' }}>
                                 Closed now
                               </span>
                             )}
-                            {!closedNow && !venue.photo_url && crowdScore != null && (
+                            {!isClosed && !venue.photo_url && crowdScore != null && (
                               <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: crowdInk, backgroundColor: `${crowdColor}12`, padding: '2px 8px', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', gap: '3px' }}>
                                 {ownerReportShown(prediction) ? `${((prediction?.ownerReport?.noun || 'venue').charAt(0).toUpperCase())}${(prediction?.ownerReport?.noun || 'venue').slice(1)} says ${crowdScore}` : `${crowdLabel} ${crowdScore}`}
                               </span>
                             )}
                             {/* Photo cards carry the bare percentage in their overlay. */}
-                            {!closedNow && crowdLabel && (venue.photo_url || crowdScore == null) && (
+                            {!isClosed && crowdLabel && (venue.photo_url || crowdScore == null) && (
                             <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, display: 'flex', alignItems: 'center', gap: '3px' }}>
                               {Icons.clock(colors.navy, 12)} {ownerReportShown(prediction) ? crowdLabel : `${crowdLabel} (est.)`}
                             </span>
