@@ -34,7 +34,7 @@ function AreaPlaces({ area }) {
 export default function ThingsToDo() {
   const area = useMemo(() => areaAt(window.location.pathname), []);
   return (
-    <NightsPage head={headOf(area)} path={area ? `${BASE}/${area.id}` : BASE} card={BASE} fix={FIX} credit={CREDIT} className="pk">
+    <NightsPage head={headOf(area)} path={area ? `${BASE}/${area.id}` : BASE} trail={['Things to do', ...(area ? [area.name] : [])]} card={BASE} fix={FIX} credit={CREDIT} className="pk">
       <EveLink area={area} />
       {area ? <AreaPlaces area={area} /> : <AreasByState base={BASE} areas={DATA.areas} />}
       <OtherLists area={area} here={BASE} />

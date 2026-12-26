@@ -72,7 +72,7 @@ export default function NewYearsEveDrops() {
   const path = `${BASE}/${id}`;
   const left = useMemo(() => stillOn(groups, hourOfEve()), [groups]);
   return (
-    <NightsPage head={headOf(groups)} path={path} card={path} fix={{ label: fix, subject: `For flockcorp.com${path}` }} className="pk">
+    <NightsPage head={headOf(groups)} path={path} trail={["New Year's Eve", id === 'drops' ? 'Drops' : 'Fireworks']} card={path} fix={{ label: fix, subject: `For flockcorp.com${path}` }} className="pk">
       <PlanPicks kinds="Where" shelf="eve" groups={left} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={planHref} />
       {id === 'drops' && <AreaLinks id="tn-posters" title="Posters to share" base="/cards/posters" areas={POSTERS} />}
       <AreaLinks id="tn-near" title="Also on New Year's Eve" base={BASE} areas={EVERYWHERE.filter((list) => list.id !== id)} all="Parties, dinners and live music" />

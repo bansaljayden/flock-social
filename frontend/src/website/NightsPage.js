@@ -9,6 +9,7 @@ import { shareThisPage } from './shareCard';
 import YourPlans from './YourPlans';
 import './Tonight.css';
 
+const ORIGIN = 'https://www.flockcorp.com';
 const EMAIL = 'social@flockcorp.com';
 const DOT = String.fromCharCode(0xb7);
 
@@ -80,7 +81,17 @@ export function EveLink({ area }) {
   );
 }
 
-export default function NightsPage({ head: { title, description, heading }, path, card, fix, owners = true, className = '', credit, children }) {
+/** The way down to a page, for search results: `trail` names each part of its path. */
+export const trailOf = (path, trail) => {
+  const parts = path.split('/').filter(Boolean);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: ['Flock', ...trail].map((name, i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${ORIGIN}/${parts.slice(0, i).join('/')}` })),
+  };
+};
+
+export default function NightsPage({ head: { title, description, heading }, path, trail, card, fix, owners = true, className = '', credit, children }) {
   useEffect(() => {
     document.title = title;
     const meta = document.querySelector('meta[name="description"]');
@@ -114,6 +125,7 @@ export default function NightsPage({ head: { title, description, heading }, path
           Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/about">About</a> {DOT} <a href={`mailto:${EMAIL}`}>{EMAIL}</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
           {credit && <> {DOT} {credit}</>}
         </footer>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(trailOf(path, trail)).replace(/</g, '\\u003c') }} />
       </div>
     </main>
   );
