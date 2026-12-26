@@ -30,7 +30,7 @@ const open = (address, Page = ThingsToDo, now = TODAY) => {
 };
 const namesOf = (container) => [...container.querySelectorAll('.tn-row .tn-place')].map((a) => a.textContent);
 
-beforeEach(() => { document.head.innerHTML = '<meta name="description" content="Before.">'; });
+beforeEach(() => { window.sessionStorage.clear(); document.head.innerHTML = '<meta name="description" content="Before.">'; });
 afterEach(() => {
   cleanup();
   jest.useRealTimers();

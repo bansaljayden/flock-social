@@ -312,7 +312,6 @@ describe('/new-years-eve/<area>', () => {
 
   test('a place added on one page is in the plan on the next, and the same thing there is added already', () => {
     const drop = DROPS.parts.flatMap((part) => part.places).find((p) => p.t.endsWith(', PA') && areaOf('lehigh-valley').places.some((q) => q.n === p.n));
-    open('/new-years-eve/drops', NewYearsEveDrops).unmount();
     const drops = open('/new-years-eve/drops', NewYearsEveDrops);
     fireEvent.click(screen.getByRole('button', { name: `Add to vote: ${drop.d}, ${drop.n}` }));
     drops.unmount();
