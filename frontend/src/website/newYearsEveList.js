@@ -119,8 +119,10 @@ export const headOf = (area) => {
     .sort((a, b) => b.count - a.count)
     .map(({ word }) => word);
   const words = second ? `${first} and ${second}` : first;
+  const titled = `New Year's Eve ${YEAR} in ${area.short || area.in || area.name}: ${area.places.length}`;
   return {
-    title: `New Year's Eve ${YEAR} in ${area.short || area.in || area.name} | Flock`,
+    // A search result has room for about sixty letters.
+    title: titled.length > 46 ? `${titled} events` : `${titled} things to do`,
     description: `New Year's Eve ${words} around ${area.towns}, with start times. ${LINK}`,
     heading: `New Year's Eve ${YEAR} in ${area.in || area.name}`,
   };

@@ -530,8 +530,9 @@ describe('the title and description each page is found by', () => {
     const descriptions = new Set();
     for (const area of [null, ...DATA.areas]) {
       const { title, description, heading } = headOf(area);
-      expect([title, title.length <= 60, title.startsWith("New Year's Eve 2026 "), title.endsWith(' | Flock')]).toEqual([title, true, true, true]);
+      expect([title, title.length <= 60, title.startsWith("New Year's Eve 2026 "), title.endsWith(area ? '' : ' | Flock')]).toEqual([title, true, true, true]);
       expect([description, description.length >= 50 && description.length <= 155, /[.]$/.test(description), /[—|]/.test(description)]).toEqual([description, true, true, false]);
+      if (area) expect(title).toMatch(new RegExp(`: ${area.places.length} (things to do|events)$`));
       expect(heading.startsWith("New Year's Eve 2026 ")).toBe(true);
       titles.add(title);
       descriptions.add(description);
