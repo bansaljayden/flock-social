@@ -667,6 +667,9 @@ router.get('/:flockId',
           hasPayer,
           // False on a bill whose payer deleted their account, which keeps its total and its rows.
           estimate,
+          // POST /create refuses a new payer on this one (PAYMENTS_RECORDED).
+          lockedByPayments: !hasPayer && !estimate
+            && sharesResult.rows.some((s) => (s.settled === true && Number(s.amount) > 0) || Number(s.paid_amount) > 0),
           quarantined: false,
           paidBy: payerShown,
           // Not a banned account's: it can never sign in to settle, so the bill would stay open for

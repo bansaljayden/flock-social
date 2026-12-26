@@ -203,7 +203,28 @@ test('a posted bill whose payer deleted their account keeps its figures and is n
   assert.strictEqual(res.body.bill.totalWithTip, 90);
   assert.strictEqual(res.body.bill.shares[0].amount, 30);
   assert.strictEqual(res.body.bill.shares[0].outstanding, 30);
+  assert.strictEqual(res.body.bill.lockedByPayments, false);
   assert.ok(!log.some((q) => /AS shown/.test(q.sql)), 'a real bill was gated on the budget number');
+});
+
+test('a bill whose payer has gone says when a payment keeps it from being handed on, hidden shares included', async () => {
+  for (const [paid, locked] of [[{ settled: true }, true], [{ paid_amount: '5.00' }, true], [{ settled: true, amount: '0.00' }, false]]) {
+    handlers = [
+      [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, isMember],
+      [/SELECT bs\.\*, u\.name AS payer_name/, () => ({
+        rows: [{ id: 7, flock_id: 42, total_amount: '60.00', tip_percent: '0.0', split_type: 'equal', paid_by: null, had_payer: true, payer_name: null, created_at: 'now' }],
+      })],
+      [/SELECT bss\.\*, u\.name, \(u\.is_banned IS TRUE\) AS holder_banned FROM bill_split_shares/, () => ({
+        rows: [
+          { user_id: 1, name: 'Ava', amount: '30.00', paid_amount: '0', settled: false },
+          { user_id: 2, name: 'Bea', amount: '30.00', paid_amount: '0', settled: false, ...paid },
+        ],
+      })],
+      noBlocks,
+    ];
+    const res = await call('GET', '/api/billing/42');
+    assert.strictEqual(res.body.bill.lockedByPayments, locked, res.text);
+  }
 });
 
 test('a share cannot be settled while the bill has no payer', async () => {

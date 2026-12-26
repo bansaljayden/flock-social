@@ -576,7 +576,8 @@ export default function ChatDetail({
     // not "no bill yet": it is a shell holding estimates from the group budget,
     // and the server marks it hasPayer: false.
     const billSplitQuarantined = isQuarantinedBill(billSplit);
-    const billSplitIsShell = !!billSplit && billSplit.hasPayer === false && !billSplitQuarantined;
+    // The server takes no new payer once somebody has paid the one who has gone.
+    const billSplitIsShell = !!billSplit && billSplit.hasPayer === false && !billSplitQuarantined && !billSplit.lockedByPayments;
     const billSplitIsEstimate = billSplitIsShell && isEstimateBill(billSplit);
     /* The bill form is inside the cash pool sheet, so the tile opens that sheet too. */
     const billFormOffered = !moneyError && !billSplitQuarantined && (!billSplit || billSplitIsShell)
@@ -2107,7 +2108,7 @@ export default function ChatDetail({
                           {billSplitIsEstimate
                             ? 'Nobody has paid yet'
                             : (billSplit.hasPayer === false
-                              ? 'Paid by someone who has deleted their account'
+                              ? `Paid by someone who has deleted their account${billSplit.lockedByPayments ? '. Somebody has already paid them back, so nobody else can take this bill over.' : ''}`
                               : `Paid by ${billSplit.paidBy?.name || 'a member'}`)}
                         </p>
                       )}

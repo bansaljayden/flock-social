@@ -936,6 +936,9 @@ test('a bill whose payer deleted their account cannot be handed on once somebody
       assert.equal(r.status, 409, `${credit ? 'credit' : 'settled'}: ${r.text}`);
       assert.equal(r.body.code, 'PAYMENTS_RECORDED');
       assert.doesNotMatch(r.body.error, /—/);
+      // The read says so first, so the app does not offer it.
+      const read = await call('GET', `/api/billing/${flockId}`, { token: who.token });
+      assert.equal(read.body.bill.lockedByPayments, true);
     }
     const bill = await one('SELECT paid_by, total_amount, had_payer FROM bill_splits WHERE id = $1', [billId]);
     assert.deepEqual([bill.paid_by, Number(bill.total_amount), bill.had_payer], [null, 90, true]);
@@ -950,6 +953,7 @@ test('with nothing paid on it, a bill whose payer has gone posts again as a firs
   const flockId = await mkFlock(cal, [pat, bea], { budget: false, ghost: false });
   assert.equal((await call('POST', `/api/billing/${flockId}/create`, { token: pat.token, body: { totalAmount: 90 } })).status, 201);
   await pool.query('DELETE FROM users WHERE id = $1', [pat.id]);
+  assert.equal((await call('GET', `/api/billing/${flockId}`, { token: bea.token })).body.bill.lockedByPayments, false);
   const r = await call('POST', `/api/billing/${flockId}/create`, { token: bea.token, body: { totalAmount: 60 } });
   assert.equal(r.status, 201, r.text);
   assert.equal(r.body.bill.paidBy.id, bea.id);

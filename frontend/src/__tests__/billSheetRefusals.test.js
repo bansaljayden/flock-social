@@ -148,3 +148,18 @@ describe('a posted bill with a wrong figure on it', () => {
     expect(screen.queryByRole('button', { name: 'Change the bill' })).toBeNull();
   });
 });
+
+describe('a bill whose payer has deleted their account', () => {
+  const gone = (lockedByPayments) => bill({ hasPayer: false, paidBy: { id: null, name: null }, lockedByPayments });
+
+  test.each([[false, 'confirmed'], [true, 'completed']])('is not offered to a new payer once somebody has paid (budget %s)', (budgetEnabled, status) => {
+    const over = { getSelectedFlock: () => ({ ...FLOCK, budgetEnabled, status }) };
+    const { unmount } = mount({ billSplit: gone(true) }, over);
+    expect(screen.queryByRole('button', { name: 'Split the bill' })).toBeNull();
+    expect(screen.getByText(/nobody else can take this bill over/)).toBeTruthy();
+    unmount();
+    mount({ billSplit: gone(false) }, over);
+    expect(screen.getByRole('button', { name: 'Split the bill' })).toBeTruthy();
+    expect(screen.queryByText(/take this bill over/)).toBeNull();
+  });
+});
