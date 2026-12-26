@@ -442,6 +442,9 @@ describe('/tonight/<area>/<kind>', () => {
     const pages = DATA.areas.reduce((n, a) => n + a.pages.length, 0);
     expect([titles.size, descriptions.size]).toEqual([pages, pages]);
     const said = (id, kind) => headOfKind(areaOf(id), kind);
+    expect(['manhattan', 'brooklyn', 'queens', 'poconos'].map((id) => said(id, 'trivia').title)).toEqual([
+      'Trivia nights in Manhattan, NYC | Flock', 'Trivia nights in Brooklyn, NYC | Flock', 'Trivia nights in Queens, NYC | Flock', 'Trivia nights in the Poconos | Flock',
+    ]);
     expect(said('philadelphia', 'trivia').heading).toBe('Quizzo and trivia nights in Philadelphia');
     expect(said('philadelphia', 'karaoke').description).toMatch(/^\d+ weekly karaoke nights in Philadelphia, by day and hour\./);
     expect(said('lancaster', 'skating').heading).toBe('Roller skating in Lancaster, Reading and Lebanon');

@@ -109,8 +109,10 @@ export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
 const SEND = 'Pick a night and send your friends one link to plan it.';
 
 // A search engine shows about 60 characters of a title.
+// People look for these by the city's name.
+const BOROUGHS = new Set(['manhattan', 'brooklyn', 'queens']);
 const titleOf = (lead, area) => {
-  const title = `${lead} in ${area.short || area.in || area.name}`;
+  const title = `${lead} in ${area.short || area.in || area.name}${BOROUGHS.has(area.id) ? ', NYC' : ''}`;
   return title.length > 52 ? title : `${title} | Flock`;
 };
 
