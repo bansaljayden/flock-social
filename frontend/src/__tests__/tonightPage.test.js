@@ -334,11 +334,11 @@ describe('/tonight/<area>', () => {
     const chips = within(screen.getByRole('navigation', { name: 'What kind of night' })).getAllByRole('link');
     expect(chips.map((c) => c.textContent)).toEqual(['All', ...kindsIn(areaOf('lehigh-valley')).map(([, chip]) => chip)]);
     expect(chips[0].getAttribute('aria-current')).toBe('true');
-    const karaoke = chips.find((c) => c.textContent === 'Karaoke');
-    fireEvent.click(karaoke);
-    expect(list(container).getAttribute('data-show')).toBe('karaoke');
-    expect(window.location.search).toBe('?show=karaoke');
-    expect(chips.filter((c) => c.getAttribute('aria-current')).map((c) => c.textContent)).toEqual(['Karaoke']);
+    const [id, name] = kindsIn(areaOf('lehigh-valley')).find(([kind]) => !areaOf('lehigh-valley').pages.includes(kind));
+    fireEvent.click(chips.find((c) => c.textContent === name));
+    expect(list(container).getAttribute('data-show')).toBe(id);
+    expect(window.location.search).toBe(`?show=${id}`);
+    expect(chips.filter((c) => c.getAttribute('aria-current')).map((c) => c.textContent)).toEqual([name]);
     fireEvent.click(chips[0]);
     expect(list(container).getAttribute('data-show')).toBe('');
     expect(window.location.search).toBe('');
