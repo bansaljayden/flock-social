@@ -78,3 +78,11 @@ test("the box's X and the crosshair both clear it this way", () => {
   fireEvent.click(screen.getByRole('button', { name: 'Recenter the map on me' }));
   expect(p.clearVenueSearch).toHaveBeenLastCalledWith(true);
 });
+
+test('the All chip clears the search with its list', () => {
+  const p = exploreProps({ venueQuery: 'pizza', venueResultsFor: 'pizza', showSearchDropdown: true, categoryExpanded: true, category: 'Food' });
+  render(<ExploreScreen {...p} />);
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  expect(p.setCategory).toHaveBeenCalledWith('All');
+  expect(p.clearVenueSearch).toHaveBeenCalledWith(true);
+});

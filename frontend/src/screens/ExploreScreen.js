@@ -101,7 +101,6 @@ export default function ExploreScreen({
   setShowSearchDropdown,
   setShowSearchResults,
   setVenueLoadError,
-  setVenueQuery,
   sharingLocationForFlock,
   showConnectPanel,
   showEventsView,
@@ -707,7 +706,7 @@ export default function ExploreScreen({
               {VENUE_FILTERS.map(c => (
                 <button key={c} className="hit44 glass-btn glass-secondary" onClick={() => {
                   setActiveVenue(null); setCategoryExpanded(false);
-                  if (c === 'All') { setCategory('All'); setVenueQuery(''); requestUserLocation(true); return; }
+                  if (c === 'All') { setCategory('All'); clearVenueSearch(true); return; }
                   setCategory(c);
                 }} style={{
                   padding: '6px 12px', borderRadius: 'var(--r-md)', border: 'none',
