@@ -7,7 +7,7 @@ const OPEN = "  // Looking for a place for a plan starts clean, not in an earlie
 const from = APP.indexOf(OPEN) + OPEN.length;
 const BODY = APP.slice(from, APP.indexOf('\n  }, [pickingVenueForCreate]);', from));
 
-const CALLS = ['setCategory', 'setActiveVenue', 'setShowSearchDropdown', 'setShowSearchResults', 'cancelPendingVenueSearch', 'setVenueQuery', 'setVenueResults', 'setMapVenuesLoaded', 'requestUserLocation'];
+const CALLS = ['setCategory', 'setActiveVenue', 'setShowSearchDropdown', 'setShowSearchResults', 'cancelPendingVenueSearch', 'setVenueQuery', 'setVenueResults', 'setVenueResultsFor', 'setMapVenuesLoaded', 'requestUserLocation'];
 
 function open({ words = '', pinsFor = '', location = true, picking = true } = {}) {
   const did = {};
@@ -26,7 +26,7 @@ test('the lift found the real effect', () => {
 test("an earlier search leaves the box, and the places around take its pins' place", () => {
   expect(open({ words: 'restaurant', pinsFor: 'restaurant' })).toEqual({
     setCategory: ['All'], setActiveVenue: [null], setShowSearchDropdown: [false], setShowSearchResults: [false],
-    cancelPendingVenueSearch: [], setVenueQuery: [''], setVenueResults: [[]], setMapVenuesLoaded: [false], requestUserLocation: [],
+    cancelPendingVenueSearch: [], setVenueQuery: [''], setVenueResults: [[]], setVenueResultsFor: [''], setMapVenuesLoaded: [false], requestUserLocation: [],
   });
 });
 

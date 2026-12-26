@@ -7129,6 +7129,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   }, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);
 
+  // The search box's X and the crosshair (fresh): the words go, and the places around come back.
+  const clearVenueSearch = useCallback((fresh = false) => {
+    cancelPendingVenueSearch();
+    pendingPinsCommitRef.current = null;
+    setVenueQuery('');
+    setVenueResults([]);
+    // Or Return on the same words takes the emptied list for their answer.
+    setVenueResultsFor('');
+    setShowSearchDropdown(false);
+    setShowSearchResults(false);
+    setActiveVenue(null);
+    setMapVenuesLoaded(false);
+    const lat = parseFloat(localStorage.getItem('flock_user_lat'));
+    const lng = parseFloat(localStorage.getItem('flock_user_lng'));
+    if (!fresh && lat && lng) loadVenuesAtLocation(lat, lng);
+    else requestUserLocation(fresh);
+  }, [cancelPendingVenueSearch, loadVenuesAtLocation, requestUserLocation]);
+
   // Looking for a place for a plan starts clean, not in an earlier search's words, pins or filter.
   useLayoutEffect(() => {
     if (!pickingVenueForCreate) return;
@@ -7140,6 +7158,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       cancelPendingVenueSearch();
       setVenueQuery('');
       setVenueResults([]);
+      setVenueResultsFor('');
     }
     // With location off nothing else would fill the map.
     if (!pinsFor || !locationEnabledRef.current) return;
@@ -15268,8 +15287,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     handleConnectSearch,
     handleSendFriendRequest,
     handleVenueQueryChange,
+    clearVenueSearch,
     isDark,
-    loadVenuesAtLocation,
     locationEnabled,
     locationError,
     locationLoading,
@@ -15308,7 +15327,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowSearchResults,
     setVenueLoadError,
     setVenueQuery,
-    setVenueResults,
     sharingLocationForFlock,
     showConnectPanel,
     showEventsView,
