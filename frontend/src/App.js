@@ -13575,10 +13575,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 updateVenueProfile({ phone, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
                 got = true;
               }
-              if (!hoursValid && venue.opening_hours?.weekdayDescriptions && !venueEditingRef.current.hours) {
+              if (!hoursValid && venue.opening_hours?.weekdayDescriptions) {
                 const parsed = parseGoogleHours(venue.opening_hours.weekdayDescriptions);
                 if (parsed.length > 0) {
-                  setOperatingHours(parsed);
+                  // An editor opened before these came keeps what was typed, and Cancel goes back to them.
+                  if (venueEditingRef.current.hours) {
+                    hoursBeforeEditRef.current = parsed;
+                    setOperatingHours((rows) => (rows.length > 0 ? rows : parsed));
+                  } else setOperatingHours(parsed);
                   setGoogleHours(parsed);
                   got = true;
                 }
