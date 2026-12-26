@@ -284,9 +284,9 @@ describe('every way to a map goes through the sheet', () => {
   test('every arriving SOS alarm takes the maps sheet down before it is drawn', () => {
     // The sheet sits at zIndex 10050 and the alarm at 220: an alarm arriving
     // under an open sheet was covered, and Escape dismissed it unseen.
-    const arrivals = (app.match(/setSafetyAlert\(\{/g) || []).length;
+    const arrivals = (app.match(/withAlarm\(alarms, alarm\)/g) || []).length;
     expect(arrivals).toBeGreaterThanOrEqual(2);
-    expect((app.match(/closeMapsChooser\(\);\s*setSafetyAlert\(\{/g) || []).length).toBe(arrivals);
+    expect((app.match(/closeMapsChooser\(\);\s*const alarm = \{/g) || []).length).toBe(arrivals);
   });
 
   test("a plan's Details hands the venue card the plan's coordinates, so Apple Maps has the pin before the details load", () => {

@@ -181,7 +181,7 @@ describe('App.js', () => {
     expect(handlerStart).toBeGreaterThan(-1);
     const gate = handler.indexOf("if (intent.screen === 'safety' && !safetyIntentIsFor(intent, authUser?.id)) return;");
     expect(gate).toBeGreaterThan(-1);
-    expect(gate).toBeLessThan(handler.indexOf('setSafetyAlert('));
+    expect(gate).toBeLessThan(handler.indexOf('setSafetyAlerts('));
     expect(gate).toBeLessThan(handler.indexOf("intent.screen === 'safety' && intent.cancelled"));
     // The check reads the account signed in now, so the subscription follows it.
     expect(APP).toContain('}), [showToast, loadFlocks, authUser?.id]);');

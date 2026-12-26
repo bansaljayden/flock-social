@@ -265,21 +265,21 @@ describe('an SOS alarm tapped after its sender stood down', () => {
   test('App.js closes the alarm on screen only when the stand-down covers it, live or tapped', () => {
     const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
     // The alarm on screen, kept for handlers that run outside a render.
-    expect(APP).toMatch(/const safetyAlertRef = useRef\(null\);\n\s+useEffect\(\(\) => \{ safetyAlertRef\.current = safetyAlert; \}, \[safetyAlert\]\);/);
+    expect(APP).toMatch(/const safetyAlertsRef = useRef\(\[\]\);\n\s+useEffect\(\(\) => \{ safetyAlertsRef\.current = safetyAlerts; \}, \[safetyAlerts\]\);/);
 
     const live = APP.slice(APP.indexOf('onSafetyAlertCancelled((data) => {'));
     const liveHandler = live.slice(0, live.indexOf('return unsub;'));
     // A newer alarm from the same person stays up, and no "OK" is said over it.
-    expect(liveHandler).toMatch(/if \(shown && shown\.userId === from && !standDownCovers\(shown\.at, data\.at\)\) return;/);
-    expect(liveHandler).toMatch(/setSafetyAlert\(\(prev\) => \(prev && prev\.userId === from && standDownCovers\(prev\.at, data\.at\) \? null : prev\)\);/);
-    expect(liveHandler.indexOf('standDownCovers(shown.at, data.at)')).toBeLessThan(liveHandler.indexOf('showToast('));
+    expect(liveHandler).toMatch(/if \(alarmStillStands\(safetyAlertsRef\.current, from, data\.at\)\) return;/);
+    expect(liveHandler).toMatch(/setSafetyAlerts\(\(alarms\) => afterStandDown\(alarms, from, data\.at\)\);/);
+    expect(liveHandler.indexOf('alarmStillStands(')).toBeLessThan(liveHandler.indexOf('showToast('));
     expect(liveHandler).not.toMatch(/prev\.userId === String\(data\.fromUserId\) \? null : prev/);
 
     const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
     const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
     const tapped = handler.slice(handler.indexOf("intent.screen === 'safety' && intent.cancelled"),
       handler.indexOf("} else if (intent.screen === 'safety' && safetyAlarmWasStoodDown(intent)) {"));
-    expect(tapped).toMatch(/if \(!\(shown && shown\.userId === from && !standDownCovers\(shown\.at, intent\.at\)\)\) \{/);
-    expect(tapped).toMatch(/setSafetyAlert\(\(prev\) => \(prev && prev\.userId === from && standDownCovers\(prev\.at, intent\.at\) \? null : prev\)\);/);
+    expect(tapped).toMatch(/if \(!alarmStillStands\(safetyAlertsRef\.current, from, intent\.at\)\) \{/);
+    expect(tapped).toMatch(/setSafetyAlerts\(\(alarms\) => afterStandDown\(alarms, from, intent\.at\)\);/);
   });
 });

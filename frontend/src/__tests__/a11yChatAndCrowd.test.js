@@ -103,7 +103,7 @@ describe('the safety receive modal is a managed dialog', () => {
   test('DialogBehavior sits inside the safetyAlert overlay', () => {
     const at = APP.indexOf('{safetyAlert && (');
     expect(at).toBeGreaterThan(-1);
-    expect(APP.slice(at, at + 1200)).toContain('<DialogBehavior onClose={() => setSafetyAlert(null)}');
+    expect(APP.slice(at, at + 1200)).toContain('<DialogBehavior onClose={dismissSafetyAlert}');
   });
 });
 

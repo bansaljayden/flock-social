@@ -19,7 +19,7 @@ import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 // Location goes through this shim, never the browser API directly.
 import { geolocationAvailable, getCurrentPosition, watchPosition, clearWatch } from './services/geolocation';
 import { connectSocket, disconnectSocket, getSocket, joinFlock, leaveFlock, sendMessage as socketSendMessage, startTyping, stopTyping, onNewMessage, onUserTyping, onUserStoppedTyping, emitLocation, stopSharingLocation as socketStopSharing, onLocationUpdate, onMemberStoppedSharing, socketSendDm, onNewDm, dmStartTyping, dmStopTyping, onDmUserTyping, onDmUserStoppedTyping, onDmReactionAdded, onDmReactionRemoved, onDmNewVote, dmShareLocation, dmStopSharingLocation, onDmLocationUpdate, onDmMemberStoppedSharing, dmPinVenue, onDmVenuePinned, onFlockInviteReceived, onFlockInviteResponded, onFriendRequestReceived, onFriendRequestResponded, onBudgetUpdated, onBudgetLocked, onBudgetReminder, onBillCreated, onShareSettled, onShareUnsettled, onBillTally, onBillFullySettled, onBillReminder, onGhostCommitted, onNewVote, onFlockReactionAdded, onFlockReactionRemoved, onFlockDeleted, onFlockUpdated, onFlockReconfirmOpened, onFlockReconfirmed, onFlockMemberLeft, onFlockMembersInvited, onReliabilityUpdated, onFlockMessageUnsent, onDmMessageUnsent, onGuestRsvp, onSafetyAlert, onSafetyAlertCancelled, sendDmAck, sendDmOpen, sendFlockAck, sendFlockOpen, onDmDelivered, onDmOpened, onFlockRead, onFlockPinsChanged, onSocketDisconnect } from './services/socket';
-import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onForegroundMessage, onPushNavigate, unregisterPushToken, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers, forgetDeliveredNotifications } from './services/firebase';
+import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onForegroundMessage, onPushNavigate, unregisterPushToken, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, forgetDeliveredNotifications } from './services/firebase';
 import { forgetVenueIntent, hasVenueIntent, keepVenueFind, rememberVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
@@ -38,6 +38,7 @@ import { NEWER_BUILD_NOTE } from './lib/staleBuild';
 import CrashReportButton, { CRASH_REPORT_NOTE, worthReporting } from './components/CrashReportButton';
 import EmergencySheet from './components/safety/EmergencySheet';
 import { createSosFollowUp } from './services/sosFollowUp';
+import { afterStandDown, alarmStillStands, withAlarm } from './lib/safetyAlarms';
 import { onVenuePhotoError } from './lib/venuePhoto';
 import { GoogleMapsMark } from './components/ui/GoogleCredit';
 import { lsGet, lsSet, lsRemove } from './lib/storage';
@@ -6248,9 +6249,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // Clears the alarm the earlier push opened, and says who is OK.
       noteSafetyStandDown(intent.userId, intent.at);
       const from = String(intent.userId);
-      const shown = safetyAlertRef.current;
-      if (!(shown && shown.userId === from && !standDownCovers(shown.at, intent.at))) {
-        setSafetyAlert((prev) => (prev && prev.userId === from && standDownCovers(prev.at, intent.at) ? null : prev));
+      if (!alarmStillStands(safetyAlertsRef.current, from, intent.at)) {
+        setSafetyAlerts((alarms) => afterStandDown(alarms, from, intent.at));
         showToast(`${String(intent.name || 'They').slice(0, 80)} says they are OK`);
       }
     } else if (intent.screen === 'safety' && safetyAlarmWasStoodDown(intent)) {
@@ -6262,7 +6262,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // when the socket fired.
       closePlanChooser();
       closeMapsChooser();
-      setSafetyAlert({
+      const alarm = {
         userId: intent.userId != null ? String(intent.userId) : null,
         name: String(intent.name || 'Someone on your plan').slice(0, 80),
         lat: Number.isFinite(intent.lat) ? intent.lat : null,
@@ -6272,7 +6272,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         ...(intent.approximate === true ? { approximate: true } : {}),
         ...(Number.isFinite(intent.contactsAlerted) ? { contactsAlerted: intent.contactsAlerted } : {}),
         at: intent.at || new Date().toISOString(),
-      });
+      };
+      setSafetyAlerts((alarms) => withAlarm(alarms, alarm));
     }
   }), [showToast, loadFlocks, authUser?.id]);
 
@@ -9253,10 +9254,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return () => { unsubAdd(); unsubRemove(); };
   }, []);
 
-  const [safetyAlert, setSafetyAlert] = useState(null);
+  // Two people on one plan can both need help: closing one alarm shows the next.
+  const [safetyAlerts, setSafetyAlerts] = useState([]);
+  const safetyAlert = safetyAlerts[0] || null;
+  const dismissSafetyAlert = () => setSafetyAlerts((alarms) => alarms.filter((a) => a !== safetyAlert));
   // For the two ways a stand-down arrives, which decide outside a render.
-  const safetyAlertRef = useRef(null);
-  useEffect(() => { safetyAlertRef.current = safetyAlert; }, [safetyAlert]);
+  const safetyAlertsRef = useRef([]);
+  useEffect(() => { safetyAlertsRef.current = safetyAlerts; }, [safetyAlerts]);
 
   useEffect(() => {
     const unsub = onSafetyAlert((data) => {
@@ -9264,7 +9268,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // The maps sheet sits above every overlay and would cover this one.
       closePlanChooser();
       closeMapsChooser();
-      setSafetyAlert({
+      const alarm = {
         userId: String(data.fromUserId),
         name: String(data.fromUserName || 'Someone on your plan').slice(0, 80),
         lat: Number.isFinite(data.latitude) ? data.latitude : null,
@@ -9275,7 +9279,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // Absent stays absent: the sentence says nothing it cannot know.
         ...(Number.isFinite(Number(data.contactsAlerted)) ? { contactsAlerted: Number(data.contactsAlerted) } : {}),
         at: data.at || new Date().toISOString(),
-      });
+      };
+      setSafetyAlerts((alarms) => withAlarm(alarms, alarm));
     });
     return unsub;
   }, []);
@@ -9287,9 +9292,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       noteSafetyStandDown(data.fromUserId, data.at);
       // It calls off the alarms raised before it and never a newer one.
       const from = String(data.fromUserId);
-      const shown = safetyAlertRef.current;
-      if (shown && shown.userId === from && !standDownCovers(shown.at, data.at)) return;
-      setSafetyAlert((prev) => (prev && prev.userId === from && standDownCovers(prev.at, data.at) ? null : prev));
+      if (alarmStillStands(safetyAlertsRef.current, from, data.at)) return;
+      setSafetyAlerts((alarms) => afterStandDown(alarms, from, data.at));
       showToast(`${String(data.fromUserName || 'They').slice(0, 80)} says they are OK`);
     });
     return unsub;
@@ -15984,8 +15988,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
       {/* Above the SOS sheet and outside every screen: it arrives wherever the person is. */}
       {safetyAlert && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10100, backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-          <DialogBehavior onClose={() => setSafetyAlert(null)} label={`${safetyAlert.name} needs help`} />
+        <div key={safetyAlert.userId} style={{ position: 'absolute', inset: 0, zIndex: 10100, backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+          <DialogBehavior onClose={dismissSafetyAlert} label={`${safetyAlert.name} needs help`} />
           <div role="alertdialog" aria-modal="true" aria-label={`${safetyAlert.name} needs help`} style={{ width: '100%', maxWidth: '340px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '2px solid #b91c1c' }}>
             <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>{safetyAlert.name} needs help</h2>
             <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>
@@ -16021,7 +16025,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                   {Icons.mapPin('currentColor', 16)} {safetyAlert.accuracy > SOS_COARSE_FIX_METRES || safetyAlert.approximate === true ? 'See the area they are in' : 'See where they are'}
                 </button>
               )}
-              <button className="hit44" onClick={() => setSafetyAlert(null)} style={{ minHeight: '44px', borderRadius: 'var(--r-sm)', border: 'none', background: 'none', color: 'var(--text-tertiary)', fontWeight: '600', cursor: 'pointer' }}>Dismiss</button>
+              <button className="hit44" onClick={dismissSafetyAlert} style={{ minHeight: '44px', borderRadius: 'var(--r-sm)', border: 'none', background: 'none', color: 'var(--text-tertiary)', fontWeight: '600', cursor: 'pointer' }}>Dismiss</button>
             </div>
           </div>
         </div>

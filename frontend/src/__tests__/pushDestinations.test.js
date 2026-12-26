@@ -249,7 +249,7 @@ describe('every type the app declares has somewhere to go', () => {
     const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
     const branch = APP.slice(APP.indexOf("intent.screen === 'safety' && intent.cancelled"), APP.indexOf("} else if (intent.screen === 'safety') {"));
     expect(branch).toMatch(/const from = String\(intent\.userId\);/);
-    expect(branch).toMatch(/setSafetyAlert\(\(prev\) => \(prev && prev\.userId === from && standDownCovers\(prev\.at, intent\.at\) \? null : prev\)\);/);
+    expect(branch).toMatch(/setSafetyAlerts\(\(alarms\) => afterStandDown\(alarms, from, intent\.at\)\);/);
     expect(branch).toMatch(/says they are OK/);
     // Its live fields are a name and a location, so it deliberately gets NO deep-link
     // URL: a cold web tap lands on the app, never a coordinate in the address bar.
@@ -260,7 +260,7 @@ describe('every type the app declares has somewhere to go', () => {
     expect(APP).toContain("intent.screen === 'safety'");
     // Both the tap branch and the onSafetyAlert socket handler build the modal
     // object, so both must set it through the same setter.
-    expect((APP.match(/setSafetyAlert\(\{/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect((APP.match(/setSafetyAlerts\(\(alarms\) => withAlarm\(alarms, alarm\)\);/g) || []).length).toBeGreaterThanOrEqual(2);
   });
 
   test('the admin intent is role-checked, waits for the account, and opens the queue itself', () => {
