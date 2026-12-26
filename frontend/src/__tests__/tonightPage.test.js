@@ -138,7 +138,7 @@ describe('the nights themselves', () => {
     expect(everyNight.length).toBeGreaterThan(300);
     for (const area of DATA.areas) {
       expect([area.id, /^[a-z]+(-[a-z]+)*$/.test(area.id), /^(PA|NJ|DE|NY|CT|MD)$/.test(area.state)]).toEqual([area.id, true, true]);
-      expect([area.id, area.near.length, new Set(area.near).size, area.near.every((id) => id !== area.id && areaOf(id))]).toEqual([area.id, 5, 5, true]);
+      expect([area.id, area.near.length, new Set(area.near).size, area.near.every((id) => id !== area.id && areaOf(id))]).toEqual([area.id, area.alone ? 0 : 5, area.alone ? 0 : 5, true]);
     }
     const seen = new Set();
     for (const { area, place, night: [day, at, what, from = '', until = ''] } of everyNight) {
@@ -247,6 +247,13 @@ describe('/tonight/<area>', () => {
     expect(row.querySelector('.tn-what').textContent).toBe('Trivia in Bethlehem');
     expect(within(row).getByRole('link', { name: 'Start a plan for Trivia at Bethlehem Barrel & Drafthouse' }).textContent).toBe('Start a plan');
     expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...area.near.map((id) => `/tonight/${id}`), '/tonight']);
+  });
+
+  test('an area on no other list leads to the lists themselves', () => {
+    const area = DATA.areas.find((a) => a.alone);
+    open(`/tonight/${area.id}`);
+    expect(within(screen.getByRole('region', { name: 'More near you' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/things-to-do');
+    expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/tonight']);
   });
 
   test('a day with nothing on has no heading', () => {
@@ -403,7 +410,7 @@ describe('/tonight/<area>/<kind>', () => {
   });
 
   test('a kind the area has no page for shows the area, for a page served without its function', () => {
-    for (const address of ['/tonight/delaware/karaoke', '/tonight/delaware/nothing']) {
+    for (const address of ['/tonight/delaware/open-mic', '/tonight/delaware/nothing']) {
       const { container, unmount } = open(address);
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Things to do tonight in Delaware');
       expect(container.querySelectorAll('.tn-kind[data-kind]').length).toBeGreaterThan(1);
@@ -608,10 +615,10 @@ describe('the copy the app reads (backend/data/weeklyNights.json)', () => {
     );
   });
 
-  test('each place is one listing, in a town between New York and Baltimore', () => {
+  test('each place is one listing, in a town between Pittsburgh and Connecticut', () => {
     expect(new Set(app.places.map(([id]) => id)).size).toBe(app.places.length);
     app.places.forEach(([id, name, , lat, lng]) => {
-      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.5 && lat < 42.5, lng > -78 && lng < -71.5]).toEqual([name, true, true, true]);
+      expect([name, /^[\w-]{20,}$/.test(id), lat > 38.5 && lat < 42.5, lng > -80.5 && lng < -71.5]).toEqual([name, true, true, true]);
     });
   });
 
