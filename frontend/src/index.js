@@ -879,6 +879,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // One festival or plunge (website/WinterEvent.js).
+    id: 'winter-event',
+    test: (p) => p.startsWith('/winter/ice-festivals/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'winter-event',
+    test: (p) => p.startsWith('/winter/polar-plunges/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'winter',
     test: (p) => p.startsWith('/winter/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "winter" */ './website/Winter'),

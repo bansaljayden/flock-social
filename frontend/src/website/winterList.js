@@ -59,9 +59,9 @@ export const daysText = ({ d, e }) => {
   return `${saidDay(d)} to${NBSP}${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : saidDay(e)}`;
 };
 
-/** The lists, each with its parts. A pick carries its list with it, which names the plan. */
+/** The lists, each with its parts. A pick carries its list with it, which names the plan, and the page we have of it. */
 export const LISTS = DATA.lists.map(({ id, parts }) => ({
-  id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id })) })),
+  id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id, page: place.s && `/winter/${id}/${place.s}` })) })),
 }));
 
 /** Everything on the lists, by the month it starts in. */

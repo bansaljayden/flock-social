@@ -9,6 +9,7 @@ import NewYearsEveKids from '../website/NewYearsEveKids';
 import ThingsToDo from '../website/ThingsToDo';
 import Tonight from '../website/Tonight';
 import Winter from '../website/Winter';
+import WinterEvent from '../website/WinterEvent';
 
 beforeEach(() => {
   jest.useFakeTimers().setSystemTime(new Date('2026-12-26T17:00:00Z'));
@@ -28,6 +29,7 @@ test.each([
   [NewYearsEveDrop, '/new-years-eve/drops/hershey-kiss-raise', ["New Year's Eve", 'Drops', 'Hershey Kiss Raise']],
   [NewYearsDay, '/new-years-day/polar-plunges', ["New Year's Day", 'Polar bear plunges']],
   [Winter, '/winter/ice-festivals', ['Winter', 'Ice festivals']],
+  [WinterEvent, '/winter/ice-festivals/lititz-fire-and-ice-festival', ['Winter', 'Ice festivals', 'Lititz Fire & Ice Festival']],
 ])('%p at %s names each step down to it', (Page, address, names) => {
   window.history.replaceState(null, '', address);
   const { container } = render(<Page />);

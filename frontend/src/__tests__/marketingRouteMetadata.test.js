@@ -304,6 +304,7 @@ describe('the prerendered pages carry their own link card', () => {
     ...require('../website/thingsToDo.json').areas.map((a) => `/things-to-do/${a.id}`),
     ...require('../website/newYearsEveAreas.json').map((id) => `/new-years-eve/${id}`),
     ...require('../website/newYearsEveDropPages.json').map(({ list, id }) => `/new-years-eve/${list}/${id}`),
+    ...require('../website/winterPages.json').map(({ list, id }) => `/winter/${list}/${id}`),
   ];
 
   const card = () => {

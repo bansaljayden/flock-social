@@ -85,9 +85,14 @@ export async function tonightPage(context, request, url) {
 }
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
-// Winter's festivals and shows (website/Winter.js), without the ones that are over.
-export const winterPage = (context, request, url, now = new Date()) => (winterOn(now)
-  ? writtenPage(context, request, url, '/winter', (html) => forWinter(html, now)) : Promise.resolve(leadTo('/things-to-do')));
+// Winter's festivals and shows (website/Winter.js, website/WinterEvent.js), without the ones that are
+// over. An event with no page leads to its list.
+export async function winterPage(context, request, url, now = new Date()) {
+  if (!winterOn(now)) return leadTo('/things-to-do');
+  const [, , kind, one] = url.pathname.toLowerCase().split('/');
+  const list = one && /^(ice-festivals|polar-plunges)$/.test(kind) ? `/winter/${kind}` : '/winter';
+  return writtenPage(context, request, url, list, (html) => forWinter(html, now));
+}
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
   // A drop or a show has its page under its list's (website/NewYearsEveDrop.js).

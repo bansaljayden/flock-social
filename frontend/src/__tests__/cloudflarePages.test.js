@@ -357,6 +357,7 @@ describe('finishing an output directory', () => {
       'new-years-eve.html', 'new-years-eve/drops.html', 'new-years-eve/fireworks.html', 'new-years-eve/kids.html', ...require('../website/newYearsEveAreas.json').map((id) => `new-years-eve/${id}.html`),
       'new-years-day.html', ...require('../website/newYearsDay.json').lists.map(({ id }) => `new-years-day/${id}.html`),
       'winter.html', ...require('../website/winter.json').lists.map(({ id }) => `winter/${id}.html`),
+      ...require('../website/winterPages.json').map(({ list, id }) => `winter/${list}/${id}.html`),
       ...require('../website/newYearsEveDropPages.json').map(({ list, id }) => `new-years-eve/${list}/${id}.html`),
     ]);
     expect(build.PRERENDER.find((p) => p.route === '/').file).toBe('landing.html');

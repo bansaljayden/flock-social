@@ -274,6 +274,10 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/winter/:list>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/winter/:list/:event
+  Link: <https://www.flockcorp.com/winter/:list/:event>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 # A venue's own link (components/auth/ClaimVenuePage.js). Its token is behind the #, so every venue
 # is served this one page.
 /claim

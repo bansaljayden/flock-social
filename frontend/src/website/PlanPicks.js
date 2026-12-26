@@ -30,8 +30,8 @@ function Row({ place, name, lead, words, href, added, full, onToggle }) {
     <li className="tn-row" data-until={place.e}>
       {lead && <span className="tn-hour">{lead}</span>}
       <span className="tn-words">
-        {/* A drop has a page here (NewYearsEveDrop.js), which leads on to the town's own. */}
-        <a className="tn-place" href={place.s ? `/new-years-eve/${place.s}` : place.u}>{name}</a>
+        {/* A drop or a festival can have a page here (NewYearsEveDrop.js, WinterEvent.js), which leads on to its own. */}
+        <a className="tn-place" href={place.page || (place.s ? `/new-years-eve/${place.s}` : place.u)}>{name}</a>
         <span className="tn-what">{words}</span>
       </span>
       <a

@@ -1,0 +1,120 @@
+// /winter/ice-festivals/<id> and /winter/polar-plunges/<id>: one festival or plunge. Its days and
+// hours, where it is, and what else is on nearby.
+import React, { useRef } from 'react';
+import PAGES from './winterPages.json';
+import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
+import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
+import { hourText } from './tonightList';
+import { nightNow } from './tonightNow';
+import { daysText, listLinks, winterHref, winterWords } from './winterList';
+import { eventOf, eventHead, hoursText, longDay, othersOf, pathOf, rowOf, whenText } from './winterEvents';
+import './PlanPicks.css';
+import './NewYearsEveDrop.css';
+
+const BASE = '/winter';
+// A plunge has one moment that matters, a festival is open from one hour to another.
+const PLUNGE = 'polar-plunges';
+const NAMES = { 'ice-festivals': 'Ice festivals', [PLUNGE]: 'Polar bear plunges' };
+const PICTURES = { 'ice-festivals': 'ice', [PLUNGE]: 'plunges' };
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const Fact = ({ name, children }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+const Hours = ({ rows }) => rows.map(([, hour, what]) => (
+  <li key={`${hour}${what}`} className="ed-hour">
+    <span className="tn-hour">{hour ? hourText(hour) : ''}</span>
+    <span>{what}</span>
+  </li>
+));
+
+const Days = ({ days, hours }) => (days.length > 1 ? (
+  <section className="tn-day" aria-labelledby="ed-hours">
+    <h2 id="ed-hours">Day by day</h2>
+    {days.map((day) => {
+      const rows = hours.filter(([date]) => date === day[0]);
+      return (
+        <React.Fragment key={day[0]}>
+          <h3 className="ed-date">{longDay(day[0])}{hoursText(day) && <span>{capital(hoursText(day))}</span>}</h3>
+          {rows.length > 0 && <ul><Hours rows={rows} /></ul>}
+        </React.Fragment>
+      );
+    })}
+  </section>
+) : hours.length > 1 && (
+  <section className="tn-day" aria-labelledby="ed-hours">
+    <h2 id="ed-hours">The day</h2>
+    <ul><Hours rows={hours} /></ul>
+  </section>
+));
+
+export default function WinterEvent() {
+  const at = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const page = PAGES.find((one) => pathOf(one) === at);
+  const top = useRef(null);
+  useQuietTop(top);
+  if (!page) {
+    window.location.replace(at.split('/').slice(0, 3).join('/'));
+    return null;
+  }
+  const { list, n, t, e, days, spot, p, r, hours, more, u, official } = page;
+  const path = pathOf(page);
+  const { date } = nightNow();
+  const open = days.length === 1 && hoursText(days[0]);
+  const others = othersOf(page).filter((place) => place.e >= date);
+  const event = eventOf(page, ORIGIN);
+  return (
+    <NightsPage
+      head={{ ...eventHead(page), heading: n }}
+      path={path}
+      trail={['Winter', NAMES[list], n]}
+      card={`${BASE}/${list}`}
+      fix={{ label: 'Fix this page', subject: `For flockcorp.com${path}` }}
+      owners={false}
+      className="pk ed"
+    >
+      <div ref={top}>
+        <p className="ed-day">{whenText(page)}</p>
+        <div className="ed-plate"><img src={`/art/winter/big/${PICTURES[list]}.webp`} alt="" width="240" height="240" decoding="async" /></div>
+        <dl className="ed-facts">
+          {open && <Fact name={list === PLUNGE ? 'Plunge' : 'Hours'}>{capital(list === PLUNGE ? hourText(days[0][1]) : open)}</Fact>}
+          <Fact name="Where">{`${spot}, ${t}`}<MapLinks find={`${spot}, ${t}`} /></Fact>
+          {(p || r) && <Fact name={p ? 'Price' : 'Entry'}>{capital([p, r && 'sign up first'].filter(Boolean).join(', '))}</Fact>}
+        </dl>
+        {e < date
+          ? <p className="ed-over">This one is over for this winter.</p>
+          : <a className="ed-btn ed-go" href={winterHref([rowOf(page)])}>Plan it with friends</a>}
+      </div>
+      <ShareButton title={n} path={path} />
+      <Days days={days} hours={hours} />
+      <section className="tn-day" aria-labelledby="ed-more">
+        <h2 id="ed-more">Good to know</h2>
+        <ul>{more.map((line) => <li key={line} className="ed-line">{line}</li>)}</ul>
+      </section>
+      <p className="ed-from"><a href={u}>{`${official ? 'Official page' : 'Read more'}: ${siteOf(u)}`}</a></p>
+      {others.length > 0 && (
+        <section className="tn-day" id="more" aria-labelledby="ed-others">
+          <h2 id="ed-others">{list === PLUNGE ? 'More plunges' : 'More ice festivals'}</h2>
+          <ul>
+            {others.map((place) => (
+              <li key={`${place.n}${place.t}`} className="tn-row" data-until={place.e}>
+                <span className="tn-hour">{daysText(place)}</span>
+                <span className="tn-words">
+                  <a className="tn-place" href={place.page || place.u}>{place.n}</a>
+                  <span className="tn-what">{winterWords(place)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <AreaLinks id="tn-lists-winter" title="Also this winter" base={BASE} areas={listLinks()} all="Everything this winter" />
+      <OtherLists here={BASE} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(event).replace(/</g, '\\u003c') }} />
+    </NightsPage>
+  );
+}

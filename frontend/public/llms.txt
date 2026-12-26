@@ -75,6 +75,8 @@ Updated: December 25, 2026.
   [restaurant weeks](https://www.flockcorp.com/winter/restaurant-weeks),
   [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs)
   and [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges).
+  Most ice festivals and plunges have a page with the hours of each day, where
+  to go, the price and what to know first.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

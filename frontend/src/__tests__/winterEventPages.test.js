@@ -1,0 +1,152 @@
+/** One festival's or plunge's own page: /winter/ice-festivals/<id> and /winter/polar-plunges/<id>. */
+const fs = require('fs');
+const path = require('path');
+const React = require('react');
+const { cleanup, fireEvent, render, screen, within } = require('@testing-library/react');
+const PAGES = require('../website/winterPages.json');
+const { LISTS, winterHref } = require('../website/winterList');
+const { datesText, eventHead, eventOf, hoursText, othersOf, pathOf, rowOf } = require('../website/winterEvents');
+const { PAGE_CARDS } = require('../website/shareCard');
+const { forWinter, winterPage } = require('../../functions/_lib/tonight.js');
+const Winter = require('../website/Winter').default;
+const WinterEvent = require('../website/WinterEvent').default;
+
+jest.mock('../lib/consentBarHold', () => ({ holdConsentBar: jest.fn() }));
+
+const FRONTEND = path.join(__dirname, '..', '..');
+const read = (...p) => fs.readFileSync(path.join(FRONTEND, ...p), 'utf8').replace(/\r\n/g, '\n');
+const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/;
+const BEFORE = '2026-12-26T17:00:00Z';
+const byId = (id) => PAGES.find((page) => page.id === id);
+const lititz = byId('lititz-fire-and-ice-festival');
+const open = (address, now = BEFORE, Page = WinterEvent) => {
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date(now));
+  window.history.pushState(null, '', address);
+  return render(React.createElement(Page));
+};
+const factsIn = (container) => Object.fromEntries([...container.querySelectorAll('.ed-facts > div')].map((div) => [div.querySelector('dt').textContent, div.querySelector('dd').textContent]));
+
+beforeEach(() => { document.head.innerHTML = '<meta name="description" content="Before.">'; window.sessionStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
+  delete navigator.share;
+  window.history.pushState(null, '', '/');
+});
+
+test('each says what its row says, at an address of its own, and only its row leads to it', () => {
+  expect(PAGES.length).toBeGreaterThan(60);
+  expect(new Set(PAGES.map(pathOf)).size).toBe(PAGES.length);
+  for (const page of PAGES) {
+    const row = rowOf(page);
+    expect([page.id, /^[a-z0-9]+(-[a-z0-9]+)*$/.test(page.id), row.n, row.t, row.d, row.e, row.p, row.page]).toEqual([page.id, true, page.row, page.t, page.d, page.e, page.p, pathOf(page)]);
+    // The hour of the row is one the page knows.
+    if (row.h) expect([page.id, [...page.days.flat(), ...page.hours.map(([, hour]) => hour)].includes(row.h)]).toEqual([page.id, true]);
+  }
+  expect(LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter(({ page }) => page)).toHaveLength(PAGES.length);
+});
+
+test('the days and hours are in order, and the words are whole', () => {
+  for (const { id, d, e, days, hours, spot, more, u } of PAGES) {
+    const dates = days.map(([date]) => date);
+    expect([id, dates[0], dates[dates.length - 1], [...new Set(dates)].sort()]).toEqual([id, d, e, dates]);
+    for (const [, from, to] of days) expect([id, !from || HOUR.test(from), !to || HOUR.test(to), !from || !to || from < to]).toEqual([id, true, true, true]);
+    expect([id, hours.map(([date, hour]) => date + hour)]).toEqual([id, hours.map(([date, hour]) => date + hour).sort()]);
+    expect([id, hours.every(([date, hour, what]) => dates.includes(date) && (!hour || HOUR.test(hour)) && what.length > 3)]).toEqual([id, true]);
+    expect([id, more.length > 1, new Set(more).size === more.length, spot.length > 4, /^https?:\/\/[^\s"<>]+$/.test(u)]).toEqual([id, true, true, true, true]);
+    expect([id, [spot, ...more, ...hours.map(([, , what]) => what)].filter((words) => /[<>\u2013\u2014!]|undefined|\.$|\b[ap]\.m\b/.test(words))]).toEqual([id, []]);
+  }
+});
+
+test('titles and descriptions are their own, name the town and the dates, and are short enough', () => {
+  const heads = PAGES.map((page) => ({ page, ...eventHead(page) }));
+  expect(new Set(heads.map(({ title }) => title)).size).toBe(PAGES.length);
+  for (const { page, title, description } of heads) {
+    expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), title.includes(datesText(page))]).toEqual([page.id, true, true, true, true]);
+  }
+  expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
+  expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');
+});
+
+test('a festival of several days shows each with its hours', () => {
+  const { container } = open(pathOf(lititz));
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lititz Fire & Ice Festival');
+  expect(screen.getByText('February 12 to 21, 2027')).toBeInTheDocument();
+  const days = [...container.querySelectorAll('.ed-date')].map((h) => h.textContent);
+  expect(days).toHaveLength(lititz.days.length);
+  expect([days[0], days[3]]).toEqual(['Friday, February 12From 4 PM', 'Monday, February 15Until 9 PM']);
+  expect(factsIn(container)).not.toHaveProperty('Hours');
+  expect(screen.getByRole('link', { name: 'Plan it with friends' })).toHaveAttribute('href', winterHref([rowOf(lititz)]));
+  expect(document.head.querySelector('meta[property="og:image"]').getAttribute('content')).toBe(PAGE_CARDS['/winter/ice-festivals'].image);
+});
+
+test('a plunge says when people go in, what it costs, and that they sign up first', () => {
+  const { container } = open('/winter/polar-plunges/ladacin-plunge-manasquan/');
+  const facts = factsIn(container);
+  expect([facts.Plunge, facts.Price]).toEqual(['12:30 PM', '$40, sign up first']);
+  expect(container.querySelectorAll('.ed-hour')).toHaveLength(4);
+  cleanup();
+  expect(factsIn(open(pathOf(byId('philadelphia-polar-plunge'))).container).Entry).toBe('Sign up first');
+});
+
+test('every page draws, with its picture and at most five others that are not itself', () => {
+  for (const page of PAGES) {
+    const { container, unmount } = open(pathOf(page));
+    const src = container.querySelector('.ed-plate img').getAttribute('src');
+    expect([page.id, fs.existsSync(path.join(FRONTEND, 'public', src))]).toEqual([page.id, true]);
+    const others = [...container.querySelectorAll('.tn-row .tn-place')].map((a) => a.getAttribute('href'));
+    expect([page.id, others.length === othersOf(page).length, others.length <= 5, others.includes(pathOf(page))]).toEqual([page.id, true, true, false]);
+    unmount();
+  }
+});
+
+test('what is over leaves the page and the file as it is served, and the page says so of itself', () => {
+  const page = byId('lehigh-valley-polar-plunge-allentown');
+  const { container } = open(pathOf(page));
+  const file = container.innerHTML;
+  const now = '2027-02-21T17:00:00Z';
+  cleanup();
+  const { container: after } = open(pathOf(page), now);
+  expect(after.textContent).toContain('This one is over for this winter.');
+  expect(screen.queryByRole('link', { name: 'Plan it with friends' })).toBeNull();
+  const rows = (html) => [...html.matchAll(/data-until="([\d-]+)"/g)].map(([, until]) => until);
+  expect(rows(file).length).toBeGreaterThan(rows(after.innerHTML).length);
+  expect(rows(forWinter(file, new Date(now)))).toEqual(rows(after.innerHTML));
+});
+
+test("search is told of the event's days, place and price", () => {
+  const event = eventOf(lititz, 'https://www.flockcorp.com');
+  expect(event).toMatchObject({ '@type': 'Event', startDate: '2027-02-12T16:00:00-05:00', endDate: '2027-02-21T21:00:00-05:00', url: 'https://www.flockcorp.com/winter/ice-festivals/lititz-fire-and-ice-festival', organizer: { name: 'Venture Lititz' } });
+  expect(event.location.address).toMatchObject({ addressLocality: 'Lititz', addressRegion: 'PA' });
+  // Clocks go forward on March 14.
+  expect(eventOf(byId('denville-polar-plunge'), '').startDate).toBe('2027-03-20T12:00:00-04:00');
+  for (const page of PAGES) {
+    const { offers } = eventOf(page, '');
+    expect([page.id, !offers || Number.isFinite(offers.price)]).toEqual([page.id, true]);
+  }
+  expect(hoursText(['', '11:00', '16:00'])).toBe('11 AM to 4 PM');
+});
+
+test('the lists lead to the pages, and sharing sends the page', async () => {
+  const { container } = open('/winter/ice-festivals', BEFORE, Winter);
+  expect([...container.querySelectorAll('.tn-place')].map((a) => a.getAttribute('href'))).toContain(pathOf(lititz));
+  cleanup();
+  navigator.share = jest.fn().mockResolvedValue();
+  open(pathOf(lititz));
+  fireEvent.click(screen.getByRole('button', { name: 'Share this page' }));
+  expect(navigator.share).toHaveBeenCalledWith({ title: lititz.n, url: `https://www.flockcorp.com${pathOf(lititz)}` });
+  expect(within(screen.getByRole('region', { name: 'Also this winter' })).getAllByRole('link').length).toBeGreaterThan(3);
+});
+
+test('each is on the website alone, in the sitemap and written as a file, and a wrong address leads to its list', async () => {
+  for (const { list } of PAGES) expect(read('src', 'index.js')).toContain(`id: 'winter-event',\n    test: (p) => p.startsWith('/winter/${list}/') && !isNativeShell,`);
+  const { PRERENDER } = require('../../scripts/build-cloudflare.js');
+  const sitemap = read('public', 'sitemap.xml');
+  for (const page of PAGES) expect([page.id, sitemap.includes(`<loc>https://www.flockcorp.com${pathOf(page)}</loc>`), PRERENDER.some(({ route }) => route === pathOf(page))]).toEqual([page.id, true, true]);
+  expect((sitemap.match(/\/winter\/[^/<]+\/[^/<]+<\/loc>/g) || []).length).toBe(PAGES.length);
+  expect(read('cloudflare', '_headers')).toContain('\n/winter/:list/:event\n  Link: <https://www.flockcorp.com/winter/:list/:event>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
+  const env = { ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
+  const lead = async (at) => { const url = new URL(at, 'https://www.flockcorp.com'); return (await winterPage({ env }, new Request(url), url, new Date(BEFORE))).headers.get('Location'); };
+  expect([await lead('/winter/ice-festivals/nothing'), await lead('/winter/nothing')]).toEqual(['/winter/ice-festivals', '/winter']);
+});

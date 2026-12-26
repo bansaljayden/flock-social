@@ -1,0 +1,76 @@
+// The words of one festival's or plunge's page (WinterEvent.js), from winterPages.json.
+import { hourText } from './tonightList';
+import { LISTS } from './winterList';
+
+const MONTHS = ['January', 'February', 'March'];
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
+const monthDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
+
+export const pathOf = ({ list, id }) => `/winter/${list}/${id}`;
+export const longDay = (date) => `${WEEK[new Date(`${date}T12:00:00Z`).getUTCDay()]}, ${monthDay(date)}`;
+
+/** "February 12 to 21", "February 19 and 20", "January 29 to February 7", "February 6". */
+export const datesText = ({ d, e }) => {
+  if (d === e) return monthDay(d);
+  return `${monthDay(d)} ${Date.parse(e) - Date.parse(d) === 864e5 ? 'and' : 'to'} ${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : monthDay(e)}`;
+};
+export const whenText = (page) => `${page.d === page.e ? longDay(page.d) : datesText(page)}, 2027`;
+
+/** A day's hours: "11 AM to 4 PM", "from 4 PM", "until 9 PM", or nothing. */
+export const hoursText = ([, from, to]) => (from && to && `${saidHour(from)} to ${saidHour(to)}`)
+  || (from && `from ${saidHour(from)}`) || (to && `until ${saidHour(to)}`) || '';
+
+const partOf = ({ list, id }) => LISTS.find((one) => one.id === list).parts.find(({ places }) => places.some(({ s }) => s === id));
+/** Its row on its list. */
+export const rowOf = (page) => partOf(page).places.find(({ s }) => s === page.id);
+
+const daysApart = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d));
+/** The others of its kind in its part of the map, the five nearest to its date, soonest first. */
+export const othersOf = (page) => partOf(page).places
+  .filter(({ s }) => s !== page.id)
+  .sort((a, b) => daysApart(a, page) - daysApart(b, page) || a.n.localeCompare(b.n))
+  .slice(0, 5)
+  .sort((a, b) => a.d.localeCompare(b.d) || a.n.localeCompare(b.n));
+
+const TITLE = 75;
+/** The title and description of its page: the name, the town where the name has none, and the dates. */
+export const eventHead = (page) => {
+  const { n, t, days, spot, more, list } = page;
+  const town = t.slice(0, -', PA'.length);
+  const where = n.includes(town) ? '' : ` in ${t}`;
+  const long = `${n} 2027${where}: ${datesText(page)}`;
+  const start = days[0][1];
+  const at = days.length === 1 && start ? `, ${list === 'polar-plunges' ? `plunge at ${saidHour(start)}` : hoursText(days[0])}` : '';
+  const facts = `${n}${where}: ${whenText(page)}${at}. ${spot}.`;
+  // As much of what to know as a search result has room for.
+  const said = more.reduce((text, line) => (text.length + line.length + 2 <= 200 ? `${text} ${line}.` : text), facts);
+  return { title: `${long.length <= TITLE ? long : `${n}${where}, ${datesText(page)}`} | Flock`, description: said };
+};
+
+const stamp = (date, hour) => (hour ? `${date}T${hour}:00${date >= '2027-03-14' ? '-04:00' : '-05:00'}` : date);
+/** One of them as schema.org's Event. */
+export const eventOf = (page, origin) => {
+  const { n, t, days, spot, p, u, by, official, list } = page;
+  const [first, last] = [days[0], days[days.length - 1]];
+  const price = p && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: n,
+    description: eventHead(page).description,
+    startDate: stamp(first[0], first[1]),
+    ...((days.length > 1 || last[2]) && { endDate: stamp(last[0], last[2]) }),
+    eventStatus: 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    image: [`${origin}/art/winter/big/${list === 'polar-plunges' ? 'plunges' : 'ice'}.webp`],
+    url: origin + pathOf(page),
+    location: {
+      '@type': 'Place',
+      name: spot.split(/[,;]/)[0],
+      address: { '@type': 'PostalAddress', streetAddress: spot, addressLocality: t.slice(0, -', PA'.length), addressRegion: t.slice(-2), addressCountry: 'US' },
+    },
+    ...(p && { isAccessibleForFree: price === 0, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: u, availability: 'https://schema.org/InStock' } }),
+    ...(by && { organizer: { '@type': 'Organization', name: by, ...(official && { url: u }) } }),
+  };
+};
