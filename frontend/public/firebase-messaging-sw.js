@@ -198,6 +198,23 @@ self.addEventListener('notificationclick', function (event) {
   event.waitUntil(openTarget(targetUrl(data), data));
 });
 
+// The SDK shows nothing while any page on this origin is on screen, a website page included, and
+// only the app draws the push itself.
+self.addEventListener('push', function (event) {
+  var payload = null;
+  try { payload = event.data.json(); } catch (err) { return; }
+  var shown = payload && payload.notification;
+  if (!shown) return;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    var visible = list.filter(function (c) { return c.visibilityState === 'visible'; });
+    if (!visible.length) return undefined;
+    return Promise.all(visible.map(runsApp)).then(function (app) {
+      if (app.indexOf(true) !== -1) return undefined;
+      return self.registration.showNotification(shown.title, Object.assign({}, shown, { data: { FCM_MSG: payload } }));
+    });
+  }));
+});
+
 var firebaseInitialized = false;
 
 function initFirebase(config) {

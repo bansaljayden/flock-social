@@ -748,8 +748,39 @@ function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.
     state.pending.length = 0;
   }
 
-  return { state, listeners, click };
+  async function push(payload) {
+    (listeners.push || []).forEach((fn) => fn({ data: { json: () => payload }, waitUntil(p) { state.pending.push(p); } }));
+    await Promise.all(state.pending);
+    state.pending.length = 0;
+  }
+
+  return { state, listeners, click, push };
 }
+
+test('a push that lands while a website page is on screen is still shown', async () => {
+  const payload = {
+    notification: { title: 'Ava', body: 'hey', tag: 'dm_message-u9' },
+    data: { type: 'dm_message', senderId: '9', link: '/?dm=9' },
+  };
+  const site = { url: 'https://flockcorp.com/tonight', visible: true };
+
+  const reading = loadServiceWorker({ clients: [site, { url: 'https://flockcorp.com/app' }] });
+  await reading.push(payload);
+  assert.deepStrictEqual(plain(reading.state.shown), [{
+    title: 'Ava', options: { ...payload.notification, data: { FCM_MSG: payload } },
+  }]);
+
+  // The SDK shows it when nothing is on screen, and the app draws its own.
+  for (const clients of [[], [{ ...site, visible: false }], [site, { url: 'https://flockcorp.com/', app: true, visible: true }]]) {
+    const sw = loadServiceWorker({ clients });
+    await sw.push(payload);
+    assert.deepStrictEqual(sw.state.shown, []);
+  }
+
+  const badge = loadServiceWorker({ clients: [site] });
+  await badge.push({ data: { type: 'badge_sync', badge: '2' } });
+  assert.deepStrictEqual(badge.state.shown, []);
+});
 
 test('the worker configures itself from its own URL, every restart', () => {
   const withConfig = loadServiceWorker({
