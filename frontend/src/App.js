@@ -3111,7 +3111,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const gen = venueRouteGenRef.current;
       getVenueProfile().then(p => {
         // That read may have made this account an owner's (services/venueIntent.js).
-        if (p && p.business_name && authUser?.role === 'user') patchSessionUser({ role: 'venue_owner' });
+        if (p && p.business_name && authUser?.role === 'user') {
+          patchSessionUser({ role: 'venue_owner' });
+          setUserMode('venue');
+          rememberMode('venue');
+        }
         // So does a screen the person chose since this read started.
         if (launchChoseScreenRef.current || gen !== venueRouteGenRef.current) return;
         if (p && p.business_name) {

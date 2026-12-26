@@ -464,7 +464,7 @@ describe('a link kept from the page', () => {
   });
 
   test('makes the account an owner in the app that was already open', () => {
-    expect(read('src', 'App.js')).toMatch(/getVenueProfile\(\)\.then\(p => \{\n\s*\/\/[^\n]*\n\s*if \(p && p\.business_name && authUser\?\.role === 'user'\) patchSessionUser\(\{ role: 'venue_owner' \}\);/);
+    expect(read('src', 'App.js')).toMatch(/getVenueProfile\(\)\.then\(p => \{\n\s*\/\/[^\n]*\n\s*if \(p && p\.business_name && authUser\?\.role === 'user'\) \{\n\s*patchSessionUser\(\{ role: 'venue_owner' \}\);/);
   });
 });
 
