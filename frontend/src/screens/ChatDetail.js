@@ -40,7 +40,7 @@ import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 import { flockTablePlaceIds, tablePartyFor, useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability, { tableCompactText } from '../components/venue/TableAvailability';
 import VenueDealLine, { dealSpokenText } from '../components/venue/VenueDealLine';
-import { isNightOver, wasCalledOff } from '../lib/planNight';
+import { isNightOver, endedUnlocked, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
 import { MAX_SEATS, etaMinutes, formatEta } from '../lib/travel';
 import { formatDistanceAway } from '../lib/distance';
@@ -582,6 +582,7 @@ export default function ChatDetail({
     const billFormOffered = !moneyError && !billSplitQuarantined && (!billSplit || billSplitIsShell)
       && (!flock.budgetEnabled
         || flock.status === 'completed'
+        || endedUnlocked(flock)
         || (flock.status === 'confirmed'
           && !!(budgetStatus?.userSubmitted || budgetStatus?.budgetLocked)));
     // The two people POST /create lets rewrite a posted bill; only the payer can hand it on.

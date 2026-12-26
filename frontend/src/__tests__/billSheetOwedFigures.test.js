@@ -976,6 +976,25 @@ describe('a budget plan that has ended', () => {
     expect(screen.queryByText('Who paid?')).toBeNull();
   });
 
+  // "Over" is the sweep's word for a night nobody locked in, not a plan the host called off.
+  const hoursAgo = (h) => new Date(Date.now() - h * 60 * 60 * 1000).toISOString();
+  test.each([
+    ['closed by the sweep', 'cancelled', 14],
+    ['not closed yet', 'voting', 3],
+  ])('a night nobody locked in can still split its bill: %s', (_label, status, hours) => {
+    const plan = () => ({ ...budgetPlan(status)(), eventTime: hoursAgo(hours) });
+    render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: plan, budgetStatus: unanswered }));
+    tap('Split the bill');
+    expect(screen.getByText('Who paid?')).toBeTruthy();
+  });
+
+  test.each([['cancelled', -30], ['voting', -30], ['voting', 0]])('a night still to come does not open the bill first: %s, %i hours', (status, hours) => {
+    const plan = () => ({ ...budgetPlan(status)(), eventTime: hoursAgo(hours) });
+    render(React.createElement(MoneyState, { billSplit: null, getSelectedFlock: plan, budgetStatus: unanswered }));
+    tap('Split the bill');
+    expect(screen.queryByText('Who paid?')).toBeNull();
+  });
+
   test('a cancelled plan offers no budget answer and no bill', () => {
     mount(null, { getSelectedFlock: budgetPlan('cancelled'), budgetStatus: unanswered });
     expect(screen.queryByText(QUESTION)).toBeNull();

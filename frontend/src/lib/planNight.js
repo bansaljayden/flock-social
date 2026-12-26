@@ -23,6 +23,14 @@ export const wasCalledOff = (status, eventTime, now = Date.now()) => {
   return !(at + SWEPT_AFTER_MS < now);
 };
 
+/** The night came and went with nobody tapping lock in, before the sweep closes it or after. */
+export const endedUnlocked = (flock, now = Date.now()) => {
+  if (!flock || !flock.eventTime) return false;
+  if (flock.status === 'cancelled') return !wasCalledOff(flock.status, flock.eventTime, now);
+  return (flock.status === 'voting' || flock.status === 'planning')
+    && now >= new Date(flock.eventTime).getTime() + NIGHT_OVER_AFTER_MS;
+};
+
 /** A plan between midnight and 4 AM belongs to the night before: a 1 AM plan counts until 1 PM. */
 export const HOW_WAS_IT_CLOSE_HOUR = 12;
 export const HOW_WAS_IT_FLOOR_MS = 12 * 60 * 60 * 1000;
