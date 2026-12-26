@@ -482,8 +482,9 @@ router.put('/', [
         -- An empty description ($14) clears it, as with the phone below.
         description = CASE WHEN $14::boolean THEN NULL ELSE COALESCE($4, description) END,
         goals = COALESCE($5, goals),
-        -- An EMPTY phone ($12) clears it. An absent or null phone leaves it alone.
-        phone = CASE WHEN $12::boolean THEN NULL ELSE COALESCE($6, phone) END,
+        -- An EMPTY phone ($12) clears it and is stored empty, so the dashboard does not fill it from
+        -- Google again. An absent or null phone leaves it alone.
+        phone = CASE WHEN $12::boolean THEN '' ELSE COALESCE($6, phone) END,
         operating_hours = COALESCE($7, operating_hours),
         -- Merged, not replaced. jsonb_typeof, because joining an object to a jsonb scalar raises an
         -- error, so a drifted value reads as "start from empty". No backticks in this comment: it

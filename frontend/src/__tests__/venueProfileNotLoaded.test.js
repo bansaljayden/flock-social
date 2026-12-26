@@ -196,3 +196,11 @@ test('an answer that lands while the owner is typing leaves the open editor alon
   expect(idle.state.info).toMatchObject({ name: 'Hoppers', phone: '610 555 0100' });
   expect(idle.state.hours).toHaveLength(1);
 });
+
+test("a phone the owner took off stays off, and one never given is filled from the listing", async () => {
+  const cleared = opened(async () => ({ ...PROFILE, tier: 'free', phone: '' }));
+  const never = opened(async () => ({ ...PROFILE, tier: 'free', phone: null }));
+  await answers();
+  expect(cleared.state).toMatchObject({ info: { phone: '' }, saves: [] });
+  expect(never.state).toMatchObject({ info: { phone: '610 555 0100' }, saves: [{ phone: '610 555 0100' }] });
+});

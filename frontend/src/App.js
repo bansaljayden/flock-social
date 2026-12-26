@@ -13491,7 +13491,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             setVenueInfo(prev => ({
               name: p.business_name || prev.name,
               address: p.location || prev.address,
-              phone: p.phone || prev.phone,
+              phone: p.phone ?? prev.phone,
             }));
           }
           if (p.tier && ['free', 'premium', 'pro'].includes(p.tier)) {
@@ -13519,7 +13519,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           const savedPlaceId = p.google_place_id || venueOnboardingData.googlePlaceId;
           if (savedPlaceId) setOwnerVenuePlaceId(savedPlaceId);
 
-          const needsGoogleData = !p.phone || !hoursValid;
+          // '' is a number the owner took off, and stays off.
+          const needsPhone = p.phone == null;
+          const needsGoogleData = needsPhone || !hoursValid;
           if (needsGoogleData && p.business_name) {
             const expectedName = p.business_name.toLowerCase();
             const fetchAndVerify = async (placeId) => {
@@ -13538,7 +13540,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             const applyVenue = (venue, placeId, savePlaceId) => {
               let got = false;
               // Only what is missing: hours the owner saved are never replaced.
-              if (!p.phone && venue.formatted_phone_number && !venueEditingRef.current.info) {
+              if (needsPhone && venue.formatted_phone_number && !venueEditingRef.current.info) {
                 const phone = venue.formatted_phone_number;
                 setVenueInfo(prev => ({ ...prev, phone }));
                 updateVenueProfile({ phone, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
