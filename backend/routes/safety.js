@@ -177,6 +177,8 @@ function refuseContactWriteBurst(req, res) {
   return true;
 }
 
+const PHONE_TAKEN = 'One of your other trusted contacts already has that phone number.';
+
 router.post('/contacts', authenticate, async (req, res) => {
   try {
     if (refuseContactWriteBurst(req, res)) return;
@@ -190,6 +192,18 @@ router.post('/contacts', authenticate, async (req, res) => {
     try {
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtext('safety:' || $1::text))", [String(req.user.id)]);
+
+      // The same number with another address is another person. A saved address that cannot take
+      // mail reaches nobody, so it can still be repaired here.
+      const held = await client.query(
+        'SELECT contact_email FROM trusted_contacts WHERE user_id = $1 AND contact_phone = $2',
+        [req.user.id, phone]
+      );
+      const heldEmail = held.rows[0]?.contact_email;
+      if (isMailableAddress(heldEmail) && heldEmail.toLowerCase() !== email.toLowerCase()) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: PHONE_TAKEN });
+      }
 
       // Counts the rows this write will not touch: would it add a sixth person?
       const count = await client.query(
@@ -266,7 +280,7 @@ router.put('/contacts/:id', authenticate, async (req, res) => {
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({
-        error: 'One of your other trusted contacts already has that phone number.',
+        error: PHONE_TAKEN,
       });
     }
     console.error('[Safety] Update contact error:', err);
