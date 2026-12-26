@@ -241,7 +241,7 @@ describe('a list that lands during the wait, before the server has the change', 
     const seen = { plans: null, error: '' };
     const answers = [];
     const load = lift('loadFlocks', {
-      flocksReadRef: { current: { sent: 0, landed: 0 } },
+      flocksReadRef: { current: { sent: 0, landed: 0 } }, flocksRef: { current: [] },
       setFlocksLoading: () => {}, setFlocksError: (line) => { seen.error = line; },
       redeemPendingInvite: () => Promise.resolve(null), takeBootRead: () => null,
       getFlocks: () => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }),
@@ -281,6 +281,35 @@ describe('a list that lands during the wait, before the server has the change', 
     last.answers[0].reject(new Error('lost'));
     await last.reads[0];
     expect(last.seen).toEqual({ plans: ['now'], error: '' });
+  });
+
+  test('a plan made while the list was being read stays, and one gone from the server goes', async () => {
+    let flocks = [{ id: 1, name: 'Friday' }, { id: 2, name: 'Called off' }];
+    let answer;
+    const load = lift('loadFlocks', {
+      flocksReadRef: { current: { sent: 0, landed: 0 } }, flocksRef: { get current() { return flocks; } },
+      setFlocksLoading: () => {}, setFlocksError: () => {},
+      redeemPendingInvite: () => Promise.resolve(null), takeBootRead: () => null,
+      getFlocks: () => new Promise((resolve) => { answer = resolve; }),
+      setFlocks: (next) => { flocks = next(flocks); },
+      setPendingFlockInvites: () => {}, setDeclinedFlockInvites: () => {},
+      formatEventTime: () => '', resolveVenuePhoto: () => null, prefetchUnreadRef: { current: null },
+      userMessage: (e, line) => line,
+    });
+    const list = { flocks: [{ id: 1, name: 'Friday', member_status: 'accepted', status: 'planning' }] };
+    const first = load();
+    await flush();
+    flocks = [...flocks, { id: 3, name: 'Just made' }];
+    answer(list);
+    await first;
+    expect(flocks.map((f) => f.name)).toEqual(['Friday', 'Just made']);
+
+    // The next read went out knowing the plan, so its answer settles it.
+    const second = load();
+    await flush();
+    answer(list);
+    await second;
+    expect(flocks.map((f) => f.name)).toEqual(['Friday']);
   });
 
   test('a tally read during a vote leaves the tiles to the vote', async () => {

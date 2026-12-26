@@ -12,7 +12,7 @@ function loadFlocksMerge() {
   const head = 'setFlocks(prev => fresh.map((f) => {';
   const at = APP.indexOf(head);
   expect(at).toBeGreaterThan(-1);
-  const end = APP.indexOf('\n        }));', at);
+  const end = APP.indexOf('\n        }).concat(', at);
   expect(end).toBeGreaterThan(at);
   const body = APP.slice(at + 'setFlocks(prev => '.length, end + '\n        })'.length);
   return new Function('prev', 'fresh', `return ${body};`);

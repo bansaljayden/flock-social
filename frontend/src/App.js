@@ -5257,12 +5257,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const flocksReadRef = useRef({ sent: 0, landed: 0 });
   const loadFlocks = useCallback(() => {
     let turn = 0;
+    let heldAtSend = null;
     setFlocksLoading(true);
     setFlocksError('');
     return redeemPendingInvite()
       .then((invite) => {
         flocksReadRef.current.sent += 1;
         turn = flocksReadRef.current.sent;
+        heldAtSend = new Set(flocksRef.current.map((f) => f.id));
         const primed = takeBootRead('flocks');
         // A refused redeem changed nothing, so the primed list still holds.
         return (((!invite || invite.refused) && primed) || getFlocks()).then((data) => ({ data, invite }));
@@ -5335,7 +5337,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             pins: old.pins !== undefined ? old.pins : f.pins,
             readers: old.readers !== undefined ? old.readers : f.readers,
           };
-        }));
+        // A plan made after this read went out is not in its answer.
+        }).concat((prev || []).filter((p) => !heldAtSend.has(p.id) && !mapped.some((f) => f.id === p.id))));
         // An invite to a night that already happened is not an invitation.
         const refused = (f) => refusedInvitesRef.current.has(`${meRef.current?.id}:${f.id}`);
         if (!late) setPendingFlockInvites(mapped.filter(f => f.memberStatus === 'invited' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
