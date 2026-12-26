@@ -1670,6 +1670,12 @@ router.get('/export', async (req, res) => {
       [userId]
     );
 
+    const surveyRow = await pool.query(
+      `SELECT before_count, last_month_count, answered_at
+         FROM outing_survey WHERE user_id = $1 AND answered_at IS NOT NULL`,
+      [userId]
+    );
+
     const truncatedSections = [];
     const section = (name, r) => { if (r.truncated) truncatedSections.push(name); return r.rows; };
 
@@ -1729,6 +1735,7 @@ router.get('/export', async (req, res) => {
       },
       settings: settingsRow.rows[0]?.settings || {},
       availability: availabilityRow.rows[0] || null,
+      survey_answer: surveyRow.rows[0] || null,
       calendar_events: section('calendar_events', calendar),
       flocks: section('flocks', flocks),
       flock_messages: section('flock_messages', flockMessages).map((m) => ({

@@ -64,6 +64,7 @@ const SUITE_SLOTS = {
   feedbackPlanWindowRealDb: 74,
   ownerStrikeAssertionRealDb: 61,
   setAsideHarvestedCurves: 94,
+  outingSurveyRealDb: 91,
   googleSignInRealDb: 83,
   oauthAccountConflictsRealDb: 32,
   importFilterCache: 88,

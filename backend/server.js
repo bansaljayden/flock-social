@@ -681,6 +681,7 @@ app.use('/api/stories', apiLimiter, storyRoutes);     // Handles /api/stories
 app.use('/api/friends', apiLimiter, friendRoutes);    // Handles /api/friends, /api/friends/request, etc.
 app.use('/api/crowd', apiLimiter, crowdRoutes);       // Handles /api/crowd/:placeId, /api/crowd/batch, /api/crowd/:placeId/alternatives
 app.use('/api/feedback', apiLimiter, feedbackRoutes); // Handles /api/feedback
+app.use('/api/survey', apiLimiter, require('./routes/survey')); // Handles /api/survey, /api/survey/later
 app.use('/api/weather', apiLimiter, weatherRoutes);   // Handles /api/weather?lat=...&lon=...
 app.use('/api/budget', apiLimiter, budgetRoutes);     // Handles /api/budget/:flockId/*
 app.use('/api/billing', apiLimiter, billingRoutes);   // Handles /api/billing/:flockId/*

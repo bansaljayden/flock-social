@@ -168,6 +168,7 @@ function handle(text, params = []) {
   if (has('FROM calendar_events WHERE user_id = $1')) return { rows: [], rowCount: 0 };
   if (has('FROM user_settings WHERE user_id = $1')) return { rows: [], rowCount: 0 };
   if (has('FROM availability_pulses WHERE user_id = $1')) return { rows: [], rowCount: 0 };
+  if (has('FROM outing_survey WHERE user_id = $1')) return { rows: [], rowCount: 0 };
 
   if (has('FROM venue_votes WHERE user_id = $1')) {
     const rows = VENUE_VOTES.filter((r) => r.user_id === uid)
@@ -325,7 +326,7 @@ test('the top-level key set is pinned exactly', async () => {
     'crowd_reports', 'direct_messages_sent', 'dm_emoji_reactions',
     'dm_venue_votes', 'emoji_reactions', 'export_format', 'flock_messages',
     'flocks', 'friend_request_messages', 'friends', 'profile', 'reports_filed', 'settings', 'sos_alerts',
-    'stories', 'truncated_sections', 'trusted_contacts', 'venue_checkins',
+    'stories', 'survey_answer', 'truncated_sections', 'trusted_contacts', 'venue_checkins',
     'venue_reviews', 'venue_suggestions', 'venue_votes',
   ]);
 });

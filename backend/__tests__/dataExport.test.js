@@ -161,6 +161,7 @@ function handle(text, params = []) {
     const rows = params[0] === 1 ? [{ settings: { theme: 'dark' }, updated_at: '2026-03-01T00:00:00Z' }] : [];
     return { rows, rowCount: rows.length };
   }
+  if (has('FROM outing_survey WHERE user_id = $1')) return { rows: [], rowCount: 0 };
   if (has('FROM availability_pulses WHERE user_id = $1')) {
     const rows = params[0] === 1
       ? [{ status: 'down', note: 'free after 6', set_at: '2026-03-04T00:00:00Z', expires_at: '2026-03-05T00:00:00Z' }]
