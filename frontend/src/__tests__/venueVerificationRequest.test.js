@@ -150,11 +150,13 @@ describe('A request the server settles at once', () => {
   });
 
   test('what the tab read while unverified goes, and the reads run again on the new status', () => {
+    const forget = blockFrom(APP_ONLY, APP_ONLY.indexOf('const forgetUnverifiedReads = () => {'));
     for (const drop of ['setVenueIntel(null);', 'setVenueBusyNow(null);', 'setVenueStrip(null);', 'setVenueThisWeek(null);']) {
-      expect(handler).toContain(drop);
+      expect(forget).toContain(drop);
     }
     // Dropped before the profile says verified, so no render pairs the new status with an old refusal.
-    expect(handler.indexOf('setVenueIntel(null);')).toBeLessThan(handler.indexOf('setVenueProfile('));
+    expect(handler).toContain('forgetUnverifiedReads();');
+    expect(handler.indexOf('forgetUnverifiedReads();')).toBeLessThan(handler.indexOf('setVenueProfile('));
     expect(APP_ONLY).toContain('}, [venueTab, venueProfile?.google_place_id, venueProfile?.verification_status, venueTier, venueTierKnown]);');
   });
 
@@ -182,6 +184,7 @@ describe('Everything read while unverified is read again once the venue is verif
   // server that answers when the test says.
   const APP_ONLY = fs.readFileSync(path.join(SRC_DIR, 'App.js'), 'utf8').replace(/\r\n/g, '\n');
   const HANDLER = blockFrom(APP_ONLY, APP_ONLY.indexOf('const requestVerificationNow = async () => {'));
+  const FORGET = blockFrom(APP_ONLY, APP_ONLY.indexOf('const forgetUnverifiedReads = () => {'));
   const FEED_READER = blockFrom(APP_ONLY, APP_ONLY.indexOf('const loadIncomingFlocks = React.useCallback(async () => {'));
   const TRY_AGAIN = blockFrom(APP_ONLY, APP_ONLY.indexOf('const retryVenueIntel = () => {'));
   const lift = (code, scope) => new Function(...Object.keys(scope), code)(...Object.values(scope));
@@ -229,7 +232,7 @@ describe('Everything read while unverified is read again once the venue is verif
       showToast: (message) => state.toasts.push(message),
       setVenueProfile: set('profile'),
     };
-    const request = () => lift(`return (async () => ${HANDLER})();`, scope);
+    const request = () => lift(`const forgetUnverifiedReads = () => ${FORGET}; return (async () => ${HANDLER})();`, scope);
     return { state, feed, getIncomingFlocks, loadIncomingFlocks, scope, request, set };
   }
 

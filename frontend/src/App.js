@@ -13112,25 +13112,28 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .catch((e) => { if (venueIntelSeqRef.current === intelSeq) setVenueIntel(intelFailure(e)); });
   };
 
+  // What the tabs read while unverified goes, so none of it stands beside the new status.
+  const forgetUnverifiedReads = () => {
+    venueIntelSeqRef.current += 1;
+    setVenueIntel(null);
+    setVenueBusyNow(null);
+    setVenueStrip(null);
+    setVenueThisWeek(null);
+    setVenueListLoaded((prev) => (prev.incomingFlocks ? { ...prev, incomingFlocks: false } : prev));
+    setVenueListErrors((prev) => (prev.incomingFlocksUnverified ? { ...prev, incomingFlocksUnverified: false } : prev));
+    ownerSensorRereadRef.current?.(true);
+  };
+
   // For both surfaces that offer the button.
   const requestVerificationNow = async () => {
     const res = await requestVenueVerification();
     const verifiedNow = res?.verification_status === 'verified';
     setVerificationRequestNote(verifiedNow ? null : (res?.message || null));
     if (verifiedNow) {
-      // What the tab read while unverified goes, and the reads run again.
-      venueIntelSeqRef.current += 1;
-      setVenueIntel(null);
-      setVenueBusyNow(null);
-      setVenueStrip(null);
-      setVenueThisWeek(null);
-      // The lists were read as unverified too.
-      setVenueListLoaded((prev) => (prev.incomingFlocks ? { ...prev, incomingFlocks: false } : prev));
-      setVenueListErrors((prev) => (prev.incomingFlocksUnverified ? { ...prev, incomingFlocksUnverified: false } : prev));
+      forgetUnverifiedReads();
       loadIncomingFlocks();
       loadVenueEvents();
       loadVenueReviews();
-      ownerSensorRereadRef.current?.(true);
       showToast(res?.message || 'Your venue is verified.');
     }
     setVenueProfile((prev) => (prev ? {
@@ -13374,6 +13377,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen !== 'venueDashboard' || !venueDashProfileLoaded || !docVisible) return;
     if (venueTab === 'events' || venueTab === 'analytics') loadIncomingFlocks();
   }, [venueTab, docVisible, currentScreen, venueDashProfileLoaded, reconnectTick, loadIncomingFlocks]);
+
+  // Nor does anything push the answer to a claim. The rest is read again only if it changed.
+  useEffect(() => {
+    const shown = venueProfile?.verification_status;
+    if (currentScreen !== 'venueDashboard' || !docVisible || !venueDashProfileLoaded || !shown || shown === 'verified') return;
+    const read = venueProfileReadRef.current;
+    getVenueProfile().then((p) => {
+      if (read !== venueProfileReadRef.current || !p?.verification_status || p.verification_status === shown) return;
+      setVerificationRequestNote(null);
+      if (p.verification_status === 'verified') forgetUnverifiedReads();
+      setVenueProfile((prev) => (prev ? {
+        ...prev, verification_status: p.verification_status, verification_requested_at: p.verification_requested_at,
+      } : prev));
+      retryVenueProfile();
+    }).catch(() => {});
+    // On a return, not when the profile itself lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docVisible, currentScreen, reconnectTick]);
 
   // The client half of 'content_removed' in backend/routes/admin.js, through the socket registry.
   React.useEffect(() => {
