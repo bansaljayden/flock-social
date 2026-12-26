@@ -458,8 +458,6 @@ test('a blocked person leaves with their reactions, and the full-size photo rout
 });
 
 test('a direct message that cannot send has the same way out as a flock message', () => {
-  // A failed DM is not written to localStorage, so it does not survive a reload the way a
-  // failed flock message does.
   expect(appSource).toMatch(/const discardFailedDm = useCallback\(\(userId, failedMsg\) => \{/);
   // One control, written once, wired from both threads. The count of two is
   // now the two wirings rather than two copies of the button.

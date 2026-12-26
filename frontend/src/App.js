@@ -1302,6 +1302,7 @@ const writeFailedFlockMessages = (flockId, list) => {
   else delete store[String(flockId)];
   writeFailedStore(store);
 };
+const dmFailedKey = (userId) => `dm:${userId}`;
 const persistFailedFlockMessage = (flockId, msg) => {
   const list = readFailedFlockMessages(flockId).filter((m) => m.id !== msg.id);
   list.push(msg);
@@ -6367,6 +6368,28 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [showDmChatSearch, setShowDmChatSearch] = useState(false);
   const dmChatSearchRef = useRef(null);
   const [dmReplyingTo, setDmReplyingTo] = useState(null);
+
+  // A DM that did not send is kept for the next launch, in the plan chats' store under dmFailedKey.
+  const dmFailedIdsRef = useRef({});
+  const keepFailedDms = useCallback((threads, deletedIds) => {
+    for (const id of deletedIds) {
+      delete dmFailedIdsRef.current[id];
+      if (readFailedFlockMessages(dmFailedKey(id)).length > 0) writeFailedFlockMessages(dmFailedKey(id), []);
+    }
+    for (const d of threads) {
+      const failed = (d.messages || []).filter(m => m.failed);
+      const known = dmFailedIdsRef.current[d.userId] || [];
+      if (failed.length === known.length && failed.every((m, i) => m.id === known[i])) continue;
+      dmFailedIdsRef.current[d.userId] = failed.map(m => m.id);
+      // One stored earlier and not on screen yet stays.
+      const seen = new Set([...known, ...dmFailedIdsRef.current[d.userId]]);
+      const unseen = readFailedFlockMessages(dmFailedKey(d.userId)).filter(m => !seen.has(m.id));
+      writeFailedFlockMessages(dmFailedKey(d.userId), [...unseen, ...failed]);
+    }
+  }, []);
+  React.useLayoutEffect(() => {
+    keepFailedDms(directMessages, deletedDmUserIds);
+  }, [directMessages, deletedDmUserIds, keepFailedDms]);
   const [showDmReactionPicker, setShowDmReactionPicker] = useState(null);
   const [showDmVotePanel, setShowDmVotePanel] = useState(false);
   const [dmVenueVotes, setDmVenueVotes] = useState([]);
@@ -8165,6 +8188,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           return next;
         });
         const msgs = (data.messages || []).map(m => mapDmRow(m, meRef.current?.id));
+        const stored = readFailedFlockMessages(dmFailedKey(userId));
+        const landed = landedSends(stored, msgs, [...held]);
+        const failed = stored.filter(fm => !landed.has(fm));
+        writeFailedFlockMessages(dmFailedKey(userId), failed);
         if (!keepOlder || pageAgainstHeld(msgs, reach) === 'gap') {
           setDmAtTop(t => {
             if (!t[userId]) return t;
@@ -8183,16 +8210,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               userId,
               name: fromThem?.sender_name || 'Unknown',
               image: fromThem?.sender_image || null,
-              messages: dropRetracted(msgs, drop),
+              messages: [...dropRetracted(msgs, drop), ...failed],
               lastMessage: last?.message_text || '',
               lastMessageTime: last?.created_at || null,
               lastMessageIsYou: last ? String(last.sender_id) === String(me) : false,
               unread: 0,
             }];
           }
-          return prev.map(d => d.userId === userId
-            ? { ...d, messages: mergeHistory(d.messages, msgs, { keepOlder, drop, held, reach }), unread: 0 }
-            : d);
+          return prev.map(d => {
+            if (d.userId !== userId) return d;
+            const localWithFailed = [...d.messages, ...failed.filter(fm => !d.messages.some(m => m.id === fm.id))];
+            return { ...d, messages: mergeHistory(localWithFailed, msgs, { keepOlder, drop, held, reach }), unread: 0 };
+          });
         });
         if (drops === null) delete historyCurrentRef.current[`dm:${userId}`];
         else historyCurrentRef.current[`dm:${userId}`] = drops;

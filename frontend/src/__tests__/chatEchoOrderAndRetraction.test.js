@@ -40,7 +40,7 @@ const HELPERS = [
   'DM_PAGE_SIZE', 'heldServerIds', 'pageAgainstHeld', 'heldBeforeDrop', 'mergeHistory',
   'sameContentId', 'applyTakedownToFlocks', 'mapFlockRow', 'mapDmRow', 'messagePreview',
   'FAILED_MSG_KEY', 'readFailedStore', 'writeFailedStore', 'readFailedFlockMessages',
-  'writeFailedFlockMessages', 'persistFailedFlockMessage', 'removeFailedFlockMessage',
+  'dmFailedKey', 'writeFailedFlockMessages', 'persistFailedFlockMessage', 'removeFailedFlockMessage',
   'TYPING_REFRESH_MS', 'TYPING_EXPIRE_MS', 'NOT_CONNECTED_HINT',
   'withRowAt', 'FLOCK_PIN_SEATS',
 ];
@@ -680,7 +680,7 @@ describe('a history read older than an unsend, a takedown or a block', () => {
     expect(flockLoader).toMatch(/const gone = retractedIdsIn\(msgs, drop\);/);
     const dmLoader = between(appSource, 'const loadDmMessages = useCallback', 'const [olderLoading, setOlderLoading] = useState(false);');
     expect(dmLoader).toMatch(/if \(drop && drop\.senders\.has\(String\(userId\)\)\) return;/);
-    expect(dmLoader).toMatch(/mergeHistory\(d\.messages, msgs, \{ keepOlder, drop, held, reach \}\)/);
+    expect(dmLoader).toMatch(/mergeHistory\(localWithFailed, msgs, \{ keepOlder, drop, held, reach \}\)/);
   });
 
   test('every retraction is logged: unsend both ways, takedown, and block', () => {
@@ -1866,6 +1866,10 @@ function liftedDmLoader(threads, { atTop = {} } = {}) {
     setDmAtTop: setterOn(state, 'atTop'),
     dropRetracted: H.dropRetracted,
     mergeHistory: H.mergeHistory,
+    dmFailedKey: H.dmFailedKey,
+    landedSends: H.landedSends,
+    readFailedFlockMessages: H.readFailedFlockMessages,
+    writeFailedFlockMessages: H.writeFailedFlockMessages,
     liftReaders,
     sendDmAck: (userId) => state.acks.push(userId),
     getSocket: () => ({ connected: true }),
@@ -1879,6 +1883,57 @@ function liftedDmLoader(threads, { atTop = {} } = {}) {
 const dmSrv = (id, { senderId = 5 } = {}) => ({
   id, sender_id: senderId, receiver_id: senderId === ME ? 5 : ME, sender_name: senderId === ME ? 'Ava' : 'Bo',
   message_text: `d${id}`, message_type: 'text', created_at: AT,
+});
+
+describe('a DM that did not send outlives the app', () => {
+  const failed = (id, text, clientId) => ({ ...bubble(id, text, { clientId, failed: true }), pending: false });
+  const keeper = () => runLifted(`${liftCallback(appSource, 'keepFailedDms')}\nreturn keepFailedDms;`, {
+    useCallback: (fn) => fn,
+    dmFailedIdsRef: { current: {} },
+    dmFailedKey: H.dmFailedKey,
+    readFailedFlockMessages: H.readFailedFlockMessages,
+    writeFailedFlockMessages: H.writeFailedFlockMessages,
+  });
+  const stored = () => H.readFailedFlockMessages('dm:5').map((m) => m.id);
+  const open = async (threads, rows) => {
+    const run = liftedDmLoader(threads);
+    const done = run.load(5);
+    run.reads[0].resolve({ messages: rows });
+    await done;
+    return run.state.threads.find((d) => d.userId === 5).messages.map((m) => m.id);
+  };
+
+  beforeEach(() => localStorage.clear());
+  afterAll(() => localStorage.clear());
+
+  test('it is kept, and is back in the chat after a relaunch', async () => {
+    keeper()([{ userId: 5, messages: [row(20, 'hi'), failed('temp-1', 'on my way', 'c1')] }], []);
+    expect(stored()).toEqual(['temp-1']);
+    expect(await open([{ userId: 5, messages: [] }], [dmSrv(20)])).toEqual([20, 'temp-1']);
+    // And where the thread itself is made by the read.
+    expect(await open([], [dmSrv(20)])).toEqual([20, 'temp-1']);
+  });
+
+  test('one the server did store is not brought back', async () => {
+    keeper()([{ userId: 5, messages: [failed('temp-1', 'on my way', 'c1')] }], []);
+    expect(await open([{ userId: 5, messages: [] }], [{ ...dmSrv(21, { senderId: ME }), client_id: 'c1' }])).toEqual([21]);
+    expect(stored()).toEqual([]);
+  });
+
+  test('retried, removed or deleted with its chat, it is forgotten; one not on screen yet is not', () => {
+    H.writeFailedFlockMessages('dm:5', [failed('temp-0', 'older', 'c0')]);
+    const keep = keeper();
+    keep([{ userId: 5, messages: [failed('temp-1', 'newer', 'c1')] }], []);
+    expect(stored()).toEqual(['temp-0', 'temp-1']);
+    keep([{ userId: 5, messages: [] }], []);
+    expect(stored()).toEqual(['temp-0']);
+    keep([], [5]);
+    expect(stored()).toEqual([]);
+  });
+
+  test('the app keeps them on every change of the threads', () => {
+    expect(appSource).toMatch(/useLayoutEffect\(\(\) => \{\s*keepFailedDms\(directMessages, deletedDmUserIds\);/);
+  });
 });
 
 describe('a message unsent while the socket was down does not come back with the next read', () => {
