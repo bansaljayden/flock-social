@@ -10,6 +10,8 @@ const EVE = require('../website/newYearsEve.json');
 const KIDS = require('../website/newYearsEveKids.json');
 const { hourText } = require('../website/tonightList');
 const { dropHead, eventOf, fallsWord, pageOf, planHref, startOf, wordsFor } = require('../website/newYearsEveList');
+const WINTER = require('../website/winterPages.json');
+const { daysText } = require('../website/winterList');
 const NewYearsEveDrop = require('../website/NewYearsEveDrop').default;
 
 const FRONTEND = path.join(__dirname, '..', '..');
@@ -33,6 +35,23 @@ const fact = (container, name) => {
   const row = [...container.querySelectorAll('.ed-facts > div')].find((div) => div.querySelector('dt').textContent === name);
   return row && loose(row.querySelector('dd').textContent);
 };
+
+test('each leads to what is on nearby later in the winter, as its own page has it', () => {
+  const led = PAGES.filter(({ later }) => later);
+  expect(led.length).toBeGreaterThan(120);
+  for (const { id, later } of led) {
+    for (const [at, days, name, town] of later) {
+      const page = WINTER.find((one) => `${one.list}/${one.id}` === at);
+      expect([id, at, page && loose(daysText(page)), page && page.n, page && page.t]).toEqual([id, at, days, name, town]);
+    }
+    expect([id, later.length <= 4]).toEqual([id, true]);
+  }
+  const { container } = open(PAGES.find(({ id }) => id === 'harrisburg-strawberry-drop'));
+  const links = [...container.querySelectorAll('#later a')].map((a) => a.getAttribute('href'));
+  expect(links).toContain('/winter/shows-and-fairs/pennsylvania-farm-show-harrisburg');
+  cleanup();
+  expect(open(PAGES.find(({ later }) => !later)).container.querySelector('#later')).toBeNull();
+});
 
 beforeEach(() => { document.head.innerHTML = '<meta name="description" content="Before.">'; });
 afterEach(() => {
@@ -454,10 +473,10 @@ describe('where the pages live', () => {
 
   test('the iPhone app is built without their pictures', () => {
     const steps = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/npx cap sync ios/g);
-    const without = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/rm -rf build\/screenshots build\/cards build\/art\/drops build\/art\/day\r?\n\s+npx cap sync ios/g);
+    const without = fs.readFileSync(path.join(FRONTEND, '..', 'codemagic.yaml'), 'utf8').match(/rm -rf build\/screenshots build\/cards build\/art\/drops build\/art\/day build\/art\/winter\r?\n\s+npx cap sync ios/g);
     expect(without).toHaveLength(steps.length);
     const app = ['App.js', 'screens', 'components'].map((name) => path.join(FRONTEND, 'src', name));
     const files = (at) => (fs.statSync(at).isDirectory() ? fs.readdirSync(at).flatMap((name) => files(path.join(at, name))) : [at]);
-    expect(app.flatMap(files).filter((file) => /\.jsx?$/.test(file) && /['"`(]\/(art\/(drops|day)|cards)\//.test(fs.readFileSync(file, 'utf8')))).toEqual([]);
+    expect(app.flatMap(files).filter((file) => /\.jsx?$/.test(file) && /['"`(]\/(art\/(drops|day|winter)|cards)\//.test(fs.readFileSync(file, 'utf8')))).toEqual([]);
   });
 });

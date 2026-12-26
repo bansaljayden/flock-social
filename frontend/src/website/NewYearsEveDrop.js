@@ -95,7 +95,7 @@ export default function NewYearsEveDrop() {
     window.location.replace(`${BASE}/drops`);
     return null;
   }
-  const { h, a, list, t, hours, more, near, also, area, u, official, v } = page;
+  const { h, a, list, t, hours, more, near, also, later = [], area, u, official, v } = page;
   const path = pageOf(page);
   const now = hourOfEve();
   const nearby = near.map(([id, miles]) => ({ miles, page: PAGES.find((other) => other.id === id) })).filter((row) => !isOver(row.page, now));
@@ -171,6 +171,14 @@ export default function NewYearsEveDrop() {
                 words={wordsFor(place, place.t.endsWith(t.slice(-4)) ? townOf(place.t) : place.t)}
               />
             ))}
+          </ul>
+        </section>
+      )}
+      {later.length > 0 && (
+        <section className="tn-day" id="later" aria-labelledby="ed-later">
+          <h2 id="ed-later">{`Later this winter near ${townOf(t)}`}</h2>
+          <ul>
+            {later.map(([at, days, name, town, miles]) => <Row key={at} lead={days.replace(/ (?!to)/g, '\u00a0')} name={name} href={`/winter/${at}`} words={wayTo(town, miles)} />)}
           </ul>
         </section>
       )}
