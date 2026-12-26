@@ -717,6 +717,13 @@ const publicDeal = async (placeId) => {
 };
 const DAYTIME_KINDS = new Set(['Cafe / Coffee', 'Dessert / Bakery', 'Museum / Gallery', 'Shop / Market']);
 const AFTERNOON_KINDS = new Set(['Activity / Games', 'Sports / Outdoors', 'Studio / Classes', 'Event Space', 'Other']);
+// Bakeries share their kind with ice cream and frozen yogurt, which people go to after dinner.
+const BAKES = /\b(?:bak(?:e|es|ed|ing|ery|eries|ehouse|eshop)|bagels?|doughnuts?|donuts?|pastr(?:y|ies)|patisserie|bread)\b/i;
+const hoursKind = (kind, name) => {
+  if (kind === 'Dessert / Bakery' && !BAKES.test(name)) return 'afternoon';
+  if (DAYTIME_KINDS.has(kind)) return 'daytime';
+  return AFTERNOON_KINDS.has(kind) ? 'afternoon' : null;
+};
 router.get('/public-name/:placeId', async (req, res) => {
   // Never kept by a browser or a cache, found or not, so a check, a ban or a lost check shows at once.
   res.set('Cache-Control', 'no-store');
@@ -734,13 +741,12 @@ router.get('/public-name/:placeId', async (req, res) => {
     const listed = rows.length === 0 && listedPlace(placeId);
     const name = String((listed ? listed.name : rows[0]?.business_name) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!name) return res.status(404).json({ error: 'Not found' });
-    const kind = rows[0]?.category;
+    const hours = hoursKind(rows[0]?.category, name);
     const events = listed ? forAnybody(listedNightsAt(placeId)) : await publicEvents(placeId);
     const deal = listed ? undefined : await publicDeal(placeId);
     return res.json({
       name,
-      ...(DAYTIME_KINDS.has(kind) ? { daytime: true } : {}),
-      ...(AFTERNOON_KINDS.has(kind) ? { afternoon: true } : {}),
+      ...(hours ? { [hours]: true } : {}),
       ...(events.length > 0 ? { events } : {}),
       ...(deal ? { deal } : {}),
     });

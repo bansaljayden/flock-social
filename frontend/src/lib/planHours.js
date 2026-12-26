@@ -8,7 +8,7 @@ export const AFTERNOON_HOURS = Object.freeze({ choices: Object.freeze(['1 PM', '
 
 const BY_KIND = Object.freeze({
   'Cafe / Coffee': DAYTIME_HOURS,
-  'Dessert / Bakery': DAYTIME_HOURS,
+  'Dessert / Bakery': AFTERNOON_HOURS,
   'Museum / Gallery': DAYTIME_HOURS,
   'Shop / Market': DAYTIME_HOURS,
   'Activity / Games': AFTERNOON_HOURS,
@@ -21,5 +21,9 @@ const BY_KIND = Object.freeze({
 export const hoursForVenue = (venue) => {
   if (!venue) return EVENING_HOURS;
   const types = Array.isArray(venue.types) && venue.types.length > 0 ? venue.types : [venue.type];
-  return BY_KIND[listingCategory(types)] || EVENING_HOURS;
+  // A bakery is a morning place, unlike the ice cream and frozen yogurt it shares a kind with.
+  const sweet = types.find((type) => listingCategory([type]) === 'Dessert / Bakery');
+  const kind = listingCategory(types);
+  if (kind === 'Dessert / Bakery' && /bakery/i.test(sweet)) return DAYTIME_HOURS;
+  return BY_KIND[kind] || EVENING_HOURS;
 };

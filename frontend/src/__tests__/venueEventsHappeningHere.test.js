@@ -438,6 +438,9 @@ describe('App.js loads, retracts and hands over the list', () => {
     expect(planAutoWhenRef.current).toBeNull();
     run({ name: 'Juniper Beans', type: 'Cafe' }, { day: dayFromNow(1), time: null });
     expect([calls.day, calls.hour]).toEqual(['Tomorrow', '11 AM']);
+    // A bakery is for the morning, ice cream for after dinner.
+    expect([['bakery', 'store'], ['ice_cream_shop', 'bakery'], ['dessert_shop']].map((types) => hoursForVenue({ types }).first)).toEqual(['11 AM', '6 PM', '6 PM']);
+    expect(hoursForVenue({ type: 'Bakery' }).first).toBe('11 AM');
     expect(APP).toContain('planVenueEvent={planVenueEvent}');
   });
 
