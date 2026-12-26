@@ -50,11 +50,19 @@ function nextWeeklyDay(day, now = new Date()) {
   return new Date(start + weeks * 7 * DAY_MS).toISOString().slice(0, 10);
 }
 
-// The date an event is on, or on next when it repeats; null when it has no calendar date.
+const weekFrom = (day, weeks) => new Date(Date.parse(day) + weeks * 7 * DAY_MS).toISOString().slice(0, 10);
+
+// The date an event is on, or on next when it repeats, or was last on when its last_date has gone;
+// null when it has no calendar date.
 function dayOfEvent(e, now = new Date()) {
   const day = eventDay(e && e.event_date);
-  return day && e.repeats_weekly === true ? nextWeeklyDay(day, now) : day;
+  if (!day || e.repeats_weekly !== true) return day;
+  const next = nextWeeklyDay(day, now);
+  return e.last_date && next > e.last_date ? weekFrom(next, -1) : next;
 }
+
+// Whether a weekly event that is on that day is not on again.
+const endsOn = (e, day) => Boolean(e.last_date) && weekFrom(day, 1) > e.last_date;
 
 // Anything else ("doors at 9", "9:30", "late") is null: a bare "9:30" at a bar is almost
 // never the morning, and a guess would put it first.
@@ -125,6 +133,7 @@ module.exports = {
   isUpcoming,
   nextWeeklyDay,
   dayOfEvent,
+  endsOn,
   eventTimeMinutes,
   startOfEvent,
   minutesInNight,
