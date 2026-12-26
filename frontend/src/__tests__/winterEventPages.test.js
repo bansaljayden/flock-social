@@ -1,4 +1,4 @@
-/** One festival's or plunge's own page: /winter/ice-festivals/<id> and /winter/polar-plunges/<id>. */
+/** The own page of one thing on in winter: /winter/<list>/<id>. */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
@@ -51,7 +51,7 @@ test('the days and hours are in order, and the words are whole', () => {
   for (const { id, d, e, days, hours, spot, more, u } of PAGES) {
     const dates = days.map(([date]) => date);
     expect([id, dates[0], dates[dates.length - 1], [...new Set(dates)].sort()]).toEqual([id, d, e, dates]);
-    for (const [, from, to] of days) expect([id, !from || HOUR.test(from), !to || HOUR.test(to), !from || !to || from < to]).toEqual([id, true, true, true]);
+    for (const [, from, to] of days) expect([id, !from || HOUR.test(from), !to || HOUR.test(to), !from || !to || from < to || to < '04:00']).toEqual([id, true, true, true]);
     expect([id, hours.map(([date, hour]) => date + hour)]).toEqual([id, hours.map(([date, hour]) => date + hour).sort()]);
     expect([id, hours.every(([date, hour, what]) => dates.includes(date) && (!hour || HOUR.test(hour)) && what.length > 3)]).toEqual([id, true]);
     expect([id, more.length > 1, new Set(more).size === more.length, spot.length > 4, /^https?:\/\/[^\s"<>]+$/.test(u)]).toEqual([id, true, true, true, true]);
@@ -63,7 +63,7 @@ test('titles and descriptions are their own, name the town and the dates, and ar
   const heads = PAGES.map((page) => ({ page, ...eventHead(page) }));
   expect(new Set(heads.map(({ title }) => title)).size).toBe(PAGES.length);
   for (const { page, title, description } of heads) {
-    expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), title.includes(datesText(page))]).toEqual([page.id, true, true, true, true]);
+    expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(datesText(page))]).toEqual([page.id, true, true, true, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
   expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');
@@ -74,11 +74,15 @@ test('a plan of any of them is for an hour it is open', () => {
   jest.setSystemTime(new Date(BEFORE));
   for (const page of PAGES) {
     const q = new URLSearchParams(winterHref([rowOf(page)]).split('#')[1]);
+    if (page.list === 'restaurant-weeks') {
+      expect([page.id, q.get('at'), q.get('on') >= page.d && q.get('on') <= page.e, new Date(`${q.get('on')}T12:00:00Z`).getUTCDay()]).toEqual([page.id, '19:00', true, 4]);
+      continue;
+    }
     const day = page.days.find(([date]) => date === q.get('on'));
     expect([page.id, Boolean(day)]).toEqual([page.id, true]);
     const [, from, to] = day;
     if (page.list === 'polar-plunges') expect([page.id, !from || q.get('at') < from]).toEqual([page.id, true]);
-    else expect([page.id, !from || q.get('at') >= from, !to || q.get('at') < to]).toEqual([page.id, true, true]);
+    else expect([page.id, !from || q.get('at') >= from, !to || to < from || q.get('at') < to]).toEqual([page.id, true, true]);
   }
 });
 
@@ -101,6 +105,20 @@ test('a plunge says when people go in, what it costs, and that they sign up firs
   expect(container.querySelectorAll('.ed-hour')).toHaveLength(4);
   cleanup();
   expect(factsIn(open(pathOf(byId('philadelphia-polar-plunge'))).container).Entry).toBe('Sign up first');
+});
+
+test('a restaurant week has no opening hours, looks for its restaurants on the map, and is no event to search', () => {
+  const { container } = open('/winter/restaurant-weeks/nyc-restaurant-week-new-york');
+  expect(screen.queryByRole('heading', { name: 'Day by day' })).toBeNull();
+  expect(container.querySelector('.ed-facts a').getAttribute('href')).toContain(encodeURIComponent('Restaurants in New York, NY'));
+  expect([...container.querySelectorAll('script')].filter((s) => s.textContent.includes('"Event"'))).toEqual([]);
+  expect(document.title).toBe('NYC Restaurant Week 2027: January 19 to February 11 | Flock');
+  cleanup();
+  const { container: show } = open('/winter/shows-and-fairs/pennsylvania-farm-show-harrisburg');
+  expect(show.querySelectorAll('.ed-date')).toHaveLength(8);
+  // The Farm Show keeps the cow of its list, and no other show has it.
+  expect(PAGES.filter(({ list, pic }) => list === 'shows-and-fairs' && !pic).map(({ id }) => id)).toEqual(['pennsylvania-farm-show-harrisburg']);
+  expect([...show.querySelectorAll('script')].filter((s) => s.textContent.includes('"Event"'))).toHaveLength(1);
 });
 
 test('every page draws, with its picture and at most five others that are not itself', () => {
@@ -153,7 +171,7 @@ test('the lists lead to the pages, and sharing sends the page', async () => {
 });
 
 test('each is on the website alone, in the sitemap and written as a file, and a wrong address leads to its list', async () => {
-  for (const { list } of PAGES) expect(read('src', 'index.js')).toContain(`id: 'winter-event',\n    test: (p) => p.startsWith('/winter/${list}/') && !isNativeShell,`);
+  for (const { id: list } of LISTS) expect(read('src', 'index.js')).toContain(`id: 'winter-event',\n    test: (p) => p.startsWith('/winter/${list}/') && !isNativeShell,`);
   const { PRERENDER } = require('../../scripts/build-cloudflare.js');
   const sitemap = read('public', 'sitemap.xml');
   for (const page of PAGES) expect([page.id, sitemap.includes(`<loc>https://www.flockcorp.com${pathOf(page)}</loc>`), PRERENDER.some(({ route }) => route === pathOf(page))]).toEqual([page.id, true, true]);
@@ -161,5 +179,5 @@ test('each is on the website alone, in the sitemap and written as a file, and a 
   expect(read('cloudflare', '_headers')).toContain('\n/winter/:list/:event\n  Link: <https://www.flockcorp.com/winter/:list/:event>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
   const env = { ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
   const lead = async (at) => { const url = new URL(at, 'https://www.flockcorp.com'); return (await winterPage({ env }, new Request(url), url, new Date(BEFORE))).headers.get('Location'); };
-  expect([await lead('/winter/ice-festivals/nothing'), await lead('/winter/nothing')]).toEqual(['/winter/ice-festivals', '/winter']);
+  expect([await lead('/winter/ice-festivals/nothing'), await lead('/winter/restaurant-weeks/nothing'), await lead('/winter/nothing')]).toEqual(['/winter/ice-festivals', '/winter/restaurant-weeks', '/winter']);
 });

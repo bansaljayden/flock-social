@@ -94,13 +94,13 @@ test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and
     .toEqual([...IDS.filter((other) => other !== id).map((other) => `/winter/${other}`), '/winter']);
 });
 
-test('a plan goes by its kind, on the last Saturday still ahead, or else the last day', () => {
+test('a plan goes by its kind, on the last Saturday still ahead, or else the last day, and a restaurant week on a Thursday', () => {
   jest.useFakeTimers('modern');
   const place = { n: 'Fire and Ice', t: 'Media, PA', d: '2027-02-12', e: '2027-02-21', h: '16:00', k: 'ice-festivals' };
   const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
   expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', '13:00']);
   expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', '13:00']);
-  expect(on(BEFORE, { ...place, k: 'restaurant-weeks' })).toEqual(['Restaurant week', '2027-02-20', '19:00']);
+  expect(on(BEFORE, { ...place, k: 'restaurant-weeks' })).toEqual(['Restaurant week', '2027-02-18', '19:00']);
   expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '10:00']);
   const plunge = (h) => on(BEFORE, { ...place, d: '2027-02-06', e: '2027-02-06', h, k: 'polar-plunges' })[2];
   expect([plunge('12:30'), plunge('10:15'), plunge(undefined)]).toEqual(['11:30', '09:00', '13:00']);

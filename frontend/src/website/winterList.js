@@ -104,11 +104,12 @@ export const winterWords = ({ t, w, d, e, h, r, o, k }) => [
   o && `${o} and over`,
 ].filter(Boolean).join(', ');
 
-// The day to plan for: a thing's last Saturday, or its last day when it has none ahead.
-const dayFor = ({ d, e }) => {
-  const saturday = new Date(`${e}T12:00:00Z`);
-  saturday.setUTCDate(saturday.getUTCDate() - ((saturday.getUTCDay() + 1) % 7));
-  const date = saturday.toISOString().slice(0, 10);
+// The day to plan for: a thing's last Saturday, or its last day when it has none ahead. Many
+// restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday.
+const dayFor = ({ d, e, k }) => {
+  const day = new Date(`${e}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + (k === 'restaurant-weeks' ? 3 : 1)) % 7));
+  const date = day.toISOString().slice(0, 10);
   return date >= d && date >= nightNow().date ? date : e;
 };
 

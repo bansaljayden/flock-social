@@ -1,4 +1,4 @@
-// The words of one festival's or plunge's page (WinterEvent.js), from winterPages.json.
+// The words of the page of one thing on in winter (WinterEvent.js), from winterPages.json.
 import { hourText } from './tonightList';
 import { LISTS } from './winterList';
 
@@ -7,6 +7,8 @@ const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
 const monthDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
 
+/** Its own picture, or its list's. */
+export const picOf = ({ list, pic }) => `/art/winter/big/${pic || LISTS.find(({ id }) => id === list).pic}.webp`;
 export const pathOf = ({ list, id }) => `/winter/${list}/${id}`;
 export const longDay = (date) => `${WEEK[new Date(`${date}T12:00:00Z`).getUTCDay()]}, ${monthDay(date)}`;
 
@@ -33,12 +35,12 @@ export const othersOf = (page) => partOf(page).places
   .slice(0, 5)
   .sort((a, b) => a.d.localeCompare(b.d) || a.n.localeCompare(b.n));
 
-const TITLE = 75;
+const TITLE = 80;
 /** The title and description of its page: the name, the town where the name has none, and the dates. */
 export const eventHead = (page) => {
-  const { n, t, days, spot, more, list } = page;
+  const { n, t, days, spot, more, list, wide } = page;
   const town = t.slice(0, -', PA'.length);
-  const where = n.includes(town) ? '' : ` in ${t}`;
+  const where = wide || n.includes(town) ? '' : ` in ${t}`;
   const long = `${n} 2027${where}: ${datesText(page)}`;
   const start = days[0][1];
   const at = days.length === 1 && start ? `, ${list === 'polar-plunges' ? `plunge at ${saidHour(start)}` : hoursText(days[0])}` : '';
@@ -51,7 +53,7 @@ export const eventHead = (page) => {
 const stamp = (date, hour) => (hour ? `${date}T${hour}:00${date >= '2027-03-14' ? '-04:00' : '-05:00'}` : date);
 /** One of them as schema.org's Event. */
 export const eventOf = (page, origin) => {
-  const { n, t, days, spot, p, u, by, official, list } = page;
+  const { n, t, days, spot, p, u, by, official } = page;
   const [first, last] = [days[0], days[days.length - 1]];
   const price = p && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
   return {
@@ -63,7 +65,7 @@ export const eventOf = (page, origin) => {
     ...((days.length > 1 || last[2]) && { endDate: stamp(last[0], last[2]) }),
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-    image: [`${origin}/art/winter/big/${list === 'polar-plunges' ? 'plunges' : 'ice'}.webp`],
+    image: [origin + picOf(page)],
     url: origin + pathOf(page),
     location: {
       '@type': 'Place',
