@@ -1755,8 +1755,8 @@ export default function GuestInvite() {
   const thePick = flock.chosenVenue ? there[flock.chosenVenue] : null;
   const pickDeal = flock.chosenVenue && !closed ? dealOf(flock.deal) || (venues.find(isThePick) || {}).deal : null;
   const pickMaps = closed ? [] : mapsOf(flock.chosenVenue);
-  // The same plan for its next such day, filled in on /start.
-  const again = finished && !calledOff && !inApp && eventDate ? `/start#${new URLSearchParams({
+  // The same plan for its next such day, filled in on /start. New Year's Eve has no next week.
+  const again = finished && !calledOff && !inApp && eventDate && !lastOfYear ? `/start#${new URLSearchParams({
     plan: flockName,
     on: WEEKDAYS[nightOf(eventDate).getDay()].slice(0, 3).toLowerCase(),
     at: `${String(eventDate.getHours()).padStart(2, '0')}:${String(eventDate.getMinutes()).padStart(2, '0')}`,

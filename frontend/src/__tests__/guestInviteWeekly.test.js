@@ -314,6 +314,14 @@ describe('a plan whose time has gone', () => {
     expect(again()).toBeNull();
   });
 
+  test('one for New Year\'s Eve is not offered again for the next week', async () => {
+    const eve = new Date(new Date().getFullYear() - 1, 11, 31, 20);
+    mount({ '': () => reply(200, page({ name: "New Year's Eve", when: eve.toISOString(), status: 'completed' })) });
+    await screen.findByText('This one already happened.');
+    expect(again()).toBeNull();
+    expect(screen.getByText('Got a plan of your own?')).toBeInTheDocument();
+  });
+
   test('a plan still ahead has no such offer', async () => {
     mount({ '': () => reply(200, page()) });
     await loaded();
