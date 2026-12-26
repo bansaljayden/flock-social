@@ -103,6 +103,30 @@ const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (cond) => { for (let i = 0; i < 400 && !cond(); i += 1) await sleep(5); };
 
+test('the last member without an answer leaving settles the budget for everybody still in', async () => {
+  const [ana, bo, cy, dee, eve] = await Promise.all(['Ana', 'Bo', 'Cy', 'Dee', 'Eve'].map(mkUser));
+  const flockId = await mkFlock(ana, [bo, cy, dee, eve]);
+  for (const [who, amount] of [[ana, 40], [bo, 60], [cy, 80]]) {
+    const r = await submit(flockId, who, amount);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.budgetLocked, false);
+  }
+  const plan = () => one('SELECT budget_locked, budget_ceiling FROM flocks WHERE id = $1', [flockId]);
+  const settled = () => emits.filter((e) => e.event === 'budget_updated' && e.payload.flockId === flockId && e.payload.budgetLocked);
+
+  // Dee has not answered either, so one of them leaving settles nothing.
+  assert.equal((await call('POST', `/api/flocks/${flockId}/leave`, { token: eve.token })).status, 200);
+  await sleep(200);
+  assert.equal((await plan()).budget_locked, false);
+
+  assert.equal((await call('POST', `/api/flocks/${flockId}/leave`, { token: dee.token })).status, 200);
+  await until(() => settled().length > 0);
+  assert.equal(settled()[0]?.payload.ceiling, 40);
+  const row = await plan();
+  assert.equal(row.budget_locked, true);
+  assert.equal(Number(row.budget_ceiling), 40);
+});
+
 test('a payer cannot hand the bill on once somebody has paid them, and the payment stays theirs', async () => {
   const alice = await mkUser('Alice');
   const bob = await mkUser('Bob');

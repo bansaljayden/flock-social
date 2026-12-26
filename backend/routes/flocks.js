@@ -38,7 +38,7 @@ const {
   readFlockAudience,
 } = require('../sockets/handlers');
 // The cached column is only as banded as whatever wrote it, so it is banded again on the way out.
-const { settledCeiling } = require('./budget');
+const { settledCeiling, settleAfterPopulationChange } = require('./budget');
 
 // The base an invite link is minted on.
 const { inviteBase } = require('../utils/inviteBase');
@@ -2281,6 +2281,9 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
     }
 
     res.json({ message: 'Left flock', flock_name: flockName, deleted });
+
+    // The budget may have been waiting on this member. Never throws.
+    if (wasAccepted && !deleted) await settleAfterPopulationChange(io, parseInt(flockId, 10));
 
     if (deleted && isPushConfigured()) {
       try {

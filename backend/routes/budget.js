@@ -478,7 +478,7 @@ router.post('/:flockId/lock',
   }
 );
 
-// An 'in' guest saying out can leave everybody answered with nothing to settle it.
+// An 'in' guest saying out, or a member leaving, can leave everybody answered with nothing to settle it.
 async function settleAfterPopulationChange(io, flockId) {
   let settled = null;
   let client;
