@@ -335,7 +335,7 @@ const path = (() => {
 })();
 
 // Only the app can answer these, on any path.
-const APP_INTENT_PARAMS = ['flock', 'dm', 'tab', 'admin', 'venue', 'email_verified'];
+const APP_INTENT_PARAMS = ['flock', 'invite', 'dm', 'tab', 'admin', 'venue', 'email_verified'];
 const appIntentQuery = new URLSearchParams(rawSearch);
 const hasAppIntent = APP_INTENT_PARAMS.some((k) => appIntentQuery.has(k));
 

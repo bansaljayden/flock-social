@@ -33,6 +33,15 @@ describe('a tapped invite lands on the invite', () => {
     expect(intentFromUrl('/?invite=0')).toBeNull();
   });
 
+  test('every link a notification carries opens the app, not the website', () => {
+    const index = readSource('frontend', 'src', 'index.js');
+    const params = index.match(/const APP_INTENT_PARAMS = \[([^\]]*)\]/)[1].match(/\w+/g);
+    const links = FIREBASE_SERVICE.slice(FIREBASE_SERVICE.indexOf('function deepLinkPath('), FIREBASE_SERVICE.indexOf('function absoluteLink('));
+    const used = [...links.matchAll(/[`']\/\?(\w+)=/g)].map((m) => m[1]);
+    expect(used).toEqual(expect.arrayContaining(['dm', 'tab', 'venue', 'invite', 'flock']));
+    expect(used.filter((p) => !params.includes(p))).toEqual([]);
+  });
+
   test('App.js routes the invite intent to the plans list, not to a chat', () => {
     // The pending-invite card is on the plans list and already carries Accept, Decline,
     // the plan name and the host name, so it IS the decision.
