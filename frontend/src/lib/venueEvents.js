@@ -1,4 +1,4 @@
-import { choiceOfClock, dateKeyOf, hourGoneAt, nextHourChoice } from './planTime';
+import { choiceOfClock, dateKeyOf, hourGoneAt, isSmallHour, nextHourChoice, nightOf, onNightOf, timeOfChoice, todayAt } from './planTime';
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -30,15 +30,16 @@ const weekdayName = (day) => day.toLocaleDateString('en-US', { weekday: 'long' }
 const everyWeek = (day, now) => `Every ${weekdayName(day)}${daysBetween(now, day) >= 7
   ? ` from ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}`;
 
-// A weekly event is "Every Tuesday" on any day but its own and the one before.
-export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = false } = {}) => {
+// A weekly event is "Every Tuesday" on any day but its own and the one before. `at` is its hour:
+// 12:30 AM ends the night of its day.
+export const eventDayLabel = (text, now = new Date(), { nights = true, weekly = false, at = null } = {}) => {
   const day = parseEventDay(text);
   if (!day) return null;
-  const today = midnight(now);
-  const days = daysBetween(now, day);
-  if (weekly && days !== 0 && days !== 1) return everyWeek(day, now);
+  const today = midnight(todayAt(at, now));
+  const days = daysBetween(today, day);
+  if (weekly && days !== 0 && days !== 1) return everyWeek(day, today);
   if (days === -1) return nights ? 'Last night' : 'Yesterday';
-  if (days === 0) return 'Today';
+  if (days === 0) return isSmallHour(at) ? 'Tonight' : 'Today';
   if (days === 1) return 'Tomorrow';
   if (days > 1 && days < 7) return weekdayName(day);
   return day.toLocaleDateString('en-US', {
@@ -57,8 +58,8 @@ export const timeShown = (time) => {
 
 // An older event with no calendar date keeps the words as typed.
 export const eventWhenLine = (date, time, now = new Date(), kind) => {
-  const label = eventDayLabel(date, now, kind);
   const t = timeShown(time);
+  const label = eventDayLabel(date, now, { ...kind, at: t });
   if (label) return t ? `${label} · ${t}` : label;
   return [typeof date === 'string' ? date.trim() : '', t].filter(Boolean).join(' · ');
 };
@@ -78,13 +79,17 @@ export const eventPlanWhen = (e, now = new Date()) => {
   const day = parseEventDay(e && e.event_date);
   if (!day) return null;
   const time = choiceOfClock(e.starts_at);
-  const today = dateKeyOf(now);
-  const started = (key) => key === today && !!time && hourGoneAt(time, now);
+  const { h, min } = timeOfChoice(time);
+  const today = dateKeyOf(todayAt(time, now));
+  const startedBy = (key, at) => key === today && !!time
+    && (isSmallHour(time) ? onNightOf(parseEventDay(key), h, min) <= at : hourGoneAt(time, at));
+  const started = (key) => startedBy(key, now);
   const key = dateKeyOf(day);
   if (e.repeats_weekly !== true) {
     if (key < today) return null;
     if (!started(key)) return { day: key, time };
-    return hourGoneAt(time, new Date(now.getTime() - 2 * HOUR_MS)) ? null : { day: key, time: nextHourChoice(now) };
+    if (startedBy(key, new Date(now.getTime() - 2 * HOUR_MS))) return null;
+    return { day: dateKeyOf(nightOf(new Date(now.getTime() + HOUR_MS))), time: nextHourChoice(now) };
   }
   let next = day;
   while (dateKeyOf(next) < today || started(dateKeyOf(next))) {
@@ -99,7 +104,7 @@ export const eventPlanWhen = (e, now = new Date()) => {
 
 export const planDayChoice = (key, now = new Date()) => {
   const days = daysBetween(now, parseEventDay(key));
-  return days === 0 ? 'Tonight' : days === 1 ? 'Tomorrow' : key;
+  return days === 0 || key === dateKeyOf(nightOf(now)) ? 'Tonight' : days === 1 ? 'Tomorrow' : key;
 };
 
 // Keyed by the public_status of GET /api/venue-dashboard/events.

@@ -38,7 +38,7 @@ export default function NestNights({ nights, now, onOpen }) {
             <span style={UNDER}>{[e.name, e.town].filter(Boolean).join(', ')}</span>
           </span>
           <span style={{ flexShrink: 0, maxWidth: '96px', textAlign: 'right' }}>
-            <span style={{ ...CUT, fontWeight: '600', color: 'var(--text-primary)' }}>{eventDayLabel(e.event_date, now)}</span>
+            <span style={{ ...CUT, fontWeight: '600', color: 'var(--text-primary)' }}>{eventDayLabel(e.event_date, now, { at: choiceOfClock(e.starts_at) })}</span>
             <span style={UNDER}>{choiceOfClock(e.starts_at) || e.event_time}</span>
           </span>
         </button>

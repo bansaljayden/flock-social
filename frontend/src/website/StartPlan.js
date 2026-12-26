@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
 import {
-  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, nextWeekday, nightOf,
-  resolveEventTime, timeChoiceOf, whenSaidIn,
+  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, isSmallHour, nextWeekday,
+  nightOf, onNightOf, resolveEventTime, timeChoiceOf, timeOfChoice, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
 import { guestKeyFor, hostLinkFor, startedPlanClosed } from '../lib/guestLink';
@@ -116,6 +116,11 @@ const filledIn = (now) => {
     if (weekday >= 0) return { ...filled, day: nextWeekday(weekday, filled.hour, now) };
     const m = DATE_KEY_RE.exec(on);
     const real = m && dateKeyOf(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === on;
+    // Before 4 AM a small hour of last night's date can still be ahead.
+    const { h, min } = timeOfChoice(filled.hour);
+    if (real && on < dateKeyOf(now) && on === dateKeyOf(nightOf(now)) && isSmallHour(filled.hour) && onNightOf(nightOf(now), h, min) > now) {
+      return { ...filled, day: 'Tonight' };
+    }
     if (!real || on < dateKeyOf(now) || on > dateKeyOf(daysOn(now, START_DAYS_AHEAD))) return NOTHING_FILLED;
     // On the day itself an hour already gone gives way to the next one, and after the last to midnight,
     // never to tomorrow.

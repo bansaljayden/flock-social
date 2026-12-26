@@ -913,7 +913,7 @@ describe('a browser that will not keep the host\'s mark', () => {
 
 describe('a link that fills the form in', () => {
   afterEach(() => jest.useRealTimers());
-  const at = (y, m, d, h = 12) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(y, m, d, h, 0)); };
+  const at = (y, m, d, h = 12, min = 0) => { jest.useFakeTimers('modern'); jest.setSystemTime(new Date(y, m, d, h, min)); };
   const open = (search) => {
     serve([() => reply(201, made())]);
     window.location.search = search;
@@ -1006,6 +1006,22 @@ describe('a link that fills the form in', () => {
     open(search);
     expect(title()).toBe('');
     expect(pressed('Tonight')).toBe('true');
+  });
+
+  test('just after midnight, 12:30 AM of last night is still ahead', async () => {
+    at(2026, 11, 26, 0, 10);
+    open('?plan=DJ+set&on=2026-12-25&at=00:30&where=The+Copper+Finch');
+    expect(title()).toBe('DJ set');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].eventTime).toBe(new Date(2026, 11, 26, 0, 30).toISOString());
+  });
+
+  test('one that has started by then fills in nothing', () => {
+    at(2026, 11, 26, 0, 40);
+    open('?plan=DJ+set&on=2026-12-25&at=00:30');
+    expect(title()).toBe('');
   });
 
   // Dec 26, 2026 is a Saturday.

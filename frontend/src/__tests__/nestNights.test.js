@@ -48,6 +48,12 @@ test('one that has started is gone, and one with no hour to read stays', () => {
   expect(getByRole('button').textContent).toContain('doors at dusk');
 });
 
+test('just after midnight, one at 12:30 AM of last night is still tonight', () => {
+  const now = new Date(2027, 0, 9, 0, 10);
+  const { getByRole } = draw([night('dj', { title: 'DJ night', event_date: '2027-01-08', event_time: '12:30 AM', starts_at: '00:30' })], { now });
+  expect(getByRole('button').textContent).toContain('Tonight12:30 AM');
+});
+
 test('a place takes one row, with its next night', () => {
   const rows = nightRows([night('a'), night('b'), night('a', { event_date: '2027-01-07', title: 'Karaoke night' })], NOW);
   expect(rows.map((e) => [e.place_id, e.title])).toEqual([['a', 'Trivia night'], ['b', 'Trivia night']]);

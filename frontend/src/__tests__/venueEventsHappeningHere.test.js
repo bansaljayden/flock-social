@@ -24,7 +24,7 @@ const VenueDetailSheet = require('../components/overlays/VenueDetailSheet').defa
 const {
   parseEventDay, eventDayLabel, eventWhenLine, weeklyWhenLine, eventPlanWhen, planDayChoice, eventPickerBounds, EVENT_STATUS_LINE,
 } = require('../lib/venueEvents');
-const { dateKeyOf } = require('../lib/planTime');
+const { dateKeyOf, resolveEventTime } = require('../lib/planTime');
 
 const VenueEventsSection = SectionModule.default;
 const { FIRST_SHOWN, eventPhotoIndex } = SectionModule;
@@ -133,6 +133,31 @@ describe('the dates read on the reader\'s own calendar', () => {
     expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '19:00', next_date: '2026-11-04' })).toEqual({ day: '2026-11-04', time: '7 PM' });
     expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '21:00', next_date: '2026-11-04' })).toEqual({ day: '2026-10-21', time: '9 PM' });
     expect(plan({ ...weekly, event_date: '2026-10-21', starts_at: '19:00', next_date: null })).toBeNull();
+  });
+
+  test('an event after midnight is still tonight\'s until it starts', () => {
+    // Friday October 23 at 12:30 AM is the end of that Friday night.
+    const friday = { event_date: '2026-10-23', starts_at: '00:30' };
+    const at = (d, h, min) => new Date(2026, 9, d, h, min);
+    const line = (now) => eventWhenLine('2026-10-23', '12:30 AM', now);
+    expect([line(at(22, 20, 0)), line(at(23, 20, 0)), line(at(24, 0, 10)), line(at(24, 5, 0))])
+      .toEqual(['Tomorrow · 12:30 AM', 'Tonight · 12:30 AM', 'Tonight · 12:30 AM', 'Last night · 12:30 AM']);
+    expect(eventWhenLine('2026-10-24', '12:30 AM', at(24, 0, 10))).toBe('Tomorrow · 12:30 AM');
+    expect(eventWhenLine('2026-10-23', '9 PM', at(24, 0, 10))).toBe('Last night · 9 PM');
+
+    expect(eventPlanWhen(friday, at(24, 0, 10))).toEqual({ day: '2026-10-23', time: '12:30 AM' });
+    // Begun, it is planned for the next hour of the same night, or 4 AM of the day itself.
+    expect(eventPlanWhen(friday, at(24, 1, 10))).toEqual({ day: '2026-10-23', time: '2 AM' });
+    expect(eventPlanWhen(friday, at(24, 2, 40))).toBeNull();
+    expect(eventPlanWhen({ ...friday, starts_at: '02:30' }, at(24, 3, 10))).toEqual({ day: '2026-10-24', time: '4 AM' });
+    expect(eventPlanWhen(friday, at(24, 5, 0))).toBeNull();
+    const weekly = { ...friday, repeats_weekly: true };
+    expect(eventPlanWhen(weekly, at(24, 0, 10))).toEqual({ day: '2026-10-23', time: '12:30 AM' });
+    expect(eventPlanWhen(weekly, at(24, 0, 40))).toEqual({ day: '2026-10-30', time: '12:30 AM' });
+
+    // And the create form makes it for that hour.
+    const made = (now) => resolveEventTime(planDayChoice('2026-10-23', now), '12:30 AM', now);
+    expect([made(at(22, 20, 0)), made(at(23, 20, 0)), made(at(24, 0, 10))]).toEqual([at(24, 0, 30), at(24, 0, 30), at(24, 0, 30)]);
   });
 
   test('that day in the create form\'s own words', () => {

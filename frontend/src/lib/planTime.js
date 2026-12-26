@@ -24,6 +24,11 @@ export const onNightOf = (day, h, min = 0) => new Date(day.getFullYear(), day.ge
 
 export const nightOf = (at) => new Date(at.getFullYear(), at.getMonth(), at.getDate() - daysLate(at.getHours()));
 
+export const isSmallHour = (label) => daysLate(timeOfChoice(label).h) === 1;
+
+/** The day that hour is today's on. Before 4 AM a small hour is still last night's. */
+export const todayAt = (label, now) => (isSmallHour(label) ? nightOf(now) : now);
+
 export const hourGoneAt = (label, now) => {
   const { h, min } = timeOfChoice(label);
   return !daysLate(h) && new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min) <= now;
