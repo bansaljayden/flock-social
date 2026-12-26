@@ -753,6 +753,8 @@ const DELIBERATE = [
   'SELECT COUNT(*)::int AS n FROM guest_rsvps',
   // The vote carry reads the answer on the row its own join just hid.
   "AND gr.status = 'in') AS counted",
+  // So does the still-in carry.
+  "AND gr.status = 'in') said",
   // Writes, not reads.
   'INSERT INTO guest_rsvps',
   'UPDATE guest_rsvps SET reconfirmed_at = NULL',
