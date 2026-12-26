@@ -10,7 +10,7 @@ const {
 // One vote for a guest who becomes a member, which guest row a join may retire, and the lock it
 // takes first (utils/guestRsvp.js).
 const {
-  guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
+  guestEntryId, carryGuestVote, carryGuestAnswers, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, RETIRE_HOST_ON_CLAIM_SQL, goingCount,
   guestVotesFull,
 } = require('../utils/guestRsvp');
 const {
@@ -1849,6 +1849,7 @@ router.post('/:token/join',
                 carriedVote = await carryGuestVote(
                   (q, p) => retireClient.query(q, p), link.flock_id, req.user.id, [hiddenGuestId]
                 );
+                await carryGuestAnswers((q, p) => retireClient.query(q, p), link.flock_id, req.user.id, [hiddenGuestId]);
               }
             }
             // The lock should make this impossible; if it happens, the hide goes back too.
@@ -2004,6 +2005,8 @@ router.post('/:token/join',
                 res.locals.hiddenGuestId = null;
                 res.locals.carriedVote = null;
                 await client.query('ROLLBACK');
+              } else {
+                await carryGuestAnswers((q, p) => client.query(q, p), link.flock_id, req.user.id, [res.locals.hiddenGuestId]);
               }
             }
           }

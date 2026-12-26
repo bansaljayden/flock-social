@@ -188,6 +188,25 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
   return { venueName: row.venue_name, moved: true };
 }
 
+// Their budget answer, and their "still in" on the night. After the hide, in the same transaction:
+// the plan's row is held, so no settle runs between. A settled budget keeps its answers as they
+// were, and an answer the member gave themselves stands.
+const CARRY_GUEST_BUDGET_SQL = `UPDATE budget_submissions SET user_id = $2, guest_rsvp_id = NULL
+  WHERE id = (SELECT gb.id FROM budget_submissions gb
+               WHERE gb.flock_id = $1 AND gb.guest_rsvp_id = ANY($3::int[])
+               ORDER BY gb.updated_at DESC, gb.id DESC LIMIT 1)
+    AND EXISTS (SELECT 1 FROM flocks f WHERE f.id = $1 AND f.budget_locked IS NOT TRUE)
+    AND NOT EXISTS (SELECT 1 FROM budget_submissions mb WHERE mb.flock_id = $1 AND mb.user_id = $2)`;
+const CARRY_GUEST_RECONFIRM_SQL = `UPDATE flock_members fm SET reconfirmed_at = said.at
+   FROM (SELECT MAX(gr.reconfirmed_at) AS at FROM guest_rsvps gr
+          WHERE gr.flock_id = $1 AND gr.id = ANY($3::int[]) AND gr.status = 'in') said
+  WHERE fm.flock_id = $1 AND fm.user_id = $2 AND said.at IS NOT NULL
+    AND (fm.reconfirmed_at IS NULL OR fm.reconfirmed_at < said.at)`;
+async function carryGuestAnswers(run, flockId, userId, guestRsvpIds) {
+  await run(CARRY_GUEST_BUDGET_SQL, [flockId, userId, guestRsvpIds]);
+  await run(CARRY_GUEST_RECONFIRM_SQL, [flockId, userId, guestRsvpIds]);
+}
+
 // Accepted members plus the link guests who said yes and are still up.
 const GOING_COUNT_SQL = `SELECT
   (SELECT COUNT(*) FROM flock_members WHERE flock_id = $1 AND status = 'accepted')::int AS members,
@@ -215,6 +234,7 @@ module.exports = {
   toGuestEntry,
   combineRsvpCounts,
   carryGuestVote,
+  carryGuestAnswers,
   guestVotesFull,
   lockVoteSlot,
   RETIRE_ON_INVITE_ACCEPT_SQL,

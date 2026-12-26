@@ -15,7 +15,7 @@ const { getInvisibleUserIds, ROSTER_BLOCK_SQL, ROSTER_BLOCK_REFUSAL } = require(
 const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
 const OPEN_TO_INVITER_SQL = acceptsInvitesFromSql('users', '$2');
 const {
-  GUEST_RSVP_SELECT, toGuestEntry, combineRsvpCounts, carryGuestVote, lockVoteSlot, RETIRE_ON_INVITE_ACCEPT_SQL,
+  GUEST_RSVP_SELECT, toGuestEntry, combineRsvpCounts, carryGuestVote, carryGuestAnswers, lockVoteSlot, RETIRE_ON_INVITE_ACCEPT_SQL,
   goingCount,
 } = require('../utils/guestRsvp');
 // For the vote an accepted invite carries over from a guest row (POST /:id/join).
@@ -1511,6 +1511,7 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
             await joinClient.query('ROLLBACK');
             return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });
           }
+          await carryGuestAnswers((q, p) => joinClient.query(q, p), flockId, req.user.id, retiredGuestIds);
         }
       }
       await joinClient.query('COMMIT');

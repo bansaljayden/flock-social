@@ -1045,3 +1045,65 @@ for (const [door, act] of PLAN_DELETE_DOORS) {
     assert.deepEqual(roomsFor(ctx.flockId, 'flock_deleted'), []);
   });
 }
+
+// ── What a guest answered besides the vote ───────────────────────────────────
+
+const budgetRows = async (flockId) => (await pool.query(
+  'SELECT user_id, guest_rsvp_id, amount::float AS amount, skipped FROM budget_submissions WHERE flock_id = $1 ORDER BY amount NULLS FIRST', [flockId]
+)).rows;
+const guestBudget = (flockId, g, amount) => pool.query(
+  'INSERT INTO budget_submissions (flock_id, guest_rsvp_id, amount, skipped) VALUES ($1, $2, $3, $4)', [flockId, g.id, amount, amount === null]
+);
+const memberBudget = (flockId, user, amount) => pool.query(
+  'INSERT INTO budget_submissions (flock_id, user_id, amount, skipped) VALUES ($1, $2, $3, false)', [flockId, user.id, amount]
+);
+const budgetPlan = async (host) => {
+  const flockId = await mkFlock(host);
+  await pool.query('UPDATE flocks SET budget_enabled = true WHERE id = $1', [flockId]);
+  return flockId;
+};
+const LINK_DOOR = async (flockId, host, user, g) => call('POST', `/api/guest/${await mkLink(flockId, host)}/join`, { token: user.token, body: { guestToken: g.guest_token } });
+const APP_DOOR = async (flockId, host, user, g) => {
+  await addMember(flockId, user, 'invited');
+  return call('POST', `/api/flocks/${flockId}/join`, { token: user.token, body: { guestTokens: [g.guest_token] } });
+};
+
+for (const [door, join] of [['the link', LINK_DOOR], ['the app', APP_DOOR]]) {
+  test(`a guest who joins through ${door} keeps the budget and the still-in they gave`, async () => {
+    const host = await mkUser('Host Budget');
+    const sam = await mkUser('Sam Budget');
+    const flockId = await budgetPlan(host);
+    const g = await guestRow(pool, flockId, 'Sam Budget');
+    await guestBudget(flockId, g, 30);
+    await pool.query('UPDATE guest_rsvps SET reconfirmed_at = NOW() WHERE id = $1', [g.id]);
+
+    const res = await join(flockId, host, sam, g);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(await hidden(g), true);
+    assert.deepEqual(await budgetRows(flockId), [{ user_id: sam.id, guest_rsvp_id: null, amount: 30, skipped: false }]);
+    const { rows } = await pool.query(
+      `SELECT fm.reconfirmed_at = gr.reconfirmed_at AS same FROM flock_members fm JOIN guest_rsvps gr ON gr.id = $3
+        WHERE fm.flock_id = $1 AND fm.user_id = $2`, [flockId, sam.id, g.id]
+    );
+    assert.equal(rows[0].same, true);
+  });
+}
+
+test('an answer the member gave in the app stands, and a settled budget is left as it settled', async () => {
+  const host = await mkUser('Host Settled');
+  const sam = await mkUser('Sam Settled');
+  const own = await budgetPlan(host);
+  await addMember(own, sam, 'accepted');
+  await memberBudget(own, sam, 50);
+  const g = await guestRow(pool, own, 'Sam');
+  await guestBudget(own, g, 30);
+  assert.equal((await LINK_DOOR(own, host, sam, g)).status, 200);
+  assert.deepEqual((await budgetRows(own)).map((r) => [r.user_id, r.amount]), [[null, 30], [sam.id, 50]]);
+
+  const locked = await budgetPlan(host);
+  const g2 = await guestRow(pool, locked, 'Sam');
+  await guestBudget(locked, g2, null);
+  await pool.query('UPDATE flocks SET budget_locked = true, budget_ceiling = 20 WHERE id = $1', [locked]);
+  assert.equal((await LINK_DOOR(locked, host, sam, g2)).status, 200);
+  assert.deepEqual(await budgetRows(locked), [{ user_id: null, guest_rsvp_id: g2.id, amount: null, skipped: true }]);
+});
