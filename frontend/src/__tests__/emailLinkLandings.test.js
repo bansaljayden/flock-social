@@ -9,7 +9,7 @@ test('the reset page exits to the app, not the marketing site', () => {
   expect(src).not.toMatch(/window\.location\.assign\('\/'\)/);
   // A successful reset also has to survive the navigation.
   expect(src).toMatch(/if \(arg && arg\.updated\) \{/);
-  expect(src).toMatch(/clearLocalSession\(\);/);
+  expect(src).toMatch(/if \(isLoggedIn\(\)\) clearLocalSession\(\{ keepInviteHandoff: true \}\);/);
   expect(src).toMatch(/sessionStorage\.setItem\(RESET_DONE_KEY, '1'\);/);
   const login = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', 'LoginScreen.js'), 'utf8');
   expect(login).toMatch(/sessionStorage\.getItem\(RESET_DONE_KEY\) === '1'/);

@@ -444,6 +444,7 @@ describe('a link kept from the page', () => {
     page.unmount();
 
     answers.check = () => json(200, { valid: true, email: 'hello@testlanes.com' });
+    localStorage.setItem('flockToken', 'ended');
     localStorage.setItem('flock_plan_draft', 'old');
     openAt(`#token=${'0a'.repeat(16)}.${'reset'.repeat(6)}`);
     window.location.pathname = '/reset-password';
