@@ -243,3 +243,98 @@ describe('a deliberate press is marked fresh, and the chase never is', () => {
     expect('fresh' in bodies[2]).toBe(false);
   });
 });
+
+describe('a second press while the first alert is still looking for a location', () => {
+  const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
+  const OK = "}, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, sosFollowUp, rememberSosAlert, standingSosAlert]);";
+  const at = APP.indexOf('const handleEmergencyAlert = useCallback(');
+  const code = APP.slice(at, APP.indexOf(OK, at) + OK.length);
+  const NOWHERE = { coords: null, denied: false };
+
+  function app({ first, answer }) {
+    const p = phone();
+    const sent = [];
+    const send = jest.fn((body) => {
+      sent.push(body);
+      return body.fresh ? answer() : Promise.resolve({ contactsAlerted: 1 });
+    });
+    const chase = createSosFollowUp(p.getPosition, send);
+    const started = [];
+    const deps = {
+      useCallback: (fn) => fn,
+      trustedContacts: [{ id: 1 }],
+      trustedContactsLoaded: true,
+      showToast: jest.fn(),
+      sosFollowUp: chase,
+      cancelSosLocationFollowUp: () => chase.cancel(),
+      startSosLocationFollowUp: (id) => { started.push(id); chase.start(id, handlers()); },
+      setSosAlertSending: () => {},
+      setShowSOS: () => {},
+      currentAccount: () => 'a',
+      hapticAlarm: () => {},
+      geolocationAvailable: () => true,
+      getSosPosition: first,
+      SOS_FIRST_FIX_MS: 4000,
+      sendEmergencyAlert: send,
+      rememberSosAlert: () => {},
+      standingSosAlert: () => true,
+      sosFailure: () => ({ reached: null, text: 'Your alert went out to 1 contact 20 seconds ago.' }),
+      userMessage: () => '',
+    };
+    // eslint-disable-next-line no-new-func
+    const press = new Function(...Object.keys(deps), `${code}\nreturn handleEmergencyAlert;`)(...Object.values(deps));
+    return { p, sent, chase, started, press };
+  }
+
+  const chased = (sent) => sent.filter((b) => !b.fresh);
+
+  it('a refused press leaves the search running, and the fix is sent once', async () => {
+    const answer = deferred();
+    const { p, sent, chase, press } = app({ first: async () => NOWHERE, answer: () => answer.promise });
+    chase.start(42, handlers());
+    const pressed = press();
+    await flush();
+    // Found while the press is still being answered.
+    p.land(0);
+    await flush();
+    expect(chased(sent)).toEqual([]);
+    answer.reject(Object.assign(new Error('x'), { status: 429, data: { alreadySent: true } }));
+    await pressed;
+    await flush();
+    expect(chased(sent)).toEqual([expect.objectContaining({ followUpTo: 42, latitude: 40.7128 })]);
+  });
+
+  it('a press that went out with a location ends the search', async () => {
+    const { p, sent, chase, started, press } = app({ first: async () => FIX, answer: async () => ({ alertId: 43 }) });
+    chase.start(42, handlers());
+    await press();
+    p.land(0);
+    await flush();
+    expect(chased(sent)).toEqual([]);
+    expect(started).toEqual([]);
+  });
+
+  it('a press that went out without one searches for the new alert only', async () => {
+    const { p, sent, chase, press } = app({ first: async () => NOWHERE, answer: async () => ({ alertId: 43 }) });
+    chase.start(42, handlers());
+    await press();
+    p.land(0);
+    p.land(1);
+    await flush();
+    expect(chased(sent).map((b) => b.followUpTo)).toEqual([43]);
+  });
+
+  it('a stand-down during the press sends nothing after it', async () => {
+    const answer = deferred();
+    const { p, sent, chase, press } = app({ first: async () => NOWHERE, answer: () => answer.promise });
+    chase.start(42, handlers());
+    const pressed = press();
+    p.land(0);
+    await flush();
+    chase.cancel();
+    answer.reject(new Error('x'));
+    await pressed;
+    await flush();
+    expect(chased(sent)).toEqual([]);
+  });
+});

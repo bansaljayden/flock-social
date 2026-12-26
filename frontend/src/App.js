@@ -10900,8 +10900,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast("Add a trusted contact first. It's under You, then SOS and safety.", 'error');
       return;
     }
-    // A fresh press supersedes a follow-up still chasing the last one.
-    cancelSosLocationFollowUp();
+    // The last alert's chase goes on unless this press goes through.
+    const releaseFollowUp = sosFollowUp.hold();
     setSosAlertSending(true);
     // Taken before the wait for a fix: another sign-in meanwhile must not send it.
     const account = currentAccount();
@@ -10918,6 +10918,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         fresh: true,
         account,
       });
+      cancelSosLocationFollowUp();
       // Recorded before the toast, so its render knows. A 200 means at least one email was
       // accepted.
       rememberSosAlert(Date.now(), true);
@@ -10932,9 +10933,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (reached !== null && currentAccount() === account) rememberSosAlert(Date.now(), reached);
       showToast(text, 'error');
     } finally {
+      releaseFollowUp();
       setSosAlertSending(false);
     }
-  }, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, rememberSosAlert, standingSosAlert]);
+  }, [trustedContacts, trustedContactsLoaded, showToast, startSosLocationFollowUp, cancelSosLocationFollowUp, sosFollowUp, rememberSosAlert, standingSosAlert]);
 
   // Nothing more from the chase may go out, even if this request fails. A follow-up already on the
   // wire goes first, so the server withdraws it too.

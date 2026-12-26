@@ -2,6 +2,19 @@
 export function createSosFollowUp(getPosition, send) {
   let generation = 0;
   let inFlight = null;
+  let held = null;
+
+  // A fix found while a new press is being answered waits for the answer: a press that goes through
+  // cancels the chase, and one that is refused leaves it running.
+  const hold = () => {
+    let release;
+    const mine = new Promise((resolve) => { release = resolve; });
+    held = mine;
+    return () => {
+      if (held === mine) held = null;
+      release();
+    };
+  };
 
   const cancel = () => {
     generation += 1;
@@ -19,6 +32,7 @@ export function createSosFollowUp(getPosition, send) {
       position = Promise.resolve(null);
     }
     return position
+      .then((fix) => (held ? held.then(() => fix) : fix))
       .then((fix) => {
         const coords = fix && fix.coords;
         if (!coords || !current()) return undefined;
@@ -55,5 +69,5 @@ export function createSosFollowUp(getPosition, send) {
 
   const settled = () => inFlight || Promise.resolve();
 
-  return { start, cancel, settled };
+  return { start, cancel, hold, settled };
 }
