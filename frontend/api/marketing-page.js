@@ -224,7 +224,7 @@ const PAGE_BLOCKS = {
   ],
   privacy: [
     ["h1", "Privacy Policy"],
-    ["p", "Effective December 23, 2026"],
+    ["p", "Effective December 26, 2026"],
     ["h2", "The short version"],
     ["li", "We collect what Flock needs to work: your account, your plans, your messages."],
     ["li", "Location is used only while you're using the app. Never in the background."],
@@ -254,6 +254,7 @@ const PAGE_BLOCKS = {
     ["li", "Your calendar entries: anything you add to your Flock calendar (title, venue, date, time) is stored on our servers so it is there on your next device. It is yours alone; nobody else is shown it."],
     ["li", "Availability status: if you set \"down tonight\" or similar, we store that status, the note you attach, and when it expires. Your friends can see it until it expires or you clear it."],
     ["li", "Crowd reports: when you tell us how busy a venue actually is, we store that report with your account, the venue, and the time. We use it to correct our crowd predictions and to train Flock's crowd model. Other people see the corrected prediction, never that you were the one who reported."],
+    ["li", "Survey answers (optional): if you answer a survey in the app, we store your answers with your account. We use them to see whether Flock helps friends go out more, and we only share totals."],
     ["li", "Reports and blocks: if you report content or block someone, we store what you reported, who you blocked, and what we did about it. Blocking is mutual, and it also ends the friendship if you had one."],
     ["li", "Guest RSVPs: if someone opens a flock invite link without a Flock account, we store the display name they type, the venues they vote for, and the budget amount they enter if they choose to share one, tied to a random link token. Like a member's, that amount is never shown to anyone else. No email, no phone, no account is created for them. If you start a plan on flockcorp.com without an account, we store the plan's name, time and place or places, the first name you type and a random id your browser makes for you, tied to a random link. A plan nobody moves into an account is deleted 30 days after its time."],
     ["li", "Bill splits: if your group splits a bill, we store the total, the tip, who paid, each person's share, and whether a share has been marked settled. The people in that flock see it. No money moves through Flock: paying someone back happens in Venmo, Cash App, or Zelle."],
