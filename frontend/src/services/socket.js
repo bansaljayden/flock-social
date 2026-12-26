@@ -141,6 +141,14 @@ function scheduleRetry(instance) {
   }, delay);
 }
 
+// When the server was last heard from. `connected` stays true for over a minute on a dead link.
+let lastHeardAt = 0;
+const noteHeard = () => { lastHeardAt = Date.now(); };
+
+export function socketHeardSince(at) {
+  return lastHeardAt >= at;
+}
+
 function createSocket(token) {
   fatalAuthStrikes = 0;
   retryAttempt = 0;
@@ -157,7 +165,9 @@ function createSocket(token) {
     randomizationFactor: 0.5,
   });
 
+  instance.io?.on?.('ping', noteHeard);
   instance.on('connect', () => {
+    noteHeard();
     fatalAuthStrikes = 0;
     retryAttempt = 0;
     cancelRetry();
@@ -187,6 +197,7 @@ function createSocket(token) {
   // Runs before the named listeners, with the same payload objects.
   if (typeof instance.onAny === 'function') {
     instance.onAny((_event, ...payload) => {
+      noteHeard();
       for (const part of payload) {
         try { dropGooglePhotoLinks(part); } catch { /* left as it came */ }
       }
@@ -237,6 +248,14 @@ export function reconnectSocket() {
   cancelRetry();
   socket.connect();
   return socket;
+}
+
+// Lets go of a connection that has gone quiet and dials a new one.
+export function redialSocket() {
+  if (!socket?.connected) return;
+  try { socket.disconnect(); } catch { /* mid-teardown */ }
+  cancelRetry();
+  socket.connect();
 }
 
 export function disconnectSocket() {

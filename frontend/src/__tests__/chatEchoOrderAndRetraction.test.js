@@ -96,7 +96,8 @@ function runLifted(src, scope) {
   // text only when api.js wrote it for people.
   const full = {
     localeTime, localeDate, localeDateTime, userMessage: api.userMessage,
-    REPLY_GONE: H.REPLY_GONE, REPLY_GONE_HINT: H.REPLY_GONE_HINT, ...scope,
+    REPLY_GONE: H.REPLY_GONE, REPLY_GONE_HINT: H.REPLY_GONE_HINT,
+    socketHeardSince: () => true, ...scope,
   };
   return new Function(...Object.keys(full), src)(...Object.values(full));
 }
@@ -999,7 +1000,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const PHOTO = 'data:image/jpeg;base64,PHOTO';
 const PHOTO_THUMB = 'data:image/jpeg;base64,THUMB';
 
-function liftedFlockTransmit(flocks) {
+function liftedFlockTransmit(flocks, over = {}) {
   const state = { flocks, toasts: [], failedStored: [] };
   const sends = [];
   const transmit = runLifted(`${liftCallback(appSource, 'transmitFlockMessage')}\nreturn transmitFlockMessage;`, {
@@ -1025,11 +1026,12 @@ function liftedFlockTransmit(flocks) {
     isServerId: H.isServerId,
     orderByServerId: H.orderByServerId,
     showToast: (message) => state.toasts.push(message),
+    ...over,
   });
   return { state, sends, transmit };
 }
 
-function liftedDmTransmit(threads) {
+function liftedDmTransmit(threads, over = {}) {
   // A refusal for want of a friendship goes to sendWithRequest, which
   // sendWithRequest.test.js runs.
   const state = { threads, toasts: [], notConnected: {} };
@@ -1054,6 +1056,8 @@ function liftedDmTransmit(threads) {
     NOT_CONNECTED_HINT: H.NOT_CONNECTED_HINT,
     sendWithRequest: () => { throw new Error('nothing here is refused for want of a friendship'); },
     showToast: (message) => state.toasts.push(message),
+    directMessagesRef: { get current() { return state.threads; } },
+    ...over,
   });
   return { state, sends, transmit };
 }
@@ -1129,6 +1133,72 @@ describe('a photo sent over REST whose row a history read already brought in', (
     const settled = run.state.threads[0].messages[1];
     expect(run.state.threads[0].messages).toHaveLength(2);
     expect([settled.id, settled.pending, settled.status, settled.sentAt, settled.image_url]).toEqual([21, false, 'sent', AT, PHOTO]);
+  });
+});
+
+describe('a send into a connection that has gone silent', () => {
+  // The socket still says it is connected and takes the emit; the timer is fired by hand.
+  function silentSocket({ heard = false } = {}) {
+    const net = { timer: null, wire: [], redials: 0, account: '7' };
+    const over = {
+      getSocket: () => ({ connected: true }),
+      socketSendMessage: (_id, _text, opts) => { net.wire.push(opts.client_id); return true; },
+      socketSendDm: (_id, _text, opts) => { net.wire.push(opts.client_id); return true; },
+      socketHeardSince: () => heard,
+      redialSocket: () => { net.redials += 1; },
+      currentAccount: () => net.account,
+      setTimeout: (fn) => { net.timer = fn; return 1; },
+    };
+    return { net, over };
+  }
+  const setups = [
+    ['a plan chat', (over) => {
+      const run = liftedFlockTransmit([{ id: 7, messages: [], pins: [] }], over);
+      return { ...run, send: () => run.transmit(7, 'on my way'), rows: () => run.state.flocks[0].messages, empty: () => { run.state.flocks = [{ id: 7, messages: [], pins: [] }]; } };
+    }],
+    ['a DM', (over) => {
+      const run = liftedDmTransmit([{ userId: 5, messages: [] }], over);
+      return { ...run, send: () => run.transmit(5, { text: 'on my way', message_type: 'text' }), rows: () => run.state.threads[0].messages, empty: () => { run.state.threads = [{ userId: 5, messages: [] }]; } };
+    }],
+  ];
+
+  test.each(setups)('in %s it goes again over HTTP and the socket is dialled anew', async (_where, make) => {
+    const { net, over } = silentSocket();
+    const run = make(over);
+    await run.send();
+    net.timer();
+    expect(run.rows()).toMatchObject([{ pending: true }]);
+    expect(net.redials).toBe(1);
+    expect(run.sends).toHaveLength(1);
+    run.sends[0].resolve({ message: { id: 21, created_at: AT, status: 'sent' } });
+    await flush();
+    expect(run.rows()).toMatchObject([{ id: 21, pending: false, clientId: net.wire[0] }]);
+  });
+
+  test.each(setups)('in %s a server that is still talking fails it as before', async (_where, make) => {
+    const { net, over } = silentSocket({ heard: true });
+    const run = make(over);
+    await run.send();
+    net.timer();
+    expect(run.rows()).toMatchObject([{ failed: true, pending: false }]);
+    expect(run.sends).toHaveLength(0);
+    expect(net.redials).toBe(0);
+  });
+
+  test.each(setups)('in %s nothing goes again for a bubble already settled, or for another account', async (_where, make) => {
+    const settled = silentSocket();
+    const a = make(settled.over);
+    await a.send();
+    a.empty();
+    settled.net.timer();
+    expect(a.sends).toHaveLength(0);
+
+    const switched = silentSocket();
+    const b = make(switched.over);
+    await b.send();
+    switched.net.account = '8';
+    switched.net.timer();
+    expect(b.sends).toHaveLength(0);
   });
 });
 

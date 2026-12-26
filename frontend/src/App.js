@@ -25,7 +25,7 @@ import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, r
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
 import { checkinPlaceFrom, peekPendingNavigation } from './services/pushNavigation';
 import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './services/api';
-import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
+import { socketHeardSince, redialSocket, joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
 import { liftReaders } from './services/flockReaders';
 // html5-qrcode and deliverExport are fetched when used, not imported here.
@@ -9660,29 +9660,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       pending: true,
     });
 
-    const sock = getSocket();
-    const sentOverSocket = !!sock?.connected
-      && socketSendMessage(flockId, text, { message_type: msgType, image_url: image, thumb_url: thumb, venue_data: venueData, client_id: clientId, reply_to_id: replyToId });
-    if (sentOverSocket) {
-      trackFlockMessageSent({ message_type: msgType, image_url: image, venue_data: venueData });
-      // A connected socket doesn't prove persistence: a rate limit, moderation or a DB failure
-      // drops the message with no echo.
-      const giveUp = () => {
-        if (!pendingEchoRef.current.has(tempId)) return;
-        pendingEchoRef.current.delete(tempId);
-        sendFailuresRef.current.set(tempId, {
-          flockId,
-          report: () => persistFailedFlockMessage(flockId, { id: tempId, sender: 'You', senderId: authUser?.id, time: 'Now', text, reactions: [], message_type: msgType, reply_to: replyQuote, clientId, afterId, ...(image ? { image } : {}), ...(venueData ? { venue_data: venueData } : {}), failed: true }),
-        });
-        setFlocks(prev => prev.map(f => {
-          if (f.id !== flockId) return f;
-          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true, reply_to: replyQuote && m.reply_to } : m)) };
-        }));
-      };
-      const timer = setTimeout(giveUp, image ? 30000 : 8000);
-      const quoteGone = () => { replyQuote = null; giveUp(); };
-      pendingEchoRef.current.set(tempId, { flockId, text, message_type: msgType, image, venue_data: venueData, quoteGone, clientId, timer });
-    } else {
+    const sendOverHttp = async () => {
       try {
         const data = await apiSendMessage(flockId, text, { message_type: msgType, image_url: image || undefined, thumb_url: thumb || undefined, venue_data: venueData || undefined, client_id: clientId, reply_to_id: replyToId || undefined });
         const savedId = data?.message?.id;
@@ -9710,6 +9688,44 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true, reply_to: replyQuote && m.reply_to } : m)) };
         }));
       }
+    };
+
+    const sock = getSocket();
+    const emittedAt = Date.now();
+    const sentOverSocket = !!sock?.connected
+      && socketSendMessage(flockId, text, { message_type: msgType, image_url: image, thumb_url: thumb, venue_data: venueData, client_id: clientId, reply_to_id: replyToId });
+    if (sentOverSocket) {
+      trackFlockMessageSent({ message_type: msgType, image_url: image, venue_data: venueData });
+      // A connected socket doesn't prove persistence: a rate limit, moderation or a DB failure
+      // drops the message with no echo.
+      const giveUp = () => {
+        if (!pendingEchoRef.current.has(tempId)) return;
+        pendingEchoRef.current.delete(tempId);
+        sendFailuresRef.current.set(tempId, {
+          flockId,
+          report: () => persistFailedFlockMessage(flockId, { id: tempId, sender: 'You', senderId: authUser?.id, time: 'Now', text, reactions: [], message_type: msgType, reply_to: replyQuote, clientId, afterId, ...(image ? { image } : {}), ...(venueData ? { venue_data: venueData } : {}), failed: true }),
+        });
+        setFlocks(prev => prev.map(f => {
+          if (f.id !== flockId) return f;
+          return { ...f, messages: (f.messages || []).map(m => (m.id === tempId && m.pending ? { ...m, pending: false, failed: true, reply_to: replyQuote && m.reply_to } : m)) };
+        }));
+      };
+      const timer = setTimeout(() => {
+        const held = (flocksRef.current.find(f => f.id === flockId) || {}).messages || [];
+        const stillSending = held.some(m => m.id === tempId && m.pending);
+        if (socketHeardSince(emittedAt) || currentAccount() !== sentBy || !stillSending) {
+          giveUp();
+          return;
+        }
+        // A silent connection is a dead one. The server stores one client id once.
+        pendingEchoRef.current.delete(tempId);
+        redialSocket();
+        sendOverHttp();
+      }, image ? 30000 : 8000);
+      const quoteGone = () => { replyQuote = null; giveUp(); };
+      pendingEchoRef.current.set(tempId, { flockId, text, message_type: msgType, image, venue_data: venueData, quoteGone, clientId, timer });
+    } else {
+      await sendOverHttp();
     }
   }, [addMessageToFlock, authUser, showToast]);
 
@@ -11657,25 +11673,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return { ...d, messages: orderByServerId(d.messages.map(m => (m.id === tempId ? { ...m, ...patch } : m))) };
     }));
 
-    // The emit's own return value decides, not only the check before it.
-    const dmSock = getSocket();
-    const dmSentOverSocket = !!dmSock?.connected && socketSendDm(userId, payload.text, {
-      message_type: payload.message_type,
-      venue_data: payload.venue_data,
-      image_url: payload.image_url,
-      thumb_url: dmThumb,
-      reply_to_id: payload.reply_to_id || null,
-      client_id: clientId,
-    });
-    if (dmSentOverSocket) {
-      trackDmSent({ message_type: payload.message_type, image_url: payload.image_url, venue_data: payload.venue_data });
-      const timer = setTimeout(() => {
-        if (!dmEchoRef.current.has(tempId)) return;
-        dmEchoRef.current.delete(tempId);
-        settle({ pending: false, failed: true });
-      }, payload.image_url ? 30000 : 8000);
-      dmEchoRef.current.set(tempId, { userId, payload: { ...payload, clientId }, timer });
-    } else {
+    const sendOverHttp = () => {
       apiSendDM(userId, payload.text, {
         message_type: payload.message_type,
         venue_data: payload.venue_data,
@@ -11708,6 +11706,36 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(quoteGone ? REPLY_GONE : userMessage(err, "That message didn't send. Tap it to retry."), 'error');
         settle({ pending: false, failed: true, ...(quoteGone ? { reply_to: null } : {}) });
       });
+    };
+
+    // The emit's own return value decides, not only the check before it.
+    const dmSock = getSocket();
+    const emittedAt = Date.now();
+    const dmSentOverSocket = !!dmSock?.connected && socketSendDm(userId, payload.text, {
+      message_type: payload.message_type,
+      venue_data: payload.venue_data,
+      image_url: payload.image_url,
+      thumb_url: dmThumb,
+      reply_to_id: payload.reply_to_id || null,
+      client_id: clientId,
+    });
+    if (dmSentOverSocket) {
+      trackDmSent({ message_type: payload.message_type, image_url: payload.image_url, venue_data: payload.venue_data });
+      const timer = setTimeout(() => {
+        if (!dmEchoRef.current.has(tempId)) return;
+        dmEchoRef.current.delete(tempId);
+        const held = (directMessagesRef.current.find(d => d.userId === userId) || {}).messages || [];
+        const stillSending = held.some(m => m.id === tempId && m.pending);
+        if (stillSending && !socketHeardSince(emittedAt) && currentAccount() === sentBy) {
+          redialSocket();
+          sendOverHttp();
+          return;
+        }
+        settle({ pending: false, failed: true });
+      }, payload.image_url ? 30000 : 8000);
+      dmEchoRef.current.set(tempId, { userId, payload: { ...payload, clientId }, timer });
+    } else {
+      sendOverHttp();
     }
   }, [authUser, showToast, sendWithRequest]);
   transmitDmRef.current = transmitDm;
