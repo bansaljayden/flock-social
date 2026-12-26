@@ -8448,6 +8448,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => {
     if (reconnectTick) runCatchUp();
   }, [reconnectTick, runCatchUp]);
+
+  // The bill divides by a count only the server has, so a join or a leave in the open chat reads it.
+  useEffect(() => {
+    const isOpen = (flockId) => catchUpTargetRef.current.screen === 'chatDetail' && catchUpTargetRef.current.flockId === flockId;
+    const reread = spacedReads((flockId) => { if (isOpen(flockId)) refreshFlockRosterRef.current?.(flockId); }, ROSTER_REREAD_GAP_MS);
+    const heard = (data) => { if (data && isOpen(data.flockId)) reread(data.flockId); };
+    const offs = [
+      onFlockInviteResponded((data) => { if (data?.action === 'accepted') heard(data); }),
+      onFlockMemberLeft(heard),
+    ];
+    return () => { offs.forEach((off) => off()); reread.stop(); };
+  }, []);
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
