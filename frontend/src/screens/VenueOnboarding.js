@@ -43,6 +43,7 @@ export default function VenueOnboarding({
   userLocation,
   venueAgePolicies,
   venueAnchorTypes,
+  venueAskRef,
   venueCategories,
   venueGoals,
   venueOnboardingData,
@@ -105,10 +106,17 @@ export default function VenueOnboarding({
       };
     }, []);
 
+    // Drops any search still waiting to go out, and any answer still on its way.
+    const nextAsk = () => {
+      if (venueSearchTimer.current) clearTimeout(venueSearchTimer.current);
+      venueAskRef.current += 1;
+      return venueAskRef.current;
+    };
+
     const searchFor = (val, wait) => {
+      const ask = nextAsk();
       setVenueSearchQuery(val);
       setVenueOnboardingData(d => ({ ...d, businessName: val }));
-      if (venueSearchTimer.current) clearTimeout(venueSearchTimer.current);
       if (val.length < 2) { setVenueSearchResults([]); setVenueSearchState('idle'); setVenueSearchError(''); return; }
       setVenueSearchState('searching');
       setVenueSearchError('');
@@ -116,10 +124,12 @@ export default function VenueOnboarding({
         try {
           const loc = userLocation ? `${userLocation.lat},${userLocation.lng}` : null;
           const data = await searchVenues(val, loc);
+          if (ask !== venueAskRef.current) return;
           const found = (data.venues || []).slice(0, 5);
           setVenueSearchResults(found);
           setVenueSearchState(found.length > 0 ? 'idle' : 'none');
         } catch (e) {
+          if (ask !== venueAskRef.current) return;
           // A throttle or an outage is not "your venue does not exist".
           setVenueSearchResults([]);
           setVenueSearchState('idle');
@@ -157,6 +167,7 @@ export default function VenueOnboarding({
               <div style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: '#f0ead8' }}>{venueOnboardingData.businessName}</div>
               <div style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.85)', marginTop: '2px' }}>{venueOnboardingData.location}</div>
               <button className="hit44" type="button" onClick={() => {
+                nextAsk();
                 setVenueOnboardingData(d => ({ ...d, googlePlaceId: '', location: '' }));
                 setVenueSearchQuery('');
                 setVenueSearchResults([]);
@@ -183,6 +194,7 @@ export default function VenueOnboarding({
                 {venueSearchResults.map((v, i) => (
                   <button className="hit44" key={v.place_id || i} onClick={() => {
                     forgetVenueFind();
+                    const ask = nextAsk();
                     const matchedCat = listingCategory(v.types);
                     setVenueOnboardingData(d => ({
                       ...d,
@@ -196,11 +208,12 @@ export default function VenueOnboarding({
                     // Already claimed is said here, not eleven screens later.
                     if (v.place_id) {
                       checkVenueClaim(v.place_id)
-                        .then((r) => { if (r?.claimedByAnother) setVenueSearchError(r.message || 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.'); })
+                        .then((r) => { if (ask === venueAskRef.current && r?.claimedByAnother) setVenueSearchError(r.message || 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.'); })
                         .catch(() => {});
                     }
                     if (v.place_id) {
                       getVenueDetails(v.place_id).then(data => {
+                        if (ask !== venueAskRef.current) return;
                         const venue = data.venue || data;
                         if (venue.formatted_phone_number) {
                           setVenueInfo(prev => ({ ...prev, name: v.name, address: v.formatted_address || v.vicinity || prev.address, phone: venue.formatted_phone_number }));

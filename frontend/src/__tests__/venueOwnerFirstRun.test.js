@@ -39,7 +39,7 @@ test('an unverified venue is not shown a zero for a feed the server withheld', (
 test('a claimed place is said at step one, with an address to write to', () => {
   expect(api).toMatch(/export async function checkVenueClaim\(placeId\)/);
   expect(onboarding).toMatch(/checkVenueClaim\(v\.place_id\)/);
-  expect(onboarding).toMatch(/if \(r\?\.claimedByAnother\) setVenueSearchError\(/);
+  expect(onboarding).toMatch(/if \(ask === venueAskRef\.current && r\?\.claimedByAnother\) setVenueSearchError\(/);
 });
 
 test('Roost shows the server\'s one reason instead of chips that all refuse', () => {

@@ -46,6 +46,7 @@ function Harness({ initialStep = 0, initialSearchState = 'idle', initialData = {
   const [searchState, setSearchState] = React.useState(initialSearchState);
   const [searchError, setSearchError] = React.useState('');
   const timer = React.useRef(null);
+  const ask = React.useRef(0);
   return (
     <VenueOnboarding
       SearchInputLocal={SearchInputLocal}
@@ -84,6 +85,7 @@ function Harness({ initialStep = 0, initialSearchState = 'idle', initialData = {
       venueSearchQuery={searchQuery}
       venueSearchResults={searchResults}
       venueSearchState={searchState}
+      venueAskRef={ask}
       venueSearchTimer={timer}
       venueServiceStyles={[{ value: 'table', label: 'Table service' }]}
       venueWeekdays={[{ value: 'fri', label: 'Fri' }]}
@@ -254,6 +256,67 @@ describe('a set-up link that names the venue', () => {
     expect(venueFind()).toHaveLength(80);
     forgetVenueIntent();
     expect(venueFind()).toBe('');
+  });
+});
+
+describe('an answer about an earlier search or pick', () => {
+  const NONE = { googlePlaceId: '', businessName: '', category: '', location: '' };
+  const place = (id, name) => ({ place_id: id, name, formatted_address: `${name} St`, types: ['bar'] });
+  const later = () => { let land; const p = new Promise((resolve) => { land = resolve; }); p.land = (v) => act(async () => { land(v); }); return p; };
+  const typed = (utils, value) => {
+    fireEvent.change(utils.getByLabelText('Venue name'), { target: { value } });
+    act(() => { jest.advanceTimersByTime(300); });
+  };
+  let searches;
+  beforeEach(() => {
+    window.localStorage.clear();
+    jest.useFakeTimers();
+    searches = {};
+    api.searchVenues.mockImplementation((q) => { searches[q] = later(); return searches[q]; });
+    api.getVenueDetails.mockResolvedValue({ venue: {} });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('does not open a list under an emptied box, or replace a newer search', async () => {
+    const utils = open({ initialStep: 1, initialData: NONE });
+    typed(utils, 'Heron');
+    fireEvent.change(utils.getByLabelText('Venue name'), { target: { value: '' } });
+    await searches.Heron.land({ venues: [place('p1', 'The Heron')] });
+    expect(utils.queryByRole('button', { name: /The Heron/ })).toBeNull();
+
+    typed(utils, 'Owl');
+    typed(utils, 'Finch');
+    await searches.Finch.land({ venues: [place('p2', 'The Finch')] });
+    await searches.Owl.land({ venues: [place('p3', 'The Owl')] });
+    expect(utils.getByRole('button', { name: /The Finch/ })).toBeTruthy();
+    expect(utils.queryByRole('button', { name: /The Owl/ })).toBeNull();
+  });
+
+  it('does not call a free venue claimed', async () => {
+    const claims = { held: later(), free: later() };
+    api.checkVenueClaim.mockImplementation((id) => claims[id]);
+    const utils = open({ initialStep: 1, initialData: NONE });
+    typed(utils, 'Heron');
+    await searches.Heron.land({ venues: [place('held', 'The Heron')] });
+    fireEvent.click(utils.getByRole('button', { name: /The Heron/ }));
+    fireEvent.click(utils.getByRole('button', { name: 'Not this one' }));
+    typed(utils, 'Owl');
+    await searches.Owl.land({ venues: [place('free', 'The Owl')] });
+    fireEvent.click(utils.getByRole('button', { name: /The Owl/ }));
+    await claims.held.land({ claimedByAnother: true, message: 'Already claimed.' });
+    await claims.free.land({ claimedByAnother: false });
+    expect(utils.queryByRole('alert')).toBeNull();
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(false);
+  });
+
+  it('still says the picked venue is claimed', async () => {
+    api.checkVenueClaim.mockResolvedValue({ claimedByAnother: true, message: 'Already claimed.' });
+    const utils = open({ initialStep: 1, initialData: NONE });
+    typed(utils, 'Heron');
+    await searches.Heron.land({ venues: [place('held', 'The Heron')] });
+    await act(async () => { fireEvent.click(utils.getByRole('button', { name: /The Heron/ })); });
+    expect(utils.getByRole('alert').textContent).toBe('Already claimed.');
+    expect(utils.getByRole('button', { name: 'Continue' }).disabled).toBe(true);
   });
 });
 

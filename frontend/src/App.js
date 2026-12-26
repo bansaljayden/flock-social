@@ -3059,6 +3059,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [venueSearchState, setVenueSearchState] = useState('idle');
   const [venueSearchError, setVenueSearchError] = useState('');
   const venueSearchTimer = React.useRef(null);
+  // Raised by every keystroke, pick and un-pick, so an answer about an earlier one is dropped.
+  const venueAskRef = React.useRef(0);
 
   // A copy stays on the device for this account until Launch Dashboard.
   const venueDraftReadRef = useRef(false);
@@ -3077,10 +3079,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const placeId = draft.data.googlePlaceId;
     if (!placeId) return;
     if (draft.data.businessName) setVenueSearchQuery(draft.data.businessName);
+    const ask = ++venueAskRef.current;
     checkVenueClaim(placeId)
-      .then((r) => { if (r?.claimedByAnother) setVenueSearchError(r.message || 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.'); })
+      .then((r) => { if (ask === venueAskRef.current && r?.claimedByAnother) setVenueSearchError(r.message || 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.'); })
       .catch(() => {});
     getVenueDetails(placeId).then((data) => {
+      if (ask !== venueAskRef.current) return;
       const venue = data?.venue || data || {};
       if (venue.formatted_phone_number) {
         setVenueInfo((prev) => ({ ...prev, name: draft.data.businessName || prev.name, address: draft.data.location || prev.address, phone: venue.formatted_phone_number }));
@@ -14037,6 +14041,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         venueSearchQuery,
         venueSearchResults,
         venueSearchState,
+        venueAskRef,
         venueSearchTimer,
         venueServiceStyles,
         venueWeekdays,
