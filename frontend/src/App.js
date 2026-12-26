@@ -7140,12 +7140,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowSearchDropdown(false);
     setShowSearchResults(false);
     setActiveVenue(null);
+    // With Location off nothing loads in their place.
+    if (!locationEnabledRef.current) {
+      if (pinsFor) { setAllVenues([]); setPinsFor(''); }
+      return;
+    }
     setMapVenuesLoaded(false);
     const lat = parseFloat(localStorage.getItem('flock_user_lat'));
     const lng = parseFloat(localStorage.getItem('flock_user_lng'));
     if (!fresh && lat && lng) loadVenuesAtLocation(lat, lng);
     else requestUserLocation(fresh);
-  }, [cancelPendingVenueSearch, loadVenuesAtLocation, requestUserLocation]);
+  }, [cancelPendingVenueSearch, pinsFor, loadVenuesAtLocation, requestUserLocation]);
 
   // Looking for a place for a plan starts clean, not in an earlier search's words, pins or filter.
   useLayoutEffect(() => {

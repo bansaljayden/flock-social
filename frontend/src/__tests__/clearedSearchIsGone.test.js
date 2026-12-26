@@ -16,13 +16,14 @@ const lift = (name, scope) => {
   return new Function(...Object.keys(all), `${liftCallback(APP, name)}\nreturn ${name};`)(...Object.values(all));
 };
 
-function rig({ saved = null, words = 'pizza', pinsFor = words } = {}) {
+function rig({ location = true, saved = null, words = 'pizza', pinsFor = words } = {}) {
   const pizza = [{ place_id: 'slice' }];
   const on = { words, rows: pizza, rowsFor: words, list: true, full: true, card: 'slice', loaded: true, pins: pizza, pinsFor };
   const did = [];
   const store = saved ? { flock_user_lat: String(saved.lat), flock_user_lng: String(saved.lng) } : {};
   const scope = {
     pinsFor,
+    locationEnabledRef: { current: location },
     pendingPinsCommitRef: { current: words },
     localStorage: { getItem: (k) => (k in store ? store[k] : null) },
     setVenueQuery: (v) => { on.words = v; },
@@ -55,6 +56,19 @@ test('with no place known, or for the crosshair, it asks where the person is', (
   const crosshair = rig({ saved: { lat: 40.6, lng: -75.4 } });
   crosshair.clear(true);
   expect(crosshair.did).toEqual(['cancel', ['locate', true]]);
+});
+
+test("with Location off the search's pins leave the map with it, and the map still counts as loaded", () => {
+  const { on, did, clear } = rig({ location: false });
+  clear();
+  expect(on).toMatchObject({ words: '', pins: [], pinsFor: '', loaded: true });
+  expect(did).toEqual(['cancel']);
+});
+
+test('with Location off, words never searched leave the pins alone', () => {
+  const { on, clear } = rig({ location: false, pinsFor: '' });
+  clear();
+  expect(on).toMatchObject({ words: '', pins: [{ place_id: 'slice' }], loaded: true });
 });
 
 test('Return on the same words after the X sends the search', () => {
