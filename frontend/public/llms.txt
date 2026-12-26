@@ -62,10 +62,11 @@ Updated: December 25, 2026.
   area, with hours and prices.
 - [New Year's Day near you](https://www.flockcorp.com/new-years-day): What is on
   January 1, 2027, in the same six states, with the hour each thing starts and the
-  page that announces it. It has four lists of its own:
+  page that announces it. It has five lists of its own:
   [First Day Hikes](https://www.flockcorp.com/new-years-day/first-day-hikes),
   [polar bear plunges](https://www.flockcorp.com/new-years-day/polar-plunges),
-  [pork and sauerkraut dinners](https://www.flockcorp.com/new-years-day/pork-and-sauerkraut)
+  [pork and sauerkraut dinners](https://www.flockcorp.com/new-years-day/pork-and-sauerkraut),
+  [brunch and dinner](https://www.flockcorp.com/new-years-day/brunch)
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
