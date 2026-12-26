@@ -879,9 +879,9 @@ describe('rows sit in id order once both have one', () => {
 });
 
 describe("the same account reacting on two devices keeps the reaction the server kept", () => {
-  function runReaction({ had = false, failWith }) {
+  function runReaction({ had = false, failWith, messageId = 40 }) {
     const state = {
-      flocks: [{ id: 7, messages: [{ id: 40, reactions: had ? [{ emoji: '❤️', user_id: ME, user_name: 'Ava' }] : [] }] }],
+      flocks: [{ id: 7, messages: [{ id: messageId, reactions: had ? [{ emoji: '❤️', user_id: ME, user_name: 'Ava' }] : [] }] }],
     };
     const calls = { refresh: [], toasts: [] };
     const source = liftCallback(appSource, 'addReactionToMessage');
@@ -899,7 +899,7 @@ describe("the same account reacting on two devices keeps the reaction the server
       (flockId, messageId) => calls.refresh.push([flockId, messageId]),
       api.userMessage
     );
-    handler(7, 40, '❤️');
+    handler(7, messageId, '❤️');
     return new Promise((resolve) => setTimeout(() => resolve({ state, calls }), 0));
   }
 
@@ -923,6 +923,12 @@ describe("the same account reacting on two devices keeps the reaction the server
     expect(state.flocks[0].messages[0].reactions).toEqual([]);
     expect(calls.refresh).toEqual([[7, 40]]);
     expect(calls.toasts).toEqual([]);
+  });
+
+  test('a message still sending takes no reaction, and says when it will', async () => {
+    const { state, calls } = await runReaction({ messageId: 1758920000123, failWith: err(500, 'never asked') });
+    expect(state.flocks[0].messages[0].reactions).toEqual([]);
+    expect(calls.toasts).toEqual(['You can react once the message sends.']);
   });
 
   test('a real refusal still rolls back and says so', async () => {

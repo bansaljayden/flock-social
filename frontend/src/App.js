@@ -9834,6 +9834,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   const addReactionToMessage = useCallback((flockId, messageId, emoji) => {
     setShowReactionPicker(null);
+    // An optimistic bubble carries a placeholder id until the echo lands.
+    if (!isServerId(messageId)) {
+      showToast('You can react once the message sends.', 'info');
+      return;
+    }
     const me = meRef.current;
     const myId = me?.id;
     if (myId == null) return;
@@ -9854,8 +9859,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         : f
     )));
 
-    // An optimistic bubble carries a placeholder id until the echo lands.
-    if (!isServerId(messageId) || typeof flockId !== 'number') return;
+    if (typeof flockId !== 'number') return;
 
     (hadIt ? removeReaction(messageId, emoji) : addReaction(messageId, emoji))
       .catch((err) => {
