@@ -891,6 +891,8 @@
 
 .gi-change-when > * { flex: 1 1 8.5rem; min-width: 0; }
 
+.gi .gi-change-late:not(:empty) { margin: -6px 0 14px; }
+
 /* iOS gives a day and a time a width of their own and sets them in the middle. */
 .gi-change input.gi-input {
   min-width: 0;

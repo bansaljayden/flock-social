@@ -9,6 +9,11 @@ const ELSEWHERE = ' ';
 
 const two = (n) => String(n).padStart(2, '0');
 const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const timeOf = (day, clock) => {
+  const [y, m, d] = day.split('-').map(Number);
+  const [h, min] = clock.split(':').map(Number);
+  return onNightOf(new Date(y, m - 1, d), h, min);
+};
 const clockOf = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 
 // A question in place of the button that asks it, which goes, so focus moves to the way out.
@@ -96,13 +101,16 @@ export default function PlanChanges({
   const now = new Date();
   const last = new Date(now.getFullYear(), now.getMonth(), now.getDate() + START_DAYS_AHEAD);
 
+  // An hour past midnight is on the date after the day picked, so that date is shown.
+  const lands = timeOf(day, clock);
+  const lateDate = day && clock && dayOf(lands) !== day
+    ? lands.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+
   const save = (e) => {
     e.preventDefault();
     if (busy) return;
-    const [y, m, d] = day.split('-').map(Number);
-    const [h, min] = clock.split(':').map(Number);
     const moved = day !== dayOf(nightOf(eventDate)) || clock !== clockOf(eventDate);
-    const to = onNightOf(new Date(y, m - 1, d), h, min);
+    const to = timeOf(day, clock);
     if (!day || !clock || Number.isNaN(to.getTime())) { onProblem('Pick a day and a time.'); return; }
     if (moved && to <= now) { onProblem('That time has already passed. Pick a later one.'); return; }
     if (moved && day > dayOf(last)) {
@@ -137,6 +145,7 @@ export default function PlanChanges({
           <input id="gi-clock" className="gi-input" type="time" value={clock} onChange={(e) => setClock(e.target.value)} />
         </p>
       </div>
+      <p className="gi-msg gi-change-late" aria-live="polite">{lateDate}</p>
       <p className="gi-field">
         <label className="gi-label" htmlFor="gi-where">Where</label>
         {typed ? (

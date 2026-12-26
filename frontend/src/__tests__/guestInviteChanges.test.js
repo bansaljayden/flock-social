@@ -818,6 +818,22 @@ describe('the change form while the plan changes under it', () => {
     expect(when()).toEqual([dayOf(COMING), '18:30']);
   });
 
+  test('a time past midnight shows the date it lands on, and that is what is saved', () => {
+    const onSave = jest.fn();
+    render(drawn({ onSave }));
+    const shown = () => document.querySelector('.gi-change-late').textContent;
+    expect(shown()).toBe('');
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:30' } });
+    const to = new Date(COMING.getFullYear(), COMING.getMonth(), COMING.getDate() + 1, 0, 30);
+    const said = (d) => d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    expect(shown()).toBe(said(to));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '' } });
+    expect(shown()).toBe('');
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:30' } });
+    fireEvent.click(button('Save'));
+    expect(onSave).toHaveBeenCalledWith({ eventTime: to.toISOString() });
+  });
+
   test('a place nobody has typed over follows it, and one being typed stays', () => {
     const { rerender } = render(drawn());
     rerender(drawn({ at: 'Kome' }));
