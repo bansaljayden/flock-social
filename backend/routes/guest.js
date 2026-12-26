@@ -1176,11 +1176,11 @@ router.post('/:token/vote',
           await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))", [String(guestId)]);
           // Then the plan's row, before any vote row (VOTE_WRITE_LOCK_SQL in routes/venues.js). A
           // plan delete locks in this order, so the other one deadlocks.
-          await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
+          const held = await client.query(VOTE_WRITE_LOCK_SQL, [link.flock_id]);
           if (place) {
             venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place, listedIdFor(place));
             noRoom = !venueName;
-          } else {
+          } else if (held.rows.length > 0) {
             // The host may have taken it off while this waited for the plan's row.
             removed = !(await client.query(PLACE_IS_UP_SQL, [link.flock_id, venueName])).rows.length;
           }
