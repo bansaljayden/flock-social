@@ -889,7 +889,7 @@ router.post('/:token/rsvp',
               `You have changed this RSVP a lot in the last hour. You can change it again ${waitPhrase(ms)}.`));
           }
           if (await nameIsTakenDown((q, p) => pool.query(q, p), link.flock_id, name)) {
-            return res.status(403).json({ error: 'That name cannot be used on this flock. Try a different one.' });
+            return res.status(403).json({ code: 'NAME_NOT_ALLOWED', error: 'That name cannot be used on this flock. Try a different one.' });
           }
           if (existing.rows[0].name !== name && readsLikeContact(name)) return res.status(400).json({ error: NAME_CONTACT_MSG });
           if (existing.rows[0].name !== name
@@ -1071,7 +1071,7 @@ router.post('/:token/rsvp',
         });
       }
       if (blockedByTakedown) {
-        return res.status(403).json({ error: 'That name cannot be used on this flock. Try a different one.' });
+        return res.status(403).json({ code: 'NAME_NOT_ALLOWED', error: 'That name cannot be used on this flock. Try a different one.' });
       }
 
       // The row has committed, and the reply is what carries its identity to the page.

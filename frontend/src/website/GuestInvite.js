@@ -1148,9 +1148,21 @@ export default function GuestInvite() {
       setName(typed);
       return submitRsvp(status, null, tried, true);
     }
+    const askForAnotherName = () => {
+      setName(typed);
+      setEditingName(true);
+      setNameProblem(true);
+      setTimeout(() => nameRef.current && nameRef.current.focus(), 0);
+    };
+    if (r.status === 403 && body.code === 'NAME_NOT_ALLOWED') {
+      // Only the name was refused, so an answer they already have stays theirs.
+      setPendingRsvp(null);
+      complain('rsvp', failureText(r, 'That name did not go through. Try a different one.'));
+      askForAnotherName();
+      return null;
+    }
     if (r.status === 403) {
-      // Either the RSVP behind this token was removed, or the name itself was
-      // removed from this flock. Both leave them stuck holding a dead token.
+      // The RSVP behind this token was removed.
       setPendingRsvp(null);
       startOver();
       complain('rsvp', body.error || 'That did not go through. Try a different name.');
@@ -1162,12 +1174,7 @@ export default function GuestInvite() {
       setPendingRsvp(null);
       const theirs = !isHost && data && data.unclaimed === true && sameGuestName(nameShown(typed, []), host);
       complain('rsvp', `${body.error || 'This plan is not taking answers anymore.'}${body.nameTaken && theirs ? ' Started this plan? On the phone you used, tap "Copy a link for my other phone" and open it here.' : ''}`);
-      if (body.nameTaken) {
-        setName(typed);
-        setEditingName(true);
-        setNameProblem(true);
-        setTimeout(() => nameRef.current && nameRef.current.focus(), 0);
-      }
+      if (body.nameTaken) askForAnotherName();
       load({ quiet: true });
       return;
     }

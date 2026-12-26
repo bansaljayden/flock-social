@@ -103,7 +103,7 @@ test('the public preview never carries a ceiling, and the page reads one only of
 });
 
 test('the refusal codes the page reads are the ones the server sends', () => {
-  for (const code of ['NOT_IN', 'BUDGET_LOCKED', 'NOT_OPEN']) {
+  for (const code of ['NOT_IN', 'BUDGET_LOCKED', 'NOT_OPEN', 'NAME_NOT_ALLOWED']) {
     expect({ code, sent: guest.includes(`code: '${code}'`) }).toEqual({ code, sent: true });
     expect({ code, read: guestPage.includes(`body.code === '${code}'`) }).toEqual({ code, read: true });
   }

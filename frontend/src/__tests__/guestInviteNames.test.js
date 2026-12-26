@@ -45,6 +45,19 @@ test.each([
   expect(field()).toHaveValue(typed);
 });
 
+test('a new name the plan will not take leaves their answer theirs', async () => {
+  const REFUSED = 'That name cannot be used on this flock. Try a different one.';
+  window.localStorage.setItem(KEY, JSON.stringify({ guestToken: RILEY, name: 'Riley', status: 'in' }));
+  await open(plan(), { '/rsvp': () => reply(403, { code: 'NAME_NOT_ALLOWED', error: REFUSED }) });
+  fireEvent.click(screen.getByRole('button', { name: 'Change name' }));
+  fireEvent.change(field(), { target: { value: 'Alex' } });
+  fireEvent.click(screen.getByRole('button', { name: "I'm in" }));
+  await waitFor(() => expect(said()).toBe(REFUSED));
+  expect(field()).toHaveValue('Alex');
+  expect(field()).toHaveAttribute('aria-invalid', 'true');
+  expect(JSON.parse(window.localStorage.getItem(KEY))).toMatchObject({ guestToken: RILEY, name: 'Riley', status: 'in' });
+});
+
 describe('a name somebody has already', () => {
   const answerAs = async (typed, data = plan()) => {
     await open(data, { '/rsvp': () => reply(409, { code: 'NAME_TAKEN', error: TAKEN, nameTaken: true }) });
