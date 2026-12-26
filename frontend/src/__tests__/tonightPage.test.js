@@ -249,6 +249,12 @@ describe('/tonight/<area>', () => {
     expect(within(screen.getByRole('region', { name: 'Nearby' })).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([...area.near.map((id) => `/tonight/${id}`), '/tonight']);
   });
 
+  test('a night that starts after midnight comes last on its day', () => {
+    const on = [['fri', '00:00', 'DJ set'], ['fri', '20:00', 'Live music'], ['fri', '01:30', 'Jam'], ['fri', '23:00', 'Karaoke']];
+    const [{ nights }] = nightsByDay({ places: [{ n: 'The Copper Finch', t: 'Bethlehem', on }] });
+    expect(nights.map(({ night }) => night[2])).toEqual(['Live music', 'Karaoke', 'DJ set', 'Jam']);
+  });
+
   test('an area on no other list leads to the lists themselves', () => {
     const area = DATA.areas.find((a) => a.alone);
     open(`/tonight/${area.id}`);

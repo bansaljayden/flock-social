@@ -94,13 +94,16 @@ export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {
   }),
 });
 
-/** An area's nights, one list a day, in clock order. */
+// Midnight and after end the night, so they come after 11 PM.
+const afterMidnight = (at) => Number(at < '04:00');
+
+/** An area's nights, one list a day, in the order of the night. */
 export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
   id,
   name,
   nights: area.places
     .flatMap((place) => place.on.filter(([day]) => day === id).map((night) => ({ place, night })))
-    .sort((a, b) => a.night[1].localeCompare(b.night[1]) || a.place.n.localeCompare(b.place.n)),
+    .sort((a, b) => afterMidnight(a.night[1]) - afterMidnight(b.night[1]) || a.night[1].localeCompare(b.night[1]) || a.place.n.localeCompare(b.place.n)),
 })).filter((day) => day.nights.length > 0);
 
 const SEND = 'Pick a night and send your friends one link to plan it.';

@@ -80,24 +80,31 @@ function eventTimeMinutes(text) {
   return null;
 }
 
-// When an event with a starts_at begins in that zone, or null without one. An hour before 4 AM belongs
-// to the night it ends.
+// An hour before 4 AM belongs to the night it ends.
+const NIGHT_ENDS_HOUR = 4;
+
+// When an event with a starts_at begins in that zone, or null without one.
 function startOfEvent(e, zone, now = new Date()) {
   if (!e.starts_at) return null;
   const [hour, minute] = e.starts_at.split(':').map(Number);
-  const on = new Date(Date.parse(e.event_date) + (hour < 4 ? DAY_MS : 0));
+  const on = new Date(Date.parse(e.event_date) + (hour < NIGHT_ENDS_HOUR ? DAY_MS : 0));
   return instantForWallClock({ year: on.getUTCFullYear(), month: on.getUTCMonth() + 1, day: on.getUTCDate(), hour, minute }, zone, now.getTime());
+}
+
+// Minutes into the day an event is on, to sort by: 12:30 AM comes after 11 PM, and no readable hour last.
+function minutesInNight(e) {
+  const mins = eventTimeMinutes(e.starts_at || e.event_time);
+  if (mins == null) return Infinity;
+  return mins < NIGHT_ENDS_HOUR * 60 ? mins + 24 * 60 : mins;
 }
 
 // Soonest first: by day, then by start time where one can be read, then in the order
 // given (the caller's own tie-break).
 function soonestFirst(events) {
-  const keyed = events.map((e, i) => ({ e, i, day: eventDay(e.event_date) || '', mins: eventTimeMinutes(e.event_time) }));
+  const keyed = events.map((e, i) => ({ e, i, day: eventDay(e.event_date) || '', mins: minutesInNight(e) }));
   keyed.sort((a, b) => {
     if (a.day !== b.day) return a.day < b.day ? -1 : 1;
-    const am = a.mins == null ? Infinity : a.mins;
-    const bm = b.mins == null ? Infinity : b.mins;
-    if (am !== bm) return am - bm;
+    if (a.mins !== b.mins) return a.mins - b.mins;
     return a.i - b.i;
   });
   return keyed.map((k) => k.e);
@@ -120,6 +127,7 @@ module.exports = {
   dayOfEvent,
   eventTimeMinutes,
   startOfEvent,
+  minutesInNight,
   soonestFirst,
   eventDayProblem,
 };

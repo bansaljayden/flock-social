@@ -2,7 +2,7 @@
 // day they asked for, or what comes closest to it, with a note that says so.
 const { nightsAround } = require('./nightsNear');
 const { isHoliday, listedNightsAt, listedPlace } = require('./listedNights');
-const { eventDay, startOfEvent } = require('../utils/venueEventDate');
+const { eventDay, minutesInNight, startOfEvent } = require('../utils/venueEventDate');
 const { venueEventIsOver21 } = require('../utils/over21');
 const { DEFAULT_VENUE_TIMEZONE, civilTime, validTimeZone, zoneOffsetMinutes } = require('../utils/venueZone');
 
@@ -83,8 +83,7 @@ function askedFor(kind, nights) {
   return (n) => Boolean(named) && named.test(n.e.title);
 }
 
-const hourOf = ({ e }) => e.starts_at || '99:99';
-const byDay = (a, b) => a.e.event_date.localeCompare(b.e.event_date) || hourOf(a).localeCompare(hourOf(b)) || a.place.metres - b.place.metres;
+const byDay = (a, b) => a.e.event_date.localeCompare(b.e.event_date) || (minutesInNight(a.e) - minutesInNight(b.e)) || a.place.metres - b.place.metres;
 const byDistance = (a, b) => a.place.metres - b.place.metres || byDay(a, b);
 
 /** The nearest, no more than four of a kind while something else is on. With onePerPlace, each place's soonest. */

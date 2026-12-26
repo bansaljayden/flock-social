@@ -3,7 +3,7 @@
 const { metresBetween } = require('../utils/searchRowDedupe');
 const { listedNightsAt, listedPlace, listedPlaces, venuesRunHere } = require('./listedNights');
 const { upcomingEventsAt } = require('./upcomingVenueEvents');
-const { startOfEvent } = require('../utils/venueEventDate');
+const { minutesInNight, startOfEvent } = require('../utils/venueEventDate');
 const { venueEventIsOver21 } = require('../utils/over21');
 const { DEFAULT_VENUE_TIMEZONE } = require('../utils/venueZone');
 
@@ -35,8 +35,7 @@ async function nightsAround(at, { viewerId = null, now = new Date() } = {}) {
     ...own.flatMap((place) => events.filter((e) => e.place_id === place.id).map((e) => ({ place, e }))),
     ...listed.flatMap((place) => listedNightsAt(place.id, now).map((e) => ({ place, e }))),
   ];
-  const hour = (e) => e.starts_at || '99:99';
-  return nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || hour(a.e).localeCompare(hour(b.e)));
+  return nights.sort((a, b) => a.e.event_date.localeCompare(b.e.event_date) || a.place.metres - b.place.metres || minutesInNight(a.e) - minutesInNight(b.e));
 }
 
 async function nightsNear(at, { viewerId = null, over21 = false, now = new Date() } = {}) {
