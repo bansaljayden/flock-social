@@ -1887,6 +1887,8 @@ router.post('/:token/join',
           } catch (emitErr) {
             console.error('Guest row retire fan-out failed:', emitErr.message);
           }
+          // The budget may have been waiting on that guest. Never throws.
+          await settleAfterPopulationChange(req.app.get('io'), link.flock_id);
         }
         return;
       }
@@ -2040,6 +2042,8 @@ router.post('/:token/join',
 
       res.json({ flockId: link.flock_id, flockName: link.name, joined, ...(claiming ? { claimed: true } : {}) });
 
+      // A guest's answer counts toward the three once it is an account's. Never throws.
+      if (res.locals.hiddenGuestId != null) await settleAfterPopulationChange(req.app.get('io'), link.flock_id);
       if (!joined) return;
       try {
         const io = req.app.get('io');

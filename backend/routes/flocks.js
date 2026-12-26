@@ -1576,6 +1576,8 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
     if (carriedVote) {
       await broadcastGuestVote(req.app.get('io'), flockId, carriedVote.venueName);
     }
+    // The budget may have been waiting on the guest row. Never throws.
+    if (retiredGuestIds.length > 0) await settleAfterPopulationChange(req.app.get('io'), parseInt(flockId, 10));
 
     // Push notification to flock creator, AFTER the response.
     if (transitioned) {

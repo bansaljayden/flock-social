@@ -1107,3 +1107,40 @@ test('an answer the member gave in the app stands, and a settled budget is left 
   assert.equal((await LINK_DOOR(locked, host, sam, g2)).status, 200);
   assert.deepEqual(await budgetRows(locked), [{ user_id: null, guest_rsvp_id: g2.id, amount: null, skipped: true }]);
 });
+
+const settled = async (flockId) => {
+  await quiesce();
+  return (await pool.query('SELECT budget_locked, budget_ceiling::float AS ceiling FROM flocks WHERE id = $1', [flockId])).rows[0];
+};
+
+for (const [door, join] of [
+  ['the link', LINK_DOOR],
+  ['the app', (flockId, host, user, g) => call('POST', `/api/flocks/${flockId}/join`, { token: user.token, body: { guestTokens: [g.guest_token] } })],
+]) {
+  test(`a member's leftover guest answer was all the budget waited on: retiring it through ${door} settles it`, async () => {
+    const host = await mkUser('Host Waiting');
+    const bo = await mkUser('Bo Waiting');
+    const sam = await mkUser('Sam Waiting');
+    const flockId = await budgetPlan(host);
+    const g = await guestRow(pool, flockId, 'Sam Waiting');
+    for (const u of [bo, sam]) await addMember(flockId, u, 'accepted');
+    for (const u of [host, bo, sam]) await memberBudget(flockId, u, 40);
+
+    assert.equal((await join(flockId, host, sam, g)).status, 200);
+    assert.deepEqual(await settled(flockId), { budget_locked: true, ceiling: 40 });
+  });
+}
+
+test('a guest whose amount becomes the third member amount by joining settles the budget', async () => {
+  const host = await mkUser('Host Third');
+  const bo = await mkUser('Bo Third');
+  const sam = await mkUser('Sam Third');
+  const flockId = await budgetPlan(host);
+  await addMember(flockId, bo, 'accepted');
+  for (const u of [host, bo]) await memberBudget(flockId, u, 40);
+  const g = await guestRow(pool, flockId, 'Sam');
+  await guestBudget(flockId, g, 30);
+
+  assert.equal((await LINK_DOOR(flockId, host, sam, g)).status, 200);
+  assert.deepEqual(await settled(flockId), { budget_locked: true, ceiling: 30 });
+});

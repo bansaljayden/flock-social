@@ -110,6 +110,8 @@ function scriptRetire({ retired = [77], pick = null } = {}) {
   on(/FROM guest_votes gv WHERE gv\.flock_id = \$1 AND gv\.guest_rsvp_id = ANY\(\$3::int\[\]\)/, () => ({ rows: pick ? [pick] : [] }));
   on(/^UPDATE budget_submissions SET user_id = \$2, guest_rsvp_id = NULL/, () => ({ rows: [], rowCount: 0 }));
   on(/^UPDATE flock_members fm SET reconfirmed_at = said\.at/, () => ({ rows: [], rowCount: 0 }));
+  // No group budget on this plan, so nothing waits to settle.
+  on(/^SELECT budget_enabled, budget_locked, status FROM flocks WHERE id = \$1 FOR UPDATE$/, () => ({ rows: [{ budget_enabled: false }] }));
   on(/INSERT INTO venue_votes/, () => ({ rows: [{ venue_name: pick && pick.venue_name }], rowCount: 1 }));
   on(/^DELETE FROM venue_votes WHERE flock_id = \$1 AND user_id = \$2 AND venue_name <> \$3$/, () => ({ rows: [], rowCount: 0 }));
   on(/MIN\(venue_id\) FILTER/, () => ({ rows: [] }));
