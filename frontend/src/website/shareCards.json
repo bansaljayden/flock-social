@@ -70,5 +70,25 @@
   "/new-years-day/brunch": {
     "image": "https://www.flockcorp.com/cards/new-years-day-brunch.png?v=d6727c3b",
     "alt": "New Year's Day brunch and dinner. A painting of a stack of pancakes with blueberries."
+  },
+  "/winter": {
+    "image": "https://www.flockcorp.com/cards/winter.png?v=e2465cbb",
+    "alt": "Winter 2027 festivals and shows. A painting of ice skates."
+  },
+  "/winter/ice-festivals": {
+    "image": "https://www.flockcorp.com/cards/winter-ice.png?v=6c67a883",
+    "alt": "Ice festivals 2027. A painting of a swan carved from ice."
+  },
+  "/winter/restaurant-weeks": {
+    "image": "https://www.flockcorp.com/cards/winter-dining.png?v=b574d7b8",
+    "alt": "Restaurant weeks, winter 2027. A painting of a bowl of soup with a spoon and a blue napkin."
+  },
+  "/winter/shows-and-fairs": {
+    "image": "https://www.flockcorp.com/cards/winter-fairs.png?v=493f558a",
+    "alt": "Shows and fairs, winter 2027. A painting of a brown and white cow with a blue prize ribbon."
+  },
+  "/winter/polar-plunges": {
+    "image": "https://www.flockcorp.com/cards/winter-plunges.png?v=f40f9552",
+    "alt": "Polar bear plunges, winter 2027. A painting of a polar bear in a wool hat, up to its waist in water."
   }
 }
