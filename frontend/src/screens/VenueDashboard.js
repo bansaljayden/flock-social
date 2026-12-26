@@ -1768,9 +1768,20 @@ export default function VenueDashboard({
                     <button className="hit44" onClick={() => setEditingVenueInfo(true)} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Edit</button>
                   ) : (
                     <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
+                      // The server keeps the old one when either is sent empty.
+                      const missing = !(venueInfo.name || '').trim() ? 'name'
+                        : !(venueInfo.address || '').trim() && venueProfile?.location ? 'address' : null;
+                      if (missing) { showToast(`Your venue needs ${missing === 'name' ? 'a name' : 'an address'}.`, 'error'); return; }
                       try {
                         const saved = await updateVenueProfile({ businessName: venueInfo.name, location: venueInfo.address, phone: venueInfo.phone });
                         setVenueProfile((prev) => mergeSavedProfile(prev, saved));
+                        if (saved) {
+                          setVenueInfo((prev) => ({
+                            name: saved.business_name || prev.name,
+                            address: saved.location || prev.address,
+                            phone: saved.phone ?? prev.phone,
+                          }));
+                        }
                         clearAdvisorCards();
                         setEditingVenueInfo(false);
                       } catch (e) {
