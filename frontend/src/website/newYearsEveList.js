@@ -179,18 +179,27 @@ export const fallsWord = ({ list, a, up, say }) => {
 /** When a drop's day starts, which its row on a list of parties can put later. */
 export const startOf = ({ first, at }) => first || at;
 
+// The same thing a second time that night, and a smaller one before it for children.
+const AGAIN = /^(Second|Third) (ball drop|fireworks)|drops again$/;
+const EARLY = /^(Baby|Early|First chip) .*drop/;
+const joined = (words) => words.join(', ').replace(/, ([^,]+)$/, ' and $1');
+
 /** The title, description and heading of one drop's or show's page. */
 export const dropHead = (page) => {
-  const { h, falls, spot, t, p } = page;
+  const { h, falls, spot, t, p, hours: all } = page;
   const at = startOf(page);
   const starts = `starts at ${saidHour(at)}`;
-  const hours = falls ? [`${fallsWord(page).toLowerCase()} at ${saidHour(falls)}`, at !== falls && starts] : [starts];
+  const saidOf = (kind) => all.filter(([hour, what]) => hour !== falls && kind.test(what)).map(([hour]) => saidHour(hour));
+  const [early] = saidOf(EARLY);
+  const hours = falls ? [`${fallsWord(page).toLowerCase()} at ${joined([saidHour(falls), ...saidOf(AGAIN)])}`, early && `an early one at ${early}`, at !== falls && starts] : [starts];
+  const [town, state] = t.split(', ');
+  const named = h.endsWith(town) ? `${h}, ${state}` : `${h} in ${t}`;
   const whole = `${h} ${YEAR}: New Year's Eve ${falls ? 'at' : 'from'} ${saidHour(falls || at)}`;
   // A search result has room for about sixty letters, and the name comes first.
   const title = whole.length <= 62 ? whole : `${h}, New Year's Eve ${YEAR}`;
   return {
     title: title.length <= 52 ? `${title} | Flock` : title,
-    description: [`${h} in ${t} on New Year's Eve: ${hours.filter(Boolean).join(', ')}`, spot, p, 'See what else is near.'].filter(Boolean).join('. '),
+    description: [`${named} on New Year's Eve: ${hours.filter(Boolean).join(', ')}`, spot, p, 'See what else is near.'].filter(Boolean).join('. '),
     heading: h,
   };
 };

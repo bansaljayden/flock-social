@@ -101,6 +101,15 @@ describe('what the pages say', () => {
     expect(heads.filter(({ title, description }) => title.length > 75 || description.length > 240)).toEqual([]);
     for (const { description } of heads) expect(description).toMatch(/ on New Year's Eve: .+\. See what else is near\.$/);
   });
+
+  test('a description names the town once, and every hour the thing falls', () => {
+    const said = (id) => dropHead(PAGES.find((page) => page.id === id)).description;
+    expect(said('waterfront-fireworks-philadelphia')).toMatch(/^Fireworks on the Waterfront, Philadelphia, PA on New Year's Eve: fireworks at 6 PM and midnight\./);
+    expect(said('long-island-childrens-museum-garden-city')).toContain('drops at noon, 2 PM and 4 PM, starts at');
+    expect(said('dillsburg-pickle-drop')).toMatch(/^Dillsburg Pickle Drop in Dillsburg, PA on New Year's Eve: drops at midnight, an early one at 7 PM, starts at/);
+    expect(said('lewistown-chip-drop')).toContain('drops at midnight, an early one at 9 PM, starts at 8 PM');
+    for (const { h, t } of PAGES) expect(dropHead(PAGES.find((page) => page.h === h && page.t === t)).description).not.toContain(`${t.split(', ')[0]} in ${t}`);
+  });
 });
 
 describe('the page', () => {
