@@ -35,8 +35,17 @@ const KINDS = {
     name: 'Pork and sauerkraut',
     plan: 'Pork and sauerkraut',
     heading: `Pork and sauerkraut on ${DAY} ${YEAR}`,
-    title: `Pork and sauerkraut dinners, ${DAY} ${YEAR} | Flock`,
+    title: `Pork and sauerkraut dinners, ${DAY} ${YEAR}, PA | Flock`,
     description: (n) => `${n} fire companies, churches and restaurants with pork and sauerkraut on January 1, ${YEAR}, and their hours. ${LINK}`,
+  },
+  brunch: {
+    pic: 'brunch',
+    many: 'places',
+    name: 'Brunch and dinner',
+    plan: `${DAY} brunch`,
+    heading: `${DAY} ${YEAR} brunch and dinner`,
+    title: `${DAY} ${YEAR} brunch in Philadelphia and Baltimore | Flock`,
+    description: (n) => `${n} restaurants open for brunch or dinner on January 1, ${YEAR}, from Pittsburgh to the Delaware beaches, with hours. ${LINK}`,
   },
   runs: {
     pic: 'runs',

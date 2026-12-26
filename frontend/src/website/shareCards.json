@@ -66,5 +66,9 @@
   "/new-years-day/runs": {
     "image": "https://www.flockcorp.com/cards/new-years-day-runs.png?v=2ec9af77",
     "alt": "New Year's Day runs and 5Ks. A painting of a red running shoe."
+  },
+  "/new-years-day/brunch": {
+    "image": "https://www.flockcorp.com/cards/new-years-day-brunch.png?v=d6727c3b",
+    "alt": "New Year's Day brunch and dinner. A painting of a stack of pancakes with blueberries."
   }
 }

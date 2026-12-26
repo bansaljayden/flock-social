@@ -30,6 +30,7 @@ const img = {
   hikes: uri('scripts/card-art/day-hikes.webp', 'image/webp'),
   plunges: uri('scripts/card-art/day-plunges.webp', 'image/webp'),
   dinners: uri('scripts/card-art/day-dinners.webp', 'image/webp'),
+  brunch: uri('scripts/card-art/day-brunch.webp', 'image/webp'),
   runs: uri('scripts/card-art/day-runs.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
@@ -195,6 +196,14 @@ const CARDS = [
     line: 'Fire companies, churches and restaurants that serve it, and their hours.',
     alt: 'Pork and sauerkraut, January 1. A painting of a plate of roast pork, sauerkraut and mashed potatoes.',
     panel: `<div class="panel one"><img src="${img.dinners}" alt=""></div>`,
+  },
+  {
+    route: '/new-years-day/brunch',
+    name: 'new-years-day-brunch',
+    title: "New&nbsp;Year's&nbsp;Day brunch and&nbsp;dinner",
+    line: 'Restaurants open on January 1, 2027, and their hours.',
+    alt: "New Year's Day brunch and dinner. A painting of a stack of pancakes with blueberries.",
+    panel: `<div class="panel one"><img src="${img.brunch}" alt=""></div>`,
   },
   {
     route: '/new-years-day/runs',
