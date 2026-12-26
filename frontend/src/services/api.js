@@ -2329,6 +2329,22 @@ export async function submitVenueFeedback(data) {
   return res;
 }
 
+export async function getOutingSurvey() {
+  return request('/api/survey');
+}
+
+export async function answerOutingSurvey({ before, lastMonth }) {
+  return request('/api/survey', { method: 'POST', body: JSON.stringify({ before, last_month: lastMonth }) });
+}
+
+export async function putOffOutingSurvey() {
+  return request('/api/survey/later', { method: 'POST' });
+}
+
+export async function getAdminSurvey() {
+  return request('/api/admin/survey');
+}
+
 export async function getWeather(lat, lon) {
   return request(`/api/weather?lat=${lat}&lon=${lon}`);
 }

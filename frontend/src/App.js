@@ -98,6 +98,7 @@ import NestHero from './components/nest/NestHero';
 import NestRows from './components/nest/NestRows';
 import NestPulse from './components/nest/NestPulse';
 import NestNearby from './components/nest/NestNearby';
+import NestSurvey, { surveyLinkMode } from './components/nest/NestSurvey';
 import NestNights from './components/nest/NestNights';
 import NestComingUp, { NestStillOpen } from './components/nest/NestComingUp';
 import NestBirdieSection from './components/nest/NestBirdieSection';
@@ -6855,6 +6856,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     fetchCosts(true);
   }, [adminTab, fetchCosts]);
 
+  const [surveyLink, setSurveyLink] = useState(() => surveyLinkMode(window.location?.search));
+  const surveyLinkUsed = useCallback(() => {
+    setSurveyLink(null);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('survey');
+      const query = params.toString();
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash || ''}`);
+    } catch { /* only the tidy-up is lost */ }
+  }, []);
   const urlModeHandledRef = useRef(false);
   useEffect(() => {
     if (urlModeHandledRef.current || !authUser) return;
@@ -12540,6 +12551,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         </header>
 
         {emailConfirmLine && <div style={{ marginBottom: '8px' }}>{emailConfirmLine}</div>}
+
+        <NestSurvey key={authUser?.id} userId={authUser?.id} link={surveyLink} onLinkUsed={surveyLinkUsed} />
 
         {/* The title is the read's own sentence, and the body is the one fact a person fears. */}
         {flocksLoading && flocks.length === 0 && <NestHeroSkeleton label="Loading your flocks" />}

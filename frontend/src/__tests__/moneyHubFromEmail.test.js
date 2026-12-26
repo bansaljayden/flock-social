@@ -10,6 +10,7 @@ jest.mock('../services/api', () => ({
   __esModule: true,
   saveAdminReconciled: jest.fn(),
   getAdminMoneyHub: jest.fn(),
+  getAdminSurvey: () => Promise.resolve(null),
   createAdminExpense: jest.fn(),
   updateAdminExpense: jest.fn(),
   deleteAdminExpense: jest.fn(),

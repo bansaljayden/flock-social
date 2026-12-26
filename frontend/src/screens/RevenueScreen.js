@@ -24,6 +24,7 @@ import {
   exportAdminExpenses,
   getAdminKeys,
   getAdminMoneyHub,
+  getAdminSurvey,
   importAdminExpenses,
   revokeAdminKey,
   updateAdminExpense,
@@ -2718,6 +2719,34 @@ function HubAttention({ h }) {
   );
 }
 
+function HubSurvey({ colors }) {
+  const [r, setR] = React.useState(null);
+  const [error, setError] = React.useState('');
+  React.useEffect(() => {
+    let here = true;
+    getAdminSurvey().then((d) => { if (here) setR(d); }, (e) => { if (here) setError((e && e.message) || 'The survey did not load.'); });
+    return () => { here = false; };
+  }, []);
+  const navy = colors.navy;
+  const times = (n) => (n === null ? 'No answers yet' : `${n} ${n === 1 ? 'time' : 'times'}`);
+  return (
+    <HubCard id="hub-survey" title="Survey: how often friends go out">
+      {error && <HubNotice status="error" reason={error} />}
+      {r && (
+        <>
+          <HubRow navy={navy} label="Answered" value={`${hubCount(r.answered)} of ${hubCount(r.asked)}`} note={r.on ? 'Out of accounts at least a month old.' : 'The survey is off.'} />
+          <HubRow navy={navy} label="Average in the month before Flock" value={times(r.averageBefore)} />
+          <HubRow navy={navy} label="Average in the last month" value={times(r.averageLastMonth)} />
+          {r.answered > 0 && <HubRow navy={navy} label="Going out more now" value={hubCount(r.more)} sub={`${hubCount(r.same)} the same, ${hubCount(r.fewer)} less`} />}
+          {r.pairs.map((p) => (
+            <HubRow key={`${p.before}-${p.last_month}`} navy={navy} label={`${p.before} before, ${p.last_month} in the last month`} value={hubPlural(p.people, 'person', 'people')} />
+          ))}
+        </>
+      )}
+    </HubCard>
+  );
+}
+
 function MoneyHub({ colors, onExpensesChanged }) {
   const [data, setData] = React.useState(hubMemo.data);
   const [loading, setLoading] = React.useState(false);
@@ -2793,6 +2822,7 @@ function MoneyHub({ colors, onExpensesChanged }) {
           <HubAccessKeys colors={colors} />
         </div>
         <div className="hub-stack-col">
+          <HubSurvey colors={colors} />
           <HubRevenue h={data} colors={colors} />
         </div>
       </div>
