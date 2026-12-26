@@ -69,6 +69,19 @@ test('titles and descriptions are their own, name the town and the dates, and ar
   expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');
 });
 
+test('a plan of any of them is for an hour it is open', () => {
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date(BEFORE));
+  for (const page of PAGES) {
+    const q = new URLSearchParams(winterHref([rowOf(page)]).split('#')[1]);
+    const day = page.days.find(([date]) => date === q.get('on'));
+    expect([page.id, Boolean(day)]).toEqual([page.id, true]);
+    const [, from, to] = day;
+    if (page.list === 'polar-plunges') expect([page.id, !from || q.get('at') < from]).toEqual([page.id, true]);
+    else expect([page.id, !from || q.get('at') >= from, !to || q.get('at') < to]).toEqual([page.id, true, true]);
+  }
+});
+
 test('a festival of several days shows each with its hours', () => {
   const { container } = open(pathOf(lititz));
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lititz Fire & Ice Festival');

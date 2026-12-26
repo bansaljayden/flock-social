@@ -101,7 +101,9 @@ test('a plan goes by its kind, on the last Saturday still ahead, or else the las
   expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', '13:00']);
   expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', '13:00']);
   expect(on(BEFORE, { ...place, k: 'restaurant-weeks' })).toEqual(['Restaurant week', '2027-02-20', '19:00']);
-  expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '11:00']);
+  expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '10:00']);
+  const plunge = (h) => on(BEFORE, { ...place, d: '2027-02-06', e: '2027-02-06', h, k: 'polar-plunges' })[2];
+  expect([plunge('12:30'), plunge('10:15'), plunge(undefined)]).toEqual(['11:30', '09:00', '13:00']);
 });
 
 test('what was picked on one list is there on the next', () => {

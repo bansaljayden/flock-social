@@ -112,6 +112,13 @@ const dayFor = ({ d, e }) => {
   return date >= d && date >= nightNow().date ? date : e;
 };
 
+// A one-day thing starts at its hour, and people meet for a plunge an hour before the water.
+const meetAt = ({ d, e, h, k }) => {
+  if (d !== e || !h || k !== 'polar-plunges') return d === e && h;
+  const [hours, minutes] = h.split(':');
+  return `${String(Number(hours) - 1).padStart(2, '0')}:${minutes < '30' ? '00' : '30'}`;
+};
+
 /** The start form with these places filled in. A thing of several days gets
  *  the early afternoon, or dinner time at a restaurant. */
 export const winterHref = (places) => {
@@ -121,6 +128,7 @@ export const winterHref = (places) => {
   return startWith(places.map((place) => whereOf(null, place)), {
     plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: dayFor(first),
-    at: (first.d === first.e && first.h) || (first.k === 'restaurant-weeks' ? '19:00' : '13:00'),
+    // m is the hour something of several days opens, when that is after the early afternoon.
+    at: meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00'),
   });
 };

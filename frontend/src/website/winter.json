@@ -1,12 +1,12 @@
 {"lists": [
   {"id": "ice-festivals", "parts": [
     {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
-      {"n": "Fire & Frost Fun", "t": "Lahaska, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Fire shows and ice carving, Jan 8-9 and 15-16", "d": "2027-01-08", "e": "2027-01-16", "p": "Free", "s": "fire-and-frost-fun-lahaska"},
+      {"n": "Fire & Frost Fun", "t": "Lahaska, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Fire shows and ice carving, Jan 8-9 and 15-16", "d": "2027-01-08", "e": "2027-01-16", "p": "Free", "s": "fire-and-frost-fun-lahaska", "m": "16:00"},
       {"n": "Ice on State", "t": "Media, PA", "u": "https://www.visitpa.com/blog/post/ice-sculpture-festivals-pennsylvania/", "w": "Live ice carving on State Street from noon", "d": "2027-01-23", "e": "2027-01-24", "p": "Free", "s": "ice-on-state-media"},
       {"n": "Fire & Ice Festival", "t": "Ambler, PA", "u": "https://www.amblermainstreet.org/", "w": "Save the date, hours and program to come", "d": "2027-02-06", "e": "2027-02-06"},
       {"n": "Founders Philly Freeze Out", "t": "Philadelphia, PA", "u": "https://manayunk.com/mnyk-events/founders-philly-freeze-out/", "w": "Over 25 ice sculptures along the street", "d": "2027-02-06", "e": "2027-02-06", "h": "11:00", "s": "founders-philly-freeze-out-philadelphia"},
       {"n": "Valentine's Day Fire & Ice Party", "t": "Philadelphia, PA", "u": "https://www.delawareriverwaterfront.com/what-to-do/fireandice-party-2027", "w": "Party at the river rink with fire and ice acts", "d": "2027-02-13", "e": "2027-02-13", "h": "19:00", "r": 1, "s": "valentines-day-fire-and-ice-party-philadelphia"},
-      {"n": "Fire and Ice Fest", "t": "Skippack, PA", "u": "https://skippackvillage.com/event/fire-and-ice-fest-2/", "w": "Ice sculptures, fire acts and live music", "d": "2027-02-26", "e": "2027-02-27", "h": "17:00", "s": "fire-and-ice-fest-skippack"}
+      {"n": "Fire and Ice Fest", "t": "Skippack, PA", "u": "https://skippackvillage.com/event/fire-and-ice-fest-2/", "w": "Ice sculptures, fire acts and live music", "d": "2027-02-26", "e": "2027-02-27", "h": "17:00", "s": "fire-and-ice-fest-skippack", "m": "17:00"}
     ]},
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
       {"n": "Wally Ice Fest", "t": "Newfoundland, PA", "u": "https://www.wallyicefest.com/registration/", "w": "Pond hockey to watch, bonfires and live bands", "d": "2027-02-06", "e": "2027-02-07", "h": "08:00", "s": "wally-ice-fest-newfoundland"},
@@ -228,7 +228,7 @@
       {"n": "Camp Fitch Polar Bear Plunge", "t": "North Springfield, PA", "u": "https://secure.qgiv.com/event/polarbearplunge2027/", "w": "Lake Erie, free lunch, duck race, teams", "d": "2027-03-13", "e": "2027-03-13", "h": "14:00", "r": 1, "s": "camp-fitch-polar-bear-plunge-north-springfield"}
     ]},
     {"id": "new-jersey", "title": "New Jersey", "places": [
-      {"n": "LADACIN Plunge", "t": "Manasquan, NJ", "u": "https://ladacin.org/event/2027-ladacin-plunge/", "w": "Atlantic Ocean, teams, costume prizes", "d": "2027-01-16", "e": "2027-01-16", "r": 1, "p": "$40", "s": "ladacin-plunge-manasquan"},
+      {"n": "LADACIN Plunge", "t": "Manasquan, NJ", "u": "https://ladacin.org/event/2027-ladacin-plunge/", "w": "Atlantic Ocean, teams, costume prizes", "d": "2027-01-16", "e": "2027-01-16", "r": 1, "h": "12:30", "p": "$40", "s": "ladacin-plunge-manasquan"},
       {"n": "Polar Bear Plunge at Wildwood", "t": "Wildwood, NJ", "u": "https://wildwoodsnj.com/event/polar-bear-plunge/", "w": "Atlantic Ocean, costumes, free lunch after", "d": "2027-01-16", "e": "2027-01-16", "h": "13:00", "r": 1, "s": "polar-bear-plunge-at-wildwood"},
       {"n": "Patriot Polar Plunge", "t": "Sea Girt, NJ", "u": "https://runsignup.com/Race/Events/NJ/SeaGirt/SeaGirtPolarPlunge", "w": "Atlantic Ocean for veterans, hoodie, party", "d": "2027-01-30", "e": "2027-01-30", "h": "10:30", "r": 1, "p": "$60", "s": "patriot-polar-plunge-sea-girt"},
       {"n": "Valentine Plunge", "t": "Manasquan, NJ", "u": "https://www.valentineplunge.com", "w": "Atlantic Ocean for ALS patients, teams welcome", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "r": 1, "s": "valentine-plunge-manasquan"},
