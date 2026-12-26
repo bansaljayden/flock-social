@@ -162,6 +162,28 @@ describe('the bill sheet', () => {
     expect(p.showToast).toHaveBeenCalledWith('You already sent a reminder in the last hour. Try again later.');
   });
 
+  test.each(['by itself', 'on coming back to the app'])('an hour later it is offered again: %s', async (how) => {
+    jest.useFakeTimers();
+    try {
+      api.sendBillReminder.mockResolvedValue({ reminded: 2 });
+      mount(bill());
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: REMIND })); });
+      act(() => { jest.advanceTimersByTime(59 * 60 * 1000); });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(screen.queryByRole('button', { name: REMIND })).toBeNull();
+      // Setting the clock alone runs no timer, as in the background.
+      if (how === 'by itself') act(() => { jest.advanceTimersByTime(60 * 1000); });
+      else {
+        jest.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      }
+      expect(screen.getByRole('button', { name: REMIND })).not.toBeDisabled();
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a reminder that failed says so and can be tried again', async () => {
     api.sendBillReminder.mockRejectedValue(Object.assign(new Error("Couldn't reach Flock. Give it a second and try again."), { isNetworkError: true }));
     const p = chatProps({ billSplit: bill() });

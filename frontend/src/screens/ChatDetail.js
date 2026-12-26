@@ -115,6 +115,8 @@ const POSITION_CLOCK_MS = 30 * 1000;
 
 /* How long "Start the budget over" stays armed after the first tap. */
 const BUDGET_RESET_ARM_MS = 6000;
+// BILL_REMINDER_WINDOW_MINUTES in backend/routes/billing.js.
+const BILL_REMIND_EVERY_MS = 60 * 60 * 1000;
 
 /* The least a share sheet is up before a person can have closed it. One that ends sooner never
    opened, which a browser reports the way it reports a person backing out. */
@@ -528,6 +530,23 @@ export default function ChatDetail({
        control says so rather than offering a second that could only be refused. */
     const [billRemind, setBillRemind] = React.useState({});
     const billRemindingRef = React.useRef(null);
+    // When each went out. A timer stops while the app is in the background, so coming back looks too.
+    const billRemindedAtRef = React.useRef({});
+    React.useEffect(() => {
+      const hourLeft = Object.keys(billRemind).filter((id) => billRemind[id] === 'sent')
+        .map((id) => billRemindedAtRef.current[id] + BILL_REMIND_EVERY_MS - Date.now());
+      if (hourLeft.length === 0) return undefined;
+      const offerAgain = () => setBillRemind(prev => {
+        const over = Object.keys(prev).filter((id) => prev[id] === 'sent' && Date.now() >= billRemindedAtRef.current[id] + BILL_REMIND_EVERY_MS);
+        if (over.length === 0) return prev;
+        const next = { ...prev };
+        over.forEach((id) => { delete next[id]; });
+        return next;
+      });
+      const timer = setTimeout(offerAgain, Math.max(0, Math.min(...hourLeft)));
+      document.addEventListener('visibilitychange', offerAgain);
+      return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', offerAgain); };
+    }, [billRemind]);
     /* The ref is the guard, read first because two taps can land before a repaint; the
        state is what the card and the sheet draw. */
     const [billPending, setBillPending] = React.useState(null);
@@ -708,11 +727,13 @@ export default function ChatDetail({
       try {
         const r = await sendBillReminder(id);
         const n = Number(r?.reminded) || 0;
+        billRemindedAtRef.current[id] = Date.now();
         setBillRemind(prev => ({ ...prev, [id]: 'sent' }));
         const one = n === 1 ? remindedFirstName(billSplit, r?.remindedId) : '';
         showToast(n === 1 ? (one ? `Reminded ${one}` : 'Reminded the one person who has not paid') : `Reminded the ${n} people who have not paid`);
       } catch (err) {
         if (err?.status === 429) {
+          billRemindedAtRef.current[id] = Date.now();
           setBillRemind(prev => ({ ...prev, [id]: 'sent' }));
           showToast(userMessage(err, 'A reminder already went out in the last hour.'));
         } else {
