@@ -2332,6 +2332,14 @@ export default function VenueDashboard({
                       const own = JSON.stringify(filled) !== JSON.stringify(googleHours);
                       await updateVenueProfile({ operatingHours: own ? filled : [] });
                       clearAdvisorCards();
+                      if (!filled.length) {
+                        // No rows of their own means following Google.
+                        const rows = googleHours || (ownerVenuePlaceId ? await loadGoogleHours().catch(() => []) : []);
+                        setOperatingHours(rows);
+                        setShowHoursModal(false);
+                        showToast(rows.length ? 'Following your Google hours.' : 'Hours saved.');
+                        return;
+                      }
                       setOperatingHours(filled);
                       setShowHoursModal(false);
                       if (own) showToast('Hours saved. Groups still see your Google hours.');
