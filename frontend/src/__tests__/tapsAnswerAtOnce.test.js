@@ -325,6 +325,7 @@ describe('an unsend fades the bubble at once and only removes it when the server
       noteRetraction: (_ref, entry) => calls.retractions.push(entry),
       retractionsRef: { current: null },
       applyTakedownToDms: (prev, ev) => prev.map((d) => ({ ...d, messages: d.messages.filter((m) => m.id !== ev.contentId) })),
+      setDmReplyingTo: () => {},
       showToast: (message, type) => calls.toasts.push([message, type]),
       userMessage,
     };

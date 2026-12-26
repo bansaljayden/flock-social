@@ -9451,6 +9451,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             : d
         ));
       });
+      setDmReplyingTo((cur) => (cur && sameContentId(cur.id, data.messageId) ? null : cur));
     });
     return unsub;
   }, [historyIsCurrent]);
@@ -9485,6 +9486,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const clearUnsentDm = () => {
       noteRetraction(retractionsRef, { kind: 'dm', messageId });
       setDirectMessages(prev => applyTakedownToDms(prev, { contentType: 'dm', contentId: messageId }));
+      setDmReplyingTo((cur) => (cur && sameContentId(cur.id, messageId) ? null : cur));
     };
     try {
       await unsendDm(messageId);

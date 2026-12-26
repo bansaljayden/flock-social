@@ -32,6 +32,8 @@ function unsentHandler(env) {
 
 // List reads the handler asked for (loadDmConversations, through its ref).
 let rereads = 0;
+// The message quoted above the composer.
+let replyingTo = null;
 
 function run(dms, data, { current = true } = {}) {
   let state = dms;
@@ -46,6 +48,7 @@ function run(dms, data, { current = true } = {}) {
     directMessagesRef: { get current() { return state; } },
     loadDmConversationsRef: { current: () => { rereads += 1; } },
     meRef: { current: { id: ME } },
+    setDmReplyingTo: (next) => { replyingTo = next(replyingTo); },
   };
   unsentHandler(env)(data);
   return state;
@@ -69,6 +72,7 @@ function runBatched(rendered, queued, data, { current = true } = {}) {
     directMessagesRef: { current: rendered },
     loadDmConversationsRef: { current: () => { rereads += 1; } },
     meRef: { current: { id: ME } },
+    setDmReplyingTo: (next) => { replyingTo = next(replyingTo); },
   };
   unsentHandler(env)(data);
   return queue.reduce((s, u) => (typeof u === 'function' ? u(s) : u), rendered);
@@ -180,4 +184,15 @@ test('a message and its unsend landing in one batch leave no phantom badge', () 
   const [row] = runBatched(rendered, [arrives], { messageId: 31, senderId: 7 }, { current: false });
   expect(row.messages.map((m) => m.id)).toEqual([30]);
   expect(rereads).toBe(1);
+});
+
+test('the quote above the composer goes with the message, and any other quote stays', () => {
+  replyingTo = { id: 31, text: 'see you there' };
+  run([thread()], { messageId: 30, senderId: 7 });
+  expect(replyingTo.id).toBe(31);
+  run([thread()], { messageId: 31, senderId: 7 });
+  expect(replyingTo).toBeNull();
+
+  const at = APP.indexOf('const clearUnsentDm = () => {');
+  expect(APP.slice(at, APP.indexOf('\n    };', at))).toContain('setDmReplyingTo((cur) => (cur && sameContentId(cur.id, messageId) ? null : cur));');
 });
