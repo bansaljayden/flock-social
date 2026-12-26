@@ -182,7 +182,7 @@ test('a 409 from the server is reconciled into the list, and the dead form is cl
     ['PromoModal', 'editingPromo', 'updateVenuePromotion', 'setPromotions', 'setShowPromoModal', 'setEditingPromo', 'markPromoTakenDown', 'closePromoModal'],
     ['EventModal', 'editingEvent', 'updateVenueEvent', 'setVenueEventsList', 'setShowEventModal', 'setEditingEvent', 'markEventTakenDown', 'closeEventModal'],
   ]) {
-    const save = async (code, stillOpen) => {
+    const save = async (code, stillOpen, status) => {
       const screen = { rows: [{ id: 4, title: 'Wings' }, { id: 5, title: 'Trivia' }], open: true, said: [] };
       const world = {
         [setList]: (fn) => { screen.rows = fn(screen.rows); },
@@ -193,7 +193,9 @@ test('a 409 from the server is reconciled into the list, and the dead form is cl
         [mark]: lineOf(mark, world),
         [close]: lineOf(close, world),
         [editing]: { id: 4 },
-        [update]: async () => { throw Object.assign(new Error('no'), { code }); },
+        changesIn: lineOf('changesIn', {}),
+        timeShown: (time) => time,
+        [update]: async () => { throw Object.assign(new Error('no'), { code, status }); },
         showToast: (line) => { screen.said.push(line); },
         userMessage: (e, line) => line,
       });
@@ -209,6 +211,10 @@ test('a 409 from the server is reconciled into the list, and the dead form is cl
     const movedOn = await save('CONTENT_HIDDEN', false);
     assert.strictEqual(movedOn.rows[0].hidden_by_moderation, true);
     assert.strictEqual(movedOn.open, true, `${modal}: a late 409 closed a form opened since`);
+
+    const gone = await save(undefined, true, 404);
+    assert.deepStrictEqual(gone.rows, [{ id: 5, title: 'Trivia' }], `${modal}: a row deleted elsewhere stayed in the list`);
+    assert.strictEqual(gone.open, false, `${modal}: a form for a deleted row stayed open`);
 
     const failed = await save('SOMETHING_ELSE', true);
     assert.deepStrictEqual(failed.rows, [{ id: 4, title: 'Wings' }, { id: 5, title: 'Trivia' }]);
