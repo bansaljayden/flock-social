@@ -89,7 +89,7 @@ const PLAN = 7;
    the chat reads on entry. */
 const listRow = () => ({ id: PLAN, name: 'Friday', messages: [], members: [], votes: [], pins: [] });
 
-function app({ flocks = [], screen = 'chatDetail' } = {}) {
+function app({ flocks = [], screen = 'chatDetail', justMade = null } = {}) {
   // `screen` and `selected` are what is on screen now; a test moves them to walk away
   // before the list lands.
   const state = { flocks, rosterAttempt: 0, rosterError: false, screen, selected: PLAN, spinner: [] };
@@ -192,7 +192,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
           joinFlock: noop,
           refreshFlockRoster,
           loadFlockVotes,
-          newlyCreatedFlockRef: { current: null },
+          newlyCreatedFlockRef: { current: justMade },
           loadFlockMessages,
           loadMoneyState: noop,
           noteRowlessRead,
@@ -304,6 +304,20 @@ describe('the chat opened before the list has the plan', () => {
     expect(a.requests.votes).toHaveLength(1);
     expect(a.row().messages).toHaveLength(1);
   });
+});
+
+test('a plan just made opens on what a friend wrote while the app was away', async () => {
+  const card = { id: Date.now(), sender: 'You', senderId: ME.id, text: 'Check out The Owl!', message_type: 'venue_card', pending: true };
+  const a = app({ flocks: [{ ...listRow(), messages: [card] }], justMade: PLAN });
+  a.open();
+  expect(a.requests.messages).toHaveLength(1);
+  a.requests.messages[0].resolve({
+    ...HISTORY,
+    messages: [{ id: 40, flock_id: PLAN, sender_id: ME.id, sender_name: 'Sam', message_text: 'Check out The Owl!', message_type: 'venue_card', created_at: AT }, ...HISTORY.messages],
+  });
+  await settle();
+  expect(a.row().messages.map((m) => m.text)).toEqual(['Check out The Owl!', "we're at the bar"]);
+  expect(a.state.spinner).toEqual([]);
 });
 
 describe('the plan screen opened before the list has the plan', () => {
@@ -437,7 +451,7 @@ describe('the wiring', () => {
     const chat = effectBody("  useEffect(() => {\n    if (currentScreen === 'chatDetail' && selectedFlockId) {");
     expect(chat).toMatch(/refreshFlockRoster\(enteredId\)\.then\(\(\) => noteRowlessRead\(enteredId, 'roster'\)\);/);
     expect(chat).toMatch(/loadFlockVotes\(enteredId\)\.then\(\(\) => noteRowlessRead\(enteredId, 'votes'\)\);/);
-    expect(chat).toMatch(/loadFlockMessages\(enteredId, \{ showSpinner: true \}\)\.then\(\(\) => noteRowlessRead\(enteredId, 'messages'\)\);/);
+    expect(chat).toMatch(/loadFlockMessages\(enteredId, \{ showSpinner: !justMade \}\)\.then\(\(\) => noteRowlessRead\(enteredId, 'messages'\)\);/);
     expect(APP).toMatch(/noteRowlessRead\(selectedFlockId, 'plan'\);\n\s+\}\)\n\s+\.catch\(\(\) => setRosterError\(true\)\);/);
     expect(APP).toMatch(/\}, \[currentScreen, selectedFlockId, loadFlockVotes, readRoster, rosterAttempt, noteRowlessRead\]\);/);
   });

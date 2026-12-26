@@ -8329,12 +8329,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // Votes already cast, so the panel isn't blank.
       loadFlockVotes(enteredId).then(() => noteRowlessRead(enteredId, 'votes'));
 
-      // A just-created flock has its messages already.
-      if (newlyCreatedFlockRef.current === selectedFlockId) {
-        newlyCreatedFlockRef.current = null;
-      } else {
-        loadFlockMessages(enteredId, { showSpinner: true }).then(() => noteRowlessRead(enteredId, 'messages'));
-      }
+      // A plan made this session is drawn at once, but a friend may have written since.
+      const justMade = newlyCreatedFlockRef.current === enteredId;
+      if (justMade) newlyCreatedFlockRef.current = null;
+      loadFlockMessages(enteredId, { showSpinner: !justMade }).then(() => noteRowlessRead(enteredId, 'messages'));
       loadMoneyState(selectedFlockId);
 
     } else if (currentScreen !== 'chatDetail' && prevFlockIdRef.current) {
