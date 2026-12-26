@@ -176,6 +176,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   delete global.fetch;
   delete global.caches;
   delete process.env.RELAY_SIGNING_SECRET;
@@ -619,6 +620,7 @@ describe('the things to do pages (functions/_lib/tonight.js)', () => {
   });
 
   test('everybody gets the file written for today, and an area that is not one leads to the list', async () => {
+    jest.useFakeTimers('modern').setSystemTime(new Date('2026-12-24T17:00:00Z'));
     const assets = jest.fn(async (req) => (new URL(req.url).pathname === '/things-to-do/poconos'
       ? new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 })));
     const { context, res } = await run(SITE + '/things-to-do/poconos', { headers: { 'If-None-Match': '"abc"' }, env: { ASSETS: { fetch: assets } } });
