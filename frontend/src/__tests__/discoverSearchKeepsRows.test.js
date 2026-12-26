@@ -47,6 +47,12 @@ describe('rows for an older query stay while the new one is asked', () => {
     expect(screen.getByTestId('list-skeleton').textContent).toBe('Searching venues');
   });
 
+  test('words not asked about yet get the skeleton, not a line saying nothing was found', () => {
+    render(<ExploreScreen {...screenProps({ venueQuery: 'pizz', venueResults: [], venueResultsFor: '', venueSearching: false })} />);
+    expect(screen.getByTestId('list-skeleton').textContent).toBe('Searching venues');
+    expect(screen.queryByText(/No venues found/)).toBeNull();
+  });
+
   test('a row tapped while a search is waiting cancels that search', () => {
     const cancelPendingVenueSearch = jest.fn();
     const openVenueDetail = jest.fn();

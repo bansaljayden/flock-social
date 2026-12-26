@@ -142,6 +142,8 @@ export default function ExploreScreen({
   }, [showEventsView, eventsDrawerHeld]);
 
   const rowsStale = venueResults.length > 0 && (venueSearching || venueResultsFor !== venueQuery.trim());
+  // Words whose search has not gone yet.
+  const searchOwed = venueQuery.trim().length >= 2 && venueResultsFor !== venueQuery.trim() && !venueLoadError;
   // The one test the list and the map's count chip both read.
   const searchListOpen = showSearchDropdown && (venueSearching || venueResults.length > 0 || (venueQuery.trim().length >= 2 && !venueSearching && venueResults.length === 0));
   const maxPriceLevel = budgetStatus?.isReady && budgetStatus?.ceiling ? getMaxPriceLevel(budgetStatus.ceiling) : 4;
@@ -271,7 +273,7 @@ export default function ExploreScreen({
               <span className="sr-only">Searching venues</span>
             </div>
           )}
-          {venueSearching && venueResults.length === 0 && (
+          {(venueSearching || searchOwed) && venueResults.length === 0 && (
             <div style={{ padding: '8px 12px 4px' }}>
               <ListSkeleton count={3} thumb={44} thumbRadius="var(--r-sm)" label="Searching venues" />
             </div>
@@ -347,7 +349,7 @@ export default function ExploreScreen({
               <button className="hit44" onClick={commitVenueSearch} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
             ) : null} />
           )}
-          {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && !venueLoadError && (
+          {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && !venueLoadError && !searchOwed && (
             <BirdNote layout="row" bird={WARM_BIRD} size={48} body="No venues found. Try a different search." style={{ padding: '12px 16px' }} />
           )}
         </div>
