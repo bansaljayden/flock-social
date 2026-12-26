@@ -112,7 +112,7 @@ export default function Tonight() {
   const near = area ? area.near.map((id) => DATA.areas.find((a) => a.id === id)) : [];
   const alike = near.filter((a) => a.pages.includes(kind));
   return (
-    <NightsPage head={kind ? headOfKind(area, kind) : headOf(area)} path={['/tonight', area && area.id, kind].filter(Boolean).join('/')} card="/tonight" fix={FIX}>
+    <NightsPage head={kind ? headOfKind(area, kind) : headOf(area)} path={['/tonight', area && area.id, kind].filter(Boolean).join('/')} trail={['Weekly nights', area && area.name, kind && kindsIn(area).find(([id]) => id === kind)[1]].filter(Boolean)} card="/tonight" fix={FIX}>
       <EveLink area={area} />
       {!area && <AreasByState base="/tonight" areas={DATA.areas} />}
       {area && (kind ? <KindNights area={area} kind={kind} /> : <AreaNights area={area} />)}

@@ -23,7 +23,7 @@ export default function Winter() {
   const others = listLinks().filter(({ id }) => !list || id !== list.id);
   const links = <AreaLinks id="tn-lists-winter" title={list ? 'Also this winter' : 'What to do'} base={BASE} areas={others} all={list && 'Everything this winter'} />;
   return (
-    <NightsPage head={winterHead(list)} path={path} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
+    <NightsPage head={winterHead(list)} path={path} trail={['Winter', ...(list ? [list.name] : [])]} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
       {!list && links}
       <PlanPicks kinds={list ? 'Where' : 'When'} many={Boolean(list) && list.parts.length > 8} shelf="winter" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={winterWords} hrefOf={winterHref} />
       {list && links}

@@ -35,7 +35,7 @@ function AreaPlaces({ area }) {
 export default function NewYearsEve() {
   const area = useMemo(() => areaAt(window.location.pathname), []);
   return (
-    <NightsPage head={headOf(area)} path={area ? `${BASE}/${area.id}` : BASE} card={BASE} fix={FIX} className="pk">
+    <NightsPage head={headOf(area)} path={area ? `${BASE}/${area.id}` : BASE} trail={["New Year's Eve", ...(area ? [area.name] : [])]} card={BASE} fix={FIX} className="pk">
       {!area && <AreaLinks id="tn-everywhere" title="Every area on one list" base={BASE} areas={EVERYWHERE} />}
       {area ? <AreaPlaces area={area} /> : <AreasByState base={BASE} areas={DATA.areas} />}
       <OtherLists area={area} />

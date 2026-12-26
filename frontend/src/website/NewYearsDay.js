@@ -26,7 +26,7 @@ export default function NewYearsDay() {
   const others = listLinks().filter(({ id }) => !list || id !== list.id);
   const links = <AreaLinks id="tn-lists-day" title={list ? "Also on New Year's Day" : 'What to do'} base={BASE} areas={others} all={list && ALL} />;
   return (
-    <NightsPage head={dayHead(list)} path={path} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
+    <NightsPage head={dayHead(list)} path={path} trail={["New Year's Day", ...(list ? [list.name] : [])]} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
       {!list && links}
       <PlanPicks kinds="Where" many={Boolean(list) && list.parts.length > 8} shelf="day" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={dayWords} hrefOf={dayHref} />
       {list && list.id === 'first-day-hikes' && <AreaLinks id="tn-states" title="More from the state parks" areas={STATE_LISTS} />}

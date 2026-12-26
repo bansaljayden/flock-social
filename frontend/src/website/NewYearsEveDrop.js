@@ -156,6 +156,7 @@ export default function NewYearsEveDrop() {
     <NightsPage
       head={{ ...dropHead(page), heading: <Heading h={h} /> }}
       path={path}
+      trail={["New Year's Eve", list === 'drops' ? 'Drops' : 'Fireworks', h]}
       card={{ image: `${ORIGIN}/cards/${list}/${page.id}.jpg?v=${v}`, alt: `${h}. A painting of ${painted(page)}.` }}
       fix={{ label: 'Fix this page', subject: `For flockcorp.com${path}` }}
       owners={false}
