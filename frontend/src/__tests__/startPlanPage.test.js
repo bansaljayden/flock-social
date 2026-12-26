@@ -872,7 +872,7 @@ describe('a browser that will not keep the host\'s mark', () => {
     expect(assign).not.toHaveBeenCalled();
     expect(localStorage.getItem(`flock_guest_${LINK}`)).toBeNull();
     expect(panel().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/w/${LINK}`);
-    expect([...panel().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link']);
+    expect([...panel().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy link', 'Copy your own link']);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy link' }));
     // The form is done with: the plan is made.
     expect(screen.queryByRole('button', { name: 'Get the link' })).toBeNull();
@@ -881,6 +881,12 @@ describe('a browser that will not keep the host\'s mark', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(panel().querySelector('[role="status"]').textContent).toBe('Link copied.'));
     expect(writeText).toHaveBeenCalledWith(`https://flockcorp.com/w/${LINK}`);
+
+    // The way back to changing it, since nothing here remembers who made it.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy your own link' }));
+    await waitFor(() => expect(panel().querySelector('[role="status"]').textContent)
+      .toBe('Copied. Keep this one for yourself: it changes the plan from any phone.'));
+    expect(writeText).toHaveBeenLastCalledWith(`https://flockcorp.com/w/${LINK}#host=${FIRST}`);
   });
 
   test('a copy the browser refuses says how to take the link by hand', async () => {

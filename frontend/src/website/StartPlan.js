@@ -8,7 +8,7 @@ import {
   resolveEventTime, timeChoiceOf, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
-import { guestKeyFor, startedPlanClosed } from '../lib/guestLink';
+import { guestKeyFor, hostLinkFor, startedPlanClosed } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
@@ -253,6 +253,7 @@ export default function StartPlan() {
   const [notOpen, setNotOpen] = useState(false);
   // The plan's link, shown here when this browser could not keep the host's mark for the guest page.
   const [linkHere, setLinkHere] = useState('');
+  const [ownToken, setOwnToken] = useState('');
   const [copied, setCopied] = useState({ kind: '', text: '' });
   // The kept place's name, once Flock's server has given one.
   const [placeName, setPlaceName] = useState('');
@@ -419,6 +420,14 @@ export default function StartPlan() {
       setCopied({ kind: 'problem', text: 'That did not copy. Select the link above and copy it.' });
     }
   };
+  const copyOwnLink = async () => {
+    try {
+      await copyText(hostLinkFor(linkUrl, ownToken));
+      setCopied({ kind: 'note', text: 'Copied. Keep this one for yourself: it changes the plan from any phone.' });
+    } catch {
+      setCopied({ kind: 'problem', text: 'That did not copy. Try it again.' });
+    }
+  };
 
   // Enter, or the keyboard's next key, goes on to the next box. Only the last box sends the plan.
   const onward = (next) => (e) => {
@@ -521,6 +530,7 @@ export default function StartPlan() {
       // With no mark the guest page would take this browser for a stranger, so the link is given here.
       if (!marked) {
         setBusy(false);
+        setOwnToken(guestToken);
         setLinkHere(link);
         return;
       }
@@ -575,6 +585,9 @@ export default function StartPlan() {
               </div>
               <p className="gi-msg" role="status">{copied.kind === 'note' ? copied.text : ''}</p>
               <p className="gi-msg gi-msg-bad" role="alert">{copied.kind === 'problem' ? copied.text : ''}</p>
+              <p className="gi-join-alt">
+                <button type="button" className="gi-join-link hit44" onClick={copyOwnLink}>Copy your own link</button>
+              </p>
             </div>
           </div>
         ) : (
