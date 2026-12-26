@@ -143,7 +143,7 @@ export default function FriendLink() {
   // Signed in on this browser already: straight to the app, which asks.
   useEffect(() => {
     if (!code || !signedIn) return;
-    rememberFriendCode(code);
+    rememberFriendCode(code, { here: true });
     window.location.replace('/app');
   }, [code, signedIn]);
 
@@ -156,7 +156,7 @@ export default function FriendLink() {
   // Keep the code, then hand the browser to the app's door. A real
   // navigation rather than a link, because the write has to land first.
   const go = (where) => {
-    rememberFriendCode(code);
+    rememberFriendCode(code, { here: true });
     window.location.assign(where);
   };
 

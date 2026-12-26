@@ -91,11 +91,14 @@ export function friendQrText(code, qr) {
 export const PENDING_FRIEND_CODE_KEY = 'flock_pending_friend_code';
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
-export function rememberFriendCode(raw) {
+// `here` marks it as kept by this tab's own page (holdInviteHandoff in services/api.js).
+export function rememberFriendCode(raw, { here = false } = {}) {
   const code = normalizeFriendCode(typeof raw === 'string' ? raw : '');
   if (!code) return false;
   try {
-    window.localStorage.setItem(PENDING_FRIEND_CODE_KEY, JSON.stringify({ code, at: Date.now() }));
+    const at = Date.now();
+    window.localStorage.setItem(PENDING_FRIEND_CODE_KEY, JSON.stringify({ code, at }));
+    if (here) window.sessionStorage.setItem(PENDING_FRIEND_CODE_KEY, String(at));
     return true;
   } catch {
     // Storage is off: the sheet still opens for this launch.

@@ -629,6 +629,38 @@ describe('a stored session that was already dead when the page loaded', () => {
       expect(pendingInvite()).toBeNull();
     });
 
+    it('keeps an invite and a friend code this tab came from when the session was revoked before its token ran out', async () => {
+      const api = freshApi();
+      seedDevice();
+      localStorage.setItem('flockToken', jwtExpiring(nowSec() + 3600));
+      const { rememberFriendCode, pendingFriendCode } = require('../lib/friendCode');
+      rememberFriendCode('FLOCK-NJQXUGUM', { here: true });
+      const at = Date.now();
+      stashAt(at);
+      sessionStorage.setItem('flock_pending_invite', String(at));
+
+      await bootInto401(api);
+
+      expect(localStorage.getItem('flock_pending_invite')).not.toBeNull();
+      expect(localStorage.getItem('flock_guest_abcdefgh12')).toBe('{"name":"Sam"}');
+      expect(pendingFriendCode()).toBe('FLOCK-NJQXUGUM');
+    });
+
+    it('takes what the tab kept once that account has been seen signed in', async () => {
+      seedDevice();
+      localStorage.setItem('flockToken', jwtExpiring(nowSec() + 3600));
+      const at = Date.now();
+      stashAt(at);
+      sessionStorage.setItem('flock_pending_invite', String(at));
+      global.fetch.mockResolvedValue(jsonRes({ blocked: [] }));
+      await freshApi().getBlockedUsers();
+
+      // The same tab loaded again, after the session was revoked.
+      await bootInto401(freshApi());
+
+      expect(localStorage.getItem('flock_pending_invite')).toBeNull();
+    });
+
     it('takes a stash with no date, which cannot be shown to be newer', async () => {
       const api = freshApi();
       seedDevice();

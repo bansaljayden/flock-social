@@ -267,11 +267,20 @@ function storedTokenClaims() {
 
 // See holdInviteHandoff below.
 let sessionSeenLive = false;
+function markSessionLive() {
+  if (sessionSeenLive) return;
+  sessionSeenLive = true;
+  // What this tab kept is the live account's from here on.
+  try {
+    window.sessionStorage.removeItem(INVITE_HANDOFF_KEY);
+    window.sessionStorage.removeItem(FRIEND_CODE_HANDOFF_KEY);
+  } catch (_) { /* storage blocked */ }
+}
 
 function setToken(token) {
   localStorage.setItem('flockToken', token);
   lsSet(TOKEN_RECEIVED_KEY, String(Date.now()));
-  sessionSeenLive = true;
+  markSessionLive();
   sessionExpiryAnnounced = false; // fresh session, the expiry notice may fire again someday
 }
 
@@ -403,7 +412,9 @@ export const RESET_DONE_KEY = 'flock_password_reset_done';
 export const RESET_EMAIL_KEY = 'flock_password_reset_email';
 
 // An invite kept just before signing in survives the 401 sweep when it was written after the old
-// token ran out. An older one belongs to the expired session and goes with it.
+// token ran out, or by a page this tab came from: a session can be revoked before its token runs
+// out. Any other belongs to the ended session and goes with it. The page leaves the stash's `at` in
+// sessionStorage under the same key.
 const INVITE_HANDOFF_KEY = 'flock_pending_invite';
 // From the /add/ page, waiting for the same sign-in (lib/friendCode.js).
 const FRIEND_CODE_HANDOFF_KEY = 'flock_pending_friend_code';
@@ -417,17 +428,19 @@ function holdInviteHandoff() {
     // exp is in seconds, a stash's `at` in milliseconds.
     const exp = Number(storedTokenClaims()?.exp);
     const writtenAfterExpiry = (stash) => !Number.isFinite(exp) || Number(stash?.at) > exp * 1000;
+    const keptHere = (key, stash) => Number.isFinite(stash?.at)
+      && window.sessionStorage.getItem(key) === String(stash.at);
     const friendRaw = store.getItem(FRIEND_CODE_HANDOFF_KEY);
     if (friendRaw !== null) {
       let friend = null;
       try { friend = JSON.parse(friendRaw); } catch (_) { /* unreadable: friendCode.js forgets it on read */ }
-      if (writtenAfterExpiry(friend)) held.push([FRIEND_CODE_HANDOFF_KEY, friendRaw]);
+      if (writtenAfterExpiry(friend) || keptHere(FRIEND_CODE_HANDOFF_KEY, friend)) held.push([FRIEND_CODE_HANDOFF_KEY, friendRaw]);
     }
     const raw = store.getItem(INVITE_HANDOFF_KEY);
     if (raw === null) return held;
     let stash = null;
     try { stash = JSON.parse(raw); } catch (_) { /* unreadable: inviteHandoff forgets it on read */ }
-    if (!writtenAfterExpiry(stash)) return held;
+    if (!writtenAfterExpiry(stash) && !keptHere(INVITE_HANDOFF_KEY, stash)) return held;
     held.push([INVITE_HANDOFF_KEY, raw]);
     const linkToken = stash?.token;
     // The bounds inviteHandoff.js uses, so a malformed stash cannot name an unrelated key.
@@ -1015,7 +1028,7 @@ async function makeRequest(endpoint, options, trip) {
       }
       throw guardErr;
     }
-    if (token) sessionSeenLive = true;
+    if (token) markSessionLive();
     return data;
   }
 }

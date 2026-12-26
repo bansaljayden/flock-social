@@ -43,7 +43,10 @@ test('Sign in and join hands no name on, and takes back one left from before', a
   window.sessionStorage.setItem('flock_join_name', JSON.stringify({ token: TOKEN, guestToken: GUEST, name: 'Sam' }));
   fireEvent.click(screen.getByRole('button', { name: /sign in and join/i }));
   expect(handedName()).toBeNull();
-  expect(JSON.parse(window.localStorage.getItem('flock_pending_invite')).token).toBe(TOKEN);
+  const kept = JSON.parse(window.localStorage.getItem('flock_pending_invite'));
+  expect(kept.token).toBe(TOKEN);
+  // Marked as this tab's, so a session revoked elsewhere does not take it (services/api.js).
+  expect(window.sessionStorage.getItem('flock_pending_invite')).toBe(String(kept.at));
 });
 
 test('a Join tapped while the answer is on its way waits for it and carries its name and identity', async () => {

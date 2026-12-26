@@ -143,10 +143,11 @@ const trackGuest = (pick) => {
 };
 
 const stashInvite = (token, flockName, guestToken, guestName, keep) => {
+  const at = Date.now();
   try {
     window.localStorage.setItem(HANDOFF_KEY, JSON.stringify({
       token,
-      at: Date.now(),
+      at,
       flockName: flockName ? String(flockName).slice(0, 80) : null,
       // The guest identity this person answered under, if they answered.
       guestToken: (typeof guestToken === 'string'
@@ -156,6 +157,8 @@ const stashInvite = (token, flockName, guestToken, guestName, keep) => {
       ...(keep === true ? { keep: true } : {}),
     }));
     try {
+      // Kept by this tab: see holdInviteHandoff in services/api.js.
+      window.sessionStorage.setItem(HANDOFF_KEY, String(at));
       if (typeof guestName === 'string' && guestName.trim()) {
         window.sessionStorage.setItem(JOIN_NAME_KEY, JSON.stringify({ token, guestToken, name: guestName.trim().slice(0, 80) }));
       } else {

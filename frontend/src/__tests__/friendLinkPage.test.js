@@ -79,6 +79,8 @@ describe("the website's page for a friend's link", () => {
     render(React.createElement(FriendLink));
     expect(replace).toHaveBeenCalledWith('/app');
     expect(pendingFriendCode()).toBe('FLOCK-NJQXUGUM');
+    // Marked as this tab's, so a session revoked elsewhere does not take it (services/api.js).
+    expect(sessionStorage.getItem(PENDING_FRIEND_CODE_KEY)).toBe(String(JSON.parse(localStorage.getItem(PENDING_FRIEND_CODE_KEY)).at));
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
