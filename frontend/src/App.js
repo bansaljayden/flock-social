@@ -8231,8 +8231,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // Nothing at all from a thread whose other side was blocked since.
         if (drop && drop.senders.has(String(userId))) return;
         const older = dropRetracted(rows.map(m => mapDmRow(m, meRef.current?.id)), drop);
-        if (rows.length < DM_PAGE_SIZE) setDmAtTop(t => ({ ...t, [userId]: true }));
-        setDirectMessages(cur => cur.map(d => (d.userId === userId
+        // A catch-up read may have replaced the thread meanwhile, and this page no longer joins it.
+        const joins = (d) => !!d && oldestServerId(d.messages) === cursor;
+        if (rows.length < DM_PAGE_SIZE && joins(directMessagesRef.current.find(d => d.userId === userId))) {
+          setDmAtTop(t => ({ ...t, [userId]: true }));
+        }
+        setDirectMessages(cur => cur.map(d => (d.userId === userId && joins(d)
           ? { ...d, messages: prependOlder(d.messages, older) }
           : d)));
       })
@@ -8250,8 +8254,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         const rows = data.messages || [];
         const older = dropRetracted(rows.map(m => mapFlockRow(m, meRef.current?.id)),
           retractedSince(retractionsRef.current.log, since, 'flock'));
-        if (rows.length < DM_PAGE_SIZE) setFlockAtTop(t => ({ ...t, [flockId]: true }));
-        setFlocks(cur => cur.map(f => (f.id === flockId
+        const joins = (f) => !!f && oldestServerId(f.messages) === cursor;
+        if (rows.length < DM_PAGE_SIZE && joins(flocksRef.current.find(f => f.id === flockId))) {
+          setFlockAtTop(t => ({ ...t, [flockId]: true }));
+        }
+        setFlocks(cur => cur.map(f => (f.id === flockId && joins(f)
           ? { ...f, messages: prependOlder(f.messages, older) }
           : f)));
       })
