@@ -35,7 +35,7 @@ const {
   PRESENT_ANSWERS, settledCeiling, settleIfComplete, answerPayload, emitAnswer,
   pushBudgetSet, answeringPopulation, settleAfterPopulationChange, settledCrowdHolds,
 } = require('./budget');
-const { reconfirmState, RECONFIRM_GUEST_WRITE_SQL, answeredWindow } = require('../utils/reconfirm');
+const { notOpenMessage, reconfirmState, RECONFIRM_GUEST_WRITE_SQL, answeredWindow } = require('../utils/reconfirm');
 // A stranger with no account reads these refusals, so the wait they name is the real one.
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const { ownAvatar } = require('../utils/ownAvatar');
@@ -1728,7 +1728,7 @@ router.post('/:token/reconfirm',
       if (!before.open) {
         return res.status(409).json({
           code: 'NOT_OPEN',
-          error: 'Flock asks this in the last few hours before a plan. Nothing to answer yet.',
+          error: notOpenMessage(before),
         });
       }
 

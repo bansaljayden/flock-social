@@ -3,7 +3,7 @@ import { AnotherTime, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../component
 import { dateKeyOf, hourChoicesWith, nightOf, onNightOf, timeChoiceOf, timeOfChoice } from '../lib/planTime';
 import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
-import { isNightOver, reportWindowWords, wasCalledOff } from '../lib/planNight';
+import { isNightOver, reportWindowWords, stillInAsked, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
 import { askedCount } from '../lib/planAsked';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -515,7 +515,7 @@ export default function FlockDetail({
               )}
             </div>
             {/* The night-of window (services/reconfirmSweep.js). */}
-            {flock.reconfirm?.open && (
+            {stillInAsked(flock) && (
               <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '-6px 0 10px' }}>
                 {Number(flock.reconfirm.count) || 0} of {Number(flock.reconfirm.total) || 0} still in tonight.
               </p>
@@ -549,7 +549,7 @@ export default function FlockDetail({
                       {/* A word, never a tint, so a colour-blind reader can tell. */}
                       {answer ? (
                         <span style={{ fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-tertiary)' }}>{answer}</span>
-                      ) : flock.reconfirm?.open && typeof member === 'object' && member.reconfirmed ? (
+                      ) : stillInAsked(flock) && typeof member === 'object' && member.reconfirmed ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: 'var(--t-micro)', fontWeight: '600', color: 'var(--text-secondary)' }}>
                           {Icons.check('currentColor', 12)} Still in
                         </span>

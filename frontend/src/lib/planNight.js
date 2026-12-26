@@ -13,6 +13,12 @@ export const isNightOver = (flock, now = Date.now()) => {
   return now >= at + NIGHT_OVER_AFTER_MS;
 };
 
+/** The night-of question stands while the plan is locked in and its time is still ahead. */
+export const stillInAsked = (flock, now = Date.now()) => {
+  if (!flock || !flock.reconfirm?.open || flock.status !== 'confirmed') return false;
+  return !(new Date(flock.reconfirm.deadline || flock.eventTime).getTime() <= now);
+};
+
 /** services/flockSweep.js closes a plan nobody locked in as 'cancelled' this long after its time,
  *  so from then on that word says only that it is over. */
 const SWEPT_AFTER_MS = 12 * 60 * 60 * 1000;

@@ -76,7 +76,16 @@ async function reconfirmState(run, flockId) {
   };
 }
 
+// For a tap on a question that is not open. `deadline` is the plan's own time.
+function notOpenMessage(state) {
+  const at = state && state.deadline ? new Date(state.deadline).getTime() : NaN;
+  return at <= Date.now()
+    ? 'The plan has already started, so this question has closed.'
+    : 'Flock asks this in the last few hours before a plan. Nothing to answer yet.';
+}
+
 module.exports = {
+  notOpenMessage,
   reconfirmLeadHours,
   reconfirmState,
   answeredWindow,

@@ -40,7 +40,7 @@ import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 import { flockTablePlaceIds, tablePartyFor, useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability, { tableCompactText } from '../components/venue/TableAvailability';
 import VenueDealLine, { dealSpokenText } from '../components/venue/VenueDealLine';
-import { isNightOver, endedUnlocked, wasCalledOff } from '../lib/planNight';
+import { isNightOver, endedUnlocked, stillInAsked, wasCalledOff } from '../lib/planNight';
 import { planDayOf } from '../lib/usualNight';
 import { MAX_SEATS, etaMinutes, formatEta } from '../lib/travel';
 import { formatDistanceAway } from '../lib/distance';
@@ -1446,7 +1446,7 @@ export default function ChatDetail({
           </div>
         </div>
 
-        {flock.reconfirm?.open && (
+        {stillInAsked(flock) && (
           <div style={{ padding: '8px 14px', background: colors.navyBg, borderTop: '1px solid rgba(255,255,255,0.12)', flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px' }}>
             <p style={{ flex: '1 1 auto', minWidth: 0, margin: 0, fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', lineHeight: '1.3' }}>
               {flock.reconfirm.me ? (
@@ -2140,7 +2140,7 @@ export default function ChatDetail({
                               <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{s.name}</span>
                               {/* The night-of answer, beside the name, while the window
                                   is open. */}
-                              {flock.reconfirm?.open && (flock.members || []).some((mm) => mm && String(mm.id) === String(s.userId) && mm.reconfirmed) && (
+                              {stillInAsked(flock) && (flock.members || []).some((mm) => mm && String(mm.id) === String(s.userId) && mm.reconfirmed) && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)' }}>{Icons.check('currentColor', 12)} still in</span>
                               )}
                               {s.committed && !s.settled && <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.amberText, backgroundColor: `${colors.amber}20`, padding: '1px 6px', borderRadius: '4px' }}>Promised</span>}

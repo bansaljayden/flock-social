@@ -207,7 +207,7 @@ describe('claims a chat screen must not make', () => {
   test('the still-in strip asks only while the server has a window open', () => {
     // reconfirmSweep opens the window a few hours before a confirmed plan and
     // `flock.reconfirm` is null the rest of the time.
-    const gate = flockScreenSource.indexOf('{flock.reconfirm?.open && (');
+    const gate = flockScreenSource.indexOf('{stillInAsked(flock) && (');
     expect(gate).toBeGreaterThan(-1);
     const ask = flockScreenSource.indexOf('Still in? ');
     expect(ask).toBeGreaterThan(gate);

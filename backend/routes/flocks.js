@@ -20,7 +20,7 @@ const {
 } = require('../utils/guestRsvp');
 // For the vote an accepted invite carries over from a guest row (POST /:id/join).
 const { broadcastGuestVote } = require('./venues');
-const { reconfirmState, RECONFIRM_MEMBER_WRITE_SQL } = require('../utils/reconfirm');
+const { notOpenMessage, reconfirmState, RECONFIRM_MEMBER_WRITE_SQL } = require('../utils/reconfirm');
 const { createUserBudget } = require('../utils/probeBudget');
 const { isPlaceIdShaped } = require('../utils/places');
 const { allowPlacesSearch } = require('../utils/placesBudget');
@@ -1387,7 +1387,7 @@ router.post('/:id/reconfirm', param('id').isInt({ min: 1, max: INT4_MAX }).withM
     if (!before.open) {
       return res.status(409).json({
         code: 'NOT_OPEN',
-        error: 'Flock asks this in the last few hours before a plan. Nothing to answer yet.',
+        error: notOpenMessage(before),
       });
     }
 
