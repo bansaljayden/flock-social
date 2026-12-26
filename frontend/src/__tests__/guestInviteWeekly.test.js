@@ -4,7 +4,7 @@
  */
 
 const React = require('react');
-const { render, screen, fireEvent, waitFor, within, act } = require('@testing-library/react');
+const { render, cleanup, screen, fireEvent, waitFor, within, act } = require('@testing-library/react');
 
 // Built, never written out.
 const TOKEN = 'c'.repeat(24);
@@ -31,7 +31,7 @@ const everyWeek = (d) => ({ day: d.getDay(), time: '19:00' });
 // The page offers no repeat for New Year's Eve.
 const SOON = daysAway(5).getMonth() === 11 && daysAway(5).getDate() === 31 ? 4 : 5;
 const COMING = daysAway(SOON);
-const LAST = daysAway(-2);
+const LAST = daysAway(daysAway(-2).getMonth() === 11 && daysAway(-2).getDate() === 31 ? -3 : -2);
 const THIS = daysAway(SOON);
 
 const page = (flock = {}, over = {}) => ({
@@ -320,6 +320,28 @@ describe('a plan whose time has gone', () => {
     await screen.findByText('This one already happened.');
     expect(again()).toBeNull();
     expect(screen.getByText('Got a plan of your own?')).toBeInTheDocument();
+  });
+
+  test('one that starts early on New Year\'s Eve is open past midnight, and over by the morning', async () => {
+    jest.useFakeTimers('modern');
+    try {
+      const at = async (now, start) => {
+        jest.setSystemTime(now);
+        mount({ '': () => reply(200, page({ when: start.toISOString() })) });
+        await loaded();
+        const over = !!screen.queryByText('This plan is over.');
+        cleanup();
+        return over;
+      };
+      const dinner = new Date(2026, 11, 31, 17);
+      expect(await at(new Date(2027, 0, 1, 0, 30), dinner)).toBe(false);
+      expect(await at(new Date(2027, 0, 1, 3, 30), dinner)).toBe(true);
+      // Any other night, and a lunch that day, last six hours.
+      expect(await at(new Date(2026, 11, 30, 23, 30), new Date(2026, 11, 30, 17))).toBe(true);
+      expect(await at(new Date(2026, 11, 31, 20), new Date(2026, 11, 31, 13))).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('a plan still ahead has no such offer', async () => {

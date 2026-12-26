@@ -29,6 +29,12 @@ const TOKEN_MAX = 64;
 
 // An event is treated as over six hours past its start time.
 const OVER_AFTER_MS = 6 * 60 * 60 * 1000;
+// One that starts in the evening of December 31 is there for midnight, so it lasts until 3 AM.
+const isOver = (at) => {
+  const eve = at.getMonth() === 11 && at.getDate() === 31 && at.getHours() >= 16;
+  const until = eve ? new Date(at.getFullYear() + 1, 0, 1, 3).getTime() : 0;
+  return Date.now() > Math.max(at.getTime() + OVER_AFTER_MS, until);
+};
 // A weekly plan's answer is for one date, and one this far away is another week's (OTHER_WEEK_MS
 // in backend/utils/webPlanWeekly.js). Nearer than that the host moved the same week's plan.
 const OTHER_WEEK_MS = 4 * 24 * 60 * 60 * 1000;
@@ -611,7 +617,7 @@ export default function GuestInvite() {
   // from flocks.status, which the guest preview returns.
   const calledOff = flock ? wasCalledOff(flock.status, flock.when) : false;
   const finished = flock
-    ? ['completed', 'cancelled'].includes(flock.status) || (!!eventDate && Date.now() - eventDate.getTime() > OVER_AFTER_MS)
+    ? ['completed', 'cancelled'].includes(flock.status) || (!!eventDate && isOver(eventDate))
     : false;
   const closed = calledOff || finished;
 
@@ -1656,7 +1662,8 @@ export default function GuestInvite() {
 
     // Whoever started a plan that is still ahead has a link to send, whether or not its page opens.
     const { plan: started } = readStore(storageKey) || {};
-    if (startedHere && copy.retry && started && parseWhen(started.when) > Date.now() - OVER_AFTER_MS) {
+    const startedAt = parseWhen(started && started.when);
+    if (startedHere && copy.retry && startedAt && !isOver(startedAt)) {
       return (
         <Shell>
           <header className="gi-header">
