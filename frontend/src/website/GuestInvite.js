@@ -460,6 +460,8 @@ export default function GuestInvite() {
   // question is put once for each and not once per render or once per refresh.
   const meAskedFor = useRef(null);
   const meAskedWhen = useRef(null);
+  // And whether the budget was set then: the number, and their own amount after a restart, come from /me alone.
+  const meAskedSet = useRef(false);
   const meAskedAt = useRef(0);
   const joinAfterAnswer = useRef(null);
   // Which phase the last committed render used, so a phase CHANGE can be told
@@ -759,6 +761,7 @@ export default function GuestInvite() {
   // it, and a block that does not say open is read as null too.
   const reconfirm = (data && data.reconfirm && typeof data.reconfirm === 'object' && data.reconfirm.open === true)
     ? data.reconfirm : null;
+  const budgetSet = !!budget && budget.locked === true;
   const budgetAnswers = budget ? `${Number(budget.submissionCount) || 0} of ${Number(budget.totalMembers) || 0} answered.` : '';
   const reconfirmDeadline = useMemo(() => parseWhen(reconfirm && reconfirm.deadline), [reconfirm]);
 
@@ -838,9 +841,10 @@ export default function GuestInvite() {
     setJoinedAs(null);
     setJoinedInApp(false);
   };
-  const meAsked = (guestToken, when = (flock && flock.when) || null) => {
+  const meAsked = (guestToken, when = (flock && flock.when) || null, set = budgetSet) => {
     meAskedFor.current = guestToken;
     meAskedWhen.current = when;
+    meAskedSet.current = set;
   };
   const startOver = () => {
     dropIdentity();
@@ -1022,7 +1026,7 @@ export default function GuestInvite() {
   useEffect(() => {
     if (phase !== 'ready' || !serverHasMe) return undefined;
     const guestToken = (guest || joinedAs || {}).guestToken;
-    if (!guestToken || (meAskedFor.current === guestToken && meAskedWhen.current === planWhen)) return undefined;
+    if (!guestToken || (meAskedFor.current === guestToken && meAskedWhen.current === planWhen && meAskedSet.current === budgetSet)) return undefined;
     meAsked(guestToken);
     meAskedAt.current = Date.now();
     const seq = stateSeq.current;
@@ -1055,13 +1059,14 @@ export default function GuestInvite() {
         return;
       }
       if (r.status < 200 || r.status >= 300 || r.torn) return;
+      if (r.body.budget) meAskedSet.current = r.body.budget.locked === true;
       mergeMe(r.body);
     })();
     return () => {
       stale = true;
       if (!landed && meAskedFor.current === guestToken) meAskedFor.current = null;
     };
-  }, [phase, serverHasMe, guest, joinedAs, token, visit, planWhen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, serverHasMe, guest, joinedAs, token, visit, planWhen, budgetSet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stash the token, then hand the browser to the app's signup entry. An answer that has just
   // finished passes what it left: the identity it made, or null when the server refused the old one.
@@ -1183,7 +1188,8 @@ export default function GuestInvite() {
     }
 
     trackGuest((api) => api.trackGuestRsvp(status));
-    if (!carried) meAsked(body.guestToken);
+    // Whoever is in is asked about once more when the budget is set, for its number.
+    if (!carried) meAsked(body.guestToken, undefined, status === 'out' && budgetSet);
     // The same row, re-answered: a budget answer survives a change of answer on the
     // server, so it survives here.
     const sameRow = !!(guest && guest.guestToken === body.guestToken);
@@ -1362,6 +1368,7 @@ export default function GuestInvite() {
     // Claimed, as the vote is: this replaces the count in place, and the
     // refresh the RSVP started may still be in the air with the old one.
     claim();
+    meAskedSet.current = body.budgetLocked === true;
     const next = {
       ...guest,
       budget: skipped ? { amount: null, skipped: true } : { amount, skipped: false },

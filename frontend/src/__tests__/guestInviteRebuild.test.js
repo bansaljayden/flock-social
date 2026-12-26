@@ -1290,6 +1290,20 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  test('a first answer on a plan whose budget is set brings the group number', async () => {
+    const SET = { ...BUDGET, locked: true, submissionCount: 3, totalMembers: 3, isReady: true };
+    const { container, sent } = mount({
+      '': () => reply(200, { ...PLAN, budget: SET, reconfirm: null }),
+      '/rsvp': () => reply(200, { guestToken: 'g-1', status: 'in' }),
+      '/me': () => reply(200, ME({ reconfirm: null, budget: { ...SET, ceiling: 30, userSubmitted: false, userAmount: null, userSkipped: false } })),
+    });
+    await screen.findByRole('heading', { level: 1, name: /friday night out/i });
+    fireEvent.change(screen.getByLabelText(/your first name/i), { target: { value: 'Sam' } });
+    fireEvent.click(screen.getByRole('button', { name: /i'm in/i }));
+    await waitFor(() => expect(container.textContent).toMatch(/Group budget: up to \$30 per person\./));
+    expect(sent.filter((s) => s.path === '/me')).toHaveLength(1);
+  });
+
   test('a /me that refuses the identity drops it, says why, and does not steal focus on page open', async () => {
     window.localStorage.setItem(KEY, JSON.stringify(IDENTITY));
     const { container } = mount({

@@ -460,6 +460,32 @@ describe('GuestInvite: a page left open while the group answers and votes', () =
       expect(asked.preview).toBe(22);
     });
 
+    test('shows the group number once the budget is set, and asks again once it is started over', async () => {
+      const budget = (locked) => ({ enabled: true, context: null, locked, submissionCount: locked ? 4 : 0, totalMembers: 4, isReady: locked });
+      const mine = (locked, own) => ({
+        name: 'Sam', status: 'in', isHost: false, reconfirmed: false, reconfirm: null,
+        budget: { ...budget(locked), ceiling: locked ? 25 : null, userSubmitted: own, userAmount: own ? 30 : null, userSkipped: false },
+      });
+      window.localStorage.setItem(KEY, JSON.stringify(ME));
+      mount(
+        (n) => reply(200, { ...PLAN, budget: budget(n === 2) }),
+        (n) => reply(200, mine(n === 2, n < 3)),
+      );
+      await settle();
+      expect(text()).toMatch(/You said \$30\./);
+      expect(text()).not.toMatch(/Group budget/);
+      await wait(30000);
+      await settle();
+      expect(text()).toMatch(/Group budget: up to \$25 per person\./);
+      expect(asked.me).toBe(2);
+      await wait(30000);
+      await settle();
+      expect(text()).not.toMatch(/You said|Group budget/);
+      expect(document.querySelector('#gi-budget')).not.toBeNull();
+      await wait(30000);
+      expect(asked.me).toBe(3);
+    });
+
     test('keeps the places where they are, with the new counts on them', async () => {
       const venues = (a, b) => ({ ...PLAN, venues: [{ venue_name: 'Kome', votes: a }, { venue_name: 'Bolete', votes: b }].sort((x, y) => y.votes - x.votes) });
       mount((n) => reply(200, n === 1 ? venues(2, 1) : venues(2, 3)));
