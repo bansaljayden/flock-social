@@ -128,6 +128,7 @@ import { ACTIVITY_SEARCH, activitiesNear, withMorePins } from './lib/venueCatego
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
 import { onlySuggests, withMyVoteOn } from './lib/venuePick';
 import { initialOf } from './lib/initialOf';
+import { wroteSinceHidden } from './lib/hiddenDms';
 import { fetchWithin } from './lib/fetchWithin';
 
 // The App Store recording build sets this (codemagic.yaml, ios-review-recording); production never
@@ -6173,6 +6174,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setCurrentScreen('main');
     } else if (intent.screen === 'dm' && intent.userId) {
       setSelectedDmId(intent.userId);
+      // Opening a deleted chat puts it back in the list.
+      setDeletedDmUserIds((prev) => {
+        if (!prev.includes(intent.userId)) return prev;
+        const kept = prev.filter((id) => id !== intent.userId);
+        try { localStorage.setItem('flock_deleted_dms', JSON.stringify(kept)); } catch {}
+        return kept;
+      });
       setCurrentTab('chat');
       setCurrentScreen('dmDetail');
     } else if (intent.screen === 'friends') {
@@ -11191,7 +11199,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         const blockedSince = (c) => !!drop && drop.senders.has(String(c.userId));
         // Merge, not replace, as loadFlocks does.
         const revivedIds = (data.conversations || [])
-          .filter(c => hidden.includes(c.userId) && Number(c.unread) > 0)
+          .filter(c => hidden.includes(c.userId) && (Number(c.unread) > 0 || wroteSinceHidden(c)))
           .filter(c => !blockedSince(c))
           .map(c => c.userId);
         if (revivedIds.length > 0) {

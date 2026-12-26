@@ -12,7 +12,7 @@ test('a browser signing out without a token only clears rows of its own kind', (
 
 test('a deleted DM thread comes back when the list read says it has unread messages', () => {
   const app = read('App.js');
-  expect(app).toContain(".filter(c => hidden.includes(c.userId) && Number(c.unread) > 0)");
+  expect(app).toContain(".filter(c => hidden.includes(c.userId) && (Number(c.unread) > 0 || wroteSinceHidden(c)))");
   expect(app).toContain("const fresh = (data.conversations || []).filter(c => !hidden.includes(c.userId) || revivedIds.includes(c.userId));");
   expect(app).toContain("const revived = prevDeleted.filter(id => !revivedIds.includes(id));");
 });

@@ -21,6 +21,7 @@ import VenueDealLine, { dealOf } from '../components/venue/VenueDealLine';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
+import { noteDmHidden } from '../lib/hiddenDms';
 
 /* Shared, so a render before the rows exist does not reset the list's anchor. */
 const NO_DM_ROWS = [];
@@ -716,6 +717,7 @@ export default function DmDetail({
               <button className="hit44 glass-btn glass-danger" onClick={() => {
                 const dmUserId = selectedDm.userId;
                 setDirectMessages(prev => prev.filter(d => d.userId !== dmUserId));
+                noteDmHidden(selectedDm);
                 const updated = [...deletedDmUserIds, dmUserId];
                 setDeletedDmUserIds(updated);
                 try { localStorage.setItem('flock_deleted_dms', JSON.stringify(updated)); } catch {}
