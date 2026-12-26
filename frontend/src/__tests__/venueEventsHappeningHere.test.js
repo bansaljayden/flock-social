@@ -441,6 +441,7 @@ describe('App.js loads, retracts and hands over the list', () => {
     // A bakery is for the morning, ice cream for after dinner.
     expect([['bakery', 'store'], ['ice_cream_shop', 'bakery'], ['dessert_shop']].map((types) => hoursForVenue({ types }).first)).toEqual(['11 AM', '6 PM', '6 PM']);
     expect(hoursForVenue({ type: 'Bakery' }).first).toBe('11 AM');
+    expect(hoursForVenue({ types: ['italian_restaurant', 'restaurant'] }).first).toBe('7 PM');
     expect(APP).toContain('planVenueEvent={planVenueEvent}');
   });
 

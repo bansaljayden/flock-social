@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { dateKeyOf, hourChoicesWith, hourGoneAt, whenSaidIn } from '../lib/planTime';
-import { EVENING_HOURS, hoursForVenue } from '../lib/planHours';
+import { DINNER_HOURS, EVENING_HOURS, hoursForVenue } from '../lib/planHours';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage, userMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
@@ -630,7 +630,7 @@ export default function CreateScreen({
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 8px' }}>Which day?</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {FLOCK_DAY_CHOICES.map(d => (
-                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => pickDay(d)}>{d === 'Tonight' && kindHours !== EVENING_HOURS ? 'Today' : d}</ChoiceChip>
+                  <ChoiceChip key={d} selected={flockDate === d} disabled={d === 'Tonight' && tonightLeft.length === 0 && !(ownTime && !hourGone(flockTime))} onClick={() => pickDay(d)}>{d === 'Tonight' && ![EVENING_HOURS, DINNER_HOURS].includes(kindHours) ? 'Today' : d}</ChoiceChip>
                 ))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '6px' }}>

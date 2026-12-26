@@ -88,6 +88,7 @@ const END_SAID = /(?:\b(?:to|until|till?)|'till?) ?(?:1[0-2]|[1-9])(?::[0-5]\d)?
 // "at 7" before a day or at the end, so not "at 5 Guys".
 const AT_SAID = new RegExp(`(?:\\bat |@ ?)(1[0-2]|[1-9])(?::([0-5]\\d))?(?=\\W*$|,? (?:on |this )?(?:${DAY})\\b)`, 'i');
 
+export const isDinnerPlan = (name) => /\b(?:dinner|supper)\b/i.test(name);
 export const isDaytimePlan = (name) => /\b(?:breakfast|brunch|lunch|coffee|hike|morning)\b/i.test(name);
 
 // A bare "at 7" is the evening's, or a daytime plan's own side of noon. "At 12" is noon or midnight.

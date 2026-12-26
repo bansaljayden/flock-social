@@ -2,9 +2,9 @@
 // chat, and the guest page it leads to knows this browser as the plan's host.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
-import { AFTERNOON_HOURS, DAYTIME_HOURS, EVENING_HOURS } from '../lib/planHours';
+import { AFTERNOON_HOURS, DAYTIME_HOURS, DINNER_HOURS, EVENING_HOURS } from '../lib/planHours';
 import {
-  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, isSmallHour, nextWeekday,
+  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, isDinnerPlan, isSmallHour, nextWeekday,
   nightOf, onNightOf, resolveEventTime, timeChoiceOf, timeOfChoice, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
@@ -82,7 +82,10 @@ const settleWhen = (picked, hour, hours, now) => {
   return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
 };
 
-const hoursFor = (title, place) => (isDaytimePlan(title) ? DAYTIME_HOURS : place);
+const hoursFor = (title, place) => {
+  if (isDaytimePlan(title)) return DAYTIME_HOURS;
+  return isDinnerPlan(title) ? DINNER_HOURS : place;
+};
 
 // The day and hour as they stand: the ones picked, else the ones the plan's name says, else tonight
 // at the first hour there is.
@@ -300,8 +303,8 @@ export default function StartPlan() {
       // The hours of a plan for somewhere else are not this venue's.
       const places = filled.places.filter(Boolean);
       if (places.length > 0 && !places.some((place) => samePlace(place, venue.name))) return;
-      if (!venue.daytime && !venue.afternoon) return;
-      const its = venue.daytime ? DAYTIME_HOURS : AFTERNOON_HOURS;
+      const its = (venue.daytime && DAYTIME_HOURS) || (venue.afternoon && AFTERNOON_HOURS) || (venue.dinner && DINNER_HOURS);
+      if (!its) return;
       setPlaceHours(its);
       // Never over a day or an hour the person picked, or an hour the link did.
       if (!own.current.when && !filled.hour) setWhen(whenOf(picked.current, titleRef.current ? titleRef.current.value : filled.title, its, clock()));

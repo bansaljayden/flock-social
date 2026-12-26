@@ -722,6 +722,7 @@ const BAKES = /\b(?:bak(?:e|es|ed|ing|ery|eries|ehouse|eshop)|bagels?|doughnuts?
 const hoursKind = (kind, name) => {
   if (kind === 'Dessert / Bakery' && !BAKES.test(name)) return 'afternoon';
   if (DAYTIME_KINDS.has(kind)) return 'daytime';
+  if (kind === 'Restaurant') return 'dinner';
   return AFTERNOON_KINDS.has(kind) ? 'afternoon' : null;
 };
 router.get('/public-name/:placeId', async (req, res) => {

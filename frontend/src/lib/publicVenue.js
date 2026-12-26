@@ -12,7 +12,7 @@ export async function publicVenue(placeId, signal) {
     const body = await res.json();
     const name = typeof body?.name === 'string' ? body.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     const events = (Array.isArray(body?.events) ? body.events : []).filter((e) => e && typeof e.title === 'string' && e.title.trim());
-    return name ? { name, daytime: body.daytime === true, afternoon: body.afternoon === true, events, deal: dealOf(body?.deal) } : null;
+    return name ? { name, daytime: body.daytime === true, afternoon: body.afternoon === true, dinner: body.dinner === true, events, deal: dealOf(body?.deal) } : null;
   } catch {
     return null;
   }

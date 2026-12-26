@@ -558,7 +558,7 @@ describe('the identity belongs to one plan', () => {
   const change = {
     'the plan\'s name': () => fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Bowling Sunday' } }),
     'the day': () => fireEvent.click(screen.getByRole('button', { name: 'Next Week' })),
-    'the time': () => fireEvent.click(screen.getByRole('button', { name: '10 PM' })),
+    'the time': () => fireEvent.click(screen.getByRole('button', { name: '9 PM' })),
     'the place': () => fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } }),
     'the first name': () => fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Riley' } }),
   };
@@ -647,7 +647,7 @@ describe('the time sent is the time shown', () => {
     jest.setSystemTime(new Date(2026, 11, 22, 20, 59, 40));
     serve([() => reply(201, made())]);
     render(React.createElement(StartPlan));
-    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Dinner' } });
+    fireEvent.change(screen.getByLabelText('What is the plan?'), { target: { value: 'Drinks' } });
     fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
     expect(readout()).toBe(readoutOf(new Date(2026, 11, 22, 21, 0)));
 
@@ -1239,11 +1239,11 @@ describe("the day and hour the plan's name says", () => {
 
   test('follow the name as it changes, and are tonight again when it says neither', () => {
     open();
-    name('Dinner Friday');
+    name('Drinks Friday');
     expect(readout()).toBe(on(25, 21));
-    name('Dinner Saturday 7:30pm');
+    name('Drinks Saturday 7:30pm');
     expect(readout()).toBe(on(26, 19, 30));
-    name('Dinner');
+    name('Drinks');
     expect(readout()).toBe(on(22, 21));
   });
 
@@ -1252,9 +1252,9 @@ describe("the day and hour the plan's name says", () => {
     tap('Tomorrow');
     name('Dinner Friday at 7');
     expect(readout()).toBe(on(23, 19));
-    tap('10 PM');
+    tap('9 PM');
     name('Dinner Friday at 8');
-    expect(readout()).toBe(on(23, 22));
+    expect(readout()).toBe(on(23, 21));
   });
 
   test("nor a link's", () => {
@@ -1272,12 +1272,27 @@ describe("the day and hour the plan's name says", () => {
     expect(readout()).toBe(on(27, 10));
   });
 
+  test('a dinner is offered the hours of a dinner, tonight as much as any day', async () => {
+    const first = open();
+    name('Dinner Friday');
+    expect(readout()).toBe(on(25, 19));
+    tap('5 PM');
+    expect(readout()).toBe(on(25, 17));
+    expect(screen.getByRole('button', { name: 'Tonight' })).toBeTruthy();
+    first.unmount();
+    sessionStorage.clear();
+    keepPlanPlace(PLACE);
+    open('', 'Olive Table', { dinner: true });
+    name('Birthday Friday');
+    await waitFor(() => expect(readout()).toBe(on(25, 19)));
+  });
+
   test('are there again with a form the phone dropped', () => {
     const first = open();
     name('Dinner Friday');
     first.unmount();
     open();
-    expect(readout()).toBe(on(25, 21));
+    expect(readout()).toBe(on(25, 19));
   });
 
   test("the day stays when a venue's own hours come after it", async () => {
