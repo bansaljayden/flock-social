@@ -479,7 +479,8 @@ router.put('/', [
         business_name = COALESCE($1, business_name),
         category = COALESCE($2, category),
         location = COALESCE($3, location),
-        description = COALESCE($4, description),
+        -- An empty description ($14) clears it, as with the phone below.
+        description = CASE WHEN $14::boolean THEN NULL ELSE COALESCE($4, description) END,
         goals = COALESCE($5, goals),
         -- An EMPTY phone ($12) clears it. An absent or null phone leaves it alone.
         phone = CASE WHEN $12::boolean THEN NULL ELSE COALESCE($6, phone) END,
@@ -526,7 +527,8 @@ router.put('/', [
        photoUrl ? safeVenuePhotoUrl(photoUrl) : null,
        req.user.id,
        phone === '',
-       venueBillingEnabled()]
+       venueBillingEnabled(),
+       description === '']
     );
 
     if (result.rows.length === 0) {
