@@ -138,7 +138,7 @@ describe('the host changes the plan', () => {
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(daysAway(-1)) } });
     save();
     expect(alert()).toBe('That time has already passed. Pick a later one.');
-    fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(daysAway(90)) } });
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: dayOf(daysAway(120)) } });
     save();
     expect(alert()).toMatch(/^Pick a day by \w+, \w+ \d+\.$/);
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } });
