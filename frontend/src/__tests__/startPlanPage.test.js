@@ -253,6 +253,24 @@ describe('a good submit', () => {
     expect(sent.map((b) => b.guestToken)).toEqual([FIRST]);
   });
 
+  test('coming back after calling the plan off, the button starts another', async () => {
+    const other = 'b'.repeat(24);
+    serve([() => reply(201, made()), () => reply(201, { ...made(SECOND), token: other })]);
+    render(React.createElement(StartPlan));
+    fill();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    // The guest page takes `plan` off the mark once the plan is closed.
+    const { plan, ...closed } = JSON.parse(localStorage.getItem(`flock_guest_${LINK}`));
+    expect(plan.title).toBe('Dinner Friday');
+    localStorage.setItem(`flock_guest_${LINK}`, JSON.stringify(closed));
+    comeBack();
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2));
+    expect(assign.mock.calls.map(([to]) => to)).toEqual([`/w/${LINK}`, `/w/${other}`]);
+    expect(sent.map((b) => b.guestToken)).toEqual([FIRST, SECOND]);
+  });
+
   test('a place typed in goes as its name alone', async () => {
     serve([() => reply(201, made())]);
     render(React.createElement(StartPlan));

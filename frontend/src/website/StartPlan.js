@@ -8,7 +8,7 @@ import {
   resolveEventTime, timeChoiceOf, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
-import { guestKeyFor } from '../lib/guestLink';
+import { guestKeyFor, startedPlanClosed } from '../lib/guestLink';
 import { samePlace } from '../lib/venuePick';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { ask, failureText, mintGuestToken, writeStore } from './GuestInvite';
@@ -473,7 +473,8 @@ export default function StartPlan() {
     const { body, withId } = planAt(resolveEventTime(when.day, when.hour, tapped));
     const sentAs = JSON.stringify(body);
 
-    // The plan this form already made: its link again, and no second plan.
+    // The plan this form already made: its link again, and no second plan unless it was called off.
+    if (madeRef.current && startedPlanClosed(madeRef.current.link)) madeRef.current = null;
     if (madeRef.current && madeRef.current.sentAs === sentAs) {
       setBusy(true);
       window.location.assign(`/w/${encodeURIComponent(madeRef.current.link)}`);

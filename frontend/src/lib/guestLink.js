@@ -44,6 +44,13 @@ export function startedPlanHere(token) {
   return !!kept && kept.host === true;
 }
 
+// Whether a plan started in this browser has closed: its identity is still here, and the guest page
+// took `plan` off the mark. A plan kept in the app leaves no identity behind.
+export function startedPlanClosed(token) {
+  const kept = markFor(token);
+  return !!kept && !!kept.guestToken && !kept.plan;
+}
+
 // A plan is somebody's until the morning after it.
 const STAYS_MS = 12 * 60 * 60 * 1000;
 
