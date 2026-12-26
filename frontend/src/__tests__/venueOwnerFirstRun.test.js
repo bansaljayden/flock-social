@@ -53,7 +53,7 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(app).not.toMatch(/applyVenue\(verifiedVenue, resolvedPlaceId, resolvedPlaceId !== savedPlaceId\)/);
   expect(app).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
   expect(app).not.toMatch(/search by name for correct one/);
-  expect(app).toMatch(/h\.open === 'Open 24 hours' \|\| \(h\.close && h\.open !== 'Closed'\)/);
+  expect(app).toMatch(/h\.open === 'Open 24 hours' \|\| h\.open === 'Closed' \|\| h\.close/);
 });
 
 test('the In their vote count opens the list of those flocks on the Events tab', () => {

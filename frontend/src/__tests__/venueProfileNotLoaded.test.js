@@ -197,6 +197,15 @@ test('an answer that lands while the owner is typing leaves the open editor alon
   expect(idle.state.hours).toHaveLength(1);
 });
 
+test("a venue saved as closed all week stays closed, and one with no saved hours shows Google's", async () => {
+  const shut = [{ days: 'Mon to Sun', open: 'Closed', close: '' }];
+  const closed = opened(async () => ({ ...PROFILE, tier: 'free', operating_hours: shut }));
+  const none = opened(async () => ({ ...PROFILE, tier: 'free', operating_hours: [] }));
+  await answers();
+  expect(closed.state.hours).toEqual(shut);
+  expect(none.state.hours).toEqual([{ days: 'Daily', open: '5 PM', close: '11 PM' }]);
+});
+
 test("a phone the owner took off stays off, and one never given is filled from the listing", async () => {
   const cleared = opened(async () => ({ ...PROFILE, tier: 'free', phone: '' }));
   const never = opened(async () => ({ ...PROFILE, tier: 'free', phone: null }));

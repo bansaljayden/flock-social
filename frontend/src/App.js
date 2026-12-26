@@ -13509,8 +13509,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // photo_url is the relative proxy path, which is not an origin this SPA serves.
           if (p.photo_url) setVenueLogoUrl(resolveVenuePhoto(p.photo_url));
           const savedHours = p.operating_hours && Array.isArray(p.operating_hours) ? p.operating_hours : [];
-          // 'Open 24 hours' is a valid answer.
-          const hoursValid = savedHours.length > 0 && savedHours.some(h => h.open && (h.open === 'Open 24 hours' || (h.close && h.open !== 'Closed')));
+          // 'Open 24 hours' and 'Closed' are whole answers. An empty list means "follow Google".
+          const hoursValid = savedHours.some(h => h.open && (h.open === 'Open 24 hours' || h.open === 'Closed' || h.close));
           if (hoursValid && !venueEditingRef.current.hours) {
             setOperatingHours(savedHours);
           }
