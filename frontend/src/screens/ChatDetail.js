@@ -1976,7 +1976,7 @@ export default function ChatDetail({
                     <div style={{ marginBottom: '14px' }}>
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Who paid?</label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {[{ id: authUser?.id, name: 'Me' }, ...(/* A first bill can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ (billSplit || (flock.creatorId && String(flock.creatorId) === String(authUser?.id))) ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
+                        {[{ id: authUser?.id, name: 'Me' }, ...(/* A bill nobody has paid can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ (flock.creatorId && String(flock.creatorId) === String(authUser?.id)) ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
                           <button key={m.id || m.name} className="hit44 glass-btn glass-secondary" aria-pressed={(billPaidBy || authUser?.id) === m.id} onClick={() => setBillPaidBy(m.id || authUser?.id)}
                             style={{ padding: '8px 14px', borderRadius: 'var(--r-pill)', border: (billPaidBy || authUser?.id) === m.id ? `2px solid ${colors.steel}` : '1.5px solid var(--border-color)', backgroundColor: (billPaidBy || authUser?.id) === m.id ? `${colors.steel}12` : 'var(--bg-card-solid)', fontSize: 'var(--t-meta)', fontWeight: '600', color: (billPaidBy || authUser?.id) === m.id ? colors.steel : colors.navy, cursor: 'pointer' }}>
                             {m.name}
@@ -2044,7 +2044,7 @@ export default function ChatDetail({
                         if (err?.status === 403) {
                           try {
                             const fresh = await getBillSplit(selectedFlockId);
-                            if (fresh?.bill && chatStillOn(selectedFlockId)) { setBillSplit(fresh.bill); setShowCreateBill(false); }
+                            if (fresh?.bill && chatStillOn(selectedFlockId)) { setBillSplit(fresh.bill); if (fresh.bill.hasPayer !== false) setShowCreateBill(false); }
                           } catch { /* the toast below still says what the server said */ }
                         }
                         showToast(userMessage(err, "That bill didn't save. Try again."), 'error');
