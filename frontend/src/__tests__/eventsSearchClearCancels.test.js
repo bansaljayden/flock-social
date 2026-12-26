@@ -50,6 +50,14 @@ test('a box emptied by hand cancels it too', () => {
   expect(props.fetchFeaturedEvents).toHaveBeenLastCalledWith(`${HERE.lat},${HERE.lng}`);
 });
 
+test("opening the drawer asks for what is nearby even while an earlier search is still out", () => {
+  const props = screenProps({ showEventsView: false, discoverNavOpen: true, featuredEvents: null, featuredEventsLoading: true });
+  render(<ExploreScreen {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  expect(props.fetchFeaturedEvents).toHaveBeenCalledTimes(1);
+  expect(props.fetchFeaturedEvents).toHaveBeenLastCalledWith(`${HERE.lat},${HERE.lng}`);
+});
+
 test('a search left alone still goes out after the pause', () => {
   const props = screenProps();
   render(<ExploreScreen {...props} />);
