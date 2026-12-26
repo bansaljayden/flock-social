@@ -58,7 +58,7 @@ describe('the places', () => {
   });
 
   test('the areas are the ones the weekly nights have a page for, so each list leads to the other', () => {
-    expect(DATA.areas.map((a) => a.id)).toEqual(TONIGHT.areas.map((a) => a.id));
+    expect(DATA.areas.map((a) => a.id)).toEqual(TONIGHT.areas.filter((a) => !a.alone).map((a) => a.id));
     for (const area of DATA.areas) {
       expect([area.id, area.near.length > 0, area.near.every((id) => id !== area.id && Boolean(areaOf(id)))]).toEqual([area.id, true, true]);
     }

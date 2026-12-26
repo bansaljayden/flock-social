@@ -52,15 +52,15 @@ const DAY = ['/new-years-day', "New Year's Day"];
 const WINTER = ['/winter', 'Winter festivals and shows'];
 const nameIn = (area) => `in ${area.short || area.in || area.name}`;
 
-/** The other lists of the same area, or with no area the other lists. */
+/** The other lists of the same area. With no area, or one that is on no other list (`alone`), the other lists themselves. */
 export const OtherLists = ({ area, here }) => {
   const dated = here === DAY[0] ? eveAhead() && EVE : dayAhead() && DAY;
   return (
     <section className="tn-more" aria-labelledby="tn-lists">
-      <h2 id="tn-lists">{`More ${area ? nameIn(area) : 'near you'}`}</h2>
+      <h2 id="tn-lists">{`More ${area && !area.alone ? nameIn(area) : 'near you'}`}</h2>
       <ul className="tn-areas">
         {LISTS.filter(([base]) => base !== here).map(([base, name, under]) => (
-          <li key={base}><a className="tn-area" href={area ? `${base}/${area.id}${under}` : base}><span className="tn-area-name">{name}</span></a></li>
+          <li key={base}><a className="tn-area" href={area && !area.alone ? `${base}/${area.id}${under}` : base}><span className="tn-area-name">{name}</span></a></li>
         ))}
         {here !== WINTER[0] && winterOn() && <li><a className="tn-area" href={WINTER[0]}><span className="tn-area-name">{WINTER[1]}</span></a></li>}
         {dated && <li className="tn-dated"><a className="tn-area" href={dated[0]}><span className="tn-area-name">{dated[1]}</span></a></li>}
