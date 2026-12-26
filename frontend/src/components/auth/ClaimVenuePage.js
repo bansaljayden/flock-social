@@ -68,6 +68,10 @@ const FreeWithIt = ({ nights }) => (
   </section>
 );
 
+const PROVIDERS = { google: 'Google', apple: 'Apple' };
+const hasAccount = ({ email, signInWith }) => `${email} already has a Flock account${
+  PROVIDERS[signInWith] ? ` that signs in with ${PROVIDERS[signInWith]}` : ''}.`;
+
 const placeOf = (invite) => [invite.name, invite.town].filter(Boolean).join(', ');
 
 // The set-up with its search filled in, for an account the venue could not be given to here.
@@ -203,7 +207,7 @@ const ClaimVenuePage = () => {
               onLoginSuccess={() => takeUp(invite)}
               invited={another
                 ? { place: placeOf(invite), back: invite.state === 'open' && `Use ${invite.email}`, onBack: () => setView('open') }
-                : { place: placeOf(invite), note: `${invite.email} already has a Flock account.` }}
+                : { place: placeOf(invite), note: hasAccount(invite) }}
             />
           )}
         </WhenLoaded>

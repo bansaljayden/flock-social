@@ -1251,7 +1251,8 @@ const INVITE_OVER_MSG = 'That link has expired or part of it is missing.';
 const INVITED_PLACE_TAKEN_MSG = 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.';
 
 // { token } is a venue's own link (services/venueInvites.js). `state` is open, account (its address
-// has signed up) or taken (another account holds the place).
+// has signed up) or taken (another account holds the place). signInWith is there for an account with
+// no password to type.
 router.post('/venue-invite', async (req, res) => {
   try {
     const invite = readInvite(req.body?.token);
@@ -1260,7 +1261,11 @@ router.post('/venue-invite', async (req, res) => {
     const state = holder && holder !== account?.id ? 'taken' : account ? 'account' : 'open';
     console.log(`[venue-invite] ${invite.name} opened its link (${state}).`);
     const nights = state === 'open' ? listedNightsAt(invite.placeId).map(({ id: _id, ...night }) => night) : [];
-    res.json({ state, name: invite.name, town: invite.town, email: invite.email, ...(nights.length > 0 ? { nights } : {}) });
+    const signInWith = state === 'account' && !account.password && account.oauth_provider;
+    res.json({
+      state, name: invite.name, town: invite.town, email: invite.email,
+      ...(signInWith ? { signInWith } : {}), ...(nights.length > 0 ? { nights } : {}),
+    });
   } catch (err) {
     console.error('Venue invite error:', err);
     res.status(500).json({ error: 'That link could not be checked just now.' });

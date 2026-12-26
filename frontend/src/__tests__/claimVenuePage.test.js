@@ -269,6 +269,13 @@ describe('an address that has an account already', () => {
     expect([accepts(), kept()]).toEqual([[{ token: TOKEN }], undefined]);
   });
 
+  test.each([['google', 'Google'], ['apple', 'Apple']])('hears that it signs in with %s', async (signInWith, name) => {
+    answers.invite = () => json(200, { ...LANES, state: 'account', signInWith });
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+    expect(await screen.findByText(`hello@testlanes.com already has a Flock account that signs in with ${name}.`)).toBeInTheDocument();
+  });
+
   test('and is signed in here goes straight on', async () => {
     localStorage.setItem('flockToken', session(9));
     answers.me = () => json(200, { user: { id: 9, email: 'Hello@TestLanes.com', role: 'user' } });
