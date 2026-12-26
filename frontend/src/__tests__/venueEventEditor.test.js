@@ -187,8 +187,8 @@ describe('an event that repeats every week', () => {
     expect(screen.getByRole('button', { name: 'Save Changes' }).disabled).toBe(false);
   });
 
-  test('the switch is sent with every save, and kept on the owner\'s row', () => {
-    expect(DASH.match(/repeatsWeekly: form\.weekly \}\);/g)).toHaveLength(2);
+  test('the switch goes with a save, and is kept on the owner\'s row', () => {
+    expect(DASH.match(/repeatsWeekly: form\.weekly \}/g)).toHaveLength(2);
     expect(DASH).toContain('weekly: saved.repeats_weekly === true });');
     expect(APP).toContain('weekly: e.repeats_weekly === true,');
   });
@@ -203,7 +203,7 @@ describe('the dashboard around the form', () => {
   });
 
   test('says under each event whether people can see it, and dates read as days', () => {
-    expect(DASH).toContain("import { eventWhenLine, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
+    expect(DASH).toContain("import { eventWhenLine, timeShown, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';");
     expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
     expect(DASH).toContain('const when = event.weekly ? weeklyWhenLine(event.date, event.time) : eventWhenLine(event.date, event.time, undefined, words);');
     expect(DASH).not.toContain("[event.date, event.time].filter(Boolean).join(' at ')");

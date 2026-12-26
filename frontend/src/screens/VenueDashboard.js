@@ -15,7 +15,7 @@ import useRestoredPage from '../hooks/useRestoredPage';
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { DRINK_DEAL_LINE_PROMO } from '../lib/drinkDeals';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, joinPromoChoice } from '../lib/promoChoice';
-import { eventWhenLine, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';
+import { eventWhenLine, timeShown, weeklyWhenLine, EVENT_STATUS_LINE } from '../lib/venueEvents';
 import {
   BASE_URL,
   askAdvisor,
@@ -643,6 +643,9 @@ export default function VenueDashboard({
         showToast(userMessage(e, "That event couldn't be deleted. Try again."), 'error');
       }
     };
+
+    // What an edit changed. The rest can have been changed since in another tab.
+    const changesIn = (form, stored) => Object.fromEntries(Object.entries(form).filter(([field, value]) => value !== undefined && value !== stored[field]));
 
     // Nothing re-reads the list here: the 409 is the fact.
     const closePromoModal = () => { setShowPromoModal(false); setEditingPromo(null); };
@@ -2232,7 +2235,10 @@ export default function VenueDashboard({
                 if (!form.title.trim()) return;
                 try {
                   if (editingPromo) {
-                    const updated = await updateVenuePromotion(editingPromo.id, { title: form.title, description: form.desc, timeSlot: form.time, days: form.days });
+                    const updated = await updateVenuePromotion(editingPromo.id, changesIn(
+                      { title: form.title, description: form.desc, timeSlot: form.time, days: form.days },
+                      { title: editingPromo.title, description: editingPromo.description || '', timeSlot: editingPromo.time_slot, days: editingPromo.days }
+                    ));
                     setPromotions(prev => prev.map(p => p.id === editingPromo.id ? updated : p));
                   } else {
                     const created = await createVenuePromotion({ title: form.title, description: form.desc, timeSlot: form.time, days: form.days });
@@ -2240,8 +2246,10 @@ export default function VenueDashboard({
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That promotion couldn't be saved. Try again."), 'error');
-                  if (e?.code !== 'CONTENT_HIDDEN' || !editingPromo) return;
-                  markPromoTakenDown(editingPromo.id);
+                  if (!editingPromo) return;
+                  if (e?.status === 404) setPromotions(prev => prev.filter(p => p.id !== editingPromo.id));
+                  else if (e?.code === 'CONTENT_HIDDEN') markPromoTakenDown(editingPromo.id);
+                  else return;
                 }
                 if (stillOpen()) closePromoModal();
               }}
@@ -2259,7 +2267,10 @@ export default function VenueDashboard({
                 const toRow = (saved) => ({ id: saved.id, title: saved.title, date: saved.event_date, time: saved.event_time, capacity: saved.capacity, hidden_by_moderation: isModerationHidden(saved), public_status: saved.public_status || null, weekly: saved.repeats_weekly === true });
                 try {
                   if (editingEvent) {
-                    const updated = await updateVenueEvent(editingEvent.id, { title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly });
+                    const updated = await updateVenueEvent(editingEvent.id, changesIn(
+                      { title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly },
+                      { title: editingEvent.title, eventDate: editingEvent.date, eventTime: timeShown(editingEvent.time), capacity: editingEvent.capacity || null, repeatsWeekly: editingEvent.weekly === true }
+                    ));
                     setVenueEventsList(prev => prev.map(e => e.id === editingEvent.id ? toRow(updated) : e));
                   } else {
                     const created = await createVenueEvent({ title: form.title, eventDate: form.date, eventTime: form.time, capacity: parseInt(form.capacity) || null, repeatsWeekly: form.weekly });
@@ -2267,8 +2278,10 @@ export default function VenueDashboard({
                   }
                 } catch (e) {
                   showToast(userMessage(e, "That event couldn't be saved. Try again."), 'error');
-                  if (e?.code !== 'CONTENT_HIDDEN' || !editingEvent) return;
-                  markEventTakenDown(editingEvent.id);
+                  if (!editingEvent) return;
+                  if (e?.status === 404) setVenueEventsList(prev => prev.filter(row => row.id !== editingEvent.id));
+                  else if (e?.code === 'CONTENT_HIDDEN') markEventTakenDown(editingEvent.id);
+                  else return;
                 }
                 if (stillOpen()) closeEventModal();
               }}

@@ -70,6 +70,7 @@ const dashboardApi = () => ({
   createVenuePromotion: jest.fn(),
   updateVenuePromotion: jest.fn(),
   createVenueEvent: jest.fn(),
+  updateVenueEvent: jest.fn(),
   updateVenueProfile: jest.fn(),
   updateSensorTableSettings: jest.fn(),
   userMessage: jest.requireActual('../../services/api').userMessage,

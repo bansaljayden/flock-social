@@ -13388,6 +13388,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (venueTab === 'events' || venueTab === 'analytics') loadIncomingFlocks();
   }, [venueTab, docVisible, currentScreen, venueDashProfileLoaded, reconnectTick, loadIncomingFlocks]);
 
+  // Deals and events can have changed in another tab or on another phone. On a return, not when the
+  // profile itself lands, which reads them too.
+  useEffect(() => {
+    if (currentScreen !== 'venueDashboard' || !venueDashProfileLoaded || !docVisible) return;
+    loadVenuePromotions();
+    loadVenueEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docVisible, currentScreen, reconnectTick]);
+
   // Nor does anything push the answer to a claim. The rest is read again only if it changed.
   useEffect(() => {
     const shown = venueProfile?.verification_status;

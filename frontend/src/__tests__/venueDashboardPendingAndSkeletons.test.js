@@ -242,6 +242,40 @@ describe('a save holds its button from the tap until the server answers', () => 
     expect(mark([{ id: 5 }, { id: 6 }])).toEqual([{ id: 5, hidden_by_moderation: true }, { id: 6 }]);
   });
 
+  // The row as the form opened with it, and what the form hands back.
+  const EDITS = {
+    event: [{ showEventModal: true, editingEvent: { id: 5, title: 'Trivia', date: '2027-01-08', time: '19:30', capacity: null, weekly: false } }, 'EventModal', 'updateVenueEvent', 'setVenueEventsList',
+      { title: 'Trivia', date: '2027-01-08', time: '7:30 PM', capacity: '', weekly: false }],
+    deal: [{ showPromoModal: true, editingPromo: { id: 5, title: 'Wings', description: null, time_slot: 'All Day', days: 'Daily' } }, 'PromoModal', 'updateVenuePromotion', 'setPromotions',
+      { title: 'Wings', desc: '', time: 'All Day', days: 'Daily' }],
+  };
+  test.each([
+    ['event', { capacity: '60' }, { capacity: 60 }],
+    ['event', { date: '2027-01-09', weekly: true }, { eventDate: '2027-01-09', repeatsWeekly: true }],
+    ['event', { title: 'Quiz', date: undefined, time: '' }, { title: 'Quiz', eventTime: '' }],
+    ['deal', { days: 'Fridays' }, { days: 'Fridays' }],
+    ['deal', { title: 'Half-price wings', desc: 'All night', time: 'Late Night' }, { title: 'Half-price wings', description: 'All night', timeSlot: 'Late Night' }],
+  ])('an edited %s sends only what the owner changed: %o', async (what, changed, sent) => {
+    const [open, Modal, call, , same] = EDITS[what];
+    api[call].mockResolvedValue({ id: 5, title: 'Saved' });
+    let form;
+    dashboard({ ...open, [Modal]: (p) => { form = p; return null; } });
+    await settle();
+    await act(async () => { await form.onSave({ ...same, ...changed }, () => true); });
+    expect(api[call]).toHaveBeenLastCalledWith(5, sent);
+  });
+
+  test.each([['event', 'setShowEventModal'], ['deal', 'setShowPromoModal']])('an edit of a %s deleted somewhere else drops its row and closes the form', async (what, setShow) => {
+    const [open, Modal, call, setList, same] = EDITS[what];
+    api[call].mockRejectedValue(Object.assign(new Error('Not found'), { status: 404, userFacing: true }));
+    let form;
+    const { props } = dashboard({ ...open, [Modal]: (p) => { form = p; return null; } });
+    await settle();
+    await act(async () => { await form.onSave({ ...same, title: 'New' }, () => true); });
+    expect(props[setShow].mock.calls).toEqual([[false]]);
+    expect(props[setList].mock.calls[0][0]([{ id: 5 }, { id: 6 }])).toEqual([{ id: 6 }]);
+  });
+
   test('the Venue Information Save says Saving while it saves', async () => {
     let answer;
     api.updateVenueProfile.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));

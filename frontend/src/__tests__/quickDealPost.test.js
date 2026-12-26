@@ -139,6 +139,6 @@ describe('editing a deal the card posted twice drops the copy', () => {
 
   test('the dashboard sends the box as it is, so an empty one reaches the server as empty', () => {
     const save = DASH.slice(DASH.indexOf('<PromoModal'), DASH.indexOf('{showEventModal && ('));
-    expect(save).toMatch(/updateVenuePromotion\(editingPromo\.id, \{ title: form\.title, description: form\.desc, /);
+    expect(save).toMatch(/updateVenuePromotion\(editingPromo\.id, changesIn\(\s*\{ title: form\.title, description: form\.desc, /);
   });
 });

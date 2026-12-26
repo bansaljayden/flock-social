@@ -60,6 +60,31 @@ const asked = (server) => server.read.mock.calls.length;
 const settle = () => act(async () => {});
 const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
+test('deals and events are read again on the way back to the dashboard, and not before its own first read', () => {
+  const effect = blockFrom(APP, APP.lastIndexOf('useEffect(() => {', APP.indexOf('loadVenuePromotions();\n    loadVenueEvents();')));
+  const after = APP.slice(APP.indexOf(effect) + effect.length);
+  const deps = /^, \[([^\]]*)\]\);/.exec(after)[1].split(', ');
+  const loadVenuePromotions = jest.fn();
+  const loadVenueEvents = jest.fn();
+  const Reads = (scope) => {
+    React.useEffect(() => lift(effect, { ...scope, loadVenuePromotions, loadVenueEvents }), deps.map((name) => scope[name]));
+    return null;
+  };
+  const reads = () => [loadVenuePromotions.mock.calls.length, loadVenueEvents.mock.calls.length];
+  const here = { currentScreen: 'venueDashboard', venueDashProfileLoaded: true, docVisible: true, reconnectTick: 0 };
+  const view = render(<Reads {...here} venueDashProfileLoaded={false} />);
+  view.rerender(<Reads {...here} />);
+  expect(reads()).toEqual([0, 0]);
+  view.rerender(<Reads {...here} docVisible={false} />);
+  expect(reads()).toEqual([0, 0]);
+  view.rerender(<Reads {...here} />);
+  expect(reads()).toEqual([1, 1]);
+  view.rerender(<Reads {...here} currentScreen="home" />);
+  expect(reads()).toEqual([1, 1]);
+  view.rerender(<Reads {...here} />);
+  expect(reads()).toEqual([2, 2]);
+});
+
 test('a group that joined since the dashboard loaded is there when Events is opened', async () => {
   const server = venue();
   render(<Owner server={server} />);
