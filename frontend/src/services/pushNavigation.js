@@ -405,6 +405,10 @@ export function startPushNavigation() {
         openFromNotification(intentFromData(msg.data));
       }
     });
+    // A tapped SOS that opened this window is held by the worker until now.
+    navigator.serviceWorker.ready
+      ?.then((reg) => reg.active?.postMessage({ type: 'FLOCK_APP_READY' }))
+      .catch(() => {});
   }
 
   // Native taps and universal links.

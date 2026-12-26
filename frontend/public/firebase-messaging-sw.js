@@ -76,10 +76,11 @@ function targetUrl(data) {
   // Never navigate anywhere but our own origin, whatever the payload says.
   try {
     var url = new URL(raw, self.location.origin);
-    if (url.origin !== self.location.origin) return self.location.origin + '/';
+    // '/' with nothing after it is the website.
+    if (url.origin !== self.location.origin || (url.pathname === '/' && !url.search)) return self.location.origin + '/app';
     return url.href;
   } catch (err) {
-    return self.location.origin + '/';
+    return self.location.origin + '/app';
   }
 }
 
@@ -142,6 +143,24 @@ function runsApp(client) {
   });
 }
 
+// An SOS is in the payload and in no link, so the window it opens is handed the payload once the app
+// in it is listening.
+var HANDOFF_MS = 60000;
+var waitingTap = null;
+
+function handOverWhenReady(message) {
+  return new Promise(function (resolve) {
+    var tap = { message: message, done: function () {
+      clearTimeout(timer);
+      if (waitingTap === tap) waitingTap = null;
+      resolve();
+    } };
+    var timer = setTimeout(tap.done, HANDOFF_MS);
+    if (waitingTap) waitingTap.done();
+    waitingTap = tap;
+  });
+}
+
 async function openTarget(url, data) {
   var list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   var app = await Promise.all(list.map(runsApp));
@@ -156,6 +175,13 @@ async function openTarget(url, data) {
     if ('focus' in client) {
       try { await client.focus(); } catch (err) { /* focus can be refused */ }
     }
+    return;
+  }
+
+  if (String(data.type || '').indexOf('safety_alert') === 0) {
+    var handedOver = handOverWhenReady({ type: 'NOTIFICATION_CLICK', data: data, url: url });
+    try { await self.clients.openWindow(url); } catch (err) { waitingTap.done(); }
+    await handedOver;
     return;
   }
 
@@ -210,6 +236,13 @@ initFirebase(configFromUrl());
 // Fallback for a worker registered by an older build whose URL carries no
 // config. Harmless once the URL path works.
 self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'FLOCK_APP_READY') {
+    if (waitingTap && event.source) {
+      event.source.postMessage(waitingTap.message);
+      waitingTap.done();
+    }
+    return;
+  }
   if (event.data && event.data.type === 'FIREBASE_CONFIG' && !firebaseInitialized) {
     initFirebase(event.data.config);
   }

@@ -677,7 +677,7 @@ const SW_PATH = path.join(__dirname, '..', '..', 'frontend', 'public', 'firebase
 // deepStrictEqual treats as a difference.
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.js', clients = [] } = {}) {
+function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.js', clients = [], onOpen = null } = {}) {
   const src = fs.readFileSync(SW_PATH, 'utf8');
   const listeners = {};
   const state = {
@@ -725,7 +725,7 @@ function loadServiceWorker({ url = 'https://flockcorp.com/firebase-messaging-sw.
             },
           }));
         },
-        async openWindow(target) { state.opened.push(target); },
+        async openWindow(target) { state.opened.push(target); if (onOpen) onOpen(listeners); },
         async claim() {},
       },
       skipWaiting() {},
@@ -808,7 +808,27 @@ test('a tap falls back to the FCM link when the data payload predates deep links
 test('a tap never navigates off our own origin, whatever the payload says', async () => {
   const sw = loadServiceWorker({ clients: [] });
   await sw.click({ type: 'flock_message', flockId: '7', link: 'https://evil.example/steal' });
-  assert.deepStrictEqual(sw.state.opened, ['https://flockcorp.com/']);
+  assert.deepStrictEqual(sw.state.opened, ['https://flockcorp.com/app']);
+});
+
+test('a tapped SOS with no window open reaches the app that opens', async () => {
+  for (const type of ['safety_alert', 'safety_alert_cancelled']) {
+    const got = [];
+    const sw = loadServiceWorker({
+      clients: [],
+      onOpen: (listeners) => listeners.message.forEach((fn) => fn({
+        data: { type: 'FLOCK_APP_READY' }, source: { postMessage: (m) => got.push(m) },
+      })),
+    });
+    const data = { type, fromUserId: '4', fromUserName: 'Ava', latitude: '40.6', longitude: '-75.4', link: '/' };
+    await sw.click(data);
+    assert.deepStrictEqual(sw.state.opened, ['https://flockcorp.com/app']);
+    assert.deepStrictEqual(plain(got), [{ type: 'NOTIFICATION_CLICK', data, url: 'https://flockcorp.com/app' }]);
+
+    // Handed over once.
+    sw.listeners.message.forEach((fn) => fn({ data: { type: 'FLOCK_APP_READY' }, source: { postMessage: (m) => got.push(m) } }));
+    assert.strictEqual(got.length, 1);
+  }
 });
 
 test('an open app is handed the destination instead of being reloaded', async () => {
