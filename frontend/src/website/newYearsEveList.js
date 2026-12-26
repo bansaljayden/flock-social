@@ -80,8 +80,10 @@ const asClock = (minutes) => [Math.floor(minutes / 60) % 24, minutes % 60].map((
 // When people meet for a place: when it starts, or an hour before the thing falls where the street
 // opens long before that, and half an hour before one that is all there is.
 const LONG = 150;
-const meetAt = ({ at, falls = at === '00:00' ? at : undefined }) => {
-  if (!falls) return at;
+// One event with a start, and what drops is part of it.
+const FROM_THE_START = new Set(['Adventure Park USA', 'Buck Motorsports Park', 'Moon Tavern', 'Stateside Live', 'The Iron Masquerade', 'The Kartrite', 'Valley Tavern Chicken Drop']);
+const meetAt = ({ n, at, falls = at === '00:00' ? at : undefined }) => {
+  if (!falls || FROM_THE_START.has(n)) return at;
   const moment = inMinutes(falls) + (falls < '06:00' ? 24 * 60 : 0);
   if (at === falls) return asClock(moment - 30);
   return moment - inMinutes(at) > LONG ? asClock(Math.round((moment - 60) / 30) * 30) : at;

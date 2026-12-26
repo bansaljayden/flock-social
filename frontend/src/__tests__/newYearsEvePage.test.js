@@ -134,6 +134,15 @@ describe('the places', () => {
     expect(planHour([{ at: '20:00' }])).toBe('20:00');
   });
 
+  test('one event that begins at a set hour is met at its start, on every list it is on', () => {
+    const lists = [...everyPlace.map(({ place }) => place), ...DROPS.parts.flatMap(({ places }) => places), ...KIDS.parts.flatMap(({ places }) => places)];
+    for (const [n, at] of [['Adventure Park USA', '12:00'], ['Buck Motorsports Park', '20:00'], ['Moon Tavern', '20:00'], ['Stateside Live', '19:00'],
+      ['The Iron Masquerade', '20:00'], ['The Kartrite', '21:00'], ['Valley Tavern Chicken Drop', '20:00']]) {
+      const rows = lists.filter((place) => place.n === n && place.falls);
+      expect([n, rows.length > 0, rows.filter((place) => planHour([place]) !== at)]).toEqual([n, true, []]);
+    }
+  });
+
   test('a plan with several places starts when most of them do, else at the first, and in the evening', () => {
     const at = (...hours) => planHour(hours.map((hour) => ({ at: hour })));
     expect(at('18:00', '21:00', '21:00', '21:00')).toBe('21:00');
