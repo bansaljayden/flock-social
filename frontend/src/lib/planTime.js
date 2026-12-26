@@ -75,12 +75,12 @@ const DAY = `${Object.keys(DAY_WORDS).join('|')}|${WEEKDAYS.join('|')}`;
 const DAY_SAID = new RegExp(`\\b(next |last |ruby )?(${DAY})\\b(?!['\u2019]s)`, 'i');
 const EVE_SAID = /\b(?:nye|new year(?:['\u2019]?s(?! day)| eve))\b/i;
 const HOUR_SAID = /\b(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
-// "at 7" before a day or at the end, so not "at 5 Guys".
 // "9-2am" and "7 to 9pm" say when it starts first. "Party of 8 - 9pm" and "Dec 5 - 9pm" do not.
 const RANGE_SAID = /(?:^|([a-z]+)\.? |[^\w/:])(1[0-2]|[1-9])(?::([0-5]\d))? ?(?:[-\u2013\u2014]|to|until|'?till?) ?(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
 const COUNT_OR_DATE = /^(?:for|of|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)$/i;
 // "till 2am" says only when it ends.
 const END_SAID = /(?:\b(?:to|until|till?)|'till?) ?(?:1[0-2]|[1-9])(?::[0-5]\d)? ?[ap]\.?m\b/gi;
+// "at 7" before a day or at the end, so not "at 5 Guys".
 const AT_SAID = new RegExp(`(?:\\bat |@ ?)(1[0-2]|[1-9])(?::([0-5]\\d))?(?=\\W*$|,? (?:on |this )?(?:${DAY})\\b)`, 'i');
 
 export const isDaytimePlan = (name) => /\b(?:breakfast|brunch|lunch|coffee|hike|morning)\b/i.test(name);
