@@ -432,18 +432,18 @@ describe('LandingPage structure and keyboard operation', () => {
 
   // #get is Apple's badge, one line and the picture of the listing now, in the order a
   // keyboard meets them.
-  test('the get-the-app band leads with Apple\'s badge, then the web sign-up, then the listing, and holds no form', () => {
+  test('the get-the-app band leads with Apple\'s badge, then the web planner, then the listing, and holds no form', () => {
     const { container } = render(React.createElement(LandingPage));
     const band = container.querySelector('#get');
     expect(band).not.toBeNull();
     const links = Array.from(band.querySelectorAll('a[href]'));
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       'https://apps.apple.com/app/id6781442127',
-      '/signup',
+      '/start',
       'https://apps.apple.com/app/id6781442127',
     ]);
     expect(links[0].classList.contains('lp-appstore')).toBe(true);
-    expect(links[1].textContent).toBe('Create your account');
+    expect(links[1].textContent).toBe('Start a plan');
     // The picture of the listing (AppStoreListing.js) comes last, an image link
     // named by its alt, and it is not a second badge.
     expect(links[2].classList.contains('lp-listing-link')).toBe(true);

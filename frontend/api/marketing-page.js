@@ -100,7 +100,7 @@ const PAGE_BLOCKS = {
     ["p", "Already set up? Sign in. Questions? Email us"],
     ["h2", "Give the next plan a fighting chance."],
     ["p", "Flock is on the App Store, free for iPhone."],
-    ["p", "No iPhone? Flock runs in your browser too. Create your account."],
+    ["p", "No iPhone? Flock runs in your browser too. Start a plan, no account needed."],
   ],
   about: [
     ["h1", "About Flock"],

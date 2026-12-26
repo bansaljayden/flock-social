@@ -221,7 +221,7 @@ export default function LandingPage() {
           {/* One row of actions: start a plan on the web, or get the iPhone app (Apple's
               badge). */}
           <div className="lp-hero-actions">
-            <a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan</a>
+            <a className="lp-btn lp-btn-cream lp-btn-lg" href="/start">Start a plan, no account needed</a>
             <div className="lp-hero-store">
               <AppStoreBadge className="lp-appstore" />
               <p className="lp-hero-store-note">
@@ -633,7 +633,7 @@ export default function LandingPage() {
             </div>
             <p className="lp-get-web">
               No iPhone? Flock runs in your browser too.{' '}
-              <span className="lp-get-web-go"><a href="/signup">Create your account</a>.</span>
+              <span className="lp-get-web-go"><a href="/start">Start a plan</a>, no account needed.</span>
             </p>
           </div>
           <AppStoreListing />

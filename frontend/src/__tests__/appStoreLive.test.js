@@ -117,14 +117,14 @@ describe('the home page', () => {
     expect(note.querySelector('time')).toBeNull();
   });
 
-  test('#get leads with the badge and points anyone without an iPhone at the web sign-up', () => {
+  test('#get leads with the badge and points anyone without an iPhone at the web planner', () => {
     const { container } = render(React.createElement(LandingPage));
     const band = container.querySelector('#get');
     expect(flat(band.textContent)).toContain('Flock is on the App Store, free for iPhone.');
-    expect(flat(band.textContent)).toContain('No iPhone? Flock runs in your browser too. Create your account.');
+    expect(flat(band.textContent)).toContain('No iPhone? Flock runs in your browser too. Start a plan, no account needed.');
     const first = band.querySelector('a[href]');
     expect(first.classList.contains('lp-appstore')).toBe(true);
-    expect(band.querySelector('a[href="/signup"]')).not.toBeNull();
+    expect(band.querySelector('a[href="/start"]')).not.toBeNull();
     expect(band.querySelector('form, input')).toBeNull();
   });
 });
