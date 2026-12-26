@@ -19,6 +19,7 @@ export default function SearchResultsOverlay({
   allVenues,
   budgetFilteredVenues,
   category,
+  clearVenueSearch,
   colors,
   commitVenueSearch,
   crowdPredictions,
@@ -28,10 +29,7 @@ export default function SearchResultsOverlay({
   searchResultsInputRef,
   searchResultsSort,
   setSearchResultsSort,
-  setShowSearchDropdown,
   setShowSearchResults,
-  setVenueQuery,
-  setVenueResults,
   // The flock a venue is being picked for, else two.
   tableParty,
   takeListScroll,
@@ -103,7 +101,7 @@ export default function SearchResultsOverlay({
                       />
                       <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }}>{Icons.search(venueQuery ? colors.navy : colors.textTertiary, 16)}</span>
                       {venueQuery && (
-                        <button aria-label="Clear search" className="hit44" onClick={() => { setShowSearchResults(false); setVenueQuery(''); setVenueResults([]); setShowSearchDropdown(false); }} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}>{Icons.x(colors.textTertiary, 16)}</button>
+                        <button aria-label="Clear search" className="hit44" onClick={() => clearVenueSearch()} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}>{Icons.x(colors.textTertiary, 16)}</button>
                       )}
                     </div>
                   </div>

@@ -2,6 +2,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';
+import SearchResultsOverlay from '../components/SearchResultsOverlay';
 import { exploreProps } from './helpers/screenProps.cjs';
 import { liftCallback } from './helpers/liftSource.cjs';
 
@@ -91,6 +92,18 @@ test("the box's X and the crosshair both clear it this way", () => {
   expect(p.clearVenueSearch).toHaveBeenLastCalledWith();
   fireEvent.click(screen.getByRole('button', { name: 'Recenter the map on me' }));
   expect(p.clearVenueSearch).toHaveBeenLastCalledWith(true);
+});
+
+test("the full list's X clears it this way too", () => {
+  const clearVenueSearch = jest.fn();
+  const none = () => null;
+  render(<SearchResultsOverlay
+    DialogBehavior={none} EmptyMark={none} ListSkeleton={none} SearchInputLocal={none} crowdColorFor={none} crowdInkFor={none} ownerReportShown={none}
+    allVenues={[]} budgetFilteredVenues={[]} category="All" colors={{}} crowdPredictions={{}} searchResultsSort="rating"
+    clearVenueSearch={clearVenueSearch} venueQuery="pizza" venueLoadError="" venueSearching={false}
+  />);
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(clearVenueSearch).toHaveBeenCalledTimes(1);
 });
 
 test('the All chip clears the search with its list', () => {

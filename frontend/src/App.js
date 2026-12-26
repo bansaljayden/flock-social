@@ -7129,7 +7129,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   }, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);
 
-  // The search box's X, the crosshair and the All chip (both fresh): the words go, and the places around come back.
+  // The words go, and the places around come back: a fresh position for the crosshair and All.
   const clearVenueSearch = useCallback((fresh = false) => {
     cancelPendingVenueSearch();
     pendingPinsCommitRef.current = null;
@@ -15230,6 +15230,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     allVenues,
     budgetFilteredVenues,
     category,
+    clearVenueSearch,
     colors,
     commitVenueSearch,
     crowdPredictions,
@@ -15239,10 +15240,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     searchResultsInputRef,
     searchResultsSort,
     setSearchResultsSort,
-    setShowSearchDropdown,
     setShowSearchResults,
-    setVenueQuery,
-    setVenueResults,
     tableParty,
     takeListScroll,
     userLocation,
