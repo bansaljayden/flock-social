@@ -63,6 +63,8 @@ const adminSource = readSource(ADMIN_PATH);
 
 const REDUCER_NAMES = [
   'isModerationHidden',
+  'SERVER_ID_MAX',
+  'isServerId',
   'sameContentId',
   'TAKEDOWN_HANDLED',
   'applyTakedownToFlocks',

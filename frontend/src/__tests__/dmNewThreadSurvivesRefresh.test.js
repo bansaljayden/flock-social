@@ -268,6 +268,45 @@ describe('a thread started on this device and not stored yet', () => {
   });
 });
 
+describe('a thread whose only stored message was unsent', () => {
+  const { applyTakedownToDms } = new Function(
+    `${['SERVER_ID_MAX', 'isServerId', 'sameContentId', 'applyTakedownToDms'].map(declaration).join('\n')}\nreturn { applyTakedownToDms };`,
+  )();
+  const unsend = (list, contentId) => { list.state.threads = applyTakedownToDms(list.state.threads, { contentType: 'dm', contentId }); };
+  const refresh = async (list) => {
+    const read = list.load();
+    list.reads[list.reads.length - 1].resolve({ conversations: [] });
+    await read;
+  };
+
+  test('stays while it is open, name and all, and goes once left', async () => {
+    const list = dmList({ threads: [{ ...conv(9, 'Cy'), messages: [{ id: 40, text: 'hey' }] }] });
+    list.state.selected = 9;
+    unsend(list, 40);
+    await refresh(list);
+    expect(list.state.threads).toMatchObject([{ userId: 9, name: 'Cy', messages: [] }]);
+    list.state.selected = 5;
+    await refresh(list);
+    expect(listed(list)).toEqual([]);
+  });
+
+  test('keeps your own message in it that did not send', async () => {
+    const failed = { id: 'temp-1', text: 'hi Cy', sender: 'You', failed: true };
+    const list = dmList({ threads: [{ ...conv(9, 'Cy'), messages: [{ id: 40, text: 'hey' }, failed] }] });
+    unsend(list, 40);
+    await refresh(list);
+    expect(list.state.threads[0].messages).toEqual([failed]);
+  });
+
+  test('with another stored message left it is still the server\'s to drop', async () => {
+    const list = dmList({ threads: [{ ...conv(9, 'Cy'), messages: [{ id: 40, text: 'hey' }, { id: 41, text: 'you up' }] }] });
+    list.state.selected = 9;
+    unsend(list, 40);
+    await refresh(list);
+    expect(listed(list)).toEqual([]);
+  });
+});
+
 describe('the rest of the list is the server answer, as before', () => {
   test('a thread the server listed before and does not list now goes', async () => {
     const list = dmList({ threads: [{ ...conv(9, 'Cy'), messages: [{ id: 40, text: 'see you' }] }, { ...conv(5, 'Bo'), messages: [] }] });

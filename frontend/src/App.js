@@ -2320,8 +2320,10 @@ const applyTakedownToDms = (conversations, ev) => {
     const cleaned = quoting
       ? kept.map((m) => (m.reply_to && sameContentId(m.reply_to.id, contentId) ? { ...m, reply_to: null } : m))
       : kept;
-    if (cleaned.length > 0) return { ...d, messages: cleaned };
-    return { ...d, messages: cleaned, lastMessage: '', lastMessageTime: null, lastMessageIsYou: false };
+    // The server stops listing a pair with nothing left, and the open thread stays all the same.
+    const row = kept.length < msgs.length && !kept.some((m) => isServerId(m.id)) ? { ...d, localOnly: true } : d;
+    if (cleaned.length > 0) return { ...row, messages: cleaned };
+    return { ...row, messages: cleaned, lastMessage: '', lastMessageTime: null, lastMessageIsYou: false };
   });
   return touched ? next : conversations;
 };
