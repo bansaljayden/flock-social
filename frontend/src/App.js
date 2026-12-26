@@ -7912,7 +7912,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen !== 'chatDetail' || !selectedFlockId || !docVisible) return;
     const newest = newestFromOthers(selectedFlock?.messages);
     if (newest === null) return;
-    const key = `${selectedFlockId}:${newest}`;
+    // The drop count, so a mark sent into a socket that then dropped goes again.
+    const key = `${selectedFlockId}:${newest}:${socketDropsRef.current}`;
     if (openPutRef.current === key) return;
     openPutRef.current = key;
     if (sendFlockOpen(selectedFlockId, newest)) return;
@@ -11485,7 +11486,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (dmBlocked[String(selectedDmId)]) return;
     const newest = newestFromOthers(selectedDm?.messages);
     if (newest === null) return;
-    const key = `${selectedDmId}:${newest}`;
+    const key = `${selectedDmId}:${newest}:${socketDropsRef.current}`;
     if (dmOpenPutRef.current === key) return;
     dmOpenPutRef.current = key;
     if (sendDmOpen(selectedDmId, newest)) return;

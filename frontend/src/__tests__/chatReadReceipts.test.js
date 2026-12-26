@@ -502,6 +502,39 @@ describe('an open receipt is only ever claimed for somebody who could see it', (
     expect(flockOpen()).toContain("if (openPutRef.current === key) openPutRef.current = ''");
     expect(dmOpen()).toContain("if (dmOpenPutRef.current === key) dmOpenPutRef.current = ''");
   });
+
+  test.each([
+    ['the plan chat', 'chatDetail', flockOpen, 'openPutRef'],
+    ['the DM', 'dmDetail', dmOpen, 'dmOpenPutRef'],
+  ])('%s marks the same message again after the socket dropped, and only then', (_name, screen, source, ref) => {
+    const sent = [];
+    const socketDropsRef = { current: 0 };
+    const put = { current: '' };
+    const src = source();
+    const body = src.slice(src.indexOf('useEffect(() => {'), src.indexOf('docVisible]);') + 'docVisible]);'.length);
+    const scope = {
+      [ref]: put,
+      socketDropsRef,
+      useEffect: (fn) => fn(),
+      currentScreen: screen,
+      docVisible: true,
+      selectedFlockId: 7,
+      selectedDmId: 7,
+      selectedFlock: { messages: [] },
+      selectedDm: { messages: [] },
+      dmBlocked: {},
+      newestFromOthers: () => 40,
+      sendFlockOpen: (id, upTo) => { sent.push([id, upTo]); return true; },
+      sendDmOpen: (id, upTo) => { sent.push([id, upTo]); return true; },
+    };
+    const render = () => new Function(...Object.keys(scope), body)(...Object.values(scope));
+    render();
+    render();
+    expect(sent).toEqual([[7, 40]]);
+    socketDropsRef.current += 1;
+    render();
+    expect(sent).toEqual([[7, 40], [7, 40]]);
+  });
 });
 
 describe('receipts arriving move the ladder one way only', () => {
