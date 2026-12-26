@@ -1430,12 +1430,23 @@ export async function createVenueProfile(data) {
   return created;
 }
 
+// Told in words when a venue's own link could not be taken up, since the read goes on without it.
+let sayClaimRefused = null;
+export const onVenueClaimRefused = (say) => {
+  sayClaimRefused = say;
+  return () => { if (sayClaimRefused === say) sayClaimRefused = null; };
+};
+
 // A venue's own link (services/venueIntent.js) is taken up before the first read.
 export async function getVenueProfile() {
   const claim = venueClaim();
   if (claim) {
-    await acceptVenueInvite(claim).then(forgetVenueClaim, (err) => {
+    await acceptVenueInvite(claim).then(({ opened }) => {
+      forgetVenueClaim();
+      if (opened === false) sayClaimRefused?.('This account already has a venue on Flock, so the one in that link needs an account of its own.');
+    }, (err) => {
       if (err?.status === 409 || err?.status === 410) forgetVenueClaim();
+      if (err?.status === 409) sayClaimRefused?.(userMessage(err, 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.'));
     });
   }
   return readList('venueProfile', '/api/venue-profile');

@@ -423,6 +423,38 @@ describe('a link kept from the page', () => {
     expect([profileReads(), kept() === TOKEN]).toEqual([1, stays]);
   });
 
+  test.each([
+    ['another account holds the place', () => json(409, { error: 'That business is already on Flock under another account.' }), 'That business is already on Flock under another account.'],
+    ['the account runs another venue', () => json(200, { verified: false, opened: false }), 'This account already has a venue on Flock, so the one in that link needs an account of its own.'],
+  ])('says so when %s', async (_, answer, words) => {
+    const said = jest.fn();
+    const stop = api.onVenueClaimRefused(said);
+    localStorage.setItem('flockToken', session(9));
+    localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+    answers.accept = answer;
+    await api.getVenueProfile();
+    await api.getVenueProfile();
+    expect(said.mock.calls).toEqual([[words]]);
+    stop();
+  });
+
+  test('says nothing when it is taken up, or could not be tried', async () => {
+    const said = jest.fn();
+    const stop = api.onVenueClaimRefused(said);
+    localStorage.setItem('flockToken', session(9));
+    for (const answer of [() => json(200, { verified: true, opened: true }), () => json(500, { error: 'No' })]) {
+      localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+      answers.accept = answer;
+      await api.getVenueProfile();
+    }
+    expect(said).not.toHaveBeenCalled();
+    stop();
+  });
+
+  test('the app shows it until the next tap', () => {
+    expect(read('src', 'App.js')).toContain("useEffect(() => onVenueClaimRefused((message) => showToast(message, 'error')), [showToast]);");
+  });
+
   test('is over after a day', async () => {
     localStorage.setItem('flockToken', session(9));
     localStorage.setItem('flock_venue_claim', `${Date.now() - 25 * 60 * 60 * 1000} ${TOKEN}`);
