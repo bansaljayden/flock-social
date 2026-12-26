@@ -1570,7 +1570,8 @@ async function pushIfOfflineDebounced(io, userId, title, body, data = {}) {
   }
   if (disabled()) return { skipped: true, reason: 'disabled' };
 
-  const key = debounceKey(userId, data);
+  // A new time and then a new place are two pieces of news; the same words twice are one.
+  const key = debounceKey(userId, data) + (data.type === 'flock_updated' ? `|${body}` : '');
   const now = Date.now();
   const lastSent = lastPushSent.get(key);
   if (lastSent && now - lastSent < DEBOUNCE_MS) {

@@ -526,6 +526,21 @@ test('a second message in the same chat is held, an unrelated one is not', async
   assert.deepStrictEqual(sends.map((s) => s.body), ['one', 'hi', 'hi all']);
 });
 
+test('a new place right after a new time is announced, the same change twice is not', async () => {
+  reset();
+  openWorld();
+
+  const plan = { type: 'flock_updated', flockId: 7 };
+  const time = await pushHelper.pushIfOfflineDebounced(offline, 1, 'Plan updated', 'Dinner has a new time.', plan);
+  assert.strictEqual(time.sent, 1);
+  const again = await pushHelper.pushIfOfflineDebounced(offline, 1, 'Plan updated', 'Dinner has a new time.', plan);
+  assert.strictEqual(again.reason, 'debounced');
+  const place = await pushHelper.pushIfOfflineDebounced(offline, 1, 'Plan updated', 'Dinner is now at Kome.', plan);
+  assert.strictEqual(place.sent, 1);
+  const moved = await pushHelper.pushIfOfflineDebounced(offline, 1, 'Plan updated', 'Dinner is now at Sal\'s.', plan);
+  assert.strictEqual(moved.sent, 1);
+});
+
 test('a recipient with no device yet does not lose the next thirty seconds', async () => {
   reset();
   openWorld();
