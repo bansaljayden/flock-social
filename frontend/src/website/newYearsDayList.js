@@ -17,8 +17,8 @@ const KINDS = {
     name: 'First Day Hikes',
     plan: 'First Day Hike',
     heading: `First Day Hikes ${YEAR}`,
-    title: `First Day Hikes ${YEAR} near you, with start times | Flock`,
-    description: (n) => `${n} hikes on January 1, ${YEAR}, in Pennsylvania and the states around it: when each one starts and how far it goes. ${LINK}`,
+    title: `First Day Hikes ${YEAR}: PA, NJ, NY, MD, DE and CT | Flock`,
+    description: (n) => `${n} hikes on January 1, ${YEAR}, in Pennsylvania, New Jersey, New York, Maryland, Delaware and Connecticut, with start times. Friends vote on one link.`,
   },
   'polar-plunges': {
     pic: 'plunges',
@@ -26,8 +26,8 @@ const KINDS = {
     name: 'Polar bear plunges',
     plan: 'Polar bear plunge',
     heading: `${DAY} ${YEAR} polar plunges`,
-    title: `${DAY} ${YEAR} polar bear plunges near you | Flock`,
-    description: (n) => `When ${n} polar bear plunges go in on January 1, ${YEAR}, from the Jersey Shore to Pittsburgh. ${LINK}`,
+    title: `Polar bear plunges, ${DAY} ${YEAR}: PA, NJ, NY, MD | Flock`,
+    description: (n) => `When ${n} polar bear plunges go in on January 1, ${YEAR}, from the Jersey Shore to Long Island and Pittsburgh. ${LINK}`,
   },
   'pork-and-sauerkraut': {
     pic: 'dinners',
@@ -44,7 +44,7 @@ const KINDS = {
     name: 'Runs and 5Ks',
     plan: `${DAY} run`,
     heading: `${DAY} ${YEAR} runs`,
-    title: `${DAY} ${YEAR} runs and 5Ks near you | Flock`,
+    title: `${DAY} ${YEAR} runs and 5Ks in PA, NJ, MD and CT | Flock`,
     description: (n) => `${n} runs and walks on January 1, ${YEAR}, with start times and prices. ${LINK}`,
   },
 };
@@ -77,8 +77,8 @@ export const listLinks = () => LISTS.map(({ id, pic, many, name, parts }) => {
 export const dayHead = (list) => {
   if (list) return { title: list.title, description: list.description(countIn(list.parts)), heading: list.heading };
   return {
-    title: `${DAY} ${YEAR} near you: hikes, plunges and dinners | Flock`,
-    description: `Hikes, polar bear plunges, pork and sauerkraut and runs on January 1, ${YEAR}, with start times. ${LINK}`,
+    title: `${DAY} ${YEAR} near you: hikes, plunges and brunch | Flock`,
+    description: `Hikes, polar bear plunges, brunch, runs, parades and concerts on January 1, ${YEAR}, with start times. ${LINK}`,
     heading: `${DAY} ${YEAR} near you`,
   };
 };
