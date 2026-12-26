@@ -1088,6 +1088,12 @@ router.post('/:token/rsvp',
   }
 );
 
+const PLACE_IS_UP_SQL = `SELECT 1 FROM venue_votes WHERE flock_id = $1 AND venue_name = $2
+  UNION SELECT 1 FROM guest_votes WHERE flock_id = $1 AND venue_name = $2
+  UNION SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = $1 AND vo.venue_name = $2
+  UNION SELECT 1 FROM flocks WHERE id = $1 AND venue_name = $2 LIMIT 1`;
+const PLACE_NOT_UP = { error: 'That venue is not in this flock' };
+
 // { guestToken, venueName }, or `place` to put one up in their own words and vote for it.
 router.post('/:token/vote',
   [
@@ -1145,14 +1151,8 @@ router.post('/:token/vote',
       let unchanged = false;
       if (!place) {
         // A vote is for a place the plan has. A new one comes as `place`, screened above.
-        const known = await pool.query(
-          `SELECT 1 FROM venue_votes WHERE flock_id = $1 AND venue_name = $2
-           UNION SELECT 1 FROM guest_votes WHERE flock_id = $1 AND venue_name = $2
-           UNION SELECT 1 FROM ${PLACES_UP} WHERE vo.flock_id = $1 AND vo.venue_name = $2
-           UNION SELECT 1 FROM flocks WHERE id = $1 AND venue_name = $2 LIMIT 1`,
-          [link.flock_id, venueName]
-        );
-        if (!known.rows.length) return res.status(400).json({ error: 'That venue is not in this flock' });
+        const known = await pool.query(PLACE_IS_UP_SQL, [link.flock_id, venueName]);
+        if (!known.rows.length) return res.status(400).json(PLACE_NOT_UP);
 
         // One vote per guest, as for members.
         const current = await pool.query(
@@ -1167,6 +1167,7 @@ router.post('/:token/vote',
       let planOver = false;
       let lockedNow = null;
       let noRoom = false;
+      let removed = false;
 
       if (!unchanged) {
         const client = await pool.connect();
@@ -1179,20 +1180,23 @@ router.post('/:token/vote',
           if (place) {
             venueName = await putUpGuestPlace((q, p) => client.query(q, p), link.flock_id, guestId, place, listedIdFor(place));
             noRoom = !venueName;
+          } else {
+            // The host may have taken it off while this waited for the plan's row.
+            removed = !(await client.query(PLACE_IS_UP_SQL, [link.flock_id, venueName])).rows.length;
           }
           await client.query(
             'DELETE FROM guest_votes WHERE flock_id = $1 AND guest_rsvp_id = $2 AND venue_name <> $3',
             [link.flock_id, guestId, venueName]
           );
           // The write reads the status itself.
-          const voted = noRoom ? null : await client.query(
+          const voted = noRoom || removed ? null : await client.query(
             `INSERT INTO guest_votes (flock_id, guest_rsvp_id, venue_name)
              SELECT $1::int, $2::int, $3::text
               WHERE EXISTS (SELECT 1 FROM flocks WHERE id = $1::int AND status NOT IN ('completed', 'cancelled', 'confirmed', 'locked'))
              ON CONFLICT (flock_id, guest_rsvp_id, venue_name) DO NOTHING`,
             [link.flock_id, guestId, venueName]
           );
-          if (noRoom) {
+          if (noRoom || removed) {
             await client.query('ROLLBACK');
           } else if (voted.rowCount === 0) {
             const now = await client.query('SELECT status FROM flocks WHERE id = $1', [link.flock_id]);
@@ -1223,6 +1227,7 @@ router.post('/:token/vote',
         return res.status(409).json({ error: 'This plan is no longer taking votes' });
       }
       if (lockedNow) return res.status(409).json({ code: 'LOCKED', error: lockedNow });
+      if (removed) return res.status(400).json(PLACE_NOT_UP);
       if (noRoom) return res.status(409).json({ error: 'There is no room for another place on this plan. Vote for one that is up.' });
 
       const { venues } = await withDeals(await guestTalliesWeighted(link.flock_id));
