@@ -368,7 +368,7 @@ describe('in the app', () => {
     const refuse = handler.indexOf("if (intent.screen === 'plan' && intent.kept && !keptPlanStillFits(intent.kept, meRef.current)) return;");
     expect(refuse).toBeGreaterThan(-1);
     expect(refuse).toBeLessThan(handler.indexOf('launchChoseScreenRef.current = true'));
-    expect(refuse).toBeLessThan(handler.indexOf('clearTopRef.current(intent.screen)'));
+    expect(refuse).toBeLessThan(handler.indexOf('clearTopRef.current(intent.screen, intent.type)'));
     // The signed-in account the check reads is set before the router subscribes.
     expect(APP.indexOf('  meRef.current = authUser;')).toBeGreaterThan(-1);
     expect(APP.indexOf('  meRef.current = authUser;')).toBeLessThan(start);
@@ -505,8 +505,8 @@ describe('in the app', () => {
   });
 
   test('any other tap closes the sheet; a second plan link replaces it itself', () => {
-    const closer = blockFrom(APP, APP.indexOf('  clearTopRef.current = (asked) => {'));
-    expect(closer).toContain("if (asked !== 'plan') closePlanLink();");
+    const closer = blockFrom(APP, APP.indexOf('  clearTopRef.current = (asked, type) => {'));
+    expect(closer).toContain("if (tapped && asked !== 'plan') closePlanLink();");
   });
 
   test('the sheet is drawn over the app with its two answers', () => {

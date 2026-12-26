@@ -6161,7 +6161,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // A place kept for another account draws nothing and leaves the launch alone.
     if (intent.screen === 'plan' && intent.kept && !keptPlanStillFits(intent.kept, meRef.current)) return;
     if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;
-    if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);
+    if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen, intent.type);
     if (intent.screen === 'flock' && intent.flockId) {
       setSelectedFlockId(intent.flockId);
       setCurrentTab('chat');
@@ -12080,14 +12080,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [setChatInput, dmSharingLocation, closeCameraViewfinder]);
   // A tapped notification or link closes what is open over the app, but not an SOS being armed or
   // sent, nor what was typed.
-  clearTopRef.current = (asked) => {
+  clearTopRef.current = (asked, type) => {
     setTapSeq((n) => n + 1);
     closeVenueDetailSheet(null);
     setShowSearchResults(false);
     setEventDetail(null);
-    // One friend link can arrive twice a moment apart.
-    if (friendLinkSheetRef.current && asked !== 'addFriend') closeFriendLink();
-    if (asked !== 'plan') closePlanLink();
+    // One friend link can arrive twice a moment apart. The app opening a plan it just joined is not
+    // a tap, and must not drop a friend or a place kept through the same sign-in.
+    const tapped = type !== 'invite_link';
+    if (tapped && friendLinkSheetRef.current && asked !== 'addFriend') closeFriendLink();
+    if (tapped && asked !== 'plan') closePlanLink();
     setVerifyPrompt(null);
     setQrScannerOpen(false);
     closeCameraViewfinder();

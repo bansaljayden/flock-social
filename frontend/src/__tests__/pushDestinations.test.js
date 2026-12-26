@@ -326,11 +326,11 @@ describe('every type the app declares has somewhere to go', () => {
   describe('a tap while something is open over the app', () => {
     const start = APP.indexOf('useEffect(() => onPushNavigate((intent) => {');
     const handler = APP.slice(start, APP.indexOf('}), [showToast, loadFlocks, authUser?.id]);', start));
-    const at = APP.indexOf('  clearTopRef.current = (asked) => {');
+    const at = APP.indexOf('  clearTopRef.current = (asked, type) => {');
     const closer = APP.slice(at, APP.indexOf('\n  };\n', at) + 5);
 
     // Every name the closer calls, as a spy that writes down what it was given.
-    const run = (state = {}, asked = 'dm') => {
+    const run = (state = {}, asked = 'dm', type = 'link') => {
       const calls = {};
       const names = [...new Set([...closer.matchAll(/\b((?:set|close)[A-Z][A-Za-z]*)\(/g)].map((m) => m[1]))];
       const scope = {
@@ -338,12 +338,12 @@ describe('every type the app declares has somewhere to go', () => {
       };
       names.forEach((n) => { scope[n] = (v) => { calls[n] = v === undefined ? 'called' : v; }; });
       // eslint-disable-next-line no-new-func
-      new Function(...Object.keys(scope), `${closer}\nclearTopRef.current(${JSON.stringify(asked)});`)(...Object.values(scope));
+      new Function(...Object.keys(scope), `${closer}\nclearTopRef.current(${JSON.stringify(asked)}, ${JSON.stringify(type)});`)(...Object.values(scope));
       return calls;
     };
 
     test('what is on top closes before the screen is chosen, for every tap that asks for one', () => {
-      const closes = handler.indexOf("if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);");
+      const closes = handler.indexOf("if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen, intent.type);");
       expect(closes).toBeGreaterThan(-1);
       expect(closes).toBeLessThan(handler.indexOf('setCurrentScreen('));
       // A votes or money tap opens its sheet after that.
@@ -396,6 +396,16 @@ describe('every type the app declares has somewhere to go', () => {
       expect(run(up)).toHaveProperty('closeFriendLink');
       // The same link twice a moment apart is the same sheet, not a second read.
       expect(run(up, 'addFriend')).not.toHaveProperty('closeFriendLink');
+    });
+
+    test('the plan an invite just joined opens under a friend or a place kept through the same sign-in', () => {
+      const up = { friendLinkSheetRef: { current: { code: 'X' } } };
+      const joined = run(up, 'flock', 'invite_link');
+      expect(joined).not.toHaveProperty('closeFriendLink');
+      expect(joined).not.toHaveProperty('closePlanLink');
+      expect(joined).toHaveProperty('setVerifyPrompt');
+      expect(run(up, 'flock', 'flock_message')).toMatchObject({ closeFriendLink: 'called', closePlanLink: 'called' });
+      expect(fs.readFileSync(path.join(__dirname, '..', 'services', 'inviteHandoff.js'), 'utf8')).toContain("type: 'invite_link' }");
     });
 
     test('an invite link tapped again may ask for the confirmed email again', () => {
