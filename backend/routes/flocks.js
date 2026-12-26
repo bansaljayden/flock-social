@@ -991,12 +991,21 @@ router.put('/:id',
       );
       let result;
       let reconfirmReset = false;
+      let timeMoved = false;
       if (mayCloseWindow) {
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
+          if (event_time !== undefined && event_time !== null) {
+            const held = await client.query(
+              'SELECT event_time = $2::timestamp AS same_time FROM flocks WHERE id = $1 FOR UPDATE',
+              [flockId, event_time]
+            );
+            // The time the plan already has is not a new time.
+            timeMoved = held.rows[0]?.same_time !== true;
+          }
           result = await runFlockUpdate(client);
-          if (result.rowCount > 0 && result.rows[0].reconfirm_opened_at) {
+          if (result.rowCount > 0 && result.rows[0].reconfirm_opened_at && (timeMoved || leftConfirmed)) {
             await client.query('UPDATE flocks SET reconfirm_opened_at = NULL WHERE id = $1', [flockId]);
             await client.query('UPDATE flock_members SET reconfirmed_at = NULL WHERE flock_id = $1', [flockId]);
             await client.query('UPDATE guest_rsvps SET reconfirmed_at = NULL WHERE flock_id = $1', [flockId]);
@@ -1166,7 +1175,7 @@ router.put('/:id',
       const cancelled = status === 'cancelled' && wasStatus !== 'cancelled';
       // A confirm that also carries the final time is ONE announcement, not two.
       const moved = status !== 'cancelled' && !newlyConfirmed
-        && (event_time !== undefined || venue_name !== undefined || name !== undefined);
+        && (timeMoved || venue_name !== undefined || name !== undefined);
       if ((cancelled || moved) && isPushConfigured()) {
         try {
           const membersResult = await pool.query(
@@ -1179,7 +1188,7 @@ router.put('/:id',
           if (cancelled) {
             title = 'Plan cancelled';
             bodyText = `${planName} is off.`;
-          } else if (event_time !== undefined) {
+          } else if (timeMoved) {
             title = 'Plan updated';
             // The app shows the correct local time on open.
             bodyText = `${planName} has a new time. Open it to see when.`;

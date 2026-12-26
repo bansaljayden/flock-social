@@ -28,6 +28,8 @@ const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
 // The time editor's day chips are relative words, so a picked date needs its own key.
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
+// The editor picks to the minute.
+const sameMinute = (a, b) => Math.floor(a.getTime() / 60000) === Math.floor(b.getTime() / 60000);
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 // The plan's own time is a choice too, so changing only its day never moves the hour
 // (lib/planTime.js).
@@ -699,6 +701,10 @@ export default function FlockDetail({
                 <button className="hit44 glass-btn glass-navy" disabled={savingEventTime} onClick={async () => {
                   // The server floors only to creation, so the refusal lives here.
                   const chosen = resolveEditTime(resolveEventTime, timeEditDay, timeEditHour);
+                  if (flock.eventTime && sameMinute(chosen, new Date(flock.eventTime))) {
+                    setShowTimeEditor(false);
+                    return;
+                  }
                   if (chosen.getTime() < Date.now()) {
                     showToast('That time has already passed. Pick a later one.', 'error');
                     return;

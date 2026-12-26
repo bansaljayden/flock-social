@@ -159,7 +159,7 @@ describe('the host, on a plan still being made', () => {
   test('the editor is drawn for the plan it was opened on, and a late save leaves another plan\'s up', async () => {
     let answer;
     const saveFlockEventTime = jest.fn(() => new Promise((resolve) => { answer = resolve; }));
-    const p = props(plan(), { showTimeEditor: 41, saveFlockEventTime });
+    const p = props(plan({ eventTime: new Date(2026, 10, 5, 19, 0, 0).toISOString() }), { showTimeEditor: 41, saveFlockEventTime });
     const { rerender } = render(React.createElement(FlockDetail, p));
     fireEvent.click(screen.getByRole('button', { name: 'Save time' }));
     expect(saveFlockEventTime.mock.calls[0][0]).toBe(41);
@@ -168,6 +168,15 @@ describe('the host, on a plan still being made', () => {
     await act(async () => { answer(); });
     const [close] = p.setShowTimeEditor.mock.calls.pop();
     expect([close(41), close(52)]).toEqual([false, 52]);
+  });
+
+  test('saving the time the plan already has closes the editor and sends nothing', () => {
+    const p = props(plan(), { showTimeEditor: 41 });
+    render(React.createElement(FlockDetail, p));
+    fireEvent.click(screen.getByRole('button', { name: 'Save time' }));
+    expect(p.saveFlockEventTime).not.toHaveBeenCalled();
+    expect(p.setShowTimeEditor).toHaveBeenCalledWith(false);
+    expect(p.showToast).not.toHaveBeenCalled();
   });
 
   test('App.js puts the editor away when the plan\'s screen goes', () => {

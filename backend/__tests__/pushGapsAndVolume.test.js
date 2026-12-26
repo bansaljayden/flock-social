@@ -129,6 +129,7 @@ function scriptFlockUpdate(overrides = {}) {
   };
   on(/^SELECT creator_id FROM flocks WHERE id = \$1$/, () => ({ rows: [{ creator_id: 1 }] }));
   on(/SELECT created_at, status FROM flocks WHERE id = \$1/, () => ({ rows: [{ created_at: row.created_at, status: 'planning' }] }));
+  on(/SELECT event_time = \$2::timestamp AS same_time FROM flocks/, () => ({ rows: [{ same_time: false }] }));
   on(/UPDATE flocks\s+SET name = COALESCE/, () => ({ rows: [row], rowCount: 1 }));
   // A moved time carries the plan's share link along with it. No plan here
   // has one.
@@ -140,6 +141,15 @@ function scriptFlockUpdate(overrides = {}) {
   on(/INSERT INTO research_analytics/, () => ({ rows: [], rowCount: 1 }));
   return row;
 }
+
+test('saving the time the plan already has tells nobody about a new time', async () => {
+  on(/SELECT event_time = \$2::timestamp AS same_time FROM flocks/, () => ({ rows: [{ same_time: true }] }));
+  scriptFlockUpdate({ event_time: '2026-09-04T02:00:00.000Z' });
+  const res = await call('PUT', '/api/flocks/42', { event_time: '2026-09-04T02:00:00.000Z' });
+  assert.strictEqual(res.status, 200);
+  await settle();
+  assert.deepStrictEqual(pushCalls, []);
+});
 
 test('moving the time notifies the members who are not looking at the app', async () => {
   scriptFlockUpdate({ event_time: '2026-09-04T02:00:00.000Z' });

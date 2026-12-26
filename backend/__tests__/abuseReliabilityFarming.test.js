@@ -67,6 +67,10 @@ async function dispatch(sql, params) {
     const f = world.flocks.get(Number(p[0]));
     return f ? { rows: [{ created_at: f.created_at, status: f.status }], rowCount: 1 } : { rows: [], rowCount: 0 };
   }
+  if (/^SELECT event_time = \$2::timestamp AS same_time FROM flocks/.test(flat)) {
+    const f = world.flocks.get(Number(p[0]));
+    return f ? { rows: [{ same_time: f.event_time === p[1] }], rowCount: 1 } : { rows: [], rowCount: 0 };
+  }
   if (/^UPDATE flocks SET name = COALESCE/.test(flat)) {
     const f = world.flocks.get(Number(p[10]));
     if (!f) return { rows: [], rowCount: 0 };
