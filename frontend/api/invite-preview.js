@@ -144,6 +144,15 @@ function weeklyLabel(weekly) {
   return 'Every ' + day + ' at ' + (((hour + 11) % 12) + 1) + ':' + clock[2] + (hour < 12 ? ' AM' : ' PM');
 }
 
+// What friends are asked to pick between, by name while there are two: "Vote: F1 Arcade or Bowlero".
+function voteLabel(payload) {
+  const places = ((payload && Array.isArray(payload.venues) && payload.venues) || [])
+    .map((v) => clean(String((v && v.venue_name) || '').split(',')[0], 32))
+    .filter(Boolean);
+  if (places.length < 2) return '';
+  return places.length === 2 && places[0] !== places[1] ? 'Vote: ' + places.join(' or ') : 'Vote on ' + places.length + ' places';
+}
+
 // Build the title and description a bot will show.
 const MAX_TITLE = 90;
 const MAX_DESCRIPTION = 160;
@@ -190,7 +199,8 @@ function describe(payload) {
   // Date and time first, then where, then how many. Middot separated to match
   // how the invite page itself sets out the same three facts.
   const bits = [when || 'Time not set yet'];
-  if (venue) bits.push(venue);
+  const vote = !venue && flock.status === 'planning' ? voteLabel(payload) : '';
+  if (venue || vote) bits.push(venue || vote);
   if (goingLabel) bits.push(goingLabel);
 
   // The card fields for the per-flock og:image (/api/invite-og).

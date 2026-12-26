@@ -80,6 +80,28 @@ describe('the preview page wires the card in without the token', () => {
   });
 });
 
+describe('the preview says what friends are asked to pick between', () => {
+  const { describe: said } = require('../../api/invite-preview.js');
+  const plan = (names, flock) => said({
+    flock: { name: "New Year's Eve", when: '2027-01-01T00:00:00.000Z', chosenVenue: null, status: 'planning', ...flock },
+    host: 'Maya',
+    going: 1,
+    venues: names && names.map((venue_name) => ({ venue_name, votes: 0 })),
+  }).description;
+
+  test('two places by name, more by how many', () => {
+    expect(plan(['F1 Arcade, Philadelphia, PA', 'Stateside Live, Philadelphia, PA'])).toMatch(/ · Vote: F1 Arcade or Stateside Live · 1 going$/);
+    expect(plan(['A', 'B', 'C'])).toMatch(/ · Vote on 3 places · 1 going$/);
+    expect(plan(['Bowlero, Easton, PA', 'Bowlero, Allentown, PA'])).toMatch(/ · Vote on 2 places · /);
+  });
+
+  test('nothing about a vote with one place, none, or once the place is set', () => {
+    for (const names of [['A'], [], undefined, [{}, null]]) expect(plan(names)).not.toMatch(/Vote/);
+    expect(plan(['A', 'B'], { chosenVenue: 'El Vez', status: 'confirmed' })).toMatch(/ · El Vez · 1 going$/);
+    expect(plan(['A', 'B'], { status: 'confirmed' })).not.toMatch(/Vote/);
+  });
+});
+
 describe('the edge function stays thin and cacheable', () => {
   test('it runs at the edge and delegates everything to the pure module', () => {
     expect(OG_FN).toContain("export const config = { runtime: 'edge' };");
