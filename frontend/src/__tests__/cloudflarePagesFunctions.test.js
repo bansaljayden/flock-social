@@ -497,6 +497,20 @@ describe('who gets what', () => {
     quiet.mockRestore();
   });
 
+  test('/get is the App Store on an iPhone, the web app elsewhere, and the home page for a link preview', async () => {
+    const goes = async (path, ua) => {
+      const { res } = await run(SITE + path, { headers: { 'User-Agent': ua } });
+      expect([res.status, res.headers.get('Cache-Control')]).toEqual([302, 'no-store']);
+      return res.headers.get('Location');
+    };
+    const store = 'https://apps.apple.com/app/id6781442127';
+    expect(await goes('/get', UA.safari)).toBe(store);
+    expect(await goes('/Get/', UA.snapchatIphone)).toBe(store);
+    expect(await goes('/get', UA.person)).toBe(SITE + '/app');
+    expect(await goes('/get', UA.snapchatAndroid)).toBe(SITE + '/app');
+    expect(await goes('/get', UA.imessage)).toBe(SITE + '/');
+  });
+
   test('/api/ answers get the security headers, and the marketing function URL is noindex', async () => {
     let { res } = await run(SITE + '/api/marketing-page?page=about', { next: (c) => marketingFunction.onRequest(c) });
     expect(await res.text()).toBe(marketing.renderPage('about'));

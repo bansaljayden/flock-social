@@ -138,7 +138,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.exclude).toEqual([]);
     expect(new Set(routes.include)).toEqual(new Set([
       '/', '/landing', '/about', '/support', '/privacy', '/terms',
-      '/i/*', '/w/*', '/plan/*', '/tonight/*', '/things-to-do/*', '/new-years-eve/*', '/new-years-day/*', '/winter/*', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
+      '/i/*', '/w/*', '/plan/*', '/tonight/*', '/things-to-do/*', '/new-years-eve/*', '/new-years-day/*', '/winter/*', '/get', '/get/', '/Get', '/GET', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
     ]));
     // Every function file is under a routed path, and every api/ handler a
     // function wraps has one at its own /api/<name> URL, as on Vercel.

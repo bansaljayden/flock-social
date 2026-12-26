@@ -13,6 +13,16 @@ const IN_APP_UA = /(?:iPhone|iPad|iPod|Android).*(?:Snapchat\/|\[Pinterest\/)/;
 const wantsPreview = (ua) => PREVIEW_BOT_UA.test(ua) && !IN_APP_UA.test(ua);
 const AI_CRAWLER_UA = new RegExp('(?:' + USER_AGENTS.aiCrawlers + ')');
 
+// The one link to hand somebody: the App Store on an iPhone, the web app everywhere else.
+const GET = /^\/get\/?$/i;
+const APP_STORE = 'https://apps.apple.com/app/id6781442127';
+function getFlock(url, ua) {
+  let to = new URL('/app', url).href;
+  if (wantsPreview(ua) || AI_CRAWLER_UA.test(ua)) to = new URL('/', url).href;
+  else if (/iPhone|iPad|iPod/.test(ua)) to = APP_STORE;
+  return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}
+
 // vercel.json "/i/:token": exactly one path segment, so /i, /i/ and /i/a/b
 // get the app and its "that link isn't complete" state, never a preview.
 // /w/<token> is the same page for a plan started on the website, on a path
@@ -105,6 +115,8 @@ export async function onRequest(context) {
     for (const [name, value] of Object.entries(ROOT_HEADERS)) res.headers.set(name, value);
     return res;
   }
+
+  if (GET.test(path)) return finish(getFlock(url, ua), url);
 
   if (path === '/404' || path === '/404.html') return notFoundPage(context, url);
 
