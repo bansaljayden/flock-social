@@ -112,7 +112,8 @@ const dayFor = ({ d, e }) => {
   return date >= d && date >= nightNow().date ? date : e;
 };
 
-/** The start form with these places filled in. The hour is known only for a thing of one day. */
+/** The start form with these places filled in. A thing of several days gets
+ *  the early afternoon, or dinner time at a restaurant. */
 export const winterHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
@@ -120,6 +121,6 @@ export const winterHref = (places) => {
   return startWith(places.map((place) => whereOf(null, place)), {
     plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: dayFor(first),
-    ...(first.d === first.e && first.h ? { at: first.h } : {}),
+    at: (first.d === first.e && first.h) || (first.k === 'restaurant-weeks' ? '19:00' : '13:00'),
   });
 };

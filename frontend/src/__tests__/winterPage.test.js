@@ -98,8 +98,9 @@ test('a plan goes by its kind, on the last Saturday still ahead, or else the las
   jest.useFakeTimers('modern');
   const place = { n: 'Fire and Ice', t: 'Media, PA', d: '2027-02-12', e: '2027-02-21', h: '16:00', k: 'ice-festivals' };
   const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
-  expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', null]);
-  expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', null]);
+  expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', '13:00']);
+  expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', '13:00']);
+  expect(on(BEFORE, { ...place, k: 'restaurant-weeks' })).toEqual(['Restaurant week', '2027-02-20', '19:00']);
   expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '11:00']);
 });
 
