@@ -124,6 +124,21 @@ describe("the day and hour a plan's name says", () => {
     ['NYE', '2026-12-31', ''],
     ['New Years party at 9', '2026-12-31', '9 PM'],
     ["New Year\u2019s Eve", '2026-12-31', ''],
+    ['NYE 9-2am', '2026-12-31', '9 PM'],
+    ['NYE 9 - 2am', '2026-12-31', '9 PM'],
+    ['NYE 9pm-2am', '2026-12-31', '9 PM'],
+    ["New Year's Eve party till 2am", '2026-12-31', ''],
+    ["New Year's Eve party 'til 2am", '2026-12-31', ''],
+    ['Party at 9 until 2am', '', '9 PM'],
+    ['Party at 9:30 (till 1am)', '', '9:30 PM'],
+    ['Bowling 7to9pm', '', '7 PM'],
+    ['Bowling 7 to 9pm', '', '7 PM'],
+    ['Bowling 7-7:30pm', '', '7 PM'],
+    ['Brunch Sunday 11-2pm', '2026-12-27', '11 AM'],
+    ['Dinner 7pm, club 10-2am', '', '7 PM'],
+    ['Party of 8 - 9pm', '', '9 PM'],
+    ['Dec 5 - 9pm', '', '9 PM'],
+    ['Dinner - 9pm', '', '9 PM'],
   ])('%s', (name, day, hour) => {
     expect(whenSaidIn(name, now)).toEqual({ day, hour });
   });

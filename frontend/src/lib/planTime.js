@@ -76,6 +76,11 @@ const DAY_SAID = new RegExp(`\\b(next |last |ruby )?(${DAY})\\b(?!['\u2019]s)`, 
 const EVE_SAID = /\b(?:nye|new year(?:['\u2019]?s(?! day)| eve))\b/i;
 const HOUR_SAID = /\b(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
 // "at 7" before a day or at the end, so not "at 5 Guys".
+// "9-2am" and "7 to 9pm" say when it starts first. "Party of 8 - 9pm" and "Dec 5 - 9pm" do not.
+const RANGE_SAID = /(?:^|([a-z]+)\.? |[^\w/:])(1[0-2]|[1-9])(?::([0-5]\d))? ?(?:[-\u2013\u2014]|to|until|'?till?) ?(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
+const COUNT_OR_DATE = /^(?:for|of|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)$/i;
+// "till 2am" says only when it ends.
+const END_SAID = /(?:\b(?:to|until|till?)|'till?) ?(?:1[0-2]|[1-9])(?::[0-5]\d)? ?[ap]\.?m\b/gi;
 const AT_SAID = new RegExp(`(?:\\bat |@ ?)(1[0-2]|[1-9])(?::([0-5]\\d))?(?=\\W*$|,? (?:on |this )?(?:${DAY})\\b)`, 'i');
 
 export const isDaytimePlan = (name) => /\b(?:breakfast|brunch|lunch|coffee|hike|morning)\b/i.test(name);
@@ -83,9 +88,24 @@ export const isDaytimePlan = (name) => /\b(?:breakfast|brunch|lunch|coffee|hike|
 // A bare "at 7" is the evening's, or a daytime plan's own side of noon. "At 12" is noon or midnight.
 const halfOf = (h, daytime) => (daytime ? (h > 6 && h < 12 ? 'a' : 'p') : (h < 12 ? 'p' : ''));
 
+// The start of a range is the last such hour before its end: 9 to 2 AM is from 9 PM.
+const startOf = (h, min, endH, endMin, half) => {
+  const minutes = (hour, m) => (Number(hour) % 12) * 60 + Number(m || 0);
+  const same = minutes(h, min) < minutes(endH, endMin);
+  return [h, min, same ? half : half.toLowerCase() === 'a' ? 'p' : 'a'];
+};
+
+const hourSaidIn = (name) => {
+  const hour = HOUR_SAID.exec(name);
+  const range = RANGE_SAID.exec(name);
+  if (range && !COUNT_OR_DATE.test(range[1] || '') && !(hour && hour.index < range.index)) return startOf(...range.slice(2));
+  const rest = name.replace(END_SAID, '');
+  return (HOUR_SAID.exec(rest) || AT_SAID.exec(rest) || []).slice(1);
+};
+
 /** The day and hour a plan's name says, as "Dinner Friday at 7" does. '' for one it leaves out. */
 export const whenSaidIn = (name, now) => {
-  const [, h, min, half] = HOUR_SAID.exec(name) || AT_SAID.exec(name) || [];
+  const [h, min, half] = hourSaidIn(name);
   const side = h ? half || halfOf(Number(h), isDaytimePlan(name)) : '';
   const hour = side ? `${h}${min && min !== '00' ? `:${min}` : ''} ${side.toUpperCase()}M` : '';
   const [, before, word = ''] = DAY_SAID.exec(name) || [];
