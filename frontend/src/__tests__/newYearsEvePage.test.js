@@ -143,6 +143,12 @@ describe('the places', () => {
     }
   });
 
+  test('a kids\' plan is for the early one where the big one falls at midnight', () => {
+    const kids = KIDS.parts.flatMap(({ places }) => places);
+    expect(planHour(kids.filter(({ n }) => n === 'Dillsburg Pickle Drop'))).toBe('18:00');
+    expect(kids.filter(({ falls }) => falls === '00:00').map(({ n }) => n)).toEqual([]);
+  });
+
   test('a plan with several places starts when most of them do, else at the first, and in the evening', () => {
     const at = (...hours) => planHour(hours.map((hour) => ({ at: hour })));
     expect(at('18:00', '21:00', '21:00', '21:00')).toBe('21:00');

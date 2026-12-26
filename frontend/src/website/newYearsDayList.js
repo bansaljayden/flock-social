@@ -101,11 +101,18 @@ export const dayWords = ({ t, w, g, to, r, o }) => [
   o && `${o} and over`,
 ].filter(Boolean).join(', ');
 
+// Sign-in can open hours before a swim: people meet an hour ahead of it, or when sign-in opens if that is later.
+const meetAt = ({ at, g }) => {
+  const [hours, minutes] = at.split(':');
+  const ahead = `${String(Number(hours) - 1).padStart(2, '0')}:${minutes < '30' ? '00' : '30'}`;
+  return g && (g > ahead ? g : ahead);
+};
+
 /** The start form with these places filled in. */
 export const dayHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
-  const at = places.map((place) => place.g || place.at).sort()[0];
+  const at = places.map((place) => meetAt(place) || place.at).sort()[0];
   return startWith(places.map((place) => whereOf(null, place)), {
     plan: (kinds.size === 1 && KINDS[only]?.plan) || DAY,
     // The small hours end the day they are picked with (lib/planTime.js).

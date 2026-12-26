@@ -59,7 +59,10 @@ describe('what is on', () => {
       expect([n, hour.test(at), !g || (hour.test(g) && g < at), !to || (hour.test(to) && (to > at || to < '04:00')), e >= at]).toEqual([n, true, true, true, true]);
       expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
       const q = asked(dayHref([place]));
-      expect([n, q.get('where'), q.get('where').length <= 80, q.get('at')]).toEqual([n, `${n}, ${t}`, true, g || at]);
+      expect([n, q.get('where'), q.get('where').length <= 80]).toEqual([n, `${n}, ${t}`, true]);
+      const minutes = (clock) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+      if (!g) expect([n, q.get('at')]).toEqual([n, at]);
+      else expect([n, q.get('at') >= g, q.get('at') < at, minutes(at) - minutes(q.get('at')) < 90]).toEqual([n, true, true, true]);
     }
   });
 
@@ -160,6 +163,11 @@ describe('a plan', () => {
     add(dinner.n);
     const q = planned();
     expect([q.get('plan'), q.getAll('where')]).toEqual(["New Year's Day", [`${hike.n}, ${hike.t}`, `${dinner.n}, ${dinner.t}`]]);
+  });
+
+  test('starts an hour before a swim, or when sign-in opens if that is later', () => {
+    const at = (g, swim) => asked(dayHref([{ n: 'Lake', t: 'Media, PA', at: swim, g, k: 'polar-plunges' }])).get('at');
+    expect([at('09:00', '13:00'), at('10:00', '13:05'), at('11:30', '12:00'), at(undefined, '12:00')]).toEqual(['12:00', '12:00', '11:30', '12:00']);
   });
 
   test('that starts with the year is on the night before, which the start form ends at midnight', () => {
