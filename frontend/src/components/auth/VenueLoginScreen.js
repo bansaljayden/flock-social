@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { login, signup } from '../../services/api';
-import { rememberVenueIntent } from '../../services/venueIntent';
+import { rememberVenueIntent, venueClaimWaits } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import { inAppBrowser } from '../../lib/inAppBrowser';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
@@ -130,10 +130,11 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin, startOnRegister
     try {
       // signup's declared order is (name, email, password, dateOfBirth).
       if (isSignup) {
-        const data = await signup(name, email, password, askAge ? dob : undefined, { venue: true });
+        const data = await signup(name, email, password, askAge ? dob : undefined, { venue: true, claim: invited?.token });
         if (data?.emailVerificationRequired) {
           // The email's link loads the app afresh, and this tells that load the account runs a
           // venue.
+          venueClaimWaits();
           rememberVenueIntent();
           confirmEmail.start(data);
           return;

@@ -19,6 +19,7 @@ const { getVenueEntitlement, venueBillingEnabled } = require('../services/venueE
 const { digestEnabled } = require('../services/venueDigest');
 // A request whose owner's confirmed address is on the listing's own website is decided at once.
 const { autoVerifyClaim, notifyVerifiedAutomatically, notifyVerificationRequested } = require('../services/venueClaimDecision');
+const { openKeptClaim } = require('../services/venueInvites');
 // Is the claimed place in the corpus the model runs on?
 const {
   checkCorpusMembership, corpusSummary, hasModelBackedData, CORPUS_TTL_MS,
@@ -312,10 +313,18 @@ router.get('/claim', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const result = await pool.query(
+    const read = () => pool.query(
       'SELECT * FROM venue_profiles WHERE user_id = $1',
       [req.user.id]
     );
+    let result = await read();
+
+    // Opened in the read, so every client already out ends at the venue whichever device it is on.
+    // Only the first read changes anything, and it is read again because another may have got there.
+    if (result.rows.length === 0 && req.user.email_verified === true) {
+      await openKeptClaim(req.user).catch((err) => console.error(`[venue-invite] the kept claim of user ${req.user.id} was not opened:`, err.message));
+      result = await read();
+    }
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'No venue profile found' });

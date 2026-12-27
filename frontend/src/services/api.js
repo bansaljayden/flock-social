@@ -11,7 +11,7 @@ import {
   stopAccountAnalytics,
 } from './analyticsConsent';
 import { lsGet, lsSet, lsRemove } from '../lib/storage';
-import { forgetVenueClaim, hasVenueIntent, keepVenueClaim, venueClaim } from './venueIntent';
+import { carryVenueClaim, forgetVenueClaim, hasVenueIntent, venueClaim, venueClaimWaits } from './venueIntent';
 import { tokenClaims, sameSignIn } from '../lib/sessionIdentity';
 // Already in the entry chunk through index.js, so free here.
 import { isNativeShell } from '../lib/nativeShell';
@@ -343,11 +343,7 @@ export const replaceSessionAtSignIn = (on) => { signInReplaces = on; };
 
 // The access token and the refresh credential that renews it.
 function storeSession(data) {
-  if (signInReplaces && getToken()) {
-    const claim = venueClaim();
-    clearLocalSession();
-    if (claim) keepVenueClaim(claim);
-  }
+  if (signInReplaces && getToken()) carryVenueClaim(clearLocalSession);
   setToken(data.token);
   setRefreshToken(data && data.refreshToken);
   endedSessionToken = null;
@@ -1062,11 +1058,13 @@ function authFailureReason(err) {
   return AUTH_FAILURE_BY_STATUS[err.status] || 'other';
 }
 
-export async function signup(name, email, password, dateOfBirth, { venue = false, venueInvite } = {}) {
+export async function signup(name, email, password, dateOfBirth, { venue = false, venueInvite, claim } = {}) {
   const body = { name, email, password };
   // For a confirm link opened on another device.
   if (venue) body.venue = true;
   if (venueInvite) body.venue_invite = venueInvite;
+  // The venue's link this sign-up came from, at an address other than the one it was mailed to.
+  if (claim) body.venue_claim = claim;
   // The server computes and enforces age (>= 13) from it.
   if (dateOfBirth) body.date_of_birth = dateOfBirth;
   let data;
@@ -1089,6 +1087,11 @@ export async function signup(name, email, password, dateOfBirth, { venue = false
 
 export async function openVenueInvite(token) {
   return request('/api/auth/venue-invite', { method: 'POST', body: JSON.stringify({ token }) });
+}
+
+// Without taking up a kept link, as getVenueProfile does.
+export async function ownVenueProfile() {
+  return request('/api/venue-profile');
 }
 
 export async function acceptVenueInvite(token) {
@@ -1476,6 +1479,7 @@ export async function getVenueProfile() {
       if (opened === false) sayClaimRefused?.('This account already has a venue on Flock, so the one in that link needs an account of its own.');
     }, (err) => {
       if (err?.status === 409 || err?.status === 410) forgetVenueClaim();
+      if (err?.data?.emailVerificationRequired) venueClaimWaits();
       if (err?.status === 409) sayClaimRefused?.(userMessage(err, 'That business is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.'));
     });
   }

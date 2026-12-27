@@ -104,6 +104,11 @@ async function purgeOldWebPlanStarts() {
   }
 }
 
+async function purgeOverVenueClaims() {
+  const gone = await pool.query('DELETE FROM venue_link_claims WHERE expires_at < NOW()');
+  return gone.rowCount || 0;
+}
+
 // The plan's row first, the order every guest write takes. A plan kept, taken down or moved since
 // the list was read is not there any more. It lives while a guest answered for this date, however
 // long ago, or anybody has answered lately.
@@ -233,6 +238,7 @@ async function runFlockCompletionSweep(io) {
     const weekly = await moveWeeklyPlans();
     await purgeUnclaimedWebPlans();
     await purgeOldWebPlanStarts();
+    await purgeOverVenueClaims();
     if (weekly.failed) throw weekly.failed;
     recordJobRun('flockSweep', true, null, FLOCK_SWEEP_INTERVAL_MS);
     return moved;

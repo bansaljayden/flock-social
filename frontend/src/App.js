@@ -3501,6 +3501,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, [patchSessionUser, showToast]);
   const checkEmailConfirmedNow = useCallback(() => checkEmailConfirmed(false), [checkEmailConfirmed]);
 
+  // A venue's own link waits until the email is confirmed, here or on the server, so it is taken up now.
+  const unconfirmedIdRef = useRef(null);
+  useEffect(() => {
+    const confirmedNow = !emailUnconfirmed && authUser?.id != null && unconfirmedIdRef.current === authUser.id;
+    unconfirmedIdRef.current = emailUnconfirmed ? authUser?.id : null;
+    if (!confirmedNow || !showVenueOnboarding) return;
+    const gen = venueRouteGenRef.current;
+    getVenueProfile().then((p) => {
+      if (!p?.business_name) return;
+      if (authUser.role === 'user') patchSessionUser({ role: 'venue_owner' });
+      if (gen !== venueRouteGenRef.current) return;
+      setUserMode('venue');
+      rememberMode('venue');
+      setShowVenueOnboarding(false);
+      setCurrentScreen('venueDashboard');
+    }).catch(() => { /* the set-up stays open */ });
+  }, [emailUnconfirmed, authUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!emailUnconfirmed) return undefined;
     let lastRead = 0;

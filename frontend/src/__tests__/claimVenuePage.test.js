@@ -57,6 +57,7 @@ beforeEach(() => {
     if (at === '/api/auth/me') return answers.me();
     if (at === '/api/auth/accept-venue-invite') return answers.accept(body);
     if (at === '/api/auth/reset-password/check') return answers.check();
+    if (at === '/api/venue-profile' && answers.profile) return answers.profile();
     return json(200, {});
   });
 });
@@ -352,6 +353,55 @@ test('a venue another account holds says so, and its own account goes straight t
   await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
 });
 
+test('signed in to another account, Sign in on a venue already held asks for the account that has it', async () => {
+  localStorage.setItem('flockToken', session(8));
+  answers.invite = () => json(200, { ...LANES, state: 'taken' });
+  answers.accept = () => json(409, { error: 'Taken' });
+  openAt(`#${TOKEN}`);
+  render(<ClaimVenuePage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+  expect(await screen.findByLabelText('Email')).toHaveValue('');
+  expect(document.getElementById('venue-name')).toBeNull();
+  expect(screen.queryByText(/already has a Flock account/)).toBeNull();
+  expect(assigned).toEqual([]);
+
+  answers.accept = () => json(200, { verified: true, opened: true });
+  fireEvent.change(document.getElementById('venue-email'), { target: { value: 'owner@testlanes.com' } });
+  fireEvent.change(document.getElementById('venue-password'), { target: { value: 'Password1' } });
+  fireEvent.submit(document.getElementById('venue-form'));
+  await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+  expect(localStorage.getItem('flockToken')).toBe(session(9));
+});
+
+describe('an open link, with somebody signed in', () => {
+  const PLACE = 'ChIJlanes0001';
+  const arrive = (profile) => {
+    localStorage.setItem('flockToken', session(9));
+    localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+    answers.invite = () => json(200, { ...LANES, placeId: PLACE });
+    answers.profile = profile;
+    openAt(`#${TOKEN}`);
+    render(<ClaimVenuePage />);
+  };
+
+  test('goes to the dashboard when their account has this venue waiting', async () => {
+    arrive(() => json(200, { google_place_id: PLACE, business_name: 'Test Lanes', verified: false }));
+    await waitFor(() => expect(assigned).toEqual(['/app?venue=true']));
+    expect([document.querySelector('input'), accepts()]).toEqual([null, []]);
+  });
+
+  test.each([
+    ['has no venue', () => json(404, { error: 'No venue profile found' })],
+    ['has another venue', () => json(200, { google_place_id: 'ChIJelsewhere01' })],
+    ['has a venue with no place', () => json(200, { google_place_id: null })],
+    ['could not be read', () => json(403, { error: 'No' })],
+  ])('shows the form when their account %s, and takes nothing up', async (_, profile) => {
+    arrive(profile);
+    expect(await screen.findByLabelText('Your name')).toBeInTheDocument();
+    expect([assigned, accepts()]).toEqual([[], []]);
+  });
+});
+
 test('a link that is over, and one with its token cut off, lead to the set-up', async () => {
   answers.invite = () => json(410, { error: 'That link has expired or part of it is missing.' });
   for (const hash of [`#${TOKEN}`, '#aB3dE5fG7', '']) {
@@ -467,6 +517,63 @@ describe('a link kept from the page', () => {
     localStorage.setItem('flock_venue_claim', `${Date.now() - 25 * 60 * 60 * 1000} ${TOKEN}`);
     await api.getVenueProfile();
     expect(accepts()).toEqual([]);
+  });
+
+  describe('while it waits on a confirmed email', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const waits = () => json(403, { error: 'Confirm your email first.', emailVerificationRequired: true });
+    const later = (days) => jest.spyOn(Date, 'now').mockReturnValue(new Date().getTime() + days * DAY);
+
+    test('lasts past the day, and is over after thirty', async () => {
+      localStorage.setItem('flockToken', session(9));
+      localStorage.setItem('flock_venue_claim', `${Date.now()} ${TOKEN}`);
+      answers.accept = waits;
+      await api.getVenueProfile();
+      expect(kept()).toBe(TOKEN);
+      later(5);
+      answers.accept = () => json(200, { verified: false, opened: true });
+      await api.getVenueProfile();
+      expect([accepts().length, kept()]).toEqual([2, undefined]);
+
+      Date.now.mockRestore();
+      localStorage.setItem('flock_venue_claim', `${Date.now() - 31 * DAY} ${TOKEN} waiting`);
+      await api.getVenueProfile();
+      expect(accepts()).toHaveLength(2);
+    });
+
+    test('a sign-up at another address names the link and keeps it past the day, and the email asked for again does not', async () => {
+      answers.signup = () => json(201, { token: session(9), refreshToken: 'r', user: { id: 9, role: 'user', email: 'lou@example.com' }, emailVerificationRequired: true, verificationSent: true });
+      answers.accept = waits;
+      openAt(`#${TOKEN}`);
+      render(<ClaimVenuePage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Use another one' }));
+      await screen.findByLabelText('Your name');
+      fireEvent.change(document.getElementById('venue-name'), { target: { value: 'Lou' } });
+      fireEvent.change(document.getElementById('venue-dob'), { target: { value: '1980' } });
+      fireEvent.change(document.getElementById('venue-email'), { target: { value: 'lou@example.com' } });
+      fireEvent.change(document.getElementById('venue-password'), { target: { value: 'Password1' } });
+      fireEvent.submit(document.getElementById('venue-form'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue for now, confirm later' }));
+      expect(signups()).toEqual([expect.objectContaining({ email: 'lou@example.com', venue: true, venue_claim: TOKEN })]);
+      expect(signups()[0]).not.toHaveProperty('venue_invite');
+      await waitFor(() => expect(assigned).toHaveLength(1));
+      expect(localStorage.getItem('flock_venue_claim').split(' ').slice(1)).toEqual([TOKEN, 'waiting']);
+
+      await api.resendVerificationEmail({ venue: true });
+      expect(sentTo('/api/auth/resend-verification')).toEqual([{ venue: true }]);
+    });
+
+    test('keeps its mark when it is carried over a sign-out or opened again, and another link does not take it', () => {
+      const intent = require('../services/venueIntent');
+      const held = () => localStorage.getItem('flock_venue_claim').split(' ').slice(1);
+      intent.keepVenueClaim(TOKEN);
+      intent.venueClaimWaits();
+      intent.carryVenueClaim(() => localStorage.clear());
+      intent.keepVenueClaim(TOKEN);
+      expect(held()).toEqual([TOKEN, 'waiting']);
+      intent.keepVenueClaim(OTHER);
+      expect(held()).toEqual([OTHER]);
+    });
   });
 
   test('survives a password reset asked for on the way, which ends on the venue sign-in', async () => {

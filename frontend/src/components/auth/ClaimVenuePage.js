@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  acceptVenueInvite, getCurrentUser, isLoggedIn, openVenueInvite, replaceSessionAtSignIn, signup, userMessage,
+  acceptVenueInvite, getCurrentUser, isLoggedIn, openVenueInvite, ownVenueProfile, replaceSessionAtSignIn, signup, userMessage,
 } from '../../services/api';
-import { forgetVenueClaim, keepVenueClaim, rememberVenueIntent } from '../../services/venueIntent';
+import { forgetVenueClaim, keepVenueClaim, rememberVenueIntent, venueClaimWaits } from '../../services/venueIntent';
 import { eventWhenLine, weeklyWhenLine } from '../../lib/venueEvents';
 import WhenLoaded from '../../lib/whenLoaded';
 import useRestoredPage from '../../hooks/useRestoredPage';
@@ -89,12 +89,19 @@ const signedInAs = async (email) => {
   const me = await getCurrentUser().catch(() => null);
   return mailbox((me?.user || me)?.email) === mailbox(email);
 };
+// Whether the account signed in here has this venue already, waiting for a person.
+const hasThisVenue = async (placeId) => {
+  if (!placeId || !isLoggedIn()) return false;
+  const theirs = await ownVenueProfile().catch(() => null);
+  return theirs?.google_place_id === placeId;
+};
 
 const ClaimVenuePage = () => {
   const [token, setToken] = useState(tokenHere);
   const [invite, setInvite] = useState(null);
   // reading, then the server's word for the link (open, account, taken), other (for another
-  // address), busy (this account has a venue already), over, or unreached.
+  // address), signin (the account that holds it), busy (this account has a venue already), over, or
+  // unreached.
   const [view, setView] = useState('reading');
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
@@ -129,6 +136,7 @@ const ClaimVenuePage = () => {
       },
       (err) => {
         if (err?.status === 409) { forgetVenueClaim(); say('taken'); return; }
+        if (err?.data?.emailVerificationRequired) venueClaimWaits();
         rememberVenueIntent();
         window.location.assign(setUpPath(found));
       },
@@ -142,7 +150,9 @@ const ClaimVenuePage = () => {
     openVenueInvite(token).then(
       async (found) => {
         const theirs = found.state === 'taken' ? isLoggedIn() : found.state === 'account' && await signedInAs(found.email);
+        const waiting = found.state === 'open' && await hasThisVenue(found.placeId);
         if (left) return;
+        if (waiting) { window.location.assign('/app?venue=true'); return; }
         if (theirs) { takeUp(found); return; }
         // Kept, so the tab an emailed link opens ends on the venue too.
         if (found.state !== 'taken') keepVenueClaim(token);
@@ -195,7 +205,7 @@ const ClaimVenuePage = () => {
 
   if (view === 'reading') return <AuthOpening screen="claim" />;
 
-  if (view === 'account' || view === 'other') {
+  if (view === 'account' || view === 'other' || view === 'signin') {
     const another = view === 'other';
     return (
       <React.Suspense fallback={<AuthOpening screen="claim" />}>
@@ -203,11 +213,11 @@ const ClaimVenuePage = () => {
           {(SignIn) => (
             <SignIn
               startOnRegister={another}
-              initialEmail={another ? '' : invite.email}
+              initialEmail={view === 'account' ? invite.email : ''}
               onLoginSuccess={() => takeUp(invite)}
               invited={another
-                ? { place: placeOf(invite), back: invite.state === 'open' && `Use ${invite.email}`, onBack: () => setView('open') }
-                : { place: placeOf(invite), note: hasAccount(invite) }}
+                ? { token, place: placeOf(invite), back: invite.state === 'open' && `Use ${invite.email}`, onBack: () => setView('open') }
+                : { token, place: placeOf(invite), note: view === 'account' && hasAccount(invite) }}
             />
           )}
         </WhenLoaded>
@@ -226,7 +236,7 @@ const ClaimVenuePage = () => {
   if (view !== 'open') {
     const [words, label, go] = {
       taken: [`${invite?.name} is already on Flock under another account. If it is yours, email social@flockcorp.com and we will sort it out.`,
-        'Sign in', () => window.location.assign('/app?venue=true')],
+        'Sign in', () => (isLoggedIn() ? setView('signin') : window.location.assign('/app?venue=true'))],
       busy: [`This account already has a venue on Flock, so ${invite?.name} needs one of its own.`, 'Use another email', () => { keepVenueClaim(token); setView('other'); }],
       over: ['This link has expired, or part of it is missing.', 'Set up your venue', () => window.location.assign(setUpPath(null, '&setup=1'))],
       unreached: ['Flock could not be reached.', 'Try again', read],

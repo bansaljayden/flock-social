@@ -34,7 +34,7 @@ const {
 const { stripHtml, sanitizeArray } = require('../utils/sanitize');
 const { rejectIfProfane, moderateText } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
-const { readInvite, placeHolder, openInvitedVenue } = require('../services/venueInvites');
+const { readInvite, placeHolder, openInvitedVenue, keepClaimForLater } = require('../services/venueInvites');
 const { listedNightsAt } = require('../services/listedNights');
 // freeText only where a sanitizer runs ahead of rejectNonStringFields.
 const { freeText, EMAIL_FORM, rejectInvalid } = require('../validators/shape');
@@ -1263,7 +1263,7 @@ router.post('/venue-invite', async (req, res) => {
     const nights = state === 'open' ? listedNightsAt(invite.placeId).map(({ id: _id, ...night }) => night) : [];
     const signInWith = state === 'account' && !account.password && account.oauth_provider;
     res.json({
-      state, name: invite.name, town: invite.town, email: invite.email,
+      state, name: invite.name, town: invite.town, email: invite.email, placeId: invite.placeId,
       ...(signInWith ? { signInWith } : {}), ...(nights.length > 0 ? { nights } : {}),
     });
   } catch (err) {
@@ -1391,6 +1391,8 @@ router.post('/signup', signupValidation, async (req, res) => {
         ...(await issueSession(opened)), user: opened, emailVerificationRequired: false, venueVerified: invited.verified,
       });
     }
+
+    if (req.body.venue === true && req.body.venue_claim) await keepClaimForLater(user.id, req.body.venue_claim);
 
     // It can sign in, but UNVERIFIED_DENY in middleware/auth.js holds until the link is opened.
     let verificationSent = false;

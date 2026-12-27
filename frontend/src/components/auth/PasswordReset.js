@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import request, { clearLocalSession, isLoggedIn, RESET_DONE_KEY, RESET_EMAIL_KEY, userMessage } from '../../services/api';
-import { hasVenueIntent, keepVenueClaim, rememberVenueIntent, venueClaim } from '../../services/venueIntent';
+import { carryVenueClaim, hasVenueIntent, rememberVenueIntent } from '../../services/venueIntent';
 import AuthShell, { AUTH, AuthError, AuthNotice, passwordChecks, PasswordEye, returnGoesOn } from './AuthShell';
 import Icons from '../ui/Icons';
 
@@ -353,11 +353,11 @@ export const PasswordResetPage = () => {
   const goHome = (arg) => {
     if (arg && arg.updated) {
       const venue = hasVenueIntent();
-      const claim = venueClaim();
       // Signed out, what is stored is a guest's: the invite or friend code they came with, and their answers.
-      try { if (isLoggedIn()) clearLocalSession({ keepInviteHandoff: true }); } catch { /* private mode */ }
+      carryVenueClaim(() => {
+        try { if (isLoggedIn()) clearLocalSession({ keepInviteHandoff: true }); } catch { /* private mode */ }
+      });
       if (venue) rememberVenueIntent();
-      if (claim) keepVenueClaim(claim);
       try { sessionStorage.setItem(RESET_DONE_KEY, '1'); } catch { /* private mode */ }
       if (arg.email) { try { sessionStorage.setItem(RESET_EMAIL_KEY, arg.email); } catch { /* private mode */ } }
       window.location.assign(venue ? '/app?venue=true' : '/app');

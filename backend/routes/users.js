@@ -1676,6 +1676,12 @@ router.get('/export', async (req, res) => {
       [userId]
     );
 
+    const venueClaimRow = await pool.query(
+      `SELECT business_name, location, google_place_id, created_at, expires_at
+         FROM venue_link_claims WHERE user_id = $1`,
+      [userId]
+    );
+
     const truncatedSections = [];
     const section = (name, r) => { if (r.truncated) truncatedSections.push(name); return r.rows; };
 
@@ -1736,6 +1742,7 @@ router.get('/export', async (req, res) => {
       settings: settingsRow.rows[0]?.settings || {},
       availability: availabilityRow.rows[0] || null,
       survey_answer: surveyRow.rows[0] || null,
+      venue_claim_waiting: venueClaimRow.rows[0] || null,
       calendar_events: section('calendar_events', calendar),
       flocks: section('flocks', flocks),
       flock_messages: section('flock_messages', flockMessages).map((m) => ({
