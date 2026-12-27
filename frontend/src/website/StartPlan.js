@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnotherTime, ChoiceChip, FLOCK_DAY_CHOICES } from '../components/ui/FormBits';
 import { AFTERNOON_HOURS, DAYTIME_HOURS, DINNER_HOURS, EVENING_HOURS } from '../lib/planHours';
 import {
-  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, isDinnerPlan, isSmallHour, nextWeekday,
+  WEEKDAYS, choiceOfClock, clockOfChoice, dateKeyOf, hourChoicesWith, hourGoneAt, hourSaid, isDaytimePlan, isDinnerPlan, isSmallHour, nextHourChoice, nextWeekday,
   nightOf, onNightOf, resolveEventTime, timeChoiceOf, timeOfChoice, whenSaidIn,
 } from '../lib/planTime';
 import { START_DAYS_AHEAD, forgetPlanPlace, keptPlanEntry } from '../lib/planLink';
@@ -74,12 +74,14 @@ const whenLabel = (at) => {
 };
 
 // Tonight at an hour already gone moves to the next hour still ahead, or to tomorrow, so the
-// chips never say tonight for tomorrow. A picked date that has come round is tonight.
-const settleWhen = (picked, hour, hours, now) => {
+// chips never say tonight for tomorrow. A picked date that has come round is tonight, and with
+// `dated` (today was picked as a date) it is never tomorrow.
+const settleWhen = (picked, hour, hours, now, dated = false) => {
   const day = DATE_KEY_RE.test(picked) && picked <= dateKeyOf(now) ? 'Tonight' : picked;
   if (day !== 'Tonight' || !hourGoneAt(hour, now)) return { day, hour };
   const left = hours.filter((t) => !hourGoneAt(t, now));
-  return hours.includes(hour) && left.length > 0 ? { day, hour: left[0] } : { day: 'Tomorrow', hour };
+  if (hours.includes(hour) && left.length > 0) return { day, hour: left[0] };
+  return dated ? { day, hour: nextHourChoice(now) } : { day: 'Tomorrow', hour };
 };
 
 const hoursFor = (title, place) => {
@@ -92,7 +94,7 @@ const hoursFor = (title, place) => {
 const whenOf = (picked, title, place, now) => {
   const said = whenSaidIn(title, now);
   const { first, choices } = hoursFor(title, place);
-  return settleWhen(picked.day || said.day || 'Tonight', picked.hour || said.hour || first, choices, now);
+  return settleWhen(picked.day || said.day || 'Tonight', picked.hour || said.hour || first, choices, now, picked.day === dateKeyOf(now));
 };
 
 // What the link here filled in: /start#plan=New Year's Eve&on=2026-12-31, or a weekly night as
@@ -128,6 +130,7 @@ const filledIn = (now) => {
     // On the day itself an hour already gone gives way to the next one, and after the last to midnight,
     // never to tomorrow.
     if (on !== dateKeyOf(now) || (filled.hour && !hourGoneAt(filled.hour, now))) return { ...filled, day: on };
+    if (filled.hour) return { ...filled, day: on, hour: nextHourChoice(now) };
     return { ...filled, day: on, hour: filled.hours.choices.every((t) => hourGoneAt(t, now)) ? '12 AM' : '' };
   } catch {
     return NOTHING_FILLED;
@@ -212,6 +215,8 @@ const clockOfLink = () => (/[?#&]zone=ET(?:&|$)/.test(linkOpened()) && Math.abs(
 // Not every phone's picker stops at min and max, so a day outside them is said and not dropped.
 function AnotherDay({ value, min, max, onPick, onOutside }) {
   const picked = DATE_KEY_RE.test(value);
+  // A date typed by hand passes through years like 0002, and must stay in the field until it is whole.
+  const [typed, setTyped] = useState('');
   return (
     <label className="hit44" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 'var(--r-sm)', border: picked ? '1.5px solid transparent' : '1.5px solid var(--border-default)', backgroundColor: picked ? '#2d5a87' : 'var(--bg-card-solid)', color: picked ? '#ffffff' : 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
       {picked ? dayLabel(value) : 'Another day'}
@@ -220,14 +225,17 @@ function AnotherDay({ value, min, max, onPick, onOutside }) {
         aria-label="Pick another day"
         min={min}
         max={max}
-        value={picked ? value : ''}
+        value={typed || (picked ? value : '')}
+        onBlur={() => setTyped('')}
         // Desktop browsers open a date input's calendar only from its own icon.
         onClick={(e) => { try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch { /* the field still takes a typed date */ } }}
         onChange={(e) => {
           const v = e.target.value;
           if (!DATE_KEY_RE.test(v)) return;
-          if (v < min || v > max) onOutside(v);
-          else onPick(v);
+          const inRange = v >= min && v <= max;
+          setTyped(inRange ? '' : v);
+          if (inRange) onPick(v);
+          else if (v >= '1000') onOutside(v);
         }}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', margin: 0 }}
       />
@@ -243,6 +251,8 @@ export default function StartPlan() {
   const [title, setTitle] = useState(filled.title);
   // The day and hour the person or the link picked. The plan's name fills in the other.
   const picked = useRef({ day: filled.day, hour: filled.hour });
+  // The day an hour already gone moved to tomorrow. A typed time passes through such hours.
+  const movedFrom = useRef('');
   const [{ day, hour }, setWhen] = useState(() => whenOf(filled, filled.title, filled.hours, clock()));
   const [placeHours, setPlaceHours] = useState(filled.hours);
   const kind = hoursFor(title, placeHours);
@@ -318,7 +328,8 @@ export default function StartPlan() {
     const timer = setInterval(() => {
       setTick((n) => n + 1);
       setWhen((w) => {
-        const next = settleWhen(w.day, w.hour, hours, clock());
+        const at = clock();
+        const next = settleWhen(w.day, w.hour, hours, at, picked.current.day === dateKeyOf(at));
         return next.day === w.day && next.hour === w.hour ? w : next;
       });
     }, 30000);
@@ -335,6 +346,7 @@ export default function StartPlan() {
   // Tonight is the person's word, so a time that has gone gives way to the next hour still ahead.
   const pickDay = (d) => {
     picked.current.day = d;
+    movedFrom.current = '';
     own.current.when = true;
     setDayProblem('');
     setWhen(d === 'Tonight' && hourGone(hour) && tonightLeft.length > 0 ? { day: d, hour: tonightLeft[0] } : settleWhen(d, hour, hours, clock()));
@@ -343,7 +355,10 @@ export default function StartPlan() {
     picked.current.hour = t;
     own.current.when = true;
     setDayProblem('');
-    setWhen(settleWhen(day, t, hours, clock()));
+    const from = movedFrom.current || day;
+    const next = settleWhen(from, t, hours, clock(), picked.current.day === todayKey);
+    movedFrom.current = next.day === 'Tomorrow' && from !== 'Tomorrow' ? from : '';
+    setWhen(next);
   };
 
   // A field that was missing is being filled in, so the line that asked for it goes.
@@ -359,7 +374,10 @@ export default function StartPlan() {
     filling('title');
     const next = whenOf(picked.current, value, placeHours, now);
     const was = whenOf(picked.current, title, placeHours, now);
-    if (next.day !== was.day || next.hour !== was.hour) setWhen(next);
+    if (next.day !== was.day || next.hour !== was.hour) {
+      movedFrom.current = '';
+      setWhen(next);
+    }
   };
 
   const at = resolveEventTime(day, hour, now);
@@ -484,7 +502,7 @@ export default function StartPlan() {
     }
     // The time sent is the time the readout shows: both are read off the clock again at the tap.
     const tapped = clock();
-    const when = settleWhen(day, hour, hours, tapped);
+    const when = settleWhen(day, hour, hours, tapped, picked.current.day === dateKeyOf(tapped));
     if (when.day !== day || when.hour !== hour) setWhen(when);
     setTick((n) => n + 1);
     const { body, withId } = planAt(resolveEventTime(when.day, when.hour, tapped));

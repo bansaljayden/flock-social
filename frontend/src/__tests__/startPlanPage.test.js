@@ -964,6 +964,48 @@ describe('a link that fills the form in', () => {
     }
   });
 
+  test('an early hour just gone gives way to the next hour, not to the evening', () => {
+    at(2026, 11, 31, 17, 5);
+    open(`${EVE}&at=17:00&where=Franklin+Square`);
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 18, 0)));
+  });
+
+  test('an hour that goes by while the form is open leaves the plan on December 31', async () => {
+    at(2026, 11, 31, 22, 55);
+    open(`${EVE}&at=23:00&where=Dillsburg`);
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 23, 0)));
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    jest.setSystemTime(new Date(2026, 11, 31, 23, 1));
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].eventTime).toBe(new Date(2027, 0, 1, 0, 0).toISOString());
+    expect(readout()).toBe('Thu, Dec 31, Midnight');
+  });
+
+  test('a time typed digit by digit does not leave tonight behind', () => {
+    at(2026, 9, 14, 15);
+    open('');
+    const time = screen.getByLabelText('Pick another time');
+    fireEvent.change(time, { target: { value: '13:00' } });
+    expect(pressed('Tomorrow')).toBe('true');
+    fireEvent.change(time, { target: { value: '22:30' } });
+    expect(pressed('Tonight')).toBe('true');
+    expect(readout()).toBe(readoutOf(new Date(2026, 9, 14, 22, 30)));
+  });
+
+  test('a date typed by hand stays in the field until its year is whole', () => {
+    at(2026, 11, 26);
+    open('');
+    const day = screen.getByLabelText('Pick another day');
+    for (const partial of ['0002-12-30', '0020-12-30', '0202-12-30']) {
+      fireEvent.change(day, { target: { value: partial } });
+      expect(day.value).toBe(partial);
+      expect(screen.queryByText('That day has passed.')).toBeNull();
+    }
+    fireEvent.change(day, { target: { value: '2026-12-30' } });
+    expect(readout()).toContain('Dec 30');
+  });
+
   test('several places go in as the ones a vote is between', async () => {
     at(2026, 11, 26);
     open(`${EVE}&at=20:30&where=Kome&where=+&where=Bolete&where=${'y'.repeat(90)}&where=Tulum&where=The+Bookstore`);
