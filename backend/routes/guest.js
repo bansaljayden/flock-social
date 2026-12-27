@@ -1009,7 +1009,7 @@ router.post('/:token/rsvp',
 
         const count = await client.query('SELECT COUNT(*)::int AS n FROM guest_rsvps WHERE flock_id = $1', [link.flock_id]);
         // Somebody back on a weekly plan takes no new row, so the cap does not turn them away.
-        if (link.unclaimed === true && !(await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name))) {
+        if (link.from_web === true && !(await nameIsTakenDown((q, p) => client.query(q, p), link.flock_id, name))) {
           again = (await client.query(ANSWER_AGAIN_SQL,
             [link.flock_id, name, status, pageToken, normalizeGuestName(name)])).rows[0] || null;
         }
