@@ -1627,7 +1627,7 @@ export default function GuestInvite() {
     const copy = {
       gone: {
         title: 'This invite has closed',
-        lead: 'Invite links stop working after a couple of weeks. The plan may also be over, or part of the link may be missing.',
+        lead: 'The plan may have been called off or already be over. Invite links also stop working after a couple of weeks, or when part of the link is missing.',
         help: 'Ask whoever sent it to share the plan with you again.',
         retry: false,
       },

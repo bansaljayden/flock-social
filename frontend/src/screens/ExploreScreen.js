@@ -76,6 +76,7 @@ export default function ExploreScreen({
   pickCancelsTo = 'chatDetail',
   pickSuggests,
   renderConsumerVenueCard,
+  planVenueEvent,
   requestUserLocation,
   setActiveVenue,
   setCategory,
@@ -665,7 +666,11 @@ export default function ExploreScreen({
                     <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                       <button className="hit44 glass-btn glass-navy" onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedVenueForCreate({ name: event.venue_name || event.name, addr: event.venue_address, lat: event.location?.latitude, lng: event.location?.longitude, photo_url: event.image_url, event_name: event.name, event_date: event.date || null, event_time: event.time || null, event_datetime_utc: event.datetime_utc || null });
+                        // A date with no announced hour still sets the form's day.
+                        const startWith = event.date && !event.time && !event.datetime_utc
+                          ? (venue) => planVenueEvent(venue, { day: event.date, time: null })
+                          : setSelectedVenueForCreate;
+                        startWith({ name: event.venue_name || event.name, addr: event.venue_address, lat: event.location?.latitude, lng: event.location?.longitude, photo_url: event.image_url, event_name: event.name, event_date: event.date || null, event_time: event.time || null, event_datetime_utc: event.datetime_utc || null });
                         setShowEventsView(false);
                         setCurrentScreen('create');
                       }} style={{ flex: 1, padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>

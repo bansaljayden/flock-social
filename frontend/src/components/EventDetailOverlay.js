@@ -13,6 +13,7 @@ export default function EventDetailOverlay({
   eventDetail,
   eventDetailError,
   eventDetailLoading,
+  planVenueEvent,
   setCurrentScreen,
   setEventDetail,
   setEventDetailError,
@@ -148,7 +149,10 @@ export default function EventDetailOverlay({
           {/* On the physical screen edge, so it carries the home-indicator inset. */}
           <div style={{ padding: '12px 16px calc(12px + var(--safe-bottom))', backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--border-default)', display: 'flex', gap: '10px', flexShrink: 0 }}>
             <button className="hit44" onClick={() => {
-              setSelectedVenueForCreate({ name: eventDetail.venue_name || eventDetail.name, addr: eventDetail.venue_address, lat: eventDetail.location?.latitude, lng: eventDetail.location?.longitude, photo_url: eventDetail.image_url, event_name: eventDetail.name , event_date: eventDetail.date || null, event_time: eventDetail.time || null, event_datetime_utc: eventDetail.datetime_utc || null});
+              const startWith = eventDetail.date && !eventDetail.time && !eventDetail.datetime_utc
+                ? (venue) => planVenueEvent(venue, { day: eventDetail.date, time: null })
+                : setSelectedVenueForCreate;
+              startWith({ name: eventDetail.venue_name || eventDetail.name, addr: eventDetail.venue_address, lat: eventDetail.location?.latitude, lng: eventDetail.location?.longitude, photo_url: eventDetail.image_url, event_name: eventDetail.name , event_date: eventDetail.date || null, event_time: eventDetail.time || null, event_datetime_utc: eventDetail.datetime_utc || null});
               setEventDetail(null);
               setShowEventsView(false);
               setCurrentScreen('create');

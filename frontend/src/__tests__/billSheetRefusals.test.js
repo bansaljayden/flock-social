@@ -163,3 +163,29 @@ describe('a bill whose payer has deleted their account', () => {
     expect(screen.queryByText(/take this bill over/)).toBeNull();
   });
 });
+
+describe('what the form says a share is', () => {
+  const line = (over) => {
+    const { unmount } = mount({}, { getSelectedFlock: () => ({ ...FLOCK, ...over }) });
+    open('Split the bill');
+    type('180');
+    open('None');
+    const text = screen.getByText(/~\$/).textContent;
+    unmount();
+    return text;
+  };
+  const guest = (id, status) => ({ id: `g${id}`, name: 'Cleo', status, isGuest: true });
+
+  test('it is the plain sentence with no guest in', () => {
+    expect(line({})).toBe('Equal split \u00b7 ~$60.00 each');
+    expect(line({ guests: [] })).toBe('Equal split \u00b7 ~$60.00 each');
+    expect(line({ guests: [guest(1, 'declined')] })).toBe('Equal split \u00b7 ~$60.00 each');
+  });
+
+  test('it says who is covered once a guest is in', () => {
+    const guests = [guest(1, 'accepted'), guest(2, 'declined')];
+    expect(line({ guests, memberCount: 4 })).toBe('Split between the 3 people in the app \u00b7 ~$60.00 each');
+    expect(line({ guests, memberCount: 2, billableCount: 1, members: [{ ...JAY, status: 'accepted' }] }))
+      .toBe('You are the only one in the app \u00b7 ~$180.00 for you');
+  });
+});

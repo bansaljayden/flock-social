@@ -610,6 +610,8 @@ export default function ChatDetail({
     const billCanChange = !!billSplit && !moneyError && !billSplitQuarantined && billSplit.hasPayer !== false && (iPaidBill || isCreator);
     const billChanging = billCanChange && billChangingId === billSplit.id;
     const billFormOpen = showCreateBill && (!billSplit || billSplitIsShell || billChanging);
+    const billPeople = Math.max(1, flock.billableCount ?? (flock.members?.length || flock.memberCount || 1));
+    const guestsGoing = (flock.guests || []).some((g) => g.status === 'accepted');
     // The server refuses a new payer once anybody has paid the first one back.
     const paidBack = (billSplit?.shares || []).some((s) => String(s.userId) !== String(authUser?.id)
       && ((s.settled && Number(s.amount) > 0) || Number(s.paidAmount) > 0));
@@ -2066,7 +2068,7 @@ export default function ChatDetail({
                           <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>Total</span>
                           <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.steel }}>${(parseFloat(billTotal) * (1 + billTip / 100)).toFixed(2)}</span>
                         </div>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '6px 0 0', textAlign: 'center' }}>Equal split · ~${(parseFloat(billTotal) * (1 + billTip / 100) / Math.max(1, flock.billableCount ?? (flock.members?.length || flock.memberCount || 1))).toFixed(2)} each</p>
+                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '6px 0 0', textAlign: 'center' }}>{!guestsGoing ? 'Equal split' : billPeople === 1 ? 'You are the only one in the app' : `Split between the ${billPeople} people in the app`} · ~${(parseFloat(billTotal) * (1 + billTip / 100) / billPeople).toFixed(2)} {guestsGoing && billPeople === 1 ? 'for you' : 'each'}</p>
                       </div>
                     )}
                     <button className="hit44 glass-btn glass-primary" disabled={billCreating || !billTotal || parseFloat(billTotal) <= 0} onClick={async () => {

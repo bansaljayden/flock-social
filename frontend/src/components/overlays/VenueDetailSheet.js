@@ -593,12 +593,17 @@ const VenueDetailSheet = ({
                   // A plan still deciding can take this place too.
                   const deciding = plansTakingAPlace(flocks);
                   const startPlanHere = () => { setSelectedVenueForCreate(venueForPlan()); openCreateForm(); };
-                  if (deciding.length === 0) { startPlanHere(); return; }
+                  // Only the day the strip above shows, and never over one picked on the form.
+                  const shownDay = venueDetailModal.planDay && venueDetailModal.planDay.usual && !pickingVenueForCreate ? venueDetailModal.planDay.date : null;
+                  const startNewPlan = isLaterDay(shownDay)
+                    ? () => { planVenueEvent(venueForPlan(), { day: shownDay, time: null }); openCreateForm(); }
+                    : startPlanHere;
+                  if (deciding.length === 0) { startNewPlan(); return; }
                   openPlanChooser({
                     venueName: venueDetailModal.name,
                     plans: deciding.slice(0, 6).map((f) => ({ id: f.id, name: f.name, when: f.time && f.time !== 'TBD' ? f.time : 'Time still open' })),
                     onPick: addToPlan,
-                    onNew: startPlanHere,
+                    onNew: startNewPlan,
                   });
                 }
               }} className={directionsIsPrimary ? 'hit44 glass-btn' : 'hit44 glass-btn glass-primary'} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-md)', border: `2px solid ${directionsIsPrimary ? colors.navy : colors.navyBg}`, background: directionsIsPrimary ? 'var(--bg-card-solid)' : colors.navyBg, color: directionsIsPrimary ? colors.navy : 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', boxShadow: directionsIsPrimary ? 'none' : '0 4px 12px rgba(13,40,71,0.10)', position: 'relative', overflow: 'hidden' }}>

@@ -170,13 +170,14 @@ describe('an echo settles the bubble that sent it, not the one that looks like i
 
 // The two live handlers, lifted and run.
 function flockEcho({ flocks, pending = [], blocked = [] }) {
-  const state = { flocks, storeRemoved: [], timersCleared: [] };
+  const state = { flocks, storeRemoved: [], timersCleared: [], listReads: 0 };
   const pendingEchoRef = { current: new Map(pending) };
   const handler = runLifted(`return ${liftListener(appSource, 'const unsub = onNewMessage(')};`, {
     authUser: { id: ME },
     pendingEchoRef,
     echoMatches: H.echoMatches,
     flocksRef: { get current() { return state.flocks; } },
+    readListsForGapRef: { current: () => { state.listReads += 1; } },
     removeFailedFlockMessage: (flockId, id) => state.storeRemoved.push([flockId, id]),
     setFlocks: setterOn(state, 'flocks'),
     mapFlockRow: H.mapFlockRow,
@@ -238,6 +239,20 @@ describe("an own message with no bubble is this account's other device, and it i
     const run = flockEcho({ flocks });
     run.handler(flockWire(21, { message_text: 'hi' }));
     expect(run.state.flocks).toBe(flocks);
+  });
+
+  test('a message in a plan this device does not have yet reads the lists again', () => {
+    for (const sender of [5, ME]) {
+      const run = flockEcho({ flocks: [{ id: 3, messages: [] }] });
+      run.handler(flockWire(21, { sender_id: sender, message_text: 'see you there' }));
+      expect([sender, run.state.listReads]).toEqual([sender, 1]);
+    }
+    const held = flockEcho({ flocks: [{ id: 7, messages: [] }] });
+    held.handler(flockWire(21, { sender_id: 5 }));
+    expect(held.state.listReads).toBe(0);
+    const blocked = flockEcho({ flocks: [], blocked: [5] });
+    blocked.handler(flockWire(21, { sender_id: 5 }));
+    expect(blocked.state.listReads).toBe(0);
   });
 
   test('your own DM from another device, into a thread this one lacks, is never named after you', () => {

@@ -106,3 +106,21 @@ test('a chat venue card shows your vote and can take it back', () => {
   expect(updateFlockVotes).toHaveBeenCalledTimes(1);
   expect(updateFlockVotes).toHaveBeenCalledWith(1, [{ venue: 'Kome', voters: ['Ava'] }, { venue: 'Bolete', voters: ['Bo'] }]);
 });
+
+test('a second invite to a declined plan leaves the declined list', () => {
+  const src = app.replace(/\r\n/g, '\n');
+  const at = src.indexOf('onFlockInviteReceived((data) => {') + 'onFlockInviteReceived('.length;
+  const handler = src.slice(at, src.indexOf('\n    });', at) + '\n    }'.length);
+  const lists = { pending: [], declined: [{ id: 7 }, { id: 8 }] };
+  const setter = (key) => (fn) => { lists[key] = fn(lists[key]); };
+  // eslint-disable-next-line no-new-func
+  const receive = new Function('setPendingFlockInvites', 'setDeclinedFlockInvites', 'formatEventTime', 'showToast', `return ${handler};`)(
+    setter('pending'), setter('declined'), String, () => {}
+  );
+  const invite = { flockId: 7, flockName: 'Friday', invitedBy: { userId: 2, name: 'Sam' } };
+  receive({ ...invite, finished: true });
+  expect(lists.declined.map((f) => f.id)).toEqual([7, 8]);
+  receive(invite);
+  expect(lists.pending.map((f) => f.id)).toEqual([7]);
+  expect(lists.declined.map((f) => f.id)).toEqual([8]);
+});

@@ -8580,6 +8580,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   useEffect(() => {
     const unsub = onNewMessage((msg) => {
+      // A plan started or joined on another device is not in this one's list yet.
+      if (!blockedIdsRef.current.has(String(msg.sender_id)) && !flocksRef.current.some(f => f.id === msg.flock_id)) readListsForGapRef.current?.();
       if (String(msg.sender_id) === String(authUser?.id)) {
         // Content decides only for a server that does not send the client id back.
         const entry = [...pendingEchoRef.current.entries()]
@@ -9028,6 +9030,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => {
     const unsubInvite = onFlockInviteReceived((data) => {
       if (data.finished) return;
+      setDeclinedFlockInvites(prev => prev.some(f => f.id === data.flockId) ? prev.filter(f => f.id !== data.flockId) : prev);
       setPendingFlockInvites(prev => {
         if (prev.some(f => f.id === data.flockId)) return prev;
         return [...prev, {
@@ -15443,6 +15446,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     eventDetail,
     eventDetailError,
     eventDetailLoading,
+    planVenueEvent,
     setCurrentScreen,
     setEventDetail,
     setEventDetailError,
@@ -15537,6 +15541,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     pickCancelsTo,
     pickSuggests,
     renderConsumerVenueCard,
+    planVenueEvent,
     requestUserLocation,
     setActiveVenue,
     setCategory,
