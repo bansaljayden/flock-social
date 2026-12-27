@@ -139,6 +139,7 @@ async function dispatch(text, params = []) {
   if (/^SELECT [\w, ]+ FROM flocks WHERE id = \$1$/.test(sql)) {
     return { rows: [{ ...flock }], rowCount: 1 };
   }
+  if (has('AS place_moved FROM flocks')) return { rows: [{ place_moved: false }], rowCount: 1 };
   if (has('UPDATE flocks SET name = COALESCE($1, name)')) {
     const keys = ['name', 'venue_name', 'venue_address', 'venue_id', 'venue_latitude',
       'venue_longitude', 'venue_rating', 'venue_photo_url', 'event_time', 'status'];
