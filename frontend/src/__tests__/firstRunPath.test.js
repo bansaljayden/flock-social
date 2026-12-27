@@ -123,7 +123,9 @@ describe('the confirmation link says what happened', () => {
     // linkText is linkNote, except that a good link opened where nobody is
     // signed in sends the person back to the app they signed up in.
     expect(app).toMatch(/const linkText = \(linkNote === EMAIL_VERIFIED_COPY\[1\] && !authUser && !isNativeShell\(\)\)\s*\? EMAIL_VERIFIED_SIGNED_OUT_COPY\s*: linkNote;/);
-    expect(APP).toMatch(/const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed\. Go back to the Flock app, or sign in here\.';/);
+    // The bare address is the marketing site on the web, so a reload would lose the app.
+    expect(APP).toMatch(/const path = window\.location\.pathname === '\/' && !isNativeShell\(\) \? '\/app' : window\.location\.pathname;/);
+    expect(APP).toMatch(/const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed\. Go back to the Flock app, or sign in here\. If you were joining a plan, open its link again after that\.';/);
     // The link can be opened in a browser that is already signed in.
     expect(app.match(/\{notice\}/g).length).toBeGreaterThanOrEqual(2);
     expect(app).toMatch(/\{notice\}\s*<FlockAppInner/);

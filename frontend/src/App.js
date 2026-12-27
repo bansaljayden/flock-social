@@ -16182,7 +16182,7 @@ const EMAIL_VERIFIED_COPY = {
 
 // Safari holds no session, so the line above would read as "now sign in here" to somebody already
 // signed in to the app.
-const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed. Go back to the Flock app, or sign in here.';
+const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed. Go back to the Flock app, or sign in here. If you were joining a plan, open its link again after that.';
 
 // Read once, at module evaluation, and taken off the address bar.
 function readEmailVerifiedOutcome() {
@@ -16194,7 +16194,9 @@ function readEmailVerifiedOutcome() {
     params.delete('email_verified');
     const query = params.toString();
     if (window.history && typeof window.history.replaceState === 'function') {
-      window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash || ''}`);
+      // On the web '/' is the marketing site, so a reload there would lose the app.
+      const path = window.location.pathname === '/' && !isNativeShell() ? '/app' : window.location.pathname;
+      window.history.replaceState({}, '', `${path}${query ? `?${query}` : ''}${window.location.hash || ''}`);
     }
     return Object.prototype.hasOwnProperty.call(EMAIL_VERIFIED_COPY, outcome) ? outcome : 'error';
   } catch {
