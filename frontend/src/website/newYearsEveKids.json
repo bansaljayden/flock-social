@@ -57,7 +57,7 @@
     {"n": "Philly Skateplex", "t": "Philadelphia, PA", "u": "https://phillyskateplex.com/special-event/12-31-2026-new-years-eve-noon-bash/", "w": "Skate with characters, mock countdown at 3", "at": "12:00", "p": "From $12", "e": "15:00"},
     {"n": "Rolling Thunder", "t": "Philadelphia, PA", "u": "https://rollingthunderskating.com/special-event/%f0%9f%92%99-sonic-new-years-eve-glow-skate-thursday-december-31st-2026/", "w": "Glow skate with Sonic", "at": "13:00", "p": "$8", "to": "17:00", "e": "17:00"},
     {"n": "Ministry of Awe", "t": "Philadelphia, PA", "u": "https://moaphilly.org/miracle-on-3rd", "w": "A party hosted by a friendly robot", "at": "16:00", "to": "20:00", "e": "20:00"},
-    {"n": "Philly Skateplex", "t": "Philadelphia, PA", "u": "https://phillyskateplex.com/special-event/12-31-2026-new-years-eve-family-skate/", "w": "Glow skate with a countdown at 6", "at": "16:00", "p": "From $12", "to": "19:00", "e": "19:00"},
+    {"n": "Philly Skateplex", "t": "Philadelphia, PA", "u": "https://phillyskateplex.com/special-event/12-31-2026-new-years-eve-family-skate/", "w": "Glow skate with a countdown at 6", "at": "16:00", "p": "$20", "to": "19:00", "e": "19:00"},
     {"n": "Cherry Street Pier", "t": "Philadelphia, PA", "u": "https://www.cherrystreetpier.com/event/2026/11/ticketed-event-kids-disco-on-the-pier-with-popupplay/", "w": "Kids' disco, then the 6 PM fireworks", "at": "17:00", "to": "19:00", "e": "19:00"},
     {"n": "Franklin Square", "t": "Philadelphia, PA", "u": "https://historicphiladelphia.org/events/kids-new-years-eve-countdown/", "w": "Kids' countdown and a Square Drop at 6", "at": "17:00", "falls": "18:00", "p": "Free", "to": "20:00", "e": "20:00", "s": "drops/franklin-square-philadelphia"},
     {"n": "Waterfront fireworks", "t": "Philadelphia, PA", "u": "https://www.visitphilly.com/things-to-do/events/new-years-eve-fireworks/", "w": "Shows over the Delaware at 6 and midnight", "at": "18:00", "falls": "18:00", "p": "Free", "s": "fireworks/waterfront-fireworks-philadelphia"}
@@ -137,7 +137,7 @@
     {"n": "Avalon beach fireworks", "t": "Avalon, NJ", "u": "https://avalonrecreation.org/special-events", "w": "A kids' dance party, then fireworks at 5", "at": "15:30", "falls": "17:00", "k": "drop", "e": "17:45", "s": "fireworks/avalon-beach-fireworks"},
     {"n": "Hot Wheelz", "t": "Cherry Hill, NJ", "u": "https://hotwheelzskate.com/special-event/%e2%9c%a8-2027-glow-countdown-thursday-december-31st-2026-2/", "w": "Glow skate with pizza and a mock countdown", "at": "16:00", "p": "$18", "to": "19:00", "e": "19:00"},
     {"n": "The Funplex", "t": "Mount Laurel, NJ", "u": "https://thefunplex.com/mount-laurel/2-nye-celebrations-2027/", "w": "Rides, bowling and a 7:30 balloon drop", "at": "16:00", "p": "From $39", "to": "20:00", "e": "20:00"},
-    {"n": "Haddonfield Family Ball Drop", "t": "Haddonfield, NJ", "u": "https://downtownhaddonfield.com/event/12-days-of-haddonfield/", "w": "Music on Mechanic Street, a ball at 6 and at 8", "at": "17:00", "falls": "18:00", "k": "drop", "s": "drops/haddonfield-family-ball-drop"},
+    {"n": "Haddonfield Family Ball Drop", "t": "Haddonfield, NJ", "u": "https://downtownhaddonfield.com/event/12-days-of-haddonfield/", "w": "Music on Mechanic Street, a ball at 6 and at 8", "at": "17:00", "falls": "18:00", "k": "drop", "e": "20:30", "s": "drops/haddonfield-family-ball-drop"},
     {"n": "United Skates of America", "t": "Jackson, NJ", "u": "https://www.unitedskates.com/jackson/event/family-new-years-eve-pajama-skate/", "w": "Pajama skate with unlimited pizza", "at": "18:30", "p": "From $25", "to": "21:30", "e": "21:30"}
   ]},
   {"id": "delaware", "title": "Delaware", "state": "DE", "places": [
@@ -217,7 +217,7 @@
     {"n": "Maryland Science Center", "t": "Baltimore, MD", "u": "https://www.mdsci.org/events/midnight-noon/", "w": "Midnight Noon, a daytime countdown", "at": "10:00", "falls": "12:00", "p": "From $26.95", "to": "14:00", "e": "14:00", "s": "drops/maryland-science-center-baltimore"},
     {"n": "Port Discovery", "t": "Baltimore, MD", "u": "https://bmorethisweek.com/new-years-eve-in-baltimore/", "w": "Art and a countdown to noon, with admission", "at": "10:00", "to": "15:00", "e": "15:00"},
     {"n": "sweetFrog Catonsville", "t": "Catonsville, MD", "u": "https://www.eventbrite.com/e/noon-years-eve-party-at-sweetfrog-catonsville-tickets-2004206671105", "w": "Froyo, games and a kids' countdown to noon", "at": "11:00", "p": "$15", "e": "12:00"},
-    {"n": "The Charmery", "t": "Baltimore, MD", "u": "https://www.thecharmery.com/kiddie-scoop-ball-drop", "w": "Ice cream, glitter tattoos, a ball drop at 8", "at": "17:30", "falls": "20:00", "p": "Free", "s": "drops/the-charmery-baltimore"}
+    {"n": "The Charmery", "t": "Baltimore, MD", "u": "https://www.thecharmery.com/kiddie-scoop-ball-drop", "w": "Ice cream, glitter tattoos, a ball drop at 8", "at": "17:30", "falls": "20:00", "p": "Free", "e": "20:30", "s": "drops/the-charmery-baltimore"}
   ]},
   {"id": "annapolis-columbia", "title": "Annapolis, Columbia and Howard County", "state": "MD", "chip": "Annapolis", "places": [
     {"n": "Artsy Partsy", "t": "Pasadena, MD", "u": "https://www.artsypartsy.net/specialevents", "w": "Spin art, sewing, painting, countdown to noon", "at": "10:30", "p": "$25", "a": "ages 4 and up", "e": "12:00"},

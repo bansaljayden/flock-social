@@ -86,6 +86,8 @@ const meetAt = ({ n, at, falls = at === '00:00' ? at : undefined }) => {
   if (!falls || FROM_THE_START.has(n)) return at;
   const moment = inMinutes(falls) + (falls < '06:00' ? 24 * 60 : 0);
   if (at === falls) return asClock(moment - 30);
+  // Doors a few minutes before midnight are the show itself.
+  if (at >= '06:00' && moment - inMinutes(at) < 10) return asClock(Math.round((moment - 30) / 30) * 30);
   return moment - inMinutes(at) > LONG ? asClock(Math.round((moment - 60) / 30) * 30) : at;
 };
 

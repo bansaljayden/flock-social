@@ -148,7 +148,7 @@ export default function NewYearsEveDrop() {
               <Row
                 key={other.id}
                 until={other.e}
-                lead={<><Picture page={other} />{hourText(other.falls || other.at)}</>}
+                lead={<><Picture page={other} />{other.falls ? hourText(other.falls) : `From ${hourText(other.at)}`}</>}
                 name={lessHour(other.h)}
                 href={pageOf(other)}
                 words={wayTo(other.t, miles)}
