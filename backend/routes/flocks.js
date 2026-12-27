@@ -468,6 +468,50 @@ router.get('/', async (req, res) => {
   }
 });
 
+// The plan an identical create made minutes ago, when its answer never arrived. The app puts a link
+// or a message on a plan as soon as it has the answer, so a plan with either is not a lost one, and
+// the same form sent again makes a second. The lock makes two taps at once take turns.
+async function planJustMade(client, asked) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('flock_create:' || $1::text))", [String(asked.userId)]);
+  const { rows } = await client.query(
+    `SELECT f.*, ARRAY(SELECT fm.user_id FROM flock_members fm
+                        WHERE fm.flock_id = f.id AND fm.user_id <> f.creator_id ORDER BY fm.id) AS asked_ids
+       FROM flocks f
+      WHERE f.creator_id = $1 AND f.name = $2::text
+        AND f.venue_name IS NOT DISTINCT FROM $3::text AND f.venue_id IS NOT DISTINCT FROM $4::text
+        AND ($5::text IS NULL OR f.venue_address = $5::text)
+        AND f.event_time IS NOT DISTINCT FROM $6::timestamp
+        AND f.budget_enabled IS NOT DISTINCT FROM $7::boolean
+        AND f.budget_context IS NOT DISTINCT FROM $8::text
+        AND f.ghost_mode_enabled IS NOT DISTINCT FROM $9::boolean
+        AND f.status = 'planning' AND f.updated_at = f.created_at
+        AND f.created_at > NOW() - INTERVAL '10 minutes'
+        AND NOT EXISTS (SELECT 1 FROM flock_invite_links il WHERE il.flock_id = f.id)
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.flock_id = f.id)
+      ORDER BY f.id DESC LIMIT 1`,
+    [asked.userId, asked.name, asked.venue_name || null, asked.venue_id || null, asked.venue_address || null,
+      asked.event_time || null, asked.budget, asked.budgetContext, asked.ghost]
+  );
+  if (!rows[0]) return null;
+  const { asked_ids: askedIds, ...flock } = rows[0];
+  if (askedIds.some((uid) => !asked.wantedIds.includes(uid))) return null;
+  // Somebody the first create could not invite is still the same request. Anybody it could have is new.
+  const missing = asked.wantedIds.filter((uid) => !askedIds.includes(uid));
+  if (missing.length > 0) {
+    const fresh = await client.query(
+      `SELECT 1 FROM users
+        WHERE id = ANY($1::int[]) AND ${OPEN_TO_INVITER_SQL}
+          AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                           WHERE (b.blocker_id = $2 AND b.blocked_id = users.id)
+                              OR (b.blocked_id = $2 AND b.blocker_id = users.id))
+        LIMIT 1`,
+      [missing, asked.userId]
+    );
+    if (fresh.rows.length > 0) return null;
+  }
+  return { flock, invited_user_ids: askedIds };
+}
+
 router.post('/',
   // Creating a flock makes you an accepted member, which is what an unverified account may not
   // become.
@@ -521,9 +565,22 @@ router.post('/',
       let pushTargets = [];
       let pushFlock = null;
 
+      const wantedIds = [...new Set((invited_user_ids || []).map((v) => parseInt(v, 10)))]
+        .filter((uid) => Number.isInteger(uid) && uid >= 1 && uid <= INT4_MAX && uid !== req.user.id);
+
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+
+        const made = await planJustMade(client, {
+          userId: req.user.id, name, venue_name, venue_id, venue_address, event_time, wantedIds,
+          budget: !!budget_enabled, budgetContext: budget_context || null, ghost: budget_enabled ? !!ghost_mode_enabled : false,
+        });
+        if (made) {
+          await client.query('COMMIT');
+          console.log('[Flock Create] Same request again, answered with flock id:', made.flock.id);
+          return res.status(201).json(made);
+        }
 
         const flockResult = await client.query(
           `INSERT INTO flocks (name, creator_id, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, budget_enabled, budget_context, ghost_mode_enabled)
@@ -541,15 +598,10 @@ router.post('/',
         );
 
         const invitedUids = [];
-        const seenInvitees = new Set();
-        if (invited_user_ids && invited_user_ids.length > 0) {
+        if (wantedIds.length > 0) {
           // Candidate pass — pure bookkeeping, no I/O.
           const candidates = [];
-          for (const userId of invited_user_ids) {
-            const uid = parseInt(userId, 10);
-            if (!Number.isInteger(uid) || uid < 1 || uid > 2147483647 || uid === req.user.id) continue;
-            if (seenInvitees.has(uid)) continue;
-            seenInvitees.add(uid);
+          for (const uid of wantedIds) {
             if (!inviteBudget.allow(req.user.id)) break;
             candidates.push(uid);
           }
@@ -957,10 +1009,11 @@ router.put('/:id',
         }
       }
 
-      // "Still in for 9?" is no answer for 11, so a time change clears the night-of answers. The
-      // sweep asks again (services/reconfirmSweep.js).
+      // "Still in for 9?" is no answer for 11, or for another place, so either change clears the
+      // night-of answers. The sweep asks again (services/reconfirmSweep.js).
       const leftConfirmed = status !== undefined && status !== null && status !== 'confirmed' && status !== 'completed';
-      const mayCloseWindow = (event_time !== undefined && event_time !== null) || leftConfirmed;
+      const placeSent = venue_name !== undefined && venue_name !== null;
+      const mayCloseWindow = (event_time !== undefined && event_time !== null) || placeSent || leftConfirmed;
       // A different venue replaces every venue column, so the last one's pin or photo never stays
       // under the new name. For the same venue, an empty address keeps the stored one.
       const runFlockUpdate = (db) => db.query(
@@ -992,6 +1045,7 @@ router.put('/:id',
       let result;
       let reconfirmReset = false;
       let timeMoved = false;
+      let placeMoved = false;
       if (mayCloseWindow) {
         const client = await pool.connect();
         try {
@@ -1004,8 +1058,20 @@ router.put('/:id',
             // The time the plan already has is not a new time.
             timeMoved = held.rows[0]?.same_time !== true;
           }
+          if (placeSent) {
+            // The update's own rule for a different venue. Once the plan has started, the answers are
+            // the record of the night and stay.
+            const at = await client.query(
+              `SELECT status = 'confirmed' AND event_time > (NOW() AT TIME ZONE 'UTC')
+                      AND CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id
+                               ELSE $2::text IS DISTINCT FROM venue_name END AS place_moved
+                 FROM flocks WHERE id = $1 FOR NO KEY UPDATE`,
+              [flockId, venue_name, venue_id]
+            );
+            placeMoved = at.rows[0]?.place_moved === true;
+          }
           result = await runFlockUpdate(client);
-          if (result.rowCount > 0 && result.rows[0].reconfirm_opened_at && (timeMoved || leftConfirmed)) {
+          if (result.rowCount > 0 && result.rows[0].reconfirm_opened_at && (timeMoved || placeMoved || leftConfirmed)) {
             await client.query('UPDATE flocks SET reconfirm_opened_at = NULL WHERE id = $1', [flockId]);
             await client.query('UPDATE flock_members SET reconfirmed_at = NULL WHERE flock_id = $1', [flockId]);
             await client.query('UPDATE guest_rsvps SET reconfirmed_at = NULL WHERE flock_id = $1', [flockId]);

@@ -129,6 +129,8 @@ function assertQueriesUnderstood() {
 }
 
 function scriptCreate({ realUsers = [2, 3, 4], blocked = [] } = {}) {
+  on(/pg_advisory_xact_lock\(hashtext\('flock_create:'/, () => ({ rows: [], rowCount: 1 }));
+  on(/AS asked_ids FROM flocks f/, () => ({ rows: [], rowCount: 0 }));
   on(/INSERT INTO flocks \(name, creator_id/, (params) => ({
     rows: [{ id: 77, name: params[0], creator_id: params[1], budget_enabled: false, budget_locked: false, budget_ceiling: null }],
     rowCount: 1,

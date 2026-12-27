@@ -66,3 +66,9 @@ describe('the share text is one line: the name, the time only when one is set, a
     expect(await shared('TBD')).toEqual([[{ title: 'Friday', text: "Friday. Say if you're in, no app needed.", url: LINK }]]);
   });
 });
+
+test('a retry answered with a plan the list already holds shows it once', async () => {
+  const p = await madeStep();
+  const lists = p.setFlocks.mock.calls.map(([update]) => update([{ id: 5 }, { id: 77, name: 'Friday' }]));
+  expect(lists[0].map((f) => f.id)).toEqual([5, 77]);
+});

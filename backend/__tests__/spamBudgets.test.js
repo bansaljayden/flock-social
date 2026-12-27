@@ -180,6 +180,7 @@ pool.query = async (text, params = []) => {
   if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql)) return { rows: [], rowCount: 0 };
   // Serialization taken inside those transactions.
   if (has('pg_advisory_xact_lock')) return { rows: [], rowCount: 0 };
+  if (has('AS asked_ids FROM flocks f')) return { rows: [], rowCount: 0 };
   if (has('INSERT INTO flocks')) {
     return { rows: [{ id: FLOCK_ID, name: params[0], creator_id: Number(params[1]) }], rowCount: 1 };
   }

@@ -98,3 +98,31 @@ test('a pick made after the answers are in starts from what is on screen then', 
   await second;
   expect(plan().venue).toBe('Kome');
 });
+
+describe('"Still in?" when the place changes', () => {
+  const asked = () => ({
+    venue: 'Old', venueId: 'id-Old', status: 'confirmed', reconfirm: { open: true, me: true, count: 2, total: 3 },
+    members: [{ id: 1, reconfirmed: true }, { id: 2, reconfirmed: false }], guests: [{ id: 'g1', reconfirmed: true }],
+  });
+
+  test('the host stops seeing answers about the old place, even when a later pick is refused', async () => {
+    const { sent, pick, plan } = rig(asked());
+    pick('Kome');
+    const second = pick('Ramen');
+    sent[0].resolve(row('Kome', { status: 'confirmed', reconfirm_opened_at: null }));
+    await flush();
+    sent[1].reject(new Error('no'));
+    await second;
+    expect(plan()).toMatchObject({
+      venue: 'Kome', reconfirm: null, members: [{ id: 1, reconfirmed: false }, { id: 2, reconfirmed: false }], guests: [{ id: 'g1', reconfirmed: false }],
+    });
+  });
+
+  test('a window the server kept open stays, with its answers', async () => {
+    const { sent, pick, plan } = rig(asked());
+    const only = pick('Kome');
+    sent[0].resolve(row('Kome', { status: 'confirmed', reconfirm_opened_at: '2026-09-16T20:00:00.000Z' }));
+    await only;
+    expect(plan()).toMatchObject({ reconfirm: { me: true, count: 2 }, members: [{ reconfirmed: true }, { reconfirmed: false }] });
+  });
+});

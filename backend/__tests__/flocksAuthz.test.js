@@ -356,6 +356,8 @@ async function dispatch(text, params = []) {
   }
 
   // ── mutations on flocks ──
+  if (has('AS asked_ids FROM flocks f')) return { rows: [], rowCount: 0 };
+  if (has('AS place_moved FROM flocks')) return { rows: [{ place_moved: true }], rowCount: 1 };
   if (has('INSERT INTO flocks')) {
     const id = 30 + flocks.size;
     const row = {

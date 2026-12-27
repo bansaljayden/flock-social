@@ -86,6 +86,9 @@ pool.query = async (text, params = []) => {
   }
 
   // ── flocks ────────────────────────────────────────────────────────────────
+  if (has('pg_advisory_xact_lock')) return { rows: [], rowCount: 0 };
+  if (has('AS asked_ids FROM flocks f')) return { rows: [], rowCount: 0 };
+  if (has('AS place_moved FROM flocks')) return { rows: [{ place_moved: false }], rowCount: 1 };
   if (has('INSERT INTO flocks')) {
     return {
       rows: [{

@@ -7471,7 +7471,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const newFlock = startedPlan(f, draft.name, draft.event_time || null, authUser, draft.venue);
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
-      setFlocks(prev => [...prev, newFlock]);
+      // A retry can answer with a plan the list has already read.
+      setFlocks(prev => [...prev.filter(p => p.id !== f.id), newFlock]);
       // The card offers to open the plan it started.
       setAiMessages(prev => prev.map(m => (m.flockDraft === draft ? { ...m, flockDraft: { ...draft, startedFlockId: f.id } } : m)));
       if (hereRef.current === here) {
@@ -7628,6 +7629,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           venueRating: saved.venue_rating ?? f.venueRating,
           status: saved.status === 'planning' ? 'voting' : (saved.status || f.status),
         });
+        // The server closed "Still in?" for a new place, so the answers about the old one go.
+        if (saved.reconfirm_opened_at === null) {
+          const unanswer = (rows) => (Array.isArray(rows) ? rows.map(r => (r?.reconfirmed ? { ...r, reconfirmed: false } : r)) : rows);
+          setFlocks(prev => prev.map(f => f.id === flockId && f.reconfirm
+            ? { ...f, reconfirm: null, members: unanswer(f.members), guests: unanswer(f.guests) } : f));
+        }
         if (line.held) line.held = asSaved(line.held);
         if (pick !== line.newest) return true;
         setFlocks(prev => prev.map(f => f.id === flockId ? asSaved(f) : f));

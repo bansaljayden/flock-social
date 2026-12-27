@@ -316,7 +316,7 @@ export default function CreateScreen({
 
         hapticSuccess();
         newlyCreatedFlockRef.current = f.id;
-        setFlocks(prev => [...prev, newFlock]);
+        setFlocks(prev => [...prev.filter(fl => fl.id !== f.id), newFlock]);
         if (openRef.current) setSelectedFlockId(f.id);
         else if (!invitesShort) showToast(`${f.name} is in your plans.`);
         const held = { flockId: f.id, settled: false, result: null, promise: null };

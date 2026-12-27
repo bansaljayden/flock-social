@@ -130,6 +130,7 @@ function scriptFlockUpdate(overrides = {}) {
   on(/^SELECT creator_id FROM flocks WHERE id = \$1$/, () => ({ rows: [{ creator_id: 1 }] }));
   on(/SELECT created_at, status FROM flocks WHERE id = \$1/, () => ({ rows: [{ created_at: row.created_at, status: 'planning' }] }));
   on(/SELECT event_time = \$2::timestamp AS same_time FROM flocks/, () => ({ rows: [{ same_time: false }] }));
+  on(/AS place_moved\s+FROM flocks/, () => ({ rows: [{ place_moved: true }] }));
   on(/UPDATE flocks\s+SET name = COALESCE/, () => ({ rows: [row], rowCount: 1 }));
   // A moved time carries the plan's share link along with it. No plan here
   // has one.
