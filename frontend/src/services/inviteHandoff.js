@@ -7,6 +7,8 @@ const KEY = 'flock_pending_invite';
 
 // Expires, so an old invite does not surprise anybody.
 const TTL_MS = 24 * 60 * 60 * 1000;
+// Longer once an account has asked to join and only its email is left to confirm.
+const WAITING_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // As the server's param('token') check in backend/routes/guest.js.
 const TOKEN_MIN = 8;
@@ -96,7 +98,7 @@ export function pendingInvite() {
     return null;
   }
   const at = Number(saved.at);
-  if (!Number.isFinite(at) || Date.now() - at > TTL_MS || at > Date.now() + 60000) {
+  if (!Number.isFinite(at) || Date.now() - at > (saved.waiting === true ? WAITING_TTL_MS : TTL_MS) || at > Date.now() + 60000) {
     forgetInvite();
     return null;
   }
@@ -153,6 +155,9 @@ export async function redeemPendingInvite() {
     }
     // The one refusal the person can act on.
     if (unverified) {
+      // `at` stays as it was: api.js matches it against this tab's copy.
+      const raw = read();
+      if (raw && raw.token === saved.token && raw.waiting !== true) write({ ...raw, waiting: true });
       return { needsEmailVerification: true, flockName: saved.flockName || null };
     }
     if (!keep && status >= 400 && status < 500) {

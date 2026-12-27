@@ -850,6 +850,18 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 
+  test('an invite waiting only for an email to be confirmed outlasts the day, for a month', async () => {
+    handoff.rememberInvite(NEW_TOKEN, { flockName: 'Friday Night Out' });
+    joinFlockByInviteToken.mockRejectedValue(Object.assign(new Error('unverified'), { status: 403, data: { emailVerificationRequired: true } }));
+    expect(await handoff.redeemPendingInvite()).toEqual({ needsEmailVerification: true, flockName: 'Friday Night Out' });
+    const kept = JSON.parse(window.localStorage.getItem(KEY));
+    const aged = (days) => window.localStorage.setItem(KEY, JSON.stringify({ ...kept, at: Date.now() - days * 24 * 60 * 60 * 1000 }));
+    aged(5);
+    expect(handoff.pendingInvite()).toMatchObject({ token: NEW_TOKEN });
+    aged(31);
+    expect(handoff.pendingInvite()).toBeNull();
+  });
+
   test('a corrupt or clock-skewed entry fails toward forgetting', () => {
     for (const bad of ['{not json', JSON.stringify({ token: NEW_TOKEN }),
       JSON.stringify({ token: NEW_TOKEN, at: Date.now() + 60 * 60 * 1000 })]) {
