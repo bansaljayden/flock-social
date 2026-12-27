@@ -200,6 +200,11 @@ function getBestImage(event) {
   return fallback?.url || null;
 }
 
+// A rescheduled show has its new date and stays.
+const CALLED_OFF = new Set(['canceled', 'cancelled', 'postponed']);
+const showsStillOn = (data) => (data?._embedded?.events || [])
+  .filter((e) => !CALLED_OFF.has(String(e.dates?.status?.code || '').toLowerCase()));
+
 function mapEvent(e) {
   const venue = e._embedded?.venues?.[0];
   const attraction = e._embedded?.attractions?.[0];
@@ -373,8 +378,8 @@ async function runSearch({ latlong, searchQuery, radiusMiles, categoryFilter, ca
     const wideData = responses[1]?.ok ? await responses[1].json().catch(() => ({})) : {};
 
     // Merge: local results first, then wide results (deduped)
-    const localEvents = localData._embedded?.events || [];
-    const wideEvents = wideData._embedded?.events || [];
+    const localEvents = showsStillOn(localData);
+    const wideEvents = showsStillOn(wideData);
     const seenIds = new Set(localEvents.map(e => e.id));
     const rawEvents = [...localEvents, ...wideEvents.filter(e => !seenIds.has(e.id))].slice(0, 30);
 
@@ -510,7 +515,7 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
       setCache(cacheKey, empty, true);
       return { status: 200, body: empty };
     }
-    let rawEvents = data._embedded?.events || [];
+    let rawEvents = showsStillOn(data);
 
     if (tmClassifications.length > 0 && rawEvents.length < 5 && chargeUpstreamExtra(userId, 1)) {
       params.delete('classificationName');
@@ -523,7 +528,7 @@ async function runFeatured({ latlong, normalizedInterests, cacheKey, userId }) {
           console.warn('[Events] Malformed featured top-up body:', e.message);
           return null;
         });
-        const fallbackEvents = fallbackData?._embedded?.events || [];
+        const fallbackEvents = showsStillOn(fallbackData);
         // Merge: interest-matched first, then others
         const existingIds = new Set(rawEvents.map(e => e.id));
         rawEvents = [...rawEvents, ...fallbackEvents.filter(e => !existingIds.has(e.id))].slice(0, 20);

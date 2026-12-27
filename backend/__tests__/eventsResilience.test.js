@@ -459,3 +459,30 @@ test('the details route refuses in its own words, on the same real window', asyn
   assert.match(refused.body.error, /Event pages come back/);
   assert.ok(!/in a bit/i.test(refused.body.error));
 });
+
+// -- Shows that are off --
+
+const shows = (...list) => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ _embedded: { events: list.map(([id, code]) => ({ ...RAW_EVENT, id, dates: { ...RAW_EVENT.dates, status: code && { code } } })) } }),
+});
+const ids = (res) => res.body.events.map((e) => e.id);
+
+test('a cancelled or postponed show is not listed by a search, from either half of it', async () => {
+  tmImpl = (u) => (/[?&]latlong=/.test(u)
+    ? shows(['on', 'onsale'], ['off1', 'canceled'], ['off2', 'Cancelled'], ['moved', 'rescheduled'])
+    : shows(['off3', 'postponed'], ['wide', 'offsale'], ['bare', undefined]));
+  const res = await get('/api/events/search?location=39.74,-104.98&query=band');
+  assert.deepStrictEqual(ids(res), ['on', 'moved', 'wide', 'bare']);
+  assert.strictEqual(res.body.total, 4);
+});
+
+test('nor by the featured list, and shows that are off do not fill it up', async () => {
+  tmImpl = (_u, nth) => (nth === 1
+    ? shows(['a', 'onsale'], ...[1, 2, 3, 4, 5].map((n) => [`off${n}`, 'canceled']))
+    : shows(['b', 'onsale'], ['off6', 'postponed']));
+  const res = await get('/api/events/featured?location=40.70,-74.00&interests=sports');
+  assert.deepStrictEqual(ids(res), ['a', 'b']);
+  assert.strictEqual(tmCalls.length, 2);
+});
