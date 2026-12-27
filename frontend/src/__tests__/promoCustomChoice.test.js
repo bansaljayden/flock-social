@@ -46,6 +46,13 @@ describe('the two helpers', () => {
 });
 
 describe('the promotion editor', () => {
+  test('a named time slot reads as guests will read it', () => {
+    render(<PromoModal editing={null} onSave={() => {}} onCancel={() => {}} colors={colors} />);
+    const options = [...screen.getByLabelText('Time Slot').options].filter((o) => o.value !== PROMO_CUSTOM);
+    expect(options.map((o) => o.value)).toEqual(['Happy Hour', 'Late Night', 'Weekend Brunch', 'All Day']);
+    expect(options.map((o) => o.textContent)).toEqual(options.map((o) => o.value));
+  });
+
   test('Custom opens a box, an empty box does not save, and the words are what is saved', async () => {
     const onSave = jest.fn(() => Promise.resolve());
     render(<PromoModal editing={null} onSave={onSave} onCancel={() => {}} colors={colors} />);

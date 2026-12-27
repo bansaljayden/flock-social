@@ -206,6 +206,15 @@ test("a venue saved as closed all week stays closed, and one with no saved hours
   expect(none.state.hours).toEqual([{ days: 'Daily', open: '5 PM', close: '11 PM' }]);
 });
 
+test("a checked listing's hours come in under any name, and an unchecked one's only under its own", async () => {
+  const named = (more) => async () => ({ ...PROFILE, tier: 'free', business_name: 'The Tavern on Main', operating_hours: [], ...more });
+  const checked = opened(named({ verified: true, google_place_id: 'place_1' }));
+  const claimed = opened(named({ verified: false, google_place_id: 'place_1' }));
+  await answers();
+  expect(checked.state.hours).toEqual([{ days: 'Daily', open: '5 PM', close: '11 PM' }]);
+  expect(claimed.state.hours).toEqual([]);
+});
+
 test("a phone the owner took off stays off, and one never given is filled from the listing", async () => {
   const cleared = opened(async () => ({ ...PROFILE, tier: 'free', phone: '' }));
   const never = opened(async () => ({ ...PROFILE, tier: 'free', phone: null }));

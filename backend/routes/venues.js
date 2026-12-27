@@ -79,6 +79,7 @@ async function collectVoteRows(flockId) {
   const memberTally = pool.query(
     `SELECT venue_name,
             MIN(venue_id) FILTER (WHERE venue_id IS NOT NULL) AS venue_id,
+            (SELECT f.venue_id FROM flocks f WHERE f.id = $1 AND f.venue_name = vv.venue_name) AS plan_place_id,
             COUNT(*)::int AS member_count,
             ARRAY_AGG(json_build_object('id', u.id, 'name', u.name)) AS voter_rows
      FROM venue_votes vv
@@ -93,7 +94,8 @@ async function collectVoteRows(flockId) {
 
   // A guest taken down must stop counting here too.
   const guestTally = pool.query(
-    `SELECT gv.venue_name, COUNT(*)::int AS guest_count
+    `SELECT gv.venue_name, COUNT(*)::int AS guest_count,
+            (SELECT f.venue_id FROM flocks f WHERE f.id = $1 AND f.venue_name = gv.venue_name) AS plan_place_id
      FROM guest_votes gv
      JOIN guest_rsvps gr ON gr.id = gv.guest_rsvp_id
      WHERE gv.flock_id = $1 AND COALESCE(gr.is_hidden, false) = false AND gr.status = 'in'
@@ -143,6 +145,12 @@ async function collectVoteRows(flockId) {
       // A row only guests vote on carries no place id of its own.
       row.venue_id = o.venue_id;
     }
+  }
+  // The plan's own place gets the plan's id, unless another row has it.
+  const own = [...raw.rows, ...guests.rows].find(r => r.plan_place_id);
+  if (own && !rows.some(r => r.venue_id === own.plan_place_id)) {
+    const row = rows.find(r => r.venue_name === own.venue_name);
+    row.venue_id = row.venue_id || own.plan_place_id;
   }
   return rows;
 }

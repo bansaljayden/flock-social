@@ -2,7 +2,8 @@
 // its /plan/ page, which someone with no account opens (routes/venueSearch.js), and near them on the
 // Nest (services/nightsNear.js).
 const pool = require('../config/database');
-const { dayOfEvent, endsOn, eventTimeMinutes, firstUpcomingDay, isUpcoming, soonestFirst } = require('../utils/venueEventDate');
+const { eventTimeMinutes, firstUpcomingDay, isUpcoming, soonestFirst } = require('../utils/venueEventDate');
+const { dateAfterEvent, dayOfOwnEvent } = require('./listedWeeks');
 
 const two = (n) => String(n).padStart(2, '0');
 
@@ -10,7 +11,8 @@ const two = (n) => String(n).padStart(2, '0');
 //   Friday.
 // - One this viewer reported is gone for them at once, and for everyone once a moderator takes it
 //   down. Someone with no account has no viewerId.
-// - One that repeats carries its next date, and next_date null on its last. starts_at is there when the typed time can be read.
+// - One that repeats carries its next date, and next_date when the one after it is not a week later: null on
+//   its last. starts_at is there when the typed time can be read.
 async function upcomingEventsAt(placeIds, { viewerId = null, now = new Date() } = {}) {
   const { rows } = await pool.query(
     `SELECT e.id, e.google_place_id, e.title, e.event_date, e.event_time, e.repeats_weekly, e.last_date FROM venue_events e
@@ -32,7 +34,7 @@ async function upcomingEventsAt(placeIds, { viewerId = null, now = new Date() } 
     [placeIds, firstUpcomingDay(now), viewerId]
   );
   return soonestFirst(rows.flatMap((e) => {
-    const day = dayOfEvent(e, now);
+    const day = dayOfOwnEvent(e, now);
     if (!isUpcoming(day, now)) return [];
     const mins = eventTimeMinutes(e.event_time);
     return [{
@@ -42,7 +44,7 @@ async function upcomingEventsAt(placeIds, { viewerId = null, now = new Date() } 
       event_date: day,
       event_time: e.event_time,
       ...(mins === null ? {} : { starts_at: `${two(Math.floor(mins / 60))}:${two(mins % 60)}` }),
-      ...(e.repeats_weekly === true ? { repeats_weekly: true, ...(endsOn(e, day) ? { next_date: null } : {}) } : {}),
+      ...(e.repeats_weekly === true ? { repeats_weekly: true, ...dateAfterEvent(e, day) } : {}),
     }];
   }));
 }

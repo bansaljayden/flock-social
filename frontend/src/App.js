@@ -2470,9 +2470,9 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
             {/* Anything the list does not offer opens under Custom with its words in the box
                 below. */}
             <select id="promo-time-slot" value={form.time} onChange={(e) => setForm(f => ({ ...f, time: e.target.value }))} style={input}>
-              <option value="Happy Hour">Happy Hour (4-7pm)</option>
-              <option value="Late Night">Late Night (10pm-close)</option>
-              <option value="Weekend Brunch">Weekend Brunch (10am-2pm)</option>
+              <option value="Happy Hour">Happy Hour</option>
+              <option value="Late Night">Late Night</option>
+              <option value="Weekend Brunch">Weekend Brunch</option>
               <option value="All Day">All Day</option>
               <option value={PROMO_CUSTOM}>Custom</option>
             </select>
@@ -13726,9 +13726,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 const data = await getVenueDetails(placeId);
                 const venue = data.venue || data;
                 if (!venue?.name) return null;
-                // One name must contain the other.
+                // One name must contain the other, except on a listing already checked as theirs.
                 const fetchedName = venue.name.toLowerCase();
-                const matches = fetchedName.includes(expectedName) || expectedName.includes(fetchedName);
+                const matches = (p.verified === true && placeId === p.google_place_id) || fetchedName.includes(expectedName) || expectedName.includes(fetchedName);
                 return matches ? venue : null;
               } catch (e) { return null; }
             };
@@ -13739,6 +13739,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               if (needsPhone && venue.formatted_phone_number && !venueEditingRef.current.info) {
                 const phone = venue.formatted_phone_number;
                 setVenueInfo(prev => ({ ...prev, phone }));
+                setVenueProfile(prev => (prev ? { ...prev, phone } : prev));
                 updateVenueProfile({ phone, ...(savePlaceId ? { googlePlaceId: placeId } : {}) }).catch(() => {});
                 got = true;
               }
@@ -13757,7 +13758,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               return got;
             };
 
-            // Trusted only if the venue name matches.
             const verifiedVenue = await fetchAndVerify(savedPlaceId);
             if (verifiedVenue && typeof verifiedVenue.timeZone === 'string' && verifiedVenue.timeZone) {
               setOwnerVenueZone({ placeId: savedPlaceId, timeZone: verifiedVenue.timeZone });

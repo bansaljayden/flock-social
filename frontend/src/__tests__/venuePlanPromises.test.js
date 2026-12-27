@@ -242,7 +242,7 @@ describe('a save does not forget what the server worked out', () => {
   test('every Settings save merges rather than replaces', () => {
     expect(DASH).not.toMatch(/setVenueProfile\(saved\)/);
     expect((DASH.match(/setVenueProfile\(\(prev\) => mergeSavedProfile\(prev, saved\)\)/g) || []).length).toBe(4);
-    expect(DASH).toMatch(/const saved = await updateVenueProfile\(\{ businessName: venueInfo\.name, location: venueInfo\.address, phone: venueInfo\.phone \}\);\s*setVenueProfile\(\(prev\) => mergeSavedProfile\(prev, saved\)\);/);
+    expect(DASH).toMatch(/const saved = await updateVenueProfile\(changesIn\(\s*\{ businessName: venueInfo\.name, location: venueInfo\.address, phone: venueInfo\.phone \},[^;]+\);\s*setVenueProfile\(\(prev\) => mergeSavedProfile\(prev, saved\)\);/);
   });
 });
 

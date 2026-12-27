@@ -134,6 +134,7 @@ module.exports = {
   nextWeeklyDay,
   dayOfEvent,
   endsOn,
+  weekFrom,
   eventTimeMinutes,
   startOfEvent,
   minutesInNight,

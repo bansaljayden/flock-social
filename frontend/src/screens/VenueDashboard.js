@@ -645,7 +645,12 @@ export default function VenueDashboard({
     };
 
     // What an edit changed. The rest can have been changed since in another tab.
-    const changesIn = (form, stored) => Object.fromEntries(Object.entries(form).filter(([field, value]) => value !== undefined && value !== stored[field]));
+    const changesIn = (form, stored) => Object.fromEntries(Object.entries(form).filter(([field, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(stored[field])));
+    const infoOf = (p) => (prev) => ({
+      name: p?.business_name || prev.name,
+      address: p?.location || prev.address,
+      phone: p?.phone ?? prev.phone,
+    });
 
     // Nothing re-reads the list here: the 409 is the fact.
     const closePromoModal = () => { setShowPromoModal(false); setEditingPromo(null); };
@@ -1768,7 +1773,7 @@ export default function VenueDashboard({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                   <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.building(colors.navy, 14)} Venue Information</h3>
                   {!editingVenueInfo ? (
-                    <button className="hit44" onClick={() => setEditingVenueInfo(true)} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Edit</button>
+                    <button className="hit44" onClick={() => { setVenueInfo(infoOf(venueProfile)); setEditingVenueInfo(true); }} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Edit</button>
                   ) : (
                     <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
                       // The server keeps the old one when either is sent empty.
@@ -1776,15 +1781,12 @@ export default function VenueDashboard({
                         : !(venueInfo.address || '').trim() && venueProfile?.location ? 'address' : null;
                       if (missing) { showToast(`Your venue needs ${missing === 'name' ? 'a name' : 'an address'}.`, 'error'); return; }
                       try {
-                        const saved = await updateVenueProfile({ businessName: venueInfo.name, location: venueInfo.address, phone: venueInfo.phone });
+                        const saved = await updateVenueProfile(changesIn(
+                          { businessName: venueInfo.name, location: venueInfo.address, phone: venueInfo.phone },
+                          { businessName: venueProfile?.business_name, location: venueProfile?.location || '', phone: venueProfile?.phone ?? '' }
+                        ));
                         setVenueProfile((prev) => mergeSavedProfile(prev, saved));
-                        if (saved) {
-                          setVenueInfo((prev) => ({
-                            name: saved.business_name || prev.name,
-                            address: saved.location || prev.address,
-                            phone: saved.phone ?? prev.phone,
-                          }));
-                        }
+                        if (saved) setVenueInfo(infoOf(saved));
                         clearAdvisorCards();
                         setEditingVenueInfo(false);
                       } catch (e) {
@@ -1837,7 +1839,13 @@ export default function VenueDashboard({
                         // The editor stays open on failure with every answer still in it.
                         setSavingVenueIntake(true);
                         try {
-                          const saved = await updateVenueProfile(venueIntakeDraft);
+                          const changed = changesIn(venueIntakeDraft, venueProfileToIntake(venueProfile));
+                          // The hour means nothing without its policy, so the two go together.
+                          if ('agePolicy' in changed || 'ageRestrictedAfter' in changed) {
+                            changed.agePolicy = venueIntakeDraft.agePolicy;
+                            changed.ageRestrictedAfter = venueIntakeDraft.ageRestrictedAfter;
+                          }
+                          const saved = await updateVenueProfile(changed);
                           setVenueProfile((prev) => mergeSavedProfile(prev, saved));
                           clearAdvisorCards();
                           setVenueIntakeDraft(null);

@@ -56,3 +56,47 @@ test('a venue that never had an address can still save its phone', async () => {
   await save();
   expect(updateVenueProfile).toHaveBeenCalledTimes(1);
 });
+
+test('a save sends only what was changed here, so a change made on another device stays', async () => {
+  updateVenueProfile.mockResolvedValue({ ...PROFILE, business_name: 'Hoppers Bar', phone: '610 555 0199' });
+  render(<Owner />);
+  type('Venue Name', 'Hoppers Bar');
+  await save();
+  expect(updateVenueProfile).toHaveBeenCalledWith({ businessName: 'Hoppers Bar' });
+  expect(screen.getByLabelText('Phone')).toHaveValue('610 555 0199');
+});
+
+test('the editor opens on what the profile says now', async () => {
+  updateVenueProfile.mockResolvedValue({ ...PROFILE, business_name: 'Hoppers Bar' });
+  render(<Owner />);
+  await save();
+  updateVenueProfile.mockClear();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  type('Phone', '610 555 0142');
+  await save();
+  expect(updateVenueProfile).toHaveBeenCalledWith({ phone: '610 555 0142' });
+});
+
+describe('About Your Venue', () => {
+  const stored = { category: 'Bar', goals: ['Events'], capacity: '80', agePolicy: '21_plus', ageRestrictedAfter: '21:00', eventNights: [], anchorTypes: [] };
+  async function saveWith(changes) {
+    updateVenueProfile.mockResolvedValue(PROFILE);
+    const setVenueIntakeDraft = jest.fn();
+    render(<VenueDashboard {...dashboardProps({
+      venueTab: 'settings', SearchInputLocal: Box, showToast, venueProfile: PROFILE, setVenueIntakeDraft,
+      venueProfileToIntake: () => ({ ...stored, goals: [...stored.goals], eventNights: [], anchorTypes: [] }),
+      venueIntakeDraft: { ...stored, ...changes }, venueCategories: [], venueGoals: [],
+    })} />);
+    await save();
+    expect(setVenueIntakeDraft).toHaveBeenCalledWith(null);
+    return updateVenueProfile.mock.calls[0][0];
+  }
+  test.each([
+    ['one answer', { category: 'Restaurant' }, { category: 'Restaurant' }],
+    ['a list and a cleared number', { goals: ['Events', 'Regulars'], capacity: '' }, { goals: ['Events', 'Regulars'], capacity: '' }],
+    ['the hour of an age rule, with its policy', { ageRestrictedAfter: '22:00' }, { agePolicy: '21_plus', ageRestrictedAfter: '22:00' }],
+    ['nothing', {}, {}],
+  ])('sends %s alone', async (_, changes, sent) => {
+    expect(await saveWith(changes)).toEqual(sent);
+  });
+});
