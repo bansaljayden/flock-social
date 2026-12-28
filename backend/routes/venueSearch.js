@@ -4,7 +4,7 @@ const { query, validationResult } = require('express-validator');
 const { rejectInvalid } = require('../validators/shape');
 const { authenticate } = require('../middleware/auth');
 const { upstreamSignal } = require('../utils/upstream');
-const { isPlaceIdShaped } = require('../utils/places');
+const { isPlaceIdShaped, shownVenueName, verifiedVenueAt } = require('../utils/places');
 // A validated IANA name or null, read as the card reads it.
 const { placeTimeZone } = require('../utils/venueZone');
 // One row per place in a search answer.
@@ -731,18 +731,11 @@ router.get('/public-name/:placeId', async (req, res) => {
   const { placeId } = req.params;
   if (!isPlaceIdShaped(placeId)) return res.status(404).json({ error: 'Not found' });
   try {
-    const { rows } = await pool.query(
-      `SELECT vp.business_name, vp.category FROM venue_profiles vp
-         JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE
-        WHERE vp.google_place_id = $1 AND vp.verified = true
-        ORDER BY vp.id DESC
-        LIMIT 1`,
-      [placeId],
-    );
-    const listed = rows.length === 0 && listedPlace(placeId);
-    const name = String((listed ? listed.name : rows[0]?.business_name) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const venue = await verifiedVenueAt(placeId);
+    const listed = venue ? null : listedPlace(placeId);
+    const name = venue ? venue.name : shownVenueName(listed?.name);
     if (!name) return res.status(404).json({ error: 'Not found' });
-    const hours = hoursKind(rows[0]?.category, name);
+    const hours = hoursKind(venue?.category, name);
     const events = listed ? forAnybody(listedNightsAt(placeId)) : await publicEvents(placeId);
     const deal = listed ? undefined : await publicDeal(placeId);
     return res.json({

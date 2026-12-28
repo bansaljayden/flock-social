@@ -65,6 +65,22 @@ function rememberKnownVenue(placeId, known) {
   }
 }
 
+// A venue's name as the website shows it.
+const shownVenueName = (name) => String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
+
+// The verified venue at a place, or null. A banned owner's is none.
+async function verifiedVenueAt(placeId) {
+  const { rows } = await pool.query(
+    `SELECT vp.business_name, vp.category FROM venue_profiles vp
+       JOIN users u ON u.id = vp.user_id AND u.is_banned IS NOT TRUE
+      WHERE vp.google_place_id = $1 AND vp.verified = true
+      ORDER BY vp.id DESC
+      LIMIT 1`,
+    [placeId],
+  );
+  return rows[0] ? { name: shownVenueName(rows[0].business_name), category: rows[0].category } : null;
+}
+
 function clearKnownVenueCache() {
   knownVenueCache.clear();
 }
@@ -74,6 +90,8 @@ module.exports = {
   isPlaceIdShaped,
   validPlaceId: isPlaceIdShaped,
   isKnownVenue,
+  shownVenueName,
+  verifiedVenueAt,
   clearKnownVenueCache,
   KNOWN_VENUE_MAX_ENTRIES,
 };

@@ -32,7 +32,7 @@ const {
   isMailableAddress: emailServiceIsMailable,
 } = require('../services/emailService');
 const { stripHtml, sanitizeArray } = require('../utils/sanitize');
-const { rejectIfProfane, moderateText } = require('../utils/moderation');
+const { rejectIfProfane, rejectIfProfaneName, moderateName } = require('../utils/moderation');
 const { upstreamSignal } = require('../utils/upstream');
 const { readInvite, placeHolder, openInvitedVenue, keepClaimForLater } = require('../services/venueInvites');
 const { listedNightsAt } = require('../services/listedNights');
@@ -1174,12 +1174,12 @@ function clampName(value) {
 
 function safeOAuthDisplayName(rawName, email, provider) {
   const candidate = typeof rawName === 'string' ? clampName(stripHtml(rawName.trim()).trim()) : '';
-  if (candidate && moderateText(candidate).allowed) return candidate;
+  if (candidate && moderateName(candidate).allowed) return candidate;
 
   const local = typeof email === 'string'
     ? email.split('@')[0].replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40)
     : '';
-  const placeholder = local && moderateText(local).allowed ? local : 'Friend';
+  const placeholder = local && moderateName(local).allowed ? local : 'Friend';
   console.warn(`[auth] ${provider} display name failed moderation or was empty — storing placeholder "${placeholder}"`);
   return placeholder;
 }
@@ -1324,7 +1324,7 @@ router.post('/signup', signupValidation, async (req, res) => {
     const { email, password, name, interests, date_of_birth } = req.body;
     const safeInterests = sanitizeArray(interests || []).map((v) => String(v).trim());
 
-    if (rejectIfProfane(res, name)) return;
+    if (rejectIfProfaneName(res, name)) return;
 
     // After sanitizeArray: a tag inside a word hides it from the word list.
     for (const interest of safeInterests) {

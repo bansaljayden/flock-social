@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const {
-  rejectIfProfane, moderateVenueText, readsLikeContact, VENUE_REJECTED_MESSAGE,
+  rejectIfProfane, rejectIfProfaneName, moderateVenueText, readsLikeContact, VENUE_REJECTED_MESSAGE,
 } = require('../utils/moderation');
 // One vote for a guest who becomes a member, which guest row a join may retire, and the lock it
 // takes first (utils/guestRsvp.js).
@@ -40,7 +40,7 @@ const { notOpenMessage, reconfirmState, RECONFIRM_GUEST_WRITE_SQL, answeredWindo
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const { ownAvatar } = require('../utils/ownAvatar');
 const { eventTimeField, VENUE_ADDRESS_MAX, LINK_EXPIRES_AT_SQL } = require('./flocks');
-const { isPlaceIdShaped } = require('../utils/places');
+const { isPlaceIdShaped, shownVenueName, verifiedVenueAt } = require('../utils/places');
 const { inviteBase } = require('../utils/inviteBase');
 const { validTimeZone } = require('../utils/venueZone');
 const { weeklyClock, nextWeeklyTime, OTHER_WEEK_MS } = require('../utils/webPlanWeekly');
@@ -582,6 +582,14 @@ function placeProblem(text) {
     ? { error: 'A place cannot have a link, a handle or a phone number in it' } : null;
 }
 
+// A verified venue's own name gets the map provider's list. The place id alone never excuses one.
+async function givenPlaceProblem({ name, placeId }) {
+  const problem = placeProblem(name);
+  if (!problem || !placeId || readsLikeContact(name) || !moderateVenueText(name, placeId).allowed) return problem;
+  const venue = await verifiedVenueAt(placeId);
+  return venue && venue.name === shownVenueName(name) ? null : problem;
+}
+
 // Which limit a reading is over, and the sentence for it, or null.
 function webPlanRefusal(used) {
   const ms = (v) => Math.max(1000, Number(v) || 0);
@@ -678,9 +686,11 @@ router.post('/',
       const badTime = webPlanTimeProblem(eventTime);
       if (badTime) return res.status(400).json({ error: badTime });
 
-      if (rejectIfProfane(res, name)) return;
+      if (rejectIfProfaneName(res, name)) return;
       if (rejectIfProfane(res, title)) return;
-      const badPlace = [...given.map((p) => p.name), venueAddress].map(placeProblem).find(Boolean);
+      let badPlace = null;
+      for (const place of given) badPlace = badPlace || await givenPlaceProblem(place);
+      badPlace = badPlace || placeProblem(venueAddress);
       if (badPlace) return res.status(400).json(badPlace);
 
       const addressHash = webAddressHash(req.ip);
@@ -862,7 +872,7 @@ router.post('/:token/rsvp',
         return res.status(409).json({ error: 'This plan has moved to another week. Answer for the new date.' });
       }
 
-      if (rejectIfProfane(res, name)) return;
+      if (rejectIfProfaneName(res, name)) return;
 
       // Returning guest updates their RSVP; new guest gets a fresh identity.
       if (guestToken) {

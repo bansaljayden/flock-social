@@ -23,7 +23,7 @@ const {
 } = require('../middleware/auth');
 const { issueSession } = require('../services/refreshTokens');
 const { sanitizeArray } = require('../utils/sanitize');
-const { rejectIfProfane, moderateImage, imageRejectionMessage } = require('../utils/moderation');
+const { rejectIfProfane, rejectIfProfaneName, moderateImage, imageRejectionMessage } = require('../utils/moderation');
 const { revokeAppleToken, isConfigured: appleAuthConfigured } = require('../services/appleAuth');
 // Shape before content — see validators/shape.js.
 const { scalarOnly, freeText, EMAIL_FORM, rejectInvalid, INT4_MAX } = require('../validators/shape');
@@ -583,9 +583,9 @@ router.put('/profile',
       }
 
       // UGC text filter on display name (Apple 1.2).
-      if (name && rejectIfProfane(res, name)) return;
+      if (name && rejectIfProfaneName(res, name)) return;
 
-      // Another person reads it, so it is screened like the name (Apple 1.2).
+      // Another person reads it, so it is screened too, on the whole list (Apple 1.2).
       if (bio && rejectIfProfane(res, bio)) return;
 
       // Moderators read these.
