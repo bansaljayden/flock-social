@@ -44,7 +44,7 @@ function Owner({ server, tab = 'promotions', currentScreen = 'venueDashboard', d
 }
 
 const PARTY = { id: 7, title: 'Party of 1', status: 'planning', event_time: null };
-const NONE_YET = 'No flock has you in its vote yet';
+const NONE_YET = 'No flock has you in its vote for the week ahead';
 const NOT_READ = "We couldn't load the flocks with you in their vote.";
 
 /** A server that answers what it holds now, and counts what it is asked. */
