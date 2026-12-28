@@ -1546,7 +1546,7 @@ export default function VenueDashboard({
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 0 4px' }}>
                       <BirdieStill size={84} />
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', margin: 0, padding: '10px 0 12px' }}>No flock has you in its vote yet</p>
+                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', margin: 0, padding: '10px 0 12px' }}>No flock has you in its vote for the week ahead</p>
                     </div>
                   )
                 )}

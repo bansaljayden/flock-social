@@ -184,7 +184,7 @@ describe('the page only sells things that exist', () => {
 
     expect(dashboard).toContain('>In their vote</p>');
     expect(dashboard).toContain('Flocks with you in their vote</h3>');
-    expect(dashboard).toContain('>No flock has you in its vote yet</p>');
+    expect(dashboard).toContain('>No flock has you in its vote for the week ahead</p>');
     expect(dashboard).toContain("'See which flocks have you in their vote'");
     const text = (name) => surfaces.find(([n]) => n === name)[1];
     expect(text('LandingPage.js')).toContain('which flocks have you in their vote this week');

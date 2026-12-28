@@ -46,7 +46,7 @@ describe('a list whose first read is out draws its rows, not a sentence', () => 
     await settle();
     const statuses = screen.getAllByRole('status').map((s) => s.textContent);
     expect(statuses).toEqual(expect.arrayContaining(['Loading the flocks voting on you.', 'Loading your events.']));
-    expect(container.textContent).not.toMatch(/No events yet|No flock has you in its vote yet/);
+    expect(container.textContent).not.toMatch(/No events yet|No flock has you in its vote for the week ahead/);
     // Flock rows: name, when and the status pill. Event rows: title, when,
     // the status line, Edit and Delete.
     expect(skeletons(container).length).toBe(2 * 3 + 2 * 5);
