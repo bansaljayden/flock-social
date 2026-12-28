@@ -266,6 +266,20 @@ describe('the page', () => {
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
   });
 
+  test('a plan for one that falls before midnight says when, so it is never set for after', () => {
+    const askedOf = (page) => new URL(planHref([page]).replace('#', '?'), 'https://x').searchParams;
+    for (const page of PAGES) expect([page.id, askedOf(page).get('by')]).toEqual([page.id, page.falls >= '06:00' ? page.falls : null]);
+    expect(PAGES.some((page) => askedOf(page).get('by'))).toBe(true);
+    // Two places fall at hours of their own.
+    expect(planHref(PAGES.filter((page) => page.falls >= '06:00').slice(0, 2))).not.toContain('by=');
+  });
+
+  test('one that starts minutes before midnight still gives friends half an hour', () => {
+    const late = PAGES.filter(({ at, falls }) => falls === '00:00' && at > '23:50');
+    expect(late.length).toBeGreaterThan(0);
+    for (const page of late) expect([page.id, planHref([page])]).toEqual([page.id, expect.stringContaining('at=23%3A30')]);
+  });
+
   test('a phone is asked to share the page, and any other browser copies its address', async () => {
     navigator.share = jest.fn(async () => {});
     const first = open(withNear);

@@ -100,10 +100,13 @@ export const planHour = (places) => {
   return among.reduce((best, at) => (sharing(at) > sharing(best) ? at : best));
 };
 
-/** The start form with these places filled in. */
-export const planHref = (places, area) => startWith(places.map((place) => whereOf(area, place)), {
-  plan: "New Year's Eve", on: NEW_YEARS_EVE, at: planHour(places),
-});
+/** The start form with these places filled in. `by` is when a single one falls before midnight. */
+export const planHref = (places, area) => {
+  const { falls = '' } = places.length === 1 ? places[0] : {};
+  return startWith(places.map((place) => whereOf(area, place)), {
+    plan: "New Year's Eve", on: NEW_YEARS_EVE, at: planHour(places), ...(falls >= '06:00' && { by: falls }),
+  });
+};
 
 const LINK = 'Pick up to four and friends vote on one link.';
 

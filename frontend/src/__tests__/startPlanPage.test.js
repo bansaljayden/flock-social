@@ -970,6 +970,22 @@ describe('a link that fills the form in', () => {
     expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 18, 0)));
   });
 
+  test('and never to an hour after the thing has fallen', () => {
+    // [the clock, the hour it starts from, when it falls, what the form says]
+    for (const [now, from, by, said] of [
+      [[17, 5], '15:00', '17:35', [17, 35]],
+      [[16, 40], '15:00', '17:35', [17, 0]],
+      [[17, 40], '15:00', '17:35', [18, 0]],
+      [[14, 0], '15:00', '17:35', [15, 0]],
+      [[11, 5], '11:00', '11:45', [11, 45]],
+    ]) {
+      at(2026, 11, 31, ...now);
+      open(`${EVE}&at=${from}&by=${by}&where=SteelStacks`);
+      expect([now, readout()]).toEqual([now, readoutOf(new Date(2026, 11, 31, ...said))]);
+      cleanup();
+    }
+  });
+
   test('an hour that goes by while the form is open leaves the plan on December 31', async () => {
     at(2026, 11, 31, 22, 55);
     open(`${EVE}&at=23:00&where=Dillsburg`);
