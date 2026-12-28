@@ -58,6 +58,18 @@ const serve = (answers, venue = null, more = {}) => {
   });
 };
 
+// The first `times` requests for the kept place's name are lost.
+const loseName = (times) => {
+  const answer = global.fetch;
+  let left = times;
+  global.fetch = jest.fn((url, opts) => {
+    if (!String(url).includes('/api/venues/public-name/') || left === 0) return answer(url, opts);
+    left -= 1;
+    return Promise.reject(new TypeError('Failed to fetch'));
+  });
+};
+const nameAsks = () => global.fetch.mock.calls.filter(([url]) => String(url).includes('/api/venues/public-name/')).length;
+
 // Tomorrow at 8 PM on this machine's clock, which is what the two chips below add up to.
 const tomorrowAtEight = () => {
   const now = new Date();
@@ -360,6 +372,91 @@ describe('a good submit', () => {
     await waitFor(() => expect(assign).toHaveBeenCalled());
     expect(sent[0].venue).toEqual({ name: 'My place' });
     expect(keptPlanPlace()).toBe(PLACE);
+  });
+
+  test('the kept place typed in other capitals goes with its id, in the words it was typed in', async () => {
+    keepPlanPlace(PLACE);
+    serve([() => reply(201, made())], 'Copper Finch');
+    render(React.createElement(StartPlan));
+    await waitFor(() => expect(screen.getByLabelText('Where').value).toBe('Copper Finch'));
+    fill({ where: 'copper  FINCH' });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sent[0].venue).toEqual({ placeId: PLACE, name: 'copper  FINCH' });
+    expect(keptPlanPlace()).toBeNull();
+  });
+
+  describe('when the kept place\'s name does not load at first', () => {
+    beforeEach(() => jest.useFakeTimers('modern'));
+    afterEach(() => jest.useRealTimers());
+    const openLosing = async (times, name = 'Copper Finch', more = {}, answers = [() => reply(201, made())]) => {
+      keepPlanPlace(PLACE);
+      serve(answers, name, more);
+      loseName(times);
+      const page = render(React.createElement(StartPlan));
+      await act(async () => {});
+      return page;
+    };
+    const wait = (ms) => act(async () => { jest.advanceTimersByTime(ms); });
+    const where = () => screen.getByLabelText('Where').value;
+
+    test('the second request gives what was typed meanwhile its id, and leaves the words alone', async () => {
+      await openLosing(1);
+      fill({ where: 'copper finch' });
+      expect(nameAsks()).toBe(1);
+      await wait(2000);
+      expect(nameAsks()).toBe(2);
+      expect(where()).toBe('copper finch');
+      send();
+      await act(async () => {});
+      expect(sent[0].venue).toEqual({ placeId: PLACE, name: 'copper finch' });
+    });
+
+    test('the third fills an empty box, and there is no fourth', async () => {
+      await openLosing(2);
+      await wait(2000);
+      expect(where()).toBe('');
+      await wait(4000);
+      expect([where(), nameAsks()]).toEqual(['Copper Finch', 3]);
+      cleanup();
+      await openLosing(9);
+      for (let i = 0; i < 10; i += 1) await wait(6000);
+      expect([where(), nameAsks()]).toEqual(['', 3]);
+    });
+
+    test('a place typed meanwhile that is somewhere else keeps its words, its hours and no id', async () => {
+      await openLosing(1, 'Juniper Beans', { daytime: true });
+      fireEvent.change(screen.getByLabelText('Where'), { target: { value: 'Kome' } });
+      const hours = readout();
+      await wait(2000);
+      expect(nameAsks()).toBe(2);
+      expect([where(), readout()]).toEqual(['Kome', hours]);
+      expect(screen.queryByRole('button', { name: '9 AM' })).toBeNull();
+      fill();
+      send();
+      await act(async () => {});
+      expect(sent[0].venue).toEqual({ name: 'Kome' });
+    });
+
+    test('a plan sent before the name came is the same plan when it is sent again', async () => {
+      await openLosing(1, 'Copper Finch', {}, [lost, () => reply(201, made())]);
+      fill({ where: 'Copper Finch' });
+      send();
+      await act(async () => {});
+      expect(problem()).toBe(LOST);
+      await wait(2000);
+      send();
+      await act(async () => {});
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+    });
+
+    test('nothing is asked once the page is left', async () => {
+      const page = await openLosing(1);
+      page.unmount();
+      await wait(60000);
+      expect(nameAsks()).toBe(1);
+    });
   });
 
   test('a kept place with no name on Flock, or one an account already took, fills nothing', async () => {
@@ -1460,6 +1557,49 @@ describe('a form the phone dropped, or left for one of the lists', () => {
     third.unmount();
     await visit(`ChIJ${'q'.repeat(23)}`, 'Marlowe Books');
     expect(box('Where').value).toBe('Marlowe Books');
+  });
+
+  describe("the same venue's page opened again", () => {
+    const visit = async (name = 'Juniper Beans') => {
+      keepPlanPlace(PLACE);
+      serve([() => reply(201, made())], name);
+      const page = render(React.createElement(StartPlan));
+      await act(async () => {});
+      return page;
+    };
+    const places = () => ['Where', 'Place 2'].map((label) => screen.queryByLabelText(label)).map((el) => el && el.value);
+
+    test('keeps the place added beside it, and still sends its id', async () => {
+      const first = await visit();
+      fireEvent.click(screen.getByRole('button', { name: 'Add another place' }));
+      type('Place 2', 'Bolete');
+      first.unmount();
+      const second = await visit();
+      expect(places()).toEqual(['Juniper Beans', 'Bolete']);
+      second.unmount();
+      await visit();
+      expect(places()).toEqual(['Juniper Beans', 'Bolete']);
+      fill();
+      send();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({ venue: { placeId: PLACE, name: 'Juniper Beans' }, otherPlaces: [{ name: 'Bolete' }] });
+    });
+
+    test('brings the venue back once its name was typed over in every box', async () => {
+      const first = await visit();
+      fireEvent.click(screen.getByRole('button', { name: 'Add another place' }));
+      type('Place 2', 'Tulum');
+      type('Where', 'Bolete');
+      first.unmount();
+      await visit();
+      expect(places()).toEqual(['Juniper Beans', null]);
+    });
+
+    test("does not take a draft that names no venue for that venue's own", async () => {
+      sessionStorage.setItem(DRAFT, JSON.stringify({ from: '', places: ['Bolete'] }));
+      await visit();
+      expect(places()).toEqual(['Juniper Beans', null]);
+    });
   });
 
   test("a cafe's page opened earlier leaves the hours of a plan for somewhere else alone", async () => {

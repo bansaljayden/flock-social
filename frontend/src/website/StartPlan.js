@@ -158,6 +158,7 @@ const keptDraft = (now) => {
     return {
       from: kept.from,
       venue: kept.venue,
+      venuePlace: kept.venuePlace,
       name: text(kept.name, NAME_MAX),
       title: text(kept.title, TITLE_MAX),
       places: Array.isArray(kept.places) ? kept.places.map((p) => text(p, PLACE_MAX) || '').slice(0, PLACES_MAX) : undefined,
@@ -179,8 +180,8 @@ const keptPlace = () => {
 };
 
 // The form as it opens. The same page again is as it was left. A link that has come since brings its
-// own day and places, and a venue's page opened since its venue, and the plan keeps the name the
-// person gave it. `own` is what they changed.
+// own day and places, and a venue's page opened since its venue unless a box still names it, and the
+// plan keeps the name the person gave it. `own` is what they changed.
 const formAsLeft = (now) => {
   const link = filledIn(now);
   const draft = keptDraft(now);
@@ -189,7 +190,7 @@ const formAsLeft = (now) => {
   const own = {
     title: draft.title !== undefined && (same || draft.title !== ''),
     when: draft.day !== undefined && (same || !(link.day || link.hour)),
-    places: draft.places !== undefined && (!venue || venue.id === draft.venue) && (same || link.places.length === 0),
+    places: draft.places !== undefined && (!venue || venue.id === draft.venue || venue.placeId === draft.venuePlace) && (same || link.places.length === 0),
   };
   return {
     own,
@@ -204,6 +205,9 @@ const formAsLeft = (now) => {
 
 // December 31 as a day of its own while it is close. On the day itself it is tonight.
 const newYearsEve = (now) => (now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() < 31 ? `${now.getFullYear()}-12-31` : '');
+
+// How long after an answer that did not come the kept place's name is asked for again.
+const NAME_AGAIN_MS = [2000, 4000];
 
 // The list that helps with a plan's Where, on the days that have one of their own.
 const LIST_FOR = { [NEW_YEARS_EVE]: ['/new-years-eve', "New Year's Eve"], [NEW_YEARS_DAY]: ['/new-years-day', "New Year's Day"] };
@@ -307,12 +311,18 @@ export default function StartPlan() {
   useEffect(() => {
     if (!kept) return undefined;
     const controller = new AbortController();
-    publicVenue(kept.placeId, controller.signal).then((venue) => {
-      if (!venue || controller.signal.aborted) return;
+    let timer = null;
+    const askName = ([wait, ...later]) => publicVenue(kept.placeId, controller.signal).then((venue) => {
+      if (controller.signal.aborted) return;
+      // A plan already sent stays the plan it was, so a second send of it finds the first.
+      if (!venue || sentAsRef.current || madeRef.current) {
+        if (wait) timer = setTimeout(askName, wait, later);
+        return;
+      }
       setPlaceName(venue.name);
       setWhere((typed) => typed || venue.name);
       // The hours of a plan for somewhere else are not this venue's.
-      const places = filled.places.filter(Boolean);
+      const places = [whereRef.current, ...Object.values(otherRefs.current)].map((box) => (box ? box.value.trim() : '')).filter(Boolean);
       if (places.length > 0 && !places.some((place) => samePlace(place, venue.name))) return;
       const its = (venue.daytime && DAYTIME_HOURS) || (venue.afternoon && AFTERNOON_HOURS) || (venue.dinner && DINNER_HOURS);
       if (!its) return;
@@ -320,7 +330,8 @@ export default function StartPlan() {
       // Never over a day or an hour the person picked, or an hour the link did.
       if (!own.current.when && !filled.hour) setWhen(whenOf(picked.current, titleRef.current ? titleRef.current.value : filled.title, its, clock()));
     });
-    return () => controller.abort();
+    askName(NAME_AGAIN_MS);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [kept, filled, clock]);
 
   // Read again each half minute, so an hour that has just gone by stops showing as tonight's.
@@ -391,10 +402,8 @@ export default function StartPlan() {
       const place = typed.trim();
       if (!place) continue;
       // The place id goes only while a box still holds the name it came with.
-      const mine = { ...(kept && placeName && place === placeName ? { placeId: kept.placeId } : {}), name: place };
-      const twin = places.findIndex((p) => samePlace(p.name, place, p.placeId, mine.placeId));
-      if (twin < 0) places.push(mine);
-      else if (mine.placeId) places[twin] = mine;
+      const mine = { ...(kept && placeName && samePlace(place, placeName) ? { placeId: kept.placeId } : {}), name: place };
+      if (!places.some((p) => samePlace(p.name, place, p.placeId, mine.placeId))) places.push(mine);
     }
     const withId = places.some((p) => p.placeId);
     return {
@@ -422,6 +431,7 @@ export default function StartPlan() {
 
   useEffect(() => {
     const mine = own.current;
+    const places = [where, ...others.map((o) => o.value)];
     // A plan that is made is not a draft of the next one.
     if (madeRef.current && madeRef.current.sentAs === shownAs) { keepDraft(null); return; }
     if (!name && !mine.title && !mine.when && !mine.places) return;
@@ -429,10 +439,11 @@ export default function StartPlan() {
       name,
       ...(mine.title ? { title } : {}),
       ...(mine.when ? { day, hour } : {}),
-      ...(mine.places ? { places: [where, ...others.map((o) => o.value)] } : {}),
+      ...(mine.places ? { places } : {}),
       ...(kept ? { venue: kept.id } : {}),
+      ...(kept && placeName && places.some((place) => samePlace(place, placeName)) ? { venuePlace: kept.placeId } : {}),
     }, clock());
-  }, [name, title, day, hour, where, others, shownAs, kept, clock]);
+  }, [name, title, day, hour, where, others, shownAs, kept, placeName, clock]);
 
   useEffect(() => {
     if (linkHere && copyRef.current) copyRef.current.focus();
