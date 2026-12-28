@@ -101,6 +101,7 @@
     {"n": "City Hall", "t": "Harrisburg, PA", "u": "https://www.explorehbg.com/nye/", "w": "Glow party, balloon drop, face painting", "at": "20:30", "p": "Free", "a": "best under 13"}
   ]},
   {"id": "pittsburgh", "title": "Pittsburgh and western Pennsylvania", "state": "PA", "chip": "Pittsburgh", "places": [
+    {"n": "Experience Children's Museum", "t": "Erie, PA", "u": "https://www.eriechildrensmuseum.org/noonyearseve", "w": "Balloon drops at noon and 4, a DJ and karaoke", "at": "10:00", "falls": "12:00", "p": "$15", "e": "16:30"},
     {"n": "Pittsburgh Zoo", "t": "Pittsburgh, PA", "u": "https://www.pittsburghzoo.org/event/noon-years-eve/", "w": "Noon ball drop, dance party, free with zoo entry", "at": "11:00", "falls": "12:00", "p": "From $18", "to": "13:00", "e": "13:00", "s": "drops/pittsburgh-zoo"},
     {"n": "Monroeville Mall", "t": "Monroeville, PA", "u": "https://www.monroeville.pa.us/Calendar.aspx?EID=3259", "w": "Noon ball drop with party hats, by the library", "at": "11:30", "falls": "12:00", "p": "Free", "to": "13:00", "e": "13:00", "s": "drops/monroeville-mall"},
     {"n": "Harmony Silvester", "t": "Harmony, PA", "u": "https://www.experiencebutler.com/events/silvester-nye-celebration/", "w": "Races, then a ball drop and fireworks at 6", "at": "15:00", "falls": "18:00", "k": "drop", "e": "18:30", "s": "drops/harmony-silvester"},
@@ -108,7 +109,6 @@
   ]},
   {"id": "north-jersey", "title": "North and Central Jersey", "state": "NJ", "chip": "North Jersey", "places": [
     {"n": "Kids FunTime", "t": "Totowa, NJ", "u": "https://kidsfuntimenj.com/event/new-years-eve-bash-with-bluey-rumi/", "w": "Bluey and Rumi breakfast, noon balloon drop", "at": "09:30", "p": "$25", "to": "12:30", "e": "12:30"},
-    {"n": "Hudson Table", "t": "Hoboken, NJ", "u": "https://hudsontable.com/hoboken/calendar/", "w": "Cooking, dancing and a noon countdown", "at": "10:00", "p": "$65", "to": "12:00", "a": "ages 4 to 10", "e": "12:00"},
     {"n": "Killarney's", "t": "Hamilton, NJ", "u": "https://killarneyspublickhouse.com/events", "w": "Kids' brunch party with DJ Dan", "at": "10:00", "to": "13:00", "e": "13:00"},
     {"n": "Nickelodeon Universe", "t": "East Rutherford, NJ", "u": "https://secretnyc.co/american-dream-mall-holiday-wonderland-christmas-2026/", "w": "Noon countdown inside an indoor theme park", "at": "11:00", "e": "14:00"},
     {"n": "iPlay America", "t": "Freehold, NJ", "u": "https://www.iplayamerica.com/event/nye-balloon-drop-bash-2/", "w": "Balloon drop, prizes and party favors", "at": "11:00", "p": "Free", "to": "14:00", "e": "14:00"},
