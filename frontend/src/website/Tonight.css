@@ -29,6 +29,8 @@
     --tn-fill-ink: #1e293b;
     color-scheme: dark;
   }
+  /* What stands under the page while the page-view question is up (components/ConsentBanner.js). */
+  #root:has(.tn) { background: #0f172a; }
 }
 .tn *, .tn *::before, .tn *::after { box-sizing: border-box; }
 .tn-wrap { max-width: 40rem; margin: 0 auto; }
