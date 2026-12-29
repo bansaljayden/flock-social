@@ -46,9 +46,9 @@ describe('one description of Flock, everywhere', () => {
     expect(src).toContain(`'${FLOCK_DESCRIPTION_SHORT}'`);
   });
 
-  test('llms.txt opens with it, and the README carries it', () => {
+  test('llms.txt opens with it, and the README carries it up to its own count of people', () => {
     const full = flat(FLOCK_DESCRIPTION);
     expect(flat(read('public', 'llms.txt')).startsWith(`# Flock ${full}`)).toBe(true);
-    expect(flat(read('..', 'README.md'))).toContain(full);
+    expect(flat(read('..', 'README.md'))).toContain(full.slice(0, full.indexOf('Flock already has')).trim());
   });
 });

@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://www.flockcorp.com/about"><img alt="Jacobson Innovator Competition, University of Iowa: 3rd place" src="https://img.shields.io/badge/Jacobson_Innovator%2C_Univ._of_Iowa-3rd_place%2C_%24500-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="AwardX International 2026: finalist, one of 9 from 1,613 applicants" src="https://img.shields.io/badge/AwardX_International_2026-Finalist%2C_9_of_1%2C613-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: 2nd place, Technology" src="https://img.shields.io/badge/LionCage-2nd_place%2C_Technology-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: Rising Entrepreneur Award" src="https://img.shields.io/badge/LionCage-Rising_Entrepreneur_Award-F4C6CF?style=flat-square&labelColor=1e293b"></a>
@@ -27,6 +28,8 @@
 
 <p align="center">
   <b>
+  <a href="#flock-in-numbers">In numbers</a> &nbsp;·&nbsp;
+  <a href="#competitions">Competitions</a> &nbsp;·&nbsp;
   <a href="#whats-inside">What's inside</a> &nbsp;·&nbsp;
   <a href="#the-research">The research</a> &nbsp;·&nbsp;
   <a href="#promises-the-code-keeps">Promises</a> &nbsp;·&nbsp;
@@ -43,8 +46,9 @@ app for bringing friends together and venues to life. Friends use it to turn
 group-chat plans into real nights out: they vote on where to go, share what
 they can spend without anyone else seeing it, and see how busy a place will be
 before they arrive. Restaurants and bars use it to see when groups are coming
-and post deals to fill their slow nights. Flock already has about 100 users and
-10 venues on board, and it's live on the App Store and at flockcorp.com.
+and post deals to fill their slow nights. 500+ people have already used Flock in
+the app or on the website, 10 venues are on board, and it's live on the App
+Store and at flockcorp.com.
 
 Group plans rarely die because nobody wants to go. They die in the group chat,
 where nobody wants to pick and nobody wants to say "that's too expensive" in
@@ -58,16 +62,47 @@ one rounded number.
   <img src=".github/readme/flock-demo.gif" alt="A plan in Flock, step by step: start a plan, pick a place together in the group chat, vote on where to go, share a budget privately, see how busy it will be, and lock it in." width="100%">
 </p>
 
+## Flock in numbers
+
+| | |
+|--:|:--|
+| **500+** | people who have used Flock, in the app or on the website |
+| **23,000+** | website visits since September 2026, by Cloudflare's count |
+| **10** | venues on board |
+| **93 million** | crowd data points collected, from 58 countries |
+| **1,363** | weekly nights out listed at 1,033 places, from Pittsburgh to Connecticut |
+| **54.9%** | of the time the served forecast named the right crowd level out of five, against 30.2% for the popular-times chart |
+| **89.9%** | of thermal frames where Owl counted the room exactly right, against 9.2% for the rule it replaced |
+
+## Competitions
+
+| Competition | Result | When |
+|:--|:--|:--|
+| **Jacobson Innovator Competition**, University of Iowa | 3rd place and $500 in seed money | December 2026 |
+| **AwardX International**, LaunchX | Finalist, one of 9 from 1,613 applicants in 98 countries | November 2026 |
+| **LionCage**, Penn State Great Valley | 2nd place in Technology, and the Rising Entrepreneur Award | November 2026 |
+| **Pennsylvania DECA States** | 1st place in Innovation Plan | 2026 |
+
+**Also accepted:** the Conrad Challenge's Innovation Stage (Space Center Houston).
+
+**Submitted, results still to come:** the Congressional App Challenge and
+Stevens Institute of Technology's AI Video Pitch.
+
+**Coming up in 2027:** the Diamond Challenge in January, then DECA States with
+the Start-Up Business Plan and the Blue Ocean Competition in February.
+
 ## What's inside
 
 | | What you get |
 |:--|:--|
 | **Plan** | Flocks, invites, one-tap RSVP, venue voting, group chat with venue cards, a plans calendar |
+| **Plan by link** | Start a plan at [flockcorp.com/start](https://www.flockcorp.com/start) and send the link. Friends vote and answer with no account and no download |
+| **What's on** | [Trivia, live music, bowling and more](https://www.flockcorp.com/tonight) by weekday in 19 areas, plus [things to do](https://www.flockcorp.com/things-to-do) and seasonal lists, each with a button to plan it |
 | **Money** | Private budget matching, and bill splitting with Venmo and Cash App |
 | **Crowds** | Every venue card says how busy it will be, from Flock's own forecasting model |
-| **Birdie** | An AI assistant for ideas like "somewhere quiet and cheap nearby" |
+| **Birdie** | An AI assistant that suggests places for ideas like "somewhere quiet and cheap nearby", each with its crowd dial |
 | **Safety** | Live location inside a flock (off by default), two-tap SOS to trusted contacts, report and block |
-| **Venues** | A free dashboard for deals, events and reviews. Roost, the paid plan, adds the venue's own forecast and advice |
+| **Venues** | A free dashboard for deals, events and reviews, and a count of the groups with you in their vote. Roost, the paid plan, adds the venue's own forecast and an advisor that answers from its numbers |
 | **Flux** | A small sensor for venues that counts people with a thermal camera and only ever sends counts |
 | **Website** | [flockcorp.com](https://www.flockcorp.com), with the research pages and both papers, built from `frontend/src/website` in this repo |
 
@@ -77,7 +112,8 @@ Nothing here or on the site sells them.
 ## The research
 
 Flock trains its own models, and both are written up in
-[the papers](https://www.flockcorp.com/research).
+[the papers](https://www.flockcorp.com/research). Starling's is on
+[arXiv](https://arxiv.org/abs/2612.04070).
 
 **Starling** makes the crowd number on every venue card. It starts from the
 venue's usual week and predicts how far tonight will move from it: 2,000
