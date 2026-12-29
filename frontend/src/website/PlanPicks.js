@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
 import { PICKS_MAX, keepPicks, keptPicks } from './keptPicks';
+import { isFull } from './newYearsEveList';
 import { sameSpot, townOf } from './tonightList';
 import './Tonight.css';
 import './PlanPicks.css';
@@ -34,17 +35,19 @@ function Row({ place, name, lead, words, href, added, full, onToggle }) {
         <a className="tn-place" href={place.page || (place.s ? `/new-years-eve/${place.s}` : place.u)}>{name}</a>
         <span className="tn-what">{words}</span>
       </span>
-      <a
-        className={added ? 'tn-go pk-add pk-added' : 'tn-go pk-add'}
-        role="button"
-        href={href}
-        aria-label={`${added ? 'Added' : 'Add to vote'}: ${name === place.n ? name : `${name}, ${place.n}`}`}
-        aria-disabled={off || undefined}
-        onClick={toggle}
-        onKeyDown={(e) => { if (e.key === ' ') toggle(e); }}
-      >
-        {added ? 'Added' : 'Add to vote'}
-      </a>
+      {!isFull(place) && (
+        <a
+          className={added ? 'tn-go pk-add pk-added' : 'tn-go pk-add'}
+          role="button"
+          href={href}
+          aria-label={`${added ? 'Added' : 'Add to vote'}: ${name === place.n ? name : `${name}, ${place.n}`}`}
+          aria-disabled={off || undefined}
+          onClick={toggle}
+          onKeyDown={(e) => { if (e.key === ' ') toggle(e); }}
+        >
+          {added ? 'Added' : 'Add to vote'}
+        </a>
+      )}
     </li>
   );
 }

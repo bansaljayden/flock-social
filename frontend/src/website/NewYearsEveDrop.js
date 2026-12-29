@@ -6,7 +6,7 @@ import NightsPage, { AreaLinks } from './NightsPage';
 import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
 import { hourText, inTown } from './tonightList';
 import { hourOfEve } from './tonightNow';
-import { dropHead, eventOf, EVERYWHERE, fallsWord, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
+import { dropHead, eventOf, EVERYWHERE, fallsWord, isFull, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -67,7 +67,7 @@ const Facts = ({ page }) => {
       </div>
       {p && (
         <div>
-          <dt>Price</dt>
+          <dt>{isFull(page) ? 'Tickets' : 'Price'}</dt>
           <dd>{p}</dd>
         </div>
       )}
@@ -84,6 +84,18 @@ const Row = ({ until, lead, name, href, words }) => (
     </span>
   </li>
 );
+
+// Nobody plans for what is over or sold out: the way on is what else is near.
+const Go = ({ page, now, onward }) => {
+  if (!isOver(page, now) && !isFull(page)) return <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>;
+  if (isOver(page, now)) return <p className="ed-over">This one is over for this year.</p>;
+  return (
+    <>
+      <p className="ed-over">{page.full}</p>
+      {onward && <a className="ed-btn ed-go" href={onward}>See what else is near</a>}
+    </>
+  );
+};
 
 const Picture = ({ page }) => <img className="pk-pic" src={`/art/drops/${page.a}.webp`} alt="" width="56" height="56" loading="lazy" decoding="async" />;
 
@@ -115,9 +127,7 @@ export default function NewYearsEveDrop() {
         <p className="ed-day">{`${startOf(page) < '06:00' ? 'The night of ' : ''}Thursday, December 31, 2026`}</p>
         <div className="ed-plate"><img src={`/art/drops/big/${a}.webp`} alt="" width="240" height="240" decoding="async" /></div>
         <Facts page={page} />
-        {isOver(page, now)
-          ? <p className="ed-over">This one is over for this year.</p>
-          : <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>}
+        <Go page={page} now={now} onward={nearby.length > 0 ? '#near' : parties.length > 0 && '#also'} />
       </div>
       <ShareButton title={h} path={path} />
       {hours.length > 1 && (

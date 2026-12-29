@@ -395,7 +395,7 @@ describe('what is dropped that night, and the public shows', () => {
       const hour = /^([01]\d|2[0-3]):[0-5]\d$/;
       expect([place.d, hour.test(place.at), place.falls === undefined || hour.test(place.falls), /^https?:\/\/[^\s"<>]+$/.test(place.u), /, (PA|NJ|DE|NY|CT|MD|OH|WV|VA)$/.test(place.t)])
         .toEqual([place.d, true, true, true, true]);
-      expect([place.d, /[<>"\u2014!]/.test(place.d + place.n + place.w), place.p === undefined || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(place.p)]).toEqual([place.d, false, true]);
+      expect([place.d, /[<>"\u2014!]/.test(place.d + place.n + place.w), place.p === undefined || /^(Free|Sold out|(From )?\$\d+(\.\d\d)?)$/.test(place.p)]).toEqual([place.d, false, true]);
       const q = asked(planHref([place]));
       expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, planHour([place]), true]);
     }
@@ -518,9 +518,12 @@ describe('the lists of every area', () => {
     expect(links.map((a) => a.textContent).filter((text) => text.length > 16)).toEqual([]);
     expect([...container.querySelectorAll('.tn-place')].map((a) => a.textContent)).toEqual(places.map(nameFor));
 
+    // Nobody votes on what is sold out.
+    const toPick = places.filter(({ p }) => p !== 'Sold out');
+    expect(screen.getAllByRole('button', { name: /^Add to vote/ })).toHaveLength(toPick.length);
     add(0);
-    expect(within(bar()).getByRole('status').textContent).toBe(`${places[0].d || places[0].n}1 picked, up to 4`);
-    expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref([places[0]]));
+    expect(within(bar()).getByRole('status').textContent).toBe(`${toPick[0].d || toPick[0].n}1 picked, up to 4`);
+    expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref([toPick[0]]));
     for (const place of places) {
       const q = asked(planHref([place]));
       expect([q.get('where'), q.get('at'), q.get('where').length <= 80]).toEqual([`${place.n}, ${place.t}`, planHour([place]), true]);

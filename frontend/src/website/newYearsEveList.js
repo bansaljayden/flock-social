@@ -34,6 +34,9 @@ export const asOwnersSay = (area, owners) => {
 /** Whether a place is over by `hour` (tonightNow.js), like a noon party at 3 PM: `e` is when. */
 export const isOver = (place, hour) => place.e <= hour;
 
+/** Whether nobody can get in any more. A list says so where the price stands, and offers no plan for it. */
+export const isFull = (place) => place.p === 'Sold out';
+
 /** Groups of places less what is over by `hour`. */
 export const stillOn = (groups, hour = '') => groups
   .map((group) => ({ ...group, places: group.places.filter((place) => !isOver(place, hour)) }))
@@ -135,7 +138,7 @@ export const headOf = (area) => {
 
 /** The lists of one thing in every area, as links beside the areas. */
 export const EVERYWHERE = [
-  { id: 'drops', name: 'Drops', towns: 'A 400-pound Peep, a 16-foot bologna and more' },
+  { id: 'drops', name: 'Drops', towns: 'A giant strawberry, a 16-foot bologna and more' },
   { id: 'fireworks', name: 'Fireworks and drone shows', towns: 'The first at 5 PM, the last at ten past midnight' },
   { id: 'kids', name: "Noon Year's Eve for kids", towns: 'Countdowns at noon and before bedtime' },
 ];
@@ -159,7 +162,7 @@ export const showsIn = (parts) => {
 
 export const dropsHead = (groups) => ({
   title: `New Year's Eve ${YEAR} drops in Pennsylvania and nearby | Flock`,
-  description: `A 400-pound Peep, a 16-foot bologna and ${countIn(groups) - 2} more things that drop on New Year's Eve, and when. ${LINK}`,
+  description: `A giant strawberry, a 16-foot bologna and ${countIn(groups) - 2} more things that drop on New Year's Eve, and when. ${LINK}`,
   heading: `New Year's Eve ${YEAR} drops`,
 });
 
@@ -216,7 +219,8 @@ const stamp = (at) => `${at < '06:00' ? MORNING_AFTER : NEW_YEARS_EVE}T${at}:00-
 export const eventOf = (page, origin) => {
   const { h, spot, t, p, u, by, official, list, id, v } = page;
   if (!spot) return null;
-  const price = p && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
+  const full = isFull(page);
+  const price = p && !full && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
   return {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -232,7 +236,8 @@ export const eventOf = (page, origin) => {
       name: spot.split(',')[0],
       address: { '@type': 'PostalAddress', streetAddress: spot, addressLocality: t.replace(/, [A-Z]{2}$/, ''), addressRegion: t.slice(-2), addressCountry: 'US' },
     },
-    ...(p && { isAccessibleForFree: price === 0, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: u, availability: 'https://schema.org/InStock' } }),
+    ...(p && !full && { isAccessibleForFree: price === 0, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: u, availability: 'https://schema.org/InStock' } }),
+    ...(full && { offers: { '@type': 'Offer', url: u, availability: 'https://schema.org/SoldOut' } }),
     ...(by && { organizer: [].concat(by).map((name) => ({ '@type': 'Organization', name, ...(official && { url: u }) })) }),
   };
 };

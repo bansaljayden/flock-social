@@ -153,7 +153,7 @@ describe('the page', () => {
   test('every one of them opens', () => {
     for (const page of PAGES) {
       const { container, unmount } = open(page);
-      expect([page.id, screen.getByRole('heading', { level: 1 }).textContent, fact(container, 'Price')]).toEqual([page.id, page.h, page.p]);
+      expect([page.id, screen.getByRole('heading', { level: 1 }).textContent, fact(container, page.full ? 'Tickets' : 'Price')]).toEqual([page.id, page.h, page.p]);
       expect([page.id, container.querySelectorAll('.ed-hour').length]).toEqual([page.id, page.hours.length > 1 ? page.hours.length : 0]);
       unmount();
     }
@@ -264,6 +264,31 @@ describe('the page', () => {
     cleanup();
     open(withNear, '2027-01-01T01:00:00Z');
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
+  });
+
+  test('one that is sold out says so, asks for no plan and leads on to what is near', () => {
+    const page = PAGES.find(({ id }) => id === 'bethlehem-peeps-drop');
+    const { container } = open(page);
+    expect(fact(container, 'Tickets')).toBe('Sold out');
+    expect(fact(container, 'Price')).toBeFalsy();
+    expect(container.querySelector('.ed-over')).toHaveTextContent('December 31 is sold out.');
+    expect(screen.queryByText('Plan it with friends')).toBeNull();
+    expect(container.querySelector('.ed-go')).toHaveAttribute('href', '#near');
+    expect(container.querySelector('#near')).not.toBeNull();
+    expect(dropHead(page).description).toContain('Sold out');
+    cleanup();
+    expect(open(page, '2027-01-01T02:00:00Z').container.querySelector('.ed-over')).toHaveTextContent('This one is over for this year.');
+  });
+
+  test('one that is sold out says so on its list alone, and no other page leads to it', () => {
+    const sold = PAGES.filter(({ full }) => full);
+    for (const page of sold) {
+      expect([page.id, rowFor(page).p]).toEqual([page.id, 'Sold out']);
+      expect([page.id, PAGES.filter(({ near }) => near.some(([id]) => id === page.id))]).toEqual([page.id, []]);
+    }
+    const ways = new Set(sold.map(({ list, id }) => `${list}/${id}`));
+    expect([...EVE.areas, ...KIDS.parts].flatMap(({ places }) => places).filter(({ s }) => ways.has(s))).toEqual([]);
+    expect(listed.filter(({ p }) => p === 'Sold out').map(({ s }) => s).sort()).toEqual([...ways].sort());
   });
 
   test('a plan for one that falls before midnight says when, so it is never set for after', () => {
@@ -445,12 +470,21 @@ describe('what a search engine is told', () => {
   });
 
   test('the price is a number, and nothing is said of one nobody prints', () => {
-    const priced = events.filter(({ page }) => page.p);
+    const priced = events.filter(({ page }) => page.p && !page.full);
     expect(priced.length).toBeGreaterThan(10);
     for (const { page, event } of priced) {
       expect([page.id, event.offers.price, event.isAccessibleForFree]).toEqual([page.id, page.p === 'Free' ? 0 : Number(page.p.match(/\d+(\.\d+)?/)[0]), page.p === 'Free']);
     }
     for (const { page, event } of events.filter(({ page: { p } }) => !p)) expect([page.id, event.offers, event.isAccessibleForFree]).toEqual([page.id, undefined, undefined]);
+  });
+
+  test('one that is sold out is offered to nobody', () => {
+    const sold = events.filter(({ page }) => page.full);
+    expect(sold.length).toBeGreaterThan(0);
+    for (const { page, event } of sold) {
+      expect([page.id, event.offers]).toEqual([page.id, { '@type': 'Offer', url: page.u, availability: 'https://schema.org/SoldOut' }]);
+      expect(event).not.toHaveProperty('isAccessibleForFree');
+    }
   });
 
   test('whoever runs it is named, as an organization with a name of its own', () => {
