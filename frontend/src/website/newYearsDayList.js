@@ -108,7 +108,7 @@ const meetAt = ({ at, g }) => {
   return g && (g > ahead ? g : ahead);
 };
 
-/** The start form with these places filled in. */
+/** The start form with these places filled in. `by` is when a single swim itself starts. */
 export const dayHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
@@ -118,5 +118,6 @@ export const dayHref = (places) => {
     // The small hours end the day they are picked with (lib/planTime.js).
     on: at < '04:00' ? NEW_YEARS_EVE : NEW_YEARS_DAY,
     at,
+    ...(places.length === 1 && places[0].g && { by: places[0].at }),
   });
 };

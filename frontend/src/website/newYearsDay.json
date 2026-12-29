@@ -13,7 +13,7 @@
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
       {"n": "Beltzville State Park, Christman Trail", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-388", "w": "2 miles, moderately easy", "at": "08:00", "p": "Free", "e": "08:00"},
       {"n": "Easton and Phillipsburg loop", "t": "Easton, PA", "u": "https://www.meetup.com/metrotrails/events/317605519/", "w": "15 miles, sign up with the MetroTrails group", "at": "09:00", "e": "09:00"},
-      {"n": "Jacobsburg Environmental Education Center", "t": "Nazareth, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4180", "w": "3 miles with a guide, again at 1", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
+      {"n": "Jacobsburg Environmental Education Center", "t": "Nazareth, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4180", "w": "3 miles with a guide, again at 1", "at": "10:00", "p": "Free", "r": 1, "e": "13:00"},
       {"n": "Promised Land State Park", "t": "Greentown, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-promised-land-state-park", "w": "1 easy mile with a volunteer guide", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Lacawac Sanctuary", "t": "Lake Ariel, PA", "u": "https://secure.qgiv.com/for/pafe/event/firstdayhike2027/", "w": "An hour with an educator, wildlife signs", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
       {"n": "Beltzville State Park, Dam Tower", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-810", "w": "About 4 miles, views from the dam breast", "at": "13:00", "p": "Free", "e": "13:00"}
@@ -34,7 +34,7 @@
       {"n": "Gifford Pinchot State Park", "t": "Wellsville, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4944", "w": "1 to 1.5 miles, easy to moderate", "at": "11:00", "p": "Free", "e": "11:00"},
       {"n": "Little Buffalo State Park", "t": "Newport, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5238", "w": "A little over 3 miles, out by a ridge trail", "at": "11:00", "e": "11:00"},
       {"n": "Boyd Big Tree Preserve", "t": "Harrisburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-boyd-big-tree-preserve-2027", "w": "2.5 moderate miles with steep rock steps", "at": "13:00", "e": "13:00"},
-      {"n": "Cowans Gap State Park", "t": "Fort Loudon, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-lakeside-trail-session-1-9515", "w": "1.5 easy miles at 1 and 2, or 2.5 hard at 1", "at": "13:00", "p": "Free", "e": "13:00"},
+      {"n": "Cowans Gap State Park", "t": "Fort Loudon, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-lakeside-trail-session-1-9515", "w": "1.5 easy miles at 1 and 2, or 2.5 hard at 1", "at": "13:00", "p": "Free", "e": "14:00"},
       {"n": "Pine Grove Furnace State Park", "t": "Gardners, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-3796", "w": "Accessible trail, longer if you like", "at": "13:00", "e": "13:00"}
     ]},
     {"id": "northern-pa", "title": "Scranton to State College", "chip": "North and center", "places": [
@@ -45,12 +45,12 @@
       {"n": "Raymond B. Winter State Park", "t": "Mifflinburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2218", "w": "Nature and overlook trails, then hot dogs", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Shikellamy State Park", "t": "Sunbury, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4757", "w": "2 hilly miles on the Deer Trail, harder", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Sinnemahoning State Park", "t": "Austin, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2500", "w": "4 miles, all ages, rain or shine", "at": "10:00", "p": "Free", "e": "10:00"},
-      {"n": "Vosburg Neck State Park", "t": "Tunkhannock, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-6089", "w": "1.5 miles by river and canal, again at 1", "at": "10:00", "p": "Free", "e": "10:00"},
+      {"n": "Vosburg Neck State Park", "t": "Tunkhannock, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-6089", "w": "1.5 miles by river and canal, again at 1", "at": "10:00", "p": "Free", "e": "13:00"},
       {"n": "Hills Creek State Park", "t": "Wellsboro, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-5k-fun-run-1360", "w": "Slow family walk under 2 miles, or a 5K run", "at": "13:00", "p": "Free", "e": "13:00"},
       {"n": "Lackawanna State Park, paved walk", "t": "Dalton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-7074", "w": "About a mile, flat and paved", "at": "13:00", "p": "Free", "e": "13:00"},
       {"n": "Lehigh Gorge State Park", "t": "White Haven, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-8933", "w": "2 easy miles on the rail trail to Tannery", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"},
       {"n": "Black Moshannon State Park, Lake Loop", "t": "Philipsburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-lake-loop-trail-6933", "w": "1 mile, mostly flat with roots and rocks", "at": "14:00", "e": "14:00"},
-      {"n": "Black Moshannon State Park, night hike", "t": "Philipsburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-uv-night-hike", "w": "Glowing plants by UV light, again at 7", "at": "18:00", "r": 1, "e": "18:00"}
+      {"n": "Black Moshannon State Park, night hike", "t": "Philipsburg, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-uv-night-hike", "w": "Glowing plants by UV light, again at 7", "at": "18:00", "r": 1, "e": "19:00"}
     ]},
     {"id": "western-pa", "title": "Pittsburgh and the west", "chip": "Pittsburgh", "places": [
       {"n": "Allegheny National Forest, Route 66", "t": "Vowinckel, PA", "u": "https://northcountrytrail.org/events/anf-010127/", "w": "6.2 or 11.2 miles out and back, wear orange", "at": "10:00", "e": "10:00"},
@@ -108,7 +108,7 @@
       {"n": "Loch Raven Reservoir bird walk", "t": "Phoenix, MD", "u": "https://www.baltimorebirdclub.org/event-details/new-years-day-loch-raven-old-picnic-area", "w": "Flat unpaved trail, waterfowl and raptors", "at": "08:00", "r": 1, "e": "08:00"},
       {"n": "Piney Run Park", "t": "Sykesville, MD", "u": "https://www.carrollcountymd.gov/government/directory/recreation-parks/events-programs-and-rental-opportunities/first-day-hike-january-1-2027/", "w": "2.5 easy miles with a naturalist, then cocoa", "at": "08:30", "r": 1, "e": "08:30"},
       {"n": "North Point State Park", "t": "Edgemere, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2 miles in Black Marsh, from $3 a car", "at": "09:00", "e": "09:00"},
-      {"n": "Savage New Year's Day Walk", "t": "Savage, MD", "u": "https://my.ava.org/event-view.php?sn=131926", "w": "5K loops by the old mill, set off 9 to noon", "at": "09:00", "p": "$4", "e": "09:00"},
+      {"n": "Savage New Year's Day Walk", "t": "Savage, MD", "u": "https://my.ava.org/event-view.php?sn=131926", "w": "5K loops by the old mill, set off 9 to noon", "at": "09:00", "p": "$4", "e": "12:00"},
       {"n": "Bohemia River State Park", "t": "Chesapeake City, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "2.5 miles to see waterfowl, plus a park fee", "at": "10:00", "e": "10:00"},
       {"n": "Elk Neck State Park", "t": "North East, MD", "u": "https://dnr.maryland.gov/publiclands/Pages/firstdayhikes.aspx", "w": "Up to 3.75 steep miles, from $3 a car", "at": "10:00", "e": "10:00"},
       {"n": "Fair Hill Natural Resources Management Area", "t": "Elkton, MD", "u": "https://www.fairhillnature.org/upcoming-events", "w": "3 or 6 miles, then cocoa, from $3 a car", "at": "10:00", "e": "10:00"},
@@ -209,7 +209,7 @@
       {"n": "American Legion State Forest", "t": "Barkhamsted, CT", "u": "https://falps.org/event/first-day-hike-2027/", "w": "3.5 miles out and back, 500 feet of climbing", "at": "10:00", "e": "10:00"},
       {"n": "Brinckerhoff Preserve", "t": "Redding, CT", "u": "https://reddingctlandtrust.org/calendar/2027/1/1/tj0mc92u1j0dndqtbxn45r2dm6e5hl", "w": "90 minutes, moderate, some steep stretches", "at": "10:00", "r": 1, "e": "10:00"},
       {"n": "Fox Hollow Preserve", "t": "Southbury, CT", "u": "https://www.southburylandtrust.org/event-details/first-day-hike-at-fox-hollow", "w": "A mile or so, easy to moderate, some steep", "at": "10:00", "e": "10:00"},
-      {"n": "Gillette Castle State Park", "t": "East Haddam, CT", "u": "https://www.gillettecastlefriends.org/events-calendar/first-day-hike-2027", "w": "An easy hour, also at 11:30 and 12:30", "at": "10:30", "r": 1, "e": "10:30"},
+      {"n": "Gillette Castle State Park", "t": "East Haddam, CT", "u": "https://www.gillettecastlefriends.org/events-calendar/first-day-hike-2027", "w": "An easy hour, also at 11:30 and 12:30", "at": "10:30", "r": 1, "e": "12:30"},
       {"n": "Hammonasset Beach State Park", "t": "Madison, CT", "u": "https://hammonasset.org/event/first-day-hike-2027/", "w": "Beachcombing, then a walk along the dunes", "at": "11:00", "e": "11:00"},
       {"n": "Sherwood Island State Park", "t": "Westport, CT", "u": "https://friendsofsherwoodisland.org/event/first-day-hike-january-1-2027/", "w": "Beach walk with birding guides", "at": "11:00", "p": "Free", "e": "11:00"},
       {"n": "Westwoods", "t": "Guilford, CT", "u": "https://guilfordlandtrust.org/event/westwoods-new-years-day-hike-2027-01-01/", "w": "To the Lost Lake overlook, moderate", "at": "11:00", "e": "11:00"},
@@ -223,7 +223,7 @@
     {"id": "pennsylvania", "title": "Pennsylvania", "places": [
       {"n": "Pittsburgh Polar Bear Plunge", "t": "Pittsburgh, PA", "u": "https://projectbundleup.org/howtohelp/polar-plunge/", "w": "Monongahela River, Mon Wharf at Wood Street", "at": "09:30", "p": "Free", "e": "09:30"},
       {"n": "Pottstown Polar Bear Swim", "t": "Pottstown, PA", "u": "https://www.parrc.net", "w": "Schuylkill River, hot dogs and kraut to buy", "at": "10:30", "g": "09:30", "o": 16, "e": "10:30"},
-      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, pick a slot, 11:00 to 1:00", "at": "11:00", "p": "$25", "r": 1, "e": "11:00"},
+      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, pick a slot, 11:00 to 1:00", "at": "11:00", "p": "$25", "r": 1, "e": "13:00"},
       {"n": "Penguin Plunge", "t": "Harrisburg, PA", "u": "https://www.humanesocietyhbg.org/penguin-plunge", "w": "Susquehanna River at City Island, food trucks", "at": "12:00", "g": "10:00", "p": "$40", "r": 1, "e": "12:00"},
       {"n": "Parker Polar Plunge", "t": "Parker, PA", "u": "https://www.myprogressnews.com/post/parker-polar-plunge-returns-kicks-off-2027", "w": "Allegheny River with a DJ, sign in by 12:45", "at": "13:00", "g": "09:00", "p": "$15", "e": "13:00"}
     ]},
@@ -247,7 +247,7 @@
       {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay at the boardwalk on Bay Avenue", "at": "13:00", "p": "Free", "e": "13:00"}
     ]},
     {"id": "new-york", "title": "New York", "places": [
-      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1:00, dip by 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "11:00"},
+      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1:00, dip by 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "13:00"},
       {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, sign up by Dec. 30", "at": "12:00", "e": "12:00"},
       {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Ocean at Beach 108th, 119th, 127th and 145th", "at": "12:00", "e": "12:00"},
       {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "at": "12:00", "g": "11:30", "p": "$25", "e": "12:00"},

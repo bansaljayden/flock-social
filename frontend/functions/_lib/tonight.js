@@ -47,7 +47,10 @@ function lessEmpty(left) {
 }
 export const forWinter = (html, now = new Date()) => lessEmpty(forToday(html, now));
 export const forEve = (html, now = new Date()) => lessOver(html, hourOfEve(now));
-export const forNewYearsDay = (html, now = new Date()) => lessOver(html.replace(DATED_LINK, (all) => (eveAhead(now) ? all : '')), hourOn(NEW_YEARS_DAY, now));
+export const forNewYearsDay = (html, now = new Date()) => {
+  const left = lessOver(html.replace(DATED_LINK, (all) => (eveAhead(now) ? all : '')), hourOn(NEW_YEARS_DAY, now));
+  return left.includes('<li class="tn-row"') ? left : left.replace('</h1>', '</h1><p class="tn-note">These are over for this year.</p>');
+};
 
 const leadTo = (path) => new Response(null, { status: 302, headers: { Location: path, 'Cache-Control': 'no-store' } });
 

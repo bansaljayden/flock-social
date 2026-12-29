@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
+const { act, render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/newYearsDay.json');
 const { dayAhead, NEW_YEARS_DAY, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
@@ -170,6 +170,11 @@ describe('a plan', () => {
     expect([at('09:00', '13:00'), at('10:00', '13:05'), at('11:30', '12:00'), at(undefined, '12:00')]).toEqual(['12:00', '12:00', '11:30', '12:00']);
   });
 
+  test('for one swim knows when the swim is, for the last hour before it', () => {
+    for (const place of placesOf(listOf('polar-plunges').parts)) expect([place.n, asked(dayHref([place])).get('by')]).toEqual([place.n, place.g ? place.at : null]);
+    expect(dayHref(placesOf(listOf('polar-plunges').parts).slice(0, 2))).not.toContain('by=');
+  });
+
   test('that starts with the year is on the night before, which the start form ends at midnight', () => {
     const place = { n: 'Lake', t: 'Media, PA', at: '00:00', k: 'first-day-hikes' };
     expect([asked(dayHref([place])).get('on'), asked(dayHref([{ ...place, at: '05:00' }])).get('on')]).toEqual([NEW_YEARS_EVE, NEW_YEARS_DAY]);
@@ -215,6 +220,34 @@ describe('on the day itself', () => {
     const { container } = open('/new-years-day/first-day-hikes', NewYearsDay, AT_NOON);
     expect(rowsOf(container)).toHaveLength(hikes.filter(({ e }) => e > '12:00').length);
     expect(rowsOf(container).length).toBeLessThan(hikes.length);
+  });
+
+  test('one with a later start stays until that one', () => {
+    const until = (name) => everyPlace.find(({ n }) => n === name).e;
+    expect(['Coney Island Polar Bear Plunge', 'Paupack Polar Plunge', 'Cowans Gap State Park', "Savage New Year's Day Walk"].map(until)).toEqual(['13:00', '13:00', '14:00', '12:00']);
+    for (const { n, w, at, e } of placesOf(listOf('first-day-hikes').parts)) if (/\bagain at \d/.test(w)) expect([n, e > at]).toEqual([n, true]);
+  });
+
+  test('a list with nothing left on it says so', () => {
+    const over = 'These are over for this year.';
+    for (const [id, now] of [['polar-plunges', AT_THREE], ['runs', AT_THREE], ['first-day-hikes', '2027-01-02T00:30:00Z']]) {
+      const before = open(`/new-years-day/${id}`);
+      expect(screen.queryByText(over)).toBeNull();
+      const file = before.container.innerHTML;
+      before.unmount();
+      const { container, unmount } = open(`/new-years-day/${id}`, NewYearsDay, now);
+      expect([id, rowsOf(container).length, container.querySelector('h1').nextElementSibling.textContent]).toEqual([id, 0, over]);
+      expect([id, forNewYearsDay(file, new Date(now)) === container.innerHTML]).toEqual([id, true]);
+      unmount();
+    }
+  });
+
+  test('a page left open is read again when somebody comes back to it', () => {
+    const { container } = open('/new-years-day/polar-plunges');
+    expect(rowsOf(container).length).toBeGreaterThan(20);
+    jest.setSystemTime(new Date(AT_THREE));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(rowsOf(container)).toHaveLength(0);
   });
 
   test('the other lists and the footer lead here until it is over', () => {
