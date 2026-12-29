@@ -1877,6 +1877,20 @@ function googleVerifyFault(err) {
   return new Error(`Google ID token check failed with an unlisted ${name}`);
 }
 
+// The library fetches Google's certificates with retries and no deadline of its own.
+function verifyGoogleIdToken(idToken) {
+  const deadline = upstreamSignal('oauth');
+  let late;
+  const outOfTime = new Promise((_, reject) => {
+    late = () => reject(new Error(`${GOOGLE_CERT_FETCH_FAILURE}: no answer in time`));
+    deadline.addEventListener('abort', late, { once: true });
+  });
+  return Promise.race([
+    googleClient.verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID }),
+    outOfTime,
+  ]).finally(() => deadline.removeEventListener('abort', late));
+}
+
 router.post('/google/nonce', (req, res) => {
   res.json({ nonce: issueOauthNonce(), expiresInSeconds: OAUTH_NONCE_TTL_MS / 1000 });
 });
@@ -1919,10 +1933,7 @@ router.post('/google', [
       }
       let ticket;
       try {
-        ticket = await googleClient.verifyIdToken({
-          idToken: req.body.credential,
-          audience: process.env.GOOGLE_CLIENT_ID,
-        });
+        ticket = await verifyGoogleIdToken(req.body.credential);
       } catch (err) {
         const refusal = googleTokenRefusal(err);
         if (refusal) {

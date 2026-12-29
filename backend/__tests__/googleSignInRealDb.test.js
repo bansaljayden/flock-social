@@ -49,7 +49,7 @@ test.after(() => db.stop(server));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
-async function call(method, url, { origin, session, body } = {}) {
+async function call(method, url, { origin, session, body, signal } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (origin) {
     headers.Origin = origin;
@@ -57,7 +57,7 @@ async function call(method, url, { origin, session, body } = {}) {
   }
   if (session) headers.Authorization = `Bearer ${session}`;
   const res = await fetch(base + url, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
   let json = null;
@@ -252,6 +252,33 @@ test("a certificate endpoint answering null is Google's fault: a 500, and the lo
   } finally {
     OAuth2Client.prototype.getFederatedSignonCertsAsync = saved;
   }
+});
+
+test("Google's keys never arriving ends the sign-in at the app's own deadline, and the next one works", async () => {
+  const { UPSTREAM_TIMEOUT_MS } = require('../utils/upstream');
+  const savedCerts = OAuth2Client.prototype.getFederatedSignonCertsAsync;
+  const savedTimeout = AbortSignal.timeout;
+  OAuth2Client.prototype.getFederatedSignonCertsAsync = () => new Promise(() => {});
+  AbortSignal.timeout = (ms) => savedTimeout.call(AbortSignal, ms === UPSTREAM_TIMEOUT_MS.oauth ? 60 : ms);
+  try {
+    const who = person();
+    // This side gives up after three seconds, so a sign-in left hanging fails here instead of stalling the run.
+    const patience = savedTimeout.call(AbortSignal, 3000);
+    let r;
+    await capturingLogs(async () => {
+      r = await call('POST', '/api/auth/google', { origin: IOS_ORIGIN, signal: patience, body: { credential: idToken(who) } });
+    });
+    assert.equal(r.status, 500, r.text);
+    assert.equal(r.body.error, 'Google sign-in failed');
+    const n = await pool.query('SELECT COUNT(*)::int AS n FROM users WHERE oauth_id = $1', [who.sub]);
+    assert.equal(n.rows[0].n, 0);
+  } finally {
+    OAuth2Client.prototype.getFederatedSignonCertsAsync = savedCerts;
+    AbortSignal.timeout = savedTimeout;
+  }
+  const who = person();
+  const ok = await call('POST', '/api/auth/google', { origin: IOS_ORIGIN, body: { credential: idToken(who) } });
+  assert.equal(ok.status, 200, ok.text);
 });
 
 test("Google's keys being out of reach is not an expired sign-in", async () => {
