@@ -343,9 +343,11 @@ describe('a plan whose time has gone', () => {
       const dinner = new Date(2026, 11, 31, 17);
       expect(await at(new Date(2027, 0, 1, 0, 30), dinner)).toBe(false);
       expect(await at(new Date(2027, 0, 1, 3, 30), dinner)).toBe(true);
-      // Any other night, and a lunch that day, last six hours.
+      // Some parties go on from noon to midnight.
+      expect(await at(new Date(2026, 11, 31, 23, 30), new Date(2026, 11, 31, 12))).toBe(false);
+      // Any other night, and a brunch that day, last six hours.
       expect(await at(new Date(2026, 11, 30, 23, 30), new Date(2026, 11, 30, 17))).toBe(true);
-      expect(await at(new Date(2026, 11, 31, 20), new Date(2026, 11, 31, 13))).toBe(true);
+      expect(await at(new Date(2026, 11, 31, 20), new Date(2026, 11, 31, 11))).toBe(true);
     } finally {
       jest.useRealTimers();
     }

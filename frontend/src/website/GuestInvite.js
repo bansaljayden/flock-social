@@ -29,9 +29,9 @@ const TOKEN_MAX = 64;
 
 // An event is treated as over six hours past its start time.
 const OVER_AFTER_MS = 6 * 60 * 60 * 1000;
-// One that starts in the evening of December 31 is there for midnight, so it lasts until 3 AM.
+// One that starts on December 31 at noon or later can be there for midnight, so it lasts until 3 AM.
 const isOver = (at) => {
-  const eve = at.getMonth() === 11 && at.getDate() === 31 && at.getHours() >= 16;
+  const eve = at.getMonth() === 11 && at.getDate() === 31 && at.getHours() >= 12;
   const until = eve ? new Date(at.getFullYear() + 1, 0, 1, 3).getTime() : 0;
   return Date.now() > Math.max(at.getTime() + OVER_AFTER_MS, until);
 };
