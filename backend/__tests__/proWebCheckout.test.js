@@ -171,7 +171,7 @@ async function call(mount, router, method, urlPath, body, headers = {}) {
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    return { status: res.status, body: await res.json().catch(() => null) };
+    return { status: res.status, body: await res.json().catch(() => null), cacheControl: res.headers.get('cache-control') };
   } finally {
     await new Promise((r) => server.close(r));
   }
@@ -978,6 +978,31 @@ test('/status still answers, without an offer, when Stripe cannot describe a pri
     assert.deepStrictEqual(res.body.plans, []);
   } finally {
     restore();
+    Stripe.exports = prevExports;
+    billing.__test.resetStripe();
+  }
+});
+
+test('a browser may keep the public price list for five minutes, and never the answer to a failed lookup', async () => {
+  setEnv(ON);
+  const proOffer = require('../routes/proOffer');
+  const priced = await call('/api/pro-offer', proOffer, 'GET', '/api/pro-offer');
+  assert.strictEqual(priced.body.available, true, JSON.stringify(priced.body));
+  assert.strictEqual(priced.cacheControl, 'public, max-age=300');
+
+  const Stripe = require.cache[require.resolve('stripe')];
+  const prevExports = Stripe.exports;
+  Stripe.exports = function Patched() {
+    const c = prevExports();
+    c.prices.retrieve = async () => { throw new Error('Stripe is down'); };
+    return c;
+  };
+  billing.__test.resetStripe();
+  try {
+    const failed = await call('/api/pro-offer', proOffer, 'GET', '/api/pro-offer');
+    assert.deepStrictEqual(failed.body, { available: false, plans: [] });
+    assert.strictEqual(failed.cacheControl, 'no-store');
+  } finally {
     Stripe.exports = prevExports;
     billing.__test.resetStripe();
   }

@@ -8,18 +8,15 @@ const router = express.Router();
 
 router.get('/', async (req, res) => {
   try {
-    res.set('Cache-Control', 'public, max-age=300');
     const checkout = billing.webCheckout();
-    if (!checkout.ready) return res.json({ available: false, plans: [] });
-    res.json({
-      available: true,
-      plans: await describePlans(),
-      trialDays: billing.trialDays(),
-      taxAdded: billing.taxEnabled(),
-    });
+    const offer = checkout.ready
+      ? { available: true, plans: await describePlans(), trialDays: billing.trialDays(), taxAdded: billing.taxEnabled() }
+      : { available: false, plans: [] };
+    res.set('Cache-Control', 'public, max-age=300').json(offer);
   } catch (err) {
     console.error('[pro-offer]', err?.message || err);
-    res.json({ available: false, plans: [] });
+    // The server forgets a failed lookup in a minute, so a browser must not keep this answer.
+    res.set('Cache-Control', 'no-store').json({ available: false, plans: [] });
   }
 });
 
