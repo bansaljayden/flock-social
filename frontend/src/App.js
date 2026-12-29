@@ -16332,7 +16332,7 @@ const FlockApp = () => {
         setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. It lasts 24 hours.`);
       })
       // Refused because one went out just now: the server's words send them to the newest email.
-      .catch((err) => { if (err?.status === 429) setLinkNote(`That link no longer works. ${err.message}`); });
+      .catch((err) => { if (err?.status === 429) setLinkNote(`That link no longer works. ${userMessage(err, 'Open the newest email from us.')}`); });
   }, [authUser, venueLoginFlag]);
   // "Confirmed" is news once, so with a session running it goes after a few seconds.
   useEffect(() => {

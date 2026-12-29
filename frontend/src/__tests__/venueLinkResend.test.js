@@ -1,6 +1,6 @@
 /** A new confirm link asked for from a venue load is a venue link, on a device with no stored intent too. */
 
-import { resendVerificationEmail } from '../services/api';
+import { resendVerificationEmail, userMessage } from '../services/api';
 import { hasVenueIntent, rememberVenueIntent } from '../services/venueIntent';
 
 const fs = require('fs');
@@ -74,11 +74,11 @@ describe('a dead confirm link opened on a venue load', () => {
     const out = [];
     new Function(
       'deadLinkResentRef', 'EMAIL_VERIFIED_OUTCOME', 'EMAIL_VERIFIED_COPY', 'authUser', 'venueLoginFlag',
-      'resendVerificationEmail', 'hasVenueIntent', 'setAuthUser', 'setLinkNote',
+      'resendVerificationEmail', 'hasVenueIntent', 'setAuthUser', 'setLinkNote', 'userMessage',
       EFFECT,
     )(
       { current: false }, outcome, { 1: 'Your email is confirmed.' }, { email: 'owner@example.com', email_verified: verified }, venueLoginFlag,
-      (...args) => { const p = resendVerificationEmail(...args); out.push(p); return p; }, hasVenueIntent, () => {}, (n) => notes.push(n),
+      (...args) => { const p = resendVerificationEmail(...args); out.push(p); return p; }, hasVenueIntent, () => {}, (n) => notes.push(n), userMessage,
     );
     await Promise.allSettled(out);
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
