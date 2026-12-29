@@ -194,6 +194,38 @@ test('043 built every index it names, and none of them landed INVALID', async ()
   }
 });
 
+test('sign-in lookups and a count of somebody\'s own plans are answered from an index', async () => {
+  const { EMAIL_CANONICAL_SQL } = require('../routes/auth');
+  // The statements as the routes send them. With table scans priced out, a plan names an index
+  // only when that index can serve the statement.
+  const served = [
+    ['idx_users_lower_email', '(text)', 'SELECT * FROM users WHERE LOWER(email) = LOWER($1)', "('a@b.test')"],
+    ['idx_users_lower_email', '(text, text)',
+      `SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR ${EMAIL_CANONICAL_SQL} = $2`, "('a@b.test', 'a@b.test')"],
+    ['idx_users_oauth_provider_id', '(text)', "SELECT * FROM users WHERE oauth_provider = 'google' AND oauth_id = $1", "('123')"],
+    ['idx_users_oauth_provider_id', '(text)', "SELECT * FROM users WHERE oauth_provider = 'apple' AND oauth_id = $1", "('123')"],
+    ['idx_flocks_creator_id', '(int)', 'SELECT COUNT(*) FROM flocks WHERE creator_id = $1', '(1)'],
+  ];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL enable_seqscan = off');
+    // The plan a statement settles on once it has run a few times, which is the one that must hold.
+    await client.query('SET LOCAL plan_cache_mode = force_generic_plan');
+    for (const [index, types, sql, args] of served) {
+      await client.query(`PREPARE lookup${types} AS ${sql}`);
+      const { rows } = await client.query(`EXPLAIN EXECUTE lookup${args}`);
+      const plan = rows.map((r) => r['QUERY PLAN']).join('\n');
+      assert.match(plan, new RegExp(index), `${sql}\n${plan}`);
+      assert.doesNotMatch(plan, /Seq Scan/, `${sql}\n${plan}`);
+      await client.query('DEALLOCATE lookup');
+    }
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    client.release();
+  }
+});
+
 test("040's backfill wrote the venue grant, once", async () => {
   const { rows } = await pool.query(
     'SELECT tier, source, granted_reason, expires_at FROM venue_subscriptions WHERE user_id = $1',
