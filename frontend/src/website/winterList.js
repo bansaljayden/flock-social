@@ -72,7 +72,7 @@ const KINDS = {
     plan: "St. Patrick's parade",
     heading: `St. Patrick's Day parades ${YEAR}`,
     title: `St. Patrick's Day parades ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
-    description: (n) => `${n} St. Patrick's Day parades from February 20 to March 28, ${YEAR}, with dates, step-off times and routes. ${LINK}`,
+    description: (n) => `${n} St. Patrick's Day parades from March 6 to March 21, ${YEAR}, with dates, step-off times and routes. ${LINK}`,
   },
 };
 
