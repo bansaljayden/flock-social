@@ -1047,6 +1047,8 @@ router.put('/:id',
       let reconfirmReset = false;
       let timeMoved = false;
       let placeMoved = false;
+      // A place sent again as it already is: nothing to tell anybody.
+      let placeChanged = false;
       if (mayCloseWindow) {
         const client = await pool.connect();
         try {
@@ -1063,13 +1065,16 @@ router.put('/:id',
             // The update's own rule for a different venue. Once the plan has started, the answers are
             // the record of the night and stay.
             const at = await client.query(
-              `SELECT status = 'confirmed' AND event_time > (NOW() AT TIME ZONE 'UTC')
+              `SELECT CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id
+                           ELSE $2::text IS DISTINCT FROM venue_name END AS place_changed,
+                      status = 'confirmed' AND event_time > (NOW() AT TIME ZONE 'UTC')
                       AND CASE WHEN $3::text IS NOT NULL AND venue_id IS NOT NULL THEN $3::text <> venue_id
                                ELSE $2::text IS DISTINCT FROM venue_name END AS place_moved
                  FROM flocks WHERE id = $1 FOR NO KEY UPDATE`,
               [flockId, venue_name, venue_id]
             );
             placeMoved = at.rows[0]?.place_moved === true;
+            placeChanged = at.rows[0]?.place_changed === true;
           }
           result = await runFlockUpdate(client);
           if (result.rowCount > 0 && result.rows[0].reconfirm_opened_at && (timeMoved || placeMoved || leftConfirmed)) {
@@ -1242,7 +1247,7 @@ router.put('/:id',
       const cancelled = status === 'cancelled' && wasStatus !== 'cancelled';
       // A confirm that also carries the final time is ONE announcement, not two.
       const moved = status !== 'cancelled' && !newlyConfirmed
-        && (timeMoved || venue_name !== undefined || name !== undefined);
+        && (timeMoved || placeChanged || name !== undefined);
       if ((cancelled || moved) && isPushConfigured()) {
         try {
           const membersResult = await pool.query(
@@ -1259,7 +1264,7 @@ router.put('/:id',
             title = 'Plan updated';
             // The app shows the correct local time on open.
             bodyText = `${planName} has a new time. Open it to see when.`;
-          } else if (venue_name !== undefined) {
+          } else if (placeChanged) {
             title = 'Plan updated';
             bodyText = updated.venue_name ? `${planName} is now at ${updated.venue_name}.` : `${planName} has a new spot.`;
           } else {

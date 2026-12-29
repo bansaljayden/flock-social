@@ -13,7 +13,12 @@ process.env.JWT_SECRET = 'test-secret-for-create-retry';
 const pushMod = require('../services/pushHelper');
 let pushes = [];
 pushMod.pushIfOffline = async (_io, userId, title) => { pushes.push({ userId, title }); return { sent: 1 }; };
-pushMod.pushIfOfflineDebounced = async () => ({ skipped: true });
+// What a plan save sends to members who are not looking, once it has answered.
+let quiet = [];
+let pushOn = false;
+pushMod.pushIfOfflineDebounced = async (_io, userId, title, body) => { quiet.push(body); return { skipped: true }; };
+pushMod.isPushConfigured = () => pushOn;
+const toldQuietly = async () => { await new Promise((r) => setTimeout(r, 250)); return quiet; };
 
 let pool;
 let server;
@@ -37,7 +42,7 @@ test.before(async () => {
   base = await listen(server);
 });
 test.after(() => db.stop(server));
-test.beforeEach(() => { emits = []; pushes = []; });
+test.beforeEach(() => { emits = []; pushes = []; quiet = []; pushOn = false; });
 
 let seq = 0;
 async function mkUser(name) {
@@ -304,6 +309,31 @@ test('the same place again, by id or by name, keeps the answers', async () => {
     assert.equal(res.status, 200, res.text);
     assert.deepEqual(await state(), { open: true, answers: 3 });
   }
+});
+
+test('saving the place a plan already has tells nobody it moved, and a different place tells the others once', async () => {
+  pushOn = true;
+  for (const same of [
+    place({ venue_name: 'The Bar and Grill', venue_id: 'ChIJcreateRetry0001' }),
+    place({ venue_name: 'The Bar', venue_id: undefined }),
+  ]) {
+    const { host, id } = await askedPlan();
+    assert.equal((await call('PUT', `/${id}`, host, same)).status, 200);
+  }
+  assert.deepEqual(await toldQuietly(), []);
+
+  const { host, id } = await askedPlan();
+  assert.equal((await call('PUT', `/${id}`, host, place())).status, 200);
+  assert.deepEqual(await toldQuietly(), ['Dinner is now at Elsewhere.']);
+});
+
+test('a lock-in sent again after its answer was lost announces the plan once', async () => {
+  pushOn = true;
+  const { host, id } = await askedPlan({ status: 'planning' });
+  const lockIn = { ...place({ venue_name: 'The Bar', venue_id: 'ChIJcreateRetry0001' }), status: 'confirmed' };
+  for (let i = 0; i < 2; i += 1) assert.equal((await call('PUT', `/${id}`, host, lockIn)).status, 200);
+  assert.deepEqual(await toldQuietly(), []);
+  assert.deepEqual(pushes.map((p) => p.title), ["It's happening!"]);
 });
 
 test('once the plan has started or is done, moving on does not erase who was still in', async () => {
