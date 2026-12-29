@@ -287,3 +287,50 @@ test("a venue owner's map keeps its pins when the nearby load lands after it", a
   expect(screen.pins.map((v) => v.place_id)).toEqual(['mine', 'next-door']);
   expect(searches).toHaveLength(2);
 });
+
+describe('crowd scores for a list that arrives again while they are being fetched', () => {
+  function scorer() {
+    const asks = [];
+    const scores = { current: {} };
+    const ask = lifted('requestCrowdScores', {
+      CROWD_SCORE_TTL_MS: 30 * 60 * 1000,
+      forecastLockedAtRef: { current: 0 },
+      crowdPredictionsRef: scores,
+      crowdBatchOutRef: { current: new Set() },
+      setCrowdPredictions: (next) => { scores.current = next(scores.current); },
+      console: { error: () => {} },
+      getCrowdBatch: (payload) => new Promise((resolve, reject) => {
+        asks.push({
+          ids: payload.map((v) => v.place_id),
+          lands: async (predictions) => { resolve({ predictions }); await flush(); },
+          fails: async () => { reject(new Error('down')); await flush(); },
+        });
+      }),
+    });
+    return { ask, asks };
+  }
+  const place = (id) => ({ place_id: id, name: id });
+
+  test('places a request is already out for are not sent a second time', () => {
+    const { ask, asks } = scorer();
+    ask([place('a'), place('b')]);
+    ask([place('a'), place('b'), place('c')]);
+    expect(asks.map((a) => a.ids)).toEqual([['a', 'b'], ['c']]);
+  });
+
+  test('a request that fails leaves its places free to be asked for again', async () => {
+    const { ask, asks } = scorer();
+    ask([place('a')]);
+    await asks[0].fails();
+    ask([place('a')]);
+    expect(asks.map((a) => a.ids)).toEqual([['a'], ['a']]);
+  });
+
+  test('scores that landed are fresh, so the same list asks for nothing', async () => {
+    const { ask, asks } = scorer();
+    ask([place('a')]);
+    await asks[0].lands([{ placeId: 'a', score: 40 }]);
+    ask([place('a')]);
+    expect(asks).toHaveLength(1);
+  });
+});

@@ -3603,6 +3603,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
 
   const forecastLockedAtRef = useRef(0);
+  // Places a batch is already out for: the same list arriving again meanwhile does not ask twice.
+  const crowdBatchOutRef = useRef(new Set());
 
   // Asks only for venues without a fresh score.
   const requestCrowdScores = useCallback((venues) => {
@@ -3610,7 +3612,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // A number scored before this account saw a locked card may be withheld now.
     const lockedAt = forecastLockedAtRef.current;
     const scoredBeforeLock = (e) => lockedAt > 0 && !!e && !e.crowdLocked && e.fetchedAt < lockedAt;
-    const unscored = (venues || []).filter(v => v.place_id && (stale(crowdPredictionsRef.current[v.place_id]) || scoredBeforeLock(crowdPredictionsRef.current[v.place_id])));
+    const unscored = (venues || []).filter(v => v.place_id && !crowdBatchOutRef.current.has(v.place_id) && (stale(crowdPredictionsRef.current[v.place_id]) || scoredBeforeLock(crowdPredictionsRef.current[v.place_id])));
     if (unscored.length === 0) return;
     const batchPayload = unscored.slice(0, 20).map(v => ({
       place_id: v.place_id, name: v.name, rating: v.rating,
@@ -3619,6 +3621,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       utcOffsetMinutes: v.utcOffsetMinutes != null ? v.utcOffsetMinutes : null,
       timeZone: v.timeZone || null,
     }));
+    const asked = batchPayload.map(v => v.place_id);
+    asked.forEach(id => crowdBatchOutRef.current.add(id));
     getCrowdBatch(batchPayload)
       .then(res => {
         const map = {};
@@ -3627,7 +3631,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setCrowdPredictions(prev => ({ ...prev, ...map }));
         // res.weather is the first venue's, not the Plans card's to show.
       })
-      .catch(err => console.error('[Crowd] Batch prediction failed:', err));
+      .catch(err => console.error('[Crowd] Batch prediction failed:', err))
+      .finally(() => asked.forEach(id => crowdBatchOutRef.current.delete(id)));
   }, []);
 
   const eventCrowdFetchedRef = useRef(new Set());
