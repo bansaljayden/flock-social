@@ -2428,6 +2428,8 @@ router.post('/:id/attendance',
 
       const client = await pool.connect();
       const results = [];
+      // Whose stored numbers this save changed. The same marks sent again change nobody's.
+      let rescored = new Set();
       let unrecordedUserIds = [];
       try {
         await client.query('BEGIN');
@@ -2535,14 +2537,19 @@ router.post('/:id/attendance',
           }
 
           // No alias here either.
-          await client.query(
+          const scored = await client.query(
             `UPDATE users SET reliability_score = t.score,
                               total_plans_joined = t.joined,
                               total_plans_attended = t.attended
              FROM UNNEST($1::int[], $2::numeric[], $3::int[], $4::int[]) AS t(uid, score, joined, attended)
-             WHERE users.id = t.uid`,
+             WHERE users.id = t.uid
+               AND (users.reliability_score IS DISTINCT FROM t.score
+                    OR users.total_plans_joined IS DISTINCT FROM t.joined
+                    OR users.total_plans_attended IS DISTINCT FROM t.attended)
+             RETURNING users.id`,
             [affectedUserIds, scores, joinedCounts, attendedCounts]
           );
+          rescored = new Set((scored.rows || []).map((r) => r.id));
         }
 
         await client.query('COMMIT');
@@ -2578,7 +2585,7 @@ router.post('/:id/attendance',
       try {
         await Promise.allSettled(
           results
-            .filter((r) => r.userId !== req.user.id)
+            .filter((r) => r.userId !== req.user.id && rescored.has(r.userId))
             .map((r) => pushIfOffline(io, r.userId,
               'Attendance recorded',
               `Your reliability score updated after ${flock.rows[0].name}.`,

@@ -189,7 +189,7 @@ test('attendance_marked carries the marker as fromUserId, and fans out with allS
   on(/FROM UNNEST\(\$1::int\[\]\) AS t\(uid\)/, (p) => ({
     rows: (p[0] || []).map((uid) => ({ uid, joined: 1, attended: 1 })),
   }));
-  on(/UPDATE users SET reliability_score/, () => ({ rows: [] }));
+  on(/UPDATE users SET reliability_score/, () => ({ rows: [{ id: 2 }, { id: 3 }] }));
 
   // One recipient's delivery fails; the other must still be attempted and the
   // response must still be 200 (the attendance transaction already committed).

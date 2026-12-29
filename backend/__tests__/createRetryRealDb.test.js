@@ -264,6 +264,23 @@ test('a friend the first "Do it again" did not reach is invited into the same pl
   assert.deepEqual(sorted(third.body.invited_user_ids), sorted([ana.id, ben.id]));
 });
 
+test('attendance saved again with the same marks tells nobody twice, and a changed mark tells that one person', async () => {
+  const [host, ana, ben] = [await mkUser('Host'), await mkUser('Ana'), await mkUser('Ben')];
+  const id = await donePlan(host, [ana, ben]);
+  const mark = async (benCame) => {
+    pushes = [];
+    const res = await call('POST', `/${id}/attendance`, host, { attendance: [
+      { userId: host.id, attended: true }, { userId: ana.id, attended: true }, { userId: ben.id, attended: benCame },
+    ] });
+    assert.equal(res.status, 200, res.text);
+    await new Promise((r) => setTimeout(r, 250));
+    return sorted(pushes.filter((p) => p.title === 'Attendance recorded').map((p) => p.userId));
+  };
+  assert.deepEqual(await mark(true), sorted([ana.id, ben.id]));
+  assert.deepEqual(await mark(true), []);
+  assert.deepEqual(await mark(false), [ben.id]);
+});
+
 // A confirmed plan with "Still in?" open, answered by a member and a guest.
 async function askedPlan({ startsIn = 2, status = 'confirmed' } = {}) {
   const [host, ana] = [await mkUser('Host'), await mkUser('Ana')];
