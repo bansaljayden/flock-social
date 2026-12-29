@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BirdNote, WARM_BIRD } from './ui/BirdieBird';
+import { BirdNote, ROOST_BIRD } from './ui/BirdieBird';
 import { hourlyTypicalWords } from '../lib/crowd';
 import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
@@ -322,7 +322,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
         <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: navy, margin: '0 0 8px' }}>{FEATURE_NAME}</h3>
         <BirdNote
           layout="row"
-          bird={WARM_BIRD}
+          bird={ROOST_BIRD}
           size={48}
           role="alert"
           body="These didn't load."
@@ -345,7 +345,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
     return (
       <div style={CARD_STYLE}>
         <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: navy, margin: '0 0 8px' }}>{FEATURE_NAME}</h3>
-        <BirdNote layout="row" bird={WARM_BIRD} size={48} body={payload.unverified ? UNVERIFIED_NOTE : (payload.reason || 'Nothing to show yet.')} style={{ marginBottom: '10px' }} />
+        <BirdNote layout="row" bird={ROOST_BIRD} size={48} body={payload.unverified ? UNVERIFIED_NOTE : (payload.reason || 'Nothing to show yet.')} style={{ marginBottom: '10px' }} />
       </div>
     );
   }

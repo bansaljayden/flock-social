@@ -784,8 +784,8 @@ code {
 }
 .roost-pop { animation: roostPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .roost-bob { animation: roostBob 1.6s ease-in-out 0.35s infinite; }
-:root { --roost-whisper: 0.05; }
-[data-theme="dark"] { --roost-whisper: 0.13; }
+:root { --roost-whisper: 0.09; --roost-disc: #0d2140; }
+[data-theme="dark"] { --roost-whisper: 0.09; --roost-disc: #1e3a5f; }
 
 /* FAB press: down on the press and back, on the Nest's own ease-out. */
 .fab-press {

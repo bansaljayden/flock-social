@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BirdieStill, BirdNote } from './ui/BirdieBird';
+import { BirdieStill, BirdNote, ROOST_BIRD, WARM_BIRD } from './ui/BirdieBird';
 import { SkeletonBar } from './ui/Skeleton';
 import Icons from './ui/Icons';
 import { signInKey } from '../lib/sessionIdentity';
@@ -232,7 +232,7 @@ const ThreadTurn =({ turn, first, navy, navyBg, onRetry, next = [], onNext }) =>
           style={{ display: 'block', flexShrink: 0 }}
         >
           <span className={pending ? 'roost-bob' : undefined} style={{ display: 'block' }}>
-            <BirdieStill size={AVATAR_SIZE} eager />
+            <BirdieStill bird={ROOST_BIRD} size={AVATAR_SIZE} eager />
           </span>
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -683,7 +683,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
     return (
       <div style={CARD_STYLE}>
         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: '0 0 8px' }}>{ADVISOR_NAME}</p>
-        <BirdNote layout="row" size={48} body={lockedReason} />
+        <BirdNote layout="row" bird={ROOST_BIRD} size={48} body={lockedReason} />
       </div>
     );
   }
@@ -694,6 +694,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: '0 0 8px' }}>{ADVISOR_NAME}</p>
         <BirdNote
           layout="row"
+          bird={ROOST_BIRD}
           size={48}
           body="Could not load right now."
           action={(
@@ -773,7 +774,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
 
       {!started && (
         <div data-roost="greeter" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '14px 0 2px' }}>
-          <BirdieStill size={88} eager />
+          <BirdieStill bird={ROOST_BIRD} size={88} eager />
           {offReason && (
             <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '10px 0 0', lineHeight: 1.5, maxWidth: '300px' }}>
               {unverifiedNote || offReason}
@@ -788,9 +789,9 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
           <div
             data-roost="whisper"
             aria-hidden="true"
-            style={{ position: 'absolute', inset: 0, overflow: 'hidden', opacity: 'var(--roost-whisper, 0.05)', pointerEvents: 'none' }}
+            style={{ position: 'absolute', inset: 0, overflow: 'hidden', opacity: 'var(--roost-whisper, 0.09)', pointerEvents: 'none' }}
           >
-            <BirdieStill size={200} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: '100%', maxHeight: '200px' }} />
+            <BirdieStill bird={WARM_BIRD} size={200} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: '100%', maxHeight: '200px' }} />
           </div>
           <div
             ref={scrollRef}

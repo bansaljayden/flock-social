@@ -37,6 +37,11 @@ export const WARM_BIRD = {
   body: '/birdie/warm-bird',
   head: '/birdie/warm-bird-head',
 };
+// Roost's own bird: the warm one from the chest up, on a navy disc. In percent of the disc.
+export const ROOST_BIRD = {
+  ...WARM_BIRD,
+  disc: { width: '152%', height: '152%', left: '-53.5%', top: '10%' },
+};
 
 const pointer = { x: 0, y: 0, seen: false, at: -Infinity };
 let pointerRefs = 0;
@@ -113,10 +118,22 @@ const Layer = React.forwardRef(({ file, eager = false, origin }, ref) => (
 // BirdieStill: no loop and no listeners. It draws body and head, because the body file's own
 // head is deliberately soft and looks blurry without the other layer.
 export function BirdieStill({ size = 96, bird = BIRDIE, style, eager = false }) {
-  return (
-    <div style={{ width: size, height: size, position: 'relative', ...style }} aria-hidden="true">
+  const layers = (
+    <>
       <Layer file={bird.body} eager={eager} />
       <Layer file={bird.head} eager={eager} />
+    </>
+  );
+  if (bird.disc) {
+    return (
+      <div style={{ width: size, height: size, position: 'relative', overflow: 'hidden', borderRadius: '50%', backgroundColor: 'var(--roost-disc, #0d2140)', ...style }} aria-hidden="true">
+        <div style={{ position: 'absolute', ...bird.disc }}>{layers}</div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ width: size, height: size, position: 'relative', ...style }} aria-hidden="true">
+      {layers}
     </div>
   );
 }

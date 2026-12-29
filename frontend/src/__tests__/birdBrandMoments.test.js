@@ -8,6 +8,7 @@ const {
   BirdieStill,
   BIRDIE,
   WARM_BIRD,
+  ROOST_BIRD,
 } = require('../components/ui/BirdieBird');
 
 const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
@@ -67,6 +68,18 @@ describe('BirdieStill is a true composite (the blurry-face landmine)', () => {
       );
       unmount();
     }
+  });
+
+  test("Roost's bird is the warm one on a disc, cropped inside it", () => {
+    const { container } = render(React.createElement(BirdieStill, { size: 44, bird: ROOST_BIRD }));
+    const disc = container.firstChild;
+    expect(disc.style.width).toBe('44px');
+    expect(disc.style.height).toBe('44px');
+    expect(disc.style.borderRadius).toBe('50%');
+    expect(disc.style.overflow).toBe('hidden');
+    expect(disc.getAttribute('aria-hidden')).toBe('true');
+    const srcs = [...disc.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    expect(srcs).toEqual([`${WARM_BIRD.body}-400.png`, `${WARM_BIRD.head}-400.png`]);
   });
 
   test('serves WebP through <picture> with the PNG kept as fallback', () => {

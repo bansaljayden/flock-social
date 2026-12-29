@@ -796,8 +796,9 @@ describe('Roost chat: the keyboard behaves like a keyboard', () => {
 });
 
 // Like you're not just talking to a blank wall.
-describe('Roost chat: Birdie is in the room', () => {
-  const heads = (root) => Array.from(root.querySelectorAll('img[src$="birdie-head-400.png"]'));
+describe('Roost chat: Roost has its own bird', () => {
+  const heads = (root) => Array.from(root.querySelectorAll('img[src$="warm-bird-head-400.png"]'));
+  const birdies = (root) => root.querySelectorAll('img[src*="/birdie/birdie-"]').length;
   const avatars = (root) => Array.from(root.querySelectorAll('[data-roost="avatar"]'));
 
   const askAndWait = async (answer) => {
@@ -807,7 +808,7 @@ describe('Roost chat: Birdie is in the room', () => {
     await waitFor(() => expect(screen.getByText(answer.text)).toBeTruthy());
   };
 
-  test('before a word is said Birdie greets, and nothing sits behind an empty thread', async () => {
+  test('before a word is said the bird greets, and nothing sits behind an empty thread', async () => {
     const { container } = mount();
     await waitFor(field);
     const greeter = container.querySelector('[data-roost="greeter"]');
@@ -818,6 +819,7 @@ describe('Roost chat: Birdie is in the room', () => {
     expect(parseInt(wrap.style.width, 10)).toBeGreaterThanOrEqual(64);
     expect(container.querySelector('[data-roost="whisper"]')).toBeNull();
     expect(avatars(container).length).toBe(0);
+    expect(birdies(container)).toBe(0);
   });
 
   test('once the conversation starts the greeter steps aside and the whisper stands behind the thread', async () => {
@@ -827,6 +829,7 @@ describe('Roost chat: Birdie is in the room', () => {
     const whisper = container.querySelector('[data-roost="whisper"]');
     expect(whisper).not.toBeNull();
     expect(heads(whisper).length).toBe(1);
+    expect(birdies(container)).toBe(0);
     // Decoration, and only decoration: hidden from the tree, not pressable,
     // and clipped to the frame so it can never grow the card.
     expect(whisper.getAttribute('aria-hidden')).toBe('true');
@@ -837,7 +840,7 @@ describe('Roost chat: Birdie is in the room', () => {
     expect(whisper.contains(screen.getByText(GROUNDED.text))).toBe(false);
   });
 
-  test('every answer has Birdie standing beside it, level with its first line', async () => {
+  test('every answer has the bird standing beside it, level with its first line', async () => {
     let n = 0;
     const { container } = mount({ askQuestion: async () => ({ ...GROUNDED, text: `answer number ${++n}` }) });
     const input = await waitFor(field);
@@ -850,12 +853,20 @@ describe('Roost chat: Birdie is in the room', () => {
     expect(stands.length).toBe(2);
     for (const [i, stand] of stands.entries()) {
       expect(heads(stand).length).toBe(1);
+      expect(stand.querySelector('div[aria-hidden="true"]').style.borderRadius).toBe('50%');
       // Left of the words, in the same row, and ahead of them in the tree.
       const answer = screen.getByText(`answer number ${i + 1}`);
       expect(stand.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(stand.parentElement.contains(answer)).toBe(true);
       expect(stand.parentElement.style.alignItems).toBe('flex-start');
     }
+  });
+
+  test.each([['locked', { status: 403 }], ['failed', { status: 500 }]])('the %s card wears the same bird', async (_, reason) => {
+    const { container } = mount({ fetchQuestions: async () => { throw Object.assign(new Error('no'), reason); } });
+    await waitFor(() => expect(heads(container).length).toBe(1));
+    expect(heads(container)[0].closest('div[aria-hidden="true"]').style.borderRadius).toBe('50%');
+    expect(birdies(container)).toBe(0);
   });
 
   test('he pops in and bobs only while the answer is in flight, and holds still once it lands', async () => {
