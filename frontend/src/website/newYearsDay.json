@@ -13,7 +13,6 @@
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
       {"n": "Beltzville State Park, Christman Trail", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-388", "w": "2 miles, moderately easy", "at": "08:00", "p": "Free", "e": "08:00"},
       {"n": "Easton and Phillipsburg loop", "t": "Easton, PA", "u": "https://www.meetup.com/metrotrails/events/317605519/", "w": "15 miles, sign up with the MetroTrails group", "at": "09:00", "e": "09:00"},
-      {"n": "Jacobsburg Environmental Education Center", "t": "Nazareth, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4180", "w": "3 miles with a guide, again at 1", "at": "10:00", "p": "Free", "r": 1, "e": "13:00"},
       {"n": "Promised Land State Park", "t": "Greentown, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-promised-land-state-park", "w": "1 easy mile with a volunteer guide", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Lacawac Sanctuary", "t": "Lake Ariel, PA", "u": "https://secure.qgiv.com/for/pafe/event/firstdayhike2027/", "w": "An hour with an educator, wildlife signs", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
       {"n": "Beltzville State Park, Dam Tower", "t": "Lehighton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-810", "w": "About 4 miles, views from the dam breast", "at": "13:00", "p": "Free", "e": "13:00"}
@@ -98,7 +97,6 @@
       {"n": "Cape Henlopen State Park, the Point", "t": "Lewes, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "Round the Point, ages 7 and up, no pets", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Carousel Farm County Park", "t": "Wilmington, DE", "u": "https://wilmingtontrailclub.org/events/holiday-hike-first-hike-in-the-first-state/", "w": "3 to 4 hilly miles, rocks and roots", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Holts Landing State Park", "t": "Dagsboro, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "1.3 miles through woods, meadow and marsh", "at": "10:00", "p": "Free", "e": "10:00"},
-      {"n": "McCabe Preserve", "t": "Milton, DE", "u": "https://www.nature.org/en-us/get-involved/how-to-help/events/first-day-hike-delaware/", "w": "Leisurely walk with a guide, winter wildlife", "at": "10:00", "r": 1, "e": "10:00"},
       {"n": "Cape Henlopen State Park, Fort Miles", "t": "Lewes, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "The guns of a WWII fort, up to an overlook", "at": "11:00", "p": "Free", "e": "11:00"},
       {"n": "Killens Pond State Park", "t": "Felton, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "2.5 miles of the Cross Country Trail, dogs ok", "at": "13:00", "p": "Free", "e": "13:00"},
       {"n": "Indian River Inlet Bridge", "t": "Rehoboth Beach, DE", "u": "https://www.delmarvatrailsandwaterways.com/post/kick-off-2026-with-a-first-day-hike", "w": "The story of the inlet and its bridges", "at": "14:00", "p": "Free", "e": "14:00"},
@@ -221,43 +219,43 @@
   ]},
   {"id": "polar-plunges", "parts": [
     {"id": "pennsylvania", "title": "Pennsylvania", "places": [
-      {"n": "Pittsburgh Polar Bear Plunge", "t": "Pittsburgh, PA", "u": "https://projectbundleup.org/howtohelp/polar-plunge/", "w": "Monongahela River, Mon Wharf at Wood Street", "at": "09:30", "p": "Free", "e": "09:30"},
-      {"n": "Pottstown Polar Bear Swim", "t": "Pottstown, PA", "u": "https://www.parrc.net", "w": "Schuylkill River, hot dogs and kraut to buy", "at": "10:30", "g": "09:30", "o": 16, "e": "10:30"},
-      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, pick a slot, 11:00 to 1:00", "at": "11:00", "p": "$25", "r": 1, "e": "13:00"},
-      {"n": "Penguin Plunge", "t": "Harrisburg, PA", "u": "https://www.humanesocietyhbg.org/penguin-plunge", "w": "Susquehanna River at City Island, food trucks", "at": "12:00", "g": "10:00", "p": "$40", "r": 1, "e": "12:00"},
-      {"n": "Parker Polar Plunge", "t": "Parker, PA", "u": "https://www.myprogressnews.com/post/parker-polar-plunge-returns-kicks-off-2027", "w": "Allegheny River with a DJ, sign in by 12:45", "at": "13:00", "g": "09:00", "p": "$15", "e": "13:00"}
+      {"n": "Pittsburgh Polar Bear Plunge", "t": "Pittsburgh, PA", "u": "https://projectbundleup.org/howtohelp/polar-plunge/", "w": "Monongahela River, Mon Wharf at Wood Street", "at": "09:30", "p": "Free", "e": "09:30", "page": "/winter/polar-plunges/pittsburgh-polar-bear-plunge"},
+      {"n": "Pottstown Polar Bear Swim", "t": "Pottstown, PA", "u": "https://www.parrc.net", "w": "Schuylkill River, hot dogs and kraut to buy", "at": "10:30", "g": "09:30", "o": 16, "e": "10:30", "page": "/winter/polar-plunges/pottstown-polar-bear-swim"},
+      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, pick a slot, 11:00 to 1:00", "at": "11:00", "p": "$25", "r": 1, "e": "13:00", "page": "/winter/polar-plunges/paupack-polar-plunge-tafton"},
+      {"n": "Penguin Plunge", "t": "Harrisburg, PA", "u": "https://www.humanesocietyhbg.org/penguin-plunge", "w": "Susquehanna River at City Island, food trucks", "at": "12:00", "g": "10:00", "p": "$40", "r": 1, "e": "12:00", "page": "/winter/polar-plunges/penguin-plunge-harrisburg"},
+      {"n": "Parker Polar Plunge", "t": "Parker, PA", "u": "https://www.myprogressnews.com/post/parker-polar-plunge-returns-kicks-off-2027", "w": "Allegheny River with a DJ, sign in by 12:45", "at": "13:00", "g": "09:00", "p": "$15", "e": "13:00", "page": "/winter/polar-plunges/parker-polar-plunge"}
     ]},
     {"id": "new-jersey", "title": "New Jersey", "places": [
-      {"n": "Atlantic City Polar Bear Plunge", "t": "Atlantic City, NJ", "u": "https://resortsac.com/events-and-promotions/polar-bear-plunge/", "w": "Ocean at LandShark Bar, yoga and coffee first", "at": "12:00", "g": "10:00", "p": "$25", "e": "12:00"},
-      {"n": "Brigantine Polar Bear Plunge", "t": "Brigantine, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at 16th and 17th Street", "at": "12:00", "g": "10:00", "e": "12:00"},
+      {"n": "Atlantic City Polar Bear Plunge", "t": "Atlantic City, NJ", "u": "https://resortsac.com/events-and-promotions/polar-bear-plunge/", "w": "Ocean at LandShark Bar, yoga and coffee first", "at": "12:00", "g": "10:00", "p": "$25", "e": "12:00", "page": "/winter/polar-plunges/atlantic-city-polar-bear-plunge"},
+      {"n": "Brigantine Polar Bear Plunge", "t": "Brigantine, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at 16th and 17th Street", "at": "12:00", "g": "10:00", "e": "12:00", "page": "/winter/polar-plunges/brigantine-polar-bear-plunge"},
       {"n": "Margate Polar Bear Plunge", "t": "Margate, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at Essex Avenue", "at": "12:00", "e": "12:00"},
-      {"n": "Mays Landing Polar Bear Plunge", "t": "Mays Landing, NJ", "u": "https://mayslanding.org/plunge/", "w": "Lake Lenape, gather at the lighthouse from 11", "at": "12:00", "p": "Free", "e": "12:00"},
-      {"n": "Ventnor Polar Plunge and Winter Festival", "t": "Ventnor, NJ", "u": "https://visitventnor.com/ventnor-polar-plunge-2027/", "w": "Newport Avenue Beach, St. James Hall from 11", "at": "13:00", "e": "13:00"},
-      {"n": "Sons of Ireland Polar Bear Plunge", "t": "Asbury Park, NJ", "u": "https://www.sonsofireland.org/new-page", "w": "Ocean at the Berkeley Hotel, $35 for charity", "at": "13:05", "g": "10:00", "e": "13:05"},
-      {"n": "Ocean City First Day Plunge", "t": "Ocean City, NJ", "u": "https://www.ocnj.us/FirstDayPlunge", "w": "Ocean at the Music Pier, sign a waiver there", "at": "14:00", "p": "Free", "e": "14:00"}
+      {"n": "Mays Landing Polar Bear Plunge", "t": "Mays Landing, NJ", "u": "https://mayslanding.org/plunge/", "w": "Lake Lenape, gather at the lighthouse from 11", "at": "12:00", "p": "Free", "e": "12:00", "page": "/winter/polar-plunges/mays-landing-polar-bear-plunge"},
+      {"n": "Ventnor Polar Plunge and Winter Festival", "t": "Ventnor, NJ", "u": "https://visitventnor.com/ventnor-polar-plunge-2027/", "w": "Newport Avenue Beach, St. James Hall from 11", "at": "13:00", "e": "13:00", "page": "/winter/polar-plunges/ventnor-polar-plunge-and-winter-festival"},
+      {"n": "Sons of Ireland Polar Bear Plunge", "t": "Asbury Park, NJ", "u": "https://www.sonsofireland.org/new-page", "w": "Ocean at the Berkeley Hotel, $35 for charity", "at": "13:05", "g": "10:00", "e": "13:05", "page": "/winter/polar-plunges/sons-of-ireland-polar-bear-plunge-asbury-park"},
+      {"n": "Ocean City First Day Plunge", "t": "Ocean City, NJ", "u": "https://www.ocnj.us/FirstDayPlunge", "w": "Ocean at the Music Pier, sign a waiver there", "at": "14:00", "p": "Free", "e": "14:00", "page": "/winter/polar-plunges/ocean-city-first-day-plunge"}
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
-      {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Ocean at Bayard Street, sign in by 10, bonfire", "at": "10:30", "g": "09:00", "e": "10:30"},
-      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://www.eventbrite.com/e/2027-dewey-dunk-tickets-2006374990607", "w": "Ocean at Dagsworthy Street, tickets from $18", "at": "12:00", "g": "11:30", "e": "12:00"},
-      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, online until Dec. 30", "at": "12:00", "g": "08:30", "p": "$30", "e": "12:00"}
+      {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Ocean at Bayard Street, sign in by 10, bonfire", "at": "10:30", "g": "09:00", "e": "10:30", "page": "/winter/polar-plunges/fenwick-freeze-fenwick-island"},
+      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://www.eventbrite.com/e/2027-dewey-dunk-tickets-2006374990607", "w": "Ocean at Dagsworthy Street, tickets from $18", "at": "12:00", "g": "11:30", "e": "12:00", "page": "/winter/polar-plunges/dewey-dunk-dewey-beach"},
+      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, online until Dec. 31", "at": "12:00", "g": "08:30", "p": "$30", "e": "12:00", "page": "/winter/polar-plunges/leo-brady-ocean-plunge-bethany-beach"}
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
-      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Ocean at 91st Street, sign in by 11:30", "at": "12:00", "g": "09:00", "p": "From $30", "e": "12:00"},
-      {"n": "Freezin' for a Reason", "t": "Brunswick, MD", "u": "https://barcmd.com/events/freezin-for-a-reason/", "w": "Potomac River at the campground, wear shoes", "at": "13:00", "g": "12:30", "e": "13:00"},
-      {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay at the boardwalk on Bay Avenue", "at": "13:00", "p": "Free", "e": "13:00"}
+      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Ocean at 91st Street, sign in by 11:30", "at": "12:00", "g": "09:00", "p": "From $30", "e": "12:00", "page": "/winter/polar-plunges/penguin-swim-ocean-city"},
+      {"n": "Freezin' for a Reason", "t": "Brunswick, MD", "u": "https://barcmd.com/events/freezin-for-a-reason/", "w": "Potomac River at the campground, wear shoes", "at": "13:00", "g": "12:30", "e": "13:00", "page": "/winter/polar-plunges/freezin-for-a-reason-brunswick"},
+      {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay, sign up from 11 to 12:45", "at": "13:00", "g": "11:00", "p": "Free", "e": "13:00", "page": "/winter/polar-plunges/north-beach-polar-bear-plunge"}
     ]},
     {"id": "new-york", "title": "New York", "places": [
-      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1:00, dip by 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "13:00"},
-      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, sign up by Dec. 30", "at": "12:00", "e": "12:00"},
-      {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Ocean at Beach 108th, 119th, 127th and 145th", "at": "12:00", "e": "12:00"},
-      {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "at": "12:00", "g": "11:30", "p": "$25", "e": "12:00"},
-      {"n": "Rye Polar Plunge", "t": "Rye, NY", "u": "https://myrye.com/event/27th-annual-rays-polar-plunge/", "w": "Long Island Sound at Oakland Beach, $70", "at": "12:00", "g": "11:00", "r": 1, "e": "12:00"},
-      {"n": "East Hampton Polar Bear Plunge", "t": "East Hampton, NY", "u": "https://hamptons.com/brave-the-cold-for-a-good-cause-east-hampton-food-pantrys-annual-polar-bear-plunge/", "w": "Ocean at Main Beach, hot soup, costume contest", "at": "13:00", "g": "11:30", "e": "13:00"},
-      {"n": "Wainscott Polar Bear Plunge", "t": "Wainscott, NY", "u": "https://sagharborfoodpantry.org/events/", "w": "Atlantic Ocean at Beach Lane, sign in by 2:15", "at": "14:30", "g": "13:45", "p": "$40", "e": "14:30"},
-      {"n": "Rams Head Inn Polar Plunge", "t": "Shelter Island, NY", "u": "https://longislandwave.com/news/rams-head-inn-polar-plunge-shelter-island-2027/", "w": "Off 108 Ram Island Drive, you come by ferry", "at": "15:00", "e": "15:00"}
+      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1:00, dip by 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "13:00", "page": "/winter/polar-plunges/coney-island-polar-bear-plunge-brooklyn"},
+      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, sign up by Dec. 30", "at": "12:00", "e": "12:00", "page": "/winter/polar-plunges/peekskill-polar-plunge"},
+      {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Ocean at Beach 108th, 119th, 127th and 145th", "at": "12:00", "e": "12:00", "page": "/winter/polar-plunges/rockaway-beach-polar-plunges"},
+      {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "at": "12:00", "g": "11:30", "p": "$25", "e": "12:00", "page": "/winter/polar-plunges/rockaway-hotel-family-polar-plunge-rockaway-park"},
+      {"n": "Rye Polar Plunge", "t": "Rye, NY", "u": "https://myrye.com/event/27th-annual-rays-polar-plunge/", "w": "Long Island Sound at Oakland Beach, $70", "at": "12:00", "g": "11:00", "r": 1, "e": "12:00", "page": "/winter/polar-plunges/rye-polar-plunge"},
+      {"n": "East Hampton Polar Bear Plunge", "t": "East Hampton, NY", "u": "https://hamptons.com/brave-the-cold-for-a-good-cause-east-hampton-food-pantrys-annual-polar-bear-plunge/", "w": "Ocean at Main Beach, hot soup, costume contest", "at": "13:00", "g": "11:30", "e": "13:00", "page": "/winter/polar-plunges/east-hampton-polar-bear-plunge"},
+      {"n": "Wainscott Polar Bear Plunge", "t": "Wainscott, NY", "u": "https://sagharborfoodpantry.org/events/", "w": "Atlantic Ocean at Beach Lane, sign in by 2:15", "at": "14:30", "g": "13:45", "p": "$40", "e": "14:30", "page": "/winter/polar-plunges/wainscott-polar-bear-plunge"},
+      {"n": "Rams Head Inn Polar Plunge", "t": "Shelter Island, NY", "u": "https://longislandwave.com/news/rams-head-inn-polar-plunge-shelter-island-2027/", "w": "Off 108 Ram Island Drive, you come by ferry", "at": "15:00", "e": "15:00", "page": "/winter/polar-plunges/rams-head-inn-polar-plunge-shelter-island"}
     ]},
     {"id": "connecticut", "title": "Connecticut", "places": [
-      {"n": "Surfside Hotel Polar Plunge", "t": "Stratford, CT", "u": "https://wish.org/ct/7th-annual-surfside-hotel-polar-plunge", "w": "Long Island Sound, just show up with a towel", "at": "09:30", "e": "09:30"}
+      {"n": "Surfside Hotel Polar Plunge", "t": "Stratford, CT", "u": "https://wish.org/ct/7th-annual-surfside-hotel-polar-plunge", "w": "Long Island Sound, just show up with a towel", "at": "09:30", "e": "09:30", "page": "/winter/polar-plunges/surfside-hotel-polar-plunge-stratford"}
     ]}
   ]},
   {"id": "pork-and-sauerkraut", "parts": [
@@ -357,7 +355,6 @@
       {"n": "Father Time Frolic", "t": "Phoenix, MD", "u": "https://brrc.com/event/father-time-frolic/", "w": "Five miles by Loch Raven, guess your time", "at": "09:00", "e": "09:00"},
       {"n": "Resolution Prediction Run 8K", "t": "Columbia, MD", "u": "https://striders.net/races/resolution-run/", "w": "Guess your time, set off when you like, 8K", "at": "09:00", "p": "$8", "e": "09:00"},
       {"n": "Resolution Run 5K", "t": "Perryville, MD", "u": "https://runsignup.com/Race/MD/Perryville/BCResolutionRun5K", "w": "5K or one mile, run or walk", "at": "09:00", "p": "$30.57", "e": "09:00"},
-      {"n": "Peake New Year's Day Run", "t": "Annapolis, MD", "u": "https://runsignup.com/Race/MD/Annapolis/PeakeNewYearSDayRunInAnnapolis", "w": "5K or a mile walk downtown, then pancakes", "at": "09:30", "p": "Free", "e": "09:30"},
       {"n": "MCRRC New Year's Day 5K", "t": "Gaithersburg, MD", "u": "https://runsignup.com/Race/MD/Gaithersburg/MCRRCNewYearsDay5K", "w": "5K, club members run free", "at": "10:00", "p": "$22", "e": "10:00"},
       {"n": "Chesapeake City New Year's Day 5K", "t": "Chesapeake City, MD", "u": "https://raceroster.com/events/2027/141790/18th-annual-chesapeake-city-new-years-day-5k", "w": "Flat 5K through town", "at": "12:00", "p": "$30", "e": "12:00"},
       {"n": "Hot Chocolate 5K and 10K", "t": "Salisbury, MD", "u": "https://runsignup.com/Race/MD/Salisbury/NewYearsDay5kHotChocolateRun", "w": "5K or 10K, and a free mile for families", "at": "13:00", "p": "From $48.70", "r": 1, "e": "13:00"},
@@ -450,7 +447,6 @@
   {"id": "connecticut", "title": "Shows and more in Connecticut", "chip": "Connecticut", "places": [
     {"n": "Nadeau's New Year's Day Auction", "t": "Windsor, CT", "u": "https://bid.nadeausauction.com/auctions/nadeaus/2027-annual-new-years-day-auction-25470/info", "w": "Art and antiques, preview at 9, bidding at 11", "at": "09:00", "e": "14:00"},
     {"n": "Winterfest Hartford New Year's Day Skating", "t": "Hartford, CT", "u": "https://www.winterfesthartford.com/events/freeiceskating-enwt9-dg7sh-cfkr4-79fcr-h7nd2-75d3e-wkltz-8eerf-8fr7m-cmc2b-ndkh3-zmbgf-xlx2a-5f8yl-xl8rs-94zl7-b2atw-l8egd-hpbdw", "w": "Free rink time and loaner skates in the park", "at": "12:00", "to": "16:00", "p": "Free", "e": "16:00"},
-    {"n": "Medad Stone Tavern Open House", "t": "Guilford, CT", "u": "https://ctvisit.com/events/new-year-open-house-medad-stone-tavern", "w": "Warm fire and food in an 1803 inn", "at": "14:00", "to": "17:00", "p": "Free", "e": "17:00"},
-    {"n": "New Year New Haven", "t": "New Haven, CT", "u": "https://thenewhavengreen.org/events/new-year-new-haven-2027/", "w": "Live music, carnival rides, magician, crafts", "at": "14:00", "e": "17:00"}
+    {"n": "Medad Stone Tavern Open House", "t": "Guilford, CT", "u": "https://ctvisit.com/events/new-year-open-house-medad-stone-tavern", "w": "Warm fire and food in an 1803 inn", "at": "14:00", "to": "17:00", "p": "Free", "e": "17:00"}
   ]}
 ]}

@@ -215,19 +215,39 @@
     ]}
   ]},
   {"id": "polar-plunges", "parts": [
-    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
-      {"n": "Beaver County Polar Plunge", "t": "Beaver, PA", "u": "https://plungepa.org/plunge/beaver/", "w": "Marina plunge, food, music, teams welcome", "d": "2027-02-06", "e": "2027-02-06", "h": "12:00", "r": 1, "s": "beaver-county-polar-plunge"},
+    {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
+      {"n": "Pottstown Polar Bear Swim", "t": "Pottstown, PA", "u": "https://www.parrc.net", "w": "Schuylkill River, hot dogs and kraut to buy", "d": "2027-01-01", "e": "2027-01-01", "h": "10:30", "o": 16, "s": "pottstown-polar-bear-swim"},
+      {"n": "Philadelphia Polar Plunge", "t": "Philadelphia, PA", "u": "https://plungepa.org/plunge/philadelphia/", "w": "Cold water, mascots, music, teams welcome", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1, "s": "philadelphia-polar-plunge"}
+    ]},
+    {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Paupack Polar Plunge", "t": "Tafton, PA", "u": "https://www.paupackpolarplunge.com/reserve-a-spot/", "w": "Lake Wallenpaupack, pick a slot, 11:00 to 1:00", "d": "2027-01-01", "e": "2027-01-01", "h": "11:00", "r": 1, "p": "$25", "s": "paupack-polar-plunge-tafton"},
+      {"n": "Lehigh Valley Polar Plunge", "t": "Allentown, PA", "u": "https://plungepa.org/plunge/lehigh-valley/", "w": "Cold water at the ballpark, food trucks, teams", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1, "s": "lehigh-valley-polar-plunge-allentown"}
+    ]},
+    {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
+      {"n": "Penguin Plunge", "t": "Harrisburg, PA", "u": "https://www.humanesocietyhbg.org/penguin-plunge", "w": "Susquehanna River at City Island, food trucks", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "r": 1, "p": "$40", "s": "penguin-plunge-harrisburg"},
+      {"n": "Capital Area Polar Plunge", "t": "Wellsville, PA", "u": "https://plungepa.org/plunge/capital-area/", "w": "State park lake, food trucks, teams welcome", "d": "2027-02-27", "e": "2027-02-27", "h": "12:00", "r": 1, "s": "capital-area-polar-plunge-wellsville"}
+    ]},
+    {"id": "northern-pa", "title": "Scranton to State College", "chip": "North and center", "places": [
       {"n": "Lewisburg Polar Bear Plunge", "t": "Lewisburg, PA", "u": "https://www.tickettailor.com/events/lewisburgneighborhoods/2569782", "w": "Susquehanna River, group tickets, costumes", "d": "2027-02-06", "e": "2027-02-06", "h": "14:00", "p": "From $10", "s": "lewisburg-polar-bear-plunge"},
+      {"n": "Northeast Polar Plunge", "t": "Scranton, PA", "u": "https://plungepa.org/plunge/northeast/", "w": "Friday night plunge at the ski hill, teams", "d": "2027-02-26", "e": "2027-02-26", "h": "17:30", "r": 1, "s": "northeast-polar-plunge-scranton"}
+    ]},
+    {"id": "western-pa", "title": "Pittsburgh and the west", "chip": "Pittsburgh", "places": [
+      {"n": "Parker Polar Plunge", "t": "Parker, PA", "u": "https://www.myprogressnews.com/post/parker-polar-plunge-returns-kicks-off-2027", "w": "Allegheny River with a DJ, sign in by 12:45", "d": "2027-01-01", "e": "2027-01-01", "h": "13:00", "p": "$15", "s": "parker-polar-plunge"},
+      {"n": "Pittsburgh Polar Bear Plunge", "t": "Pittsburgh, PA", "u": "https://projectbundleup.org/howtohelp/polar-plunge/", "w": "Monongahela River, Mon Wharf at Wood Street", "d": "2027-01-01", "e": "2027-01-01", "h": "09:30", "p": "Free", "s": "pittsburgh-polar-bear-plunge"},
+      {"n": "Beaver County Polar Plunge", "t": "Beaver, PA", "u": "https://plungepa.org/plunge/beaver/", "w": "Marina plunge, food, music, teams welcome", "d": "2027-02-06", "e": "2027-02-06", "h": "12:00", "r": 1, "s": "beaver-county-polar-plunge"},
       {"n": "Ridge & Valley Polar Plunge", "t": "Hollidaysburg, PA", "u": "https://plungepa.org/plunge/ridge-valley/", "w": "Canoe Creek lake, food, music, teams welcome", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "r": 1, "s": "ridge-and-valley-polar-plunge-hollidaysburg"},
-      {"n": "Lehigh Valley Polar Plunge", "t": "Allentown, PA", "u": "https://plungepa.org/plunge/lehigh-valley/", "w": "Cold water at the ballpark, food trucks, teams", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1, "s": "lehigh-valley-polar-plunge-allentown"},
-      {"n": "Philadelphia Polar Plunge", "t": "Philadelphia, PA", "u": "https://plungepa.org/plunge/philadelphia/", "w": "Cold water, mascots, music, teams welcome", "d": "2027-02-20", "e": "2027-02-20", "h": "12:00", "r": 1, "s": "philadelphia-polar-plunge"},
-      {"n": "Northeast Polar Plunge", "t": "Scranton, PA", "u": "https://plungepa.org/plunge/northeast/", "w": "Friday night plunge at the ski hill, teams", "d": "2027-02-26", "e": "2027-02-26", "h": "17:30", "r": 1, "s": "northeast-polar-plunge-scranton"},
       {"n": "Pittsburgh Happy Hour Plunge", "t": "Pittsburgh, PA", "u": "https://plungepa.org/plunge/pittsburgh-happy-hour/", "w": "Street plunge by PNC Park, band, teams", "d": "2027-02-26", "e": "2027-02-26", "h": "15:00", "r": 1, "s": "pittsburgh-happy-hour-plunge"},
-      {"n": "Capital Area Polar Plunge", "t": "Wellsville, PA", "u": "https://plungepa.org/plunge/capital-area/", "w": "State park lake, food trucks, teams welcome", "d": "2027-02-27", "e": "2027-02-27", "h": "12:00", "r": 1, "s": "capital-area-polar-plunge-wellsville"},
       {"n": "Pittsburgh Polar Plunge", "t": "Pittsburgh, PA", "u": "https://plungepa.org/plunge/pittsburgh/", "w": "Food, music, very cold water, teams welcome", "d": "2027-02-27", "e": "2027-02-27", "h": "11:00", "r": 1, "s": "pittsburgh-polar-plunge"},
       {"n": "Camp Fitch Polar Bear Plunge", "t": "North Springfield, PA", "u": "https://secure.qgiv.com/event/polarbearplunge2027/", "w": "Lake Erie, free lunch, duck race, teams", "d": "2027-03-13", "e": "2027-03-13", "h": "14:00", "r": 1, "s": "camp-fitch-polar-bear-plunge-north-springfield"}
     ]},
     {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Atlantic City Polar Bear Plunge", "t": "Atlantic City, NJ", "u": "https://resortsac.com/events-and-promotions/polar-bear-plunge/", "w": "Ocean at LandShark Bar, yoga and coffee first", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "$25", "s": "atlantic-city-polar-bear-plunge"},
+      {"n": "Brigantine Polar Bear Plunge", "t": "Brigantine, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at 16th and 17th Street", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "s": "brigantine-polar-bear-plunge"},
+      {"n": "Margate Polar Bear Plunge", "t": "Margate, NJ", "u": "https://shorelocalnews.com/events-and-happenings-212/", "w": "Atlantic Ocean at Essex Avenue", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00"},
+      {"n": "Mays Landing Polar Bear Plunge", "t": "Mays Landing, NJ", "u": "https://mayslanding.org/plunge/", "w": "Lake Lenape, gather at the lighthouse from 11", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "Free", "s": "mays-landing-polar-bear-plunge"},
+      {"n": "Ocean City First Day Plunge", "t": "Ocean City, NJ", "u": "https://www.ocnj.us/FirstDayPlunge", "w": "Ocean at the Music Pier, sign a waiver there", "d": "2027-01-01", "e": "2027-01-01", "h": "14:00", "p": "Free", "s": "ocean-city-first-day-plunge"},
+      {"n": "Sons of Ireland Polar Bear Plunge", "t": "Asbury Park, NJ", "u": "https://www.sonsofireland.org/new-page", "w": "Atlantic Ocean at the Berkeley Hotel", "d": "2027-01-01", "e": "2027-01-01", "h": "13:05", "p": "$35", "s": "sons-of-ireland-polar-bear-plunge-asbury-park"},
+      {"n": "Ventnor Polar Plunge and Winter Festival", "t": "Ventnor, NJ", "u": "https://visitventnor.com/ventnor-polar-plunge-2027/", "w": "Atlantic Ocean, then chili and a DJ", "d": "2027-01-01", "e": "2027-01-01", "h": "13:00", "s": "ventnor-polar-plunge-and-winter-festival"},
       {"n": "LADACIN Plunge", "t": "Manasquan, NJ", "u": "https://ladacin.org/event/2027-ladacin-plunge/", "w": "Atlantic Ocean, teams, costume prizes", "d": "2027-01-16", "e": "2027-01-16", "r": 1, "p": "$40", "h": "12:30", "s": "ladacin-plunge-manasquan"},
       {"n": "Polar Bear Plunge at Wildwood", "t": "Wildwood, NJ", "u": "https://wildwoodsnj.com/event/polar-bear-plunge/", "w": "Atlantic Ocean, costumes, free lunch after", "d": "2027-01-16", "e": "2027-01-16", "h": "13:00", "r": 1, "s": "polar-bear-plunge-at-wildwood"},
       {"n": "Patriot Polar Plunge", "t": "Sea Girt, NJ", "u": "https://runsignup.com/Race/Events/NJ/SeaGirt/SeaGirtPolarPlunge", "w": "Atlantic Ocean for veterans, hoodie, party", "d": "2027-01-30", "e": "2027-01-30", "h": "10:30", "r": 1, "p": "$60", "s": "patriot-polar-plunge-sea-girt"},
@@ -237,14 +257,28 @@
       {"n": "Denville Polar Plunge", "t": "Denville, NJ", "u": "https://runsignup.com/Race/Events/NJ/Denville/DenvillePolarPlunge", "w": "Cooks Pond, music, hot pizza, bring a friend", "d": "2027-03-20", "e": "2027-03-20", "h": "12:00", "r": 1, "p": "From $30", "s": "denville-polar-plunge"}
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://www.eventbrite.com/e/2027-dewey-dunk-tickets-2006374990607", "w": "Atlantic Ocean at Dagsworthy Street", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "From $18", "s": "dewey-dunk-dewey-beach"},
+      {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Ocean at Bayard Street, sign in by 10, bonfire", "d": "2027-01-01", "e": "2027-01-01", "h": "10:30", "s": "fenwick-freeze-fenwick-island"},
+      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, $35 on the day", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "$30", "s": "leo-brady-ocean-plunge-bethany-beach"},
       {"n": "Lewes Polar Bear Plunge", "t": "Rehoboth Beach, DE", "u": "https://www.plungede.org/", "w": "Atlantic Ocean, teams, each raises $100", "d": "2027-02-07", "e": "2027-02-07", "h": "13:00", "r": 1, "s": "lewes-polar-bear-plunge-rehoboth-beach"}
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Freezin' for a Reason", "t": "Brunswick, MD", "u": "https://barcmd.com/events/freezin-for-a-reason/", "w": "Potomac River at the campground, wear shoes", "d": "2027-01-01", "e": "2027-01-01", "h": "13:00", "s": "freezin-for-a-reason-brunswick"},
+      {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay, sign up from 11 to 12:45", "d": "2027-01-01", "e": "2027-01-01", "h": "13:00", "p": "Free", "s": "north-beach-polar-bear-plunge"},
+      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Ocean at 91st Street, check in by 11:30", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "$35", "s": "penguin-swim-ocean-city"},
       {"n": "Maryland Polar Bear Plunge", "t": "Annapolis, MD", "u": "https://plungemd.com/", "w": "Chesapeake Bay, 11 or 2, teams, raise $100", "d": "2027-01-30", "e": "2027-01-30", "h": "11:00", "r": 1, "s": "maryland-polar-bear-plunge-annapolis"},
       {"n": "Deep Creek Dunk", "t": "Deep Creek Lake, MD", "u": "https://dunkmd.com/", "w": "Frozen Deep Creek Lake, each raises $100", "d": "2027-02-20", "e": "2027-02-20", "h": "11:00", "r": 1, "s": "deep-creek-dunk-deep-creek-lake"},
       {"n": "Oxford Plunge", "t": "Oxford, MD", "u": "https://www.ticketsignup.io/TicketEvent/OxfordPlunge2027", "w": "Full plunge or knee dip, music and crab soup", "d": "2027-03-13", "e": "2027-03-13", "r": 1, "p": "From $52.16", "s": "oxford-plunge"}
     ]},
     {"id": "new-york", "title": "New York", "places": [
+      {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1 PM", "d": "2027-01-01", "e": "2027-01-01", "h": "11:00", "p": "Free", "s": "coney-island-polar-bear-plunge-brooklyn"},
+      {"n": "East Hampton Polar Bear Plunge", "t": "East Hampton, NY", "u": "https://hamptons.com/brave-the-cold-for-a-good-cause-east-hampton-food-pantrys-annual-polar-bear-plunge/", "w": "Ocean at Main Beach, hot soup, costume contest", "d": "2027-01-01", "e": "2027-01-01", "h": "13:00", "s": "east-hampton-polar-bear-plunge"},
+      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, sign up by Dec. 30", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "s": "peekskill-polar-plunge"},
+      {"n": "Rams Head Inn Polar Plunge", "t": "Shelter Island, NY", "u": "https://longislandwave.com/news/rams-head-inn-polar-plunge-shelter-island-2027/", "w": "Off 108 Ram Island Drive, you come by ferry", "d": "2027-01-01", "e": "2027-01-01", "h": "15:00", "s": "rams-head-inn-polar-plunge-shelter-island"},
+      {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Ocean at Beach 108th, 119th, 127th and 145th", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "s": "rockaway-beach-polar-plunges"},
+      {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "p": "$25", "s": "rockaway-hotel-family-polar-plunge-rockaway-park"},
+      {"n": "Rye Polar Plunge", "t": "Rye, NY", "u": "https://myrye.com/event/27th-annual-rays-polar-plunge/", "w": "Long Island Sound at Oakland Beach", "d": "2027-01-01", "e": "2027-01-01", "h": "12:00", "r": 1, "p": "$70", "s": "rye-polar-plunge"},
+      {"n": "Wainscott Polar Bear Plunge", "t": "Wainscott, NY", "u": "https://sagharborfoodpantry.org/events/", "w": "Atlantic Ocean at Beach Lane, sign in by 2:15", "d": "2027-01-01", "e": "2027-01-01", "h": "14:30", "p": "$40", "s": "wainscott-polar-bear-plunge"},
       {"n": "Port Polar Plunge", "t": "Port Jervis, NY", "u": "https://runsignup.com/Race/NY/PortJervis/PortPolarPlunge", "w": "Delaware River for the fire rescue team, fires", "d": "2027-01-16", "e": "2027-01-16", "h": "09:00", "r": 1, "p": "$27.50", "s": "port-polar-plunge-port-jervis"},
       {"n": "North Hempstead Polar Plunge", "t": "Port Washington, NY", "u": "https://events.nyso.org/site/TR?fr_id=3741&pg=entry", "w": "Beach plunge for Special Olympics, teams", "d": "2027-02-06", "e": "2027-02-06", "h": "10:15", "r": 1, "s": "north-hempstead-polar-plunge-port-washington"},
       {"n": "Long Beach Polar Bear Splash", "t": "Long Beach, NY", "u": "https://www.longbeachpolarbears.org/", "w": "Atlantic Ocean, on Super Bowl Sunday", "d": "2027-02-14", "e": "2027-02-14", "s": "long-beach-polar-bear-splash"},
@@ -256,6 +290,7 @@
       {"n": "Oyster Bay Polar Plunge", "t": "Massapequa, NY", "u": "https://events.nyso.org/site/TR?fr_id=3742&pg=entry", "w": "Teams, raise $150 for the sweatshirt", "d": "2027-03-20", "e": "2027-03-20", "h": "11:00", "r": 1, "s": "town-of-oyster-bay-polar-plunge-massapequa"}
     ]},
     {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Surfside Hotel Polar Plunge", "t": "Stratford, CT", "u": "https://wish.org/ct/7th-annual-surfside-hotel-polar-plunge", "w": "Long Island Sound, just show up with a towel", "d": "2027-01-01", "e": "2027-01-01", "h": "09:30", "s": "surfside-hotel-polar-plunge-stratford"},
       {"n": "SoundWaters Super Splash", "t": "Stamford, CT", "u": "https://SoundWaters.org/Supersplash", "w": "Long Island Sound, cocoa and donuts, teams", "d": "2027-02-07", "e": "2027-02-07", "h": "12:00", "r": 1, "p": "$30", "s": "soundwaters-super-splash-stamford"},
       {"n": "Sloper Plunge", "t": "Southington, CT", "u": "https://sccymca.org/sloperplunge", "w": "Cold dip for camp scholarships, bring a team", "d": "2027-02-27", "e": "2027-02-27", "h": "13:00", "r": 1, "s": "sloper-plunge-southington"},
       {"n": "Groton Penguin Plunge", "t": "Groton, CT", "u": "https://www.soct.org/plunge", "w": "For Special Olympics, teams, ages 8 and up", "d": "2027-02-28", "e": "2027-02-28", "r": 1, "p": "$30", "s": "groton-penguin-plunge"},

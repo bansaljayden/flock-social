@@ -45,7 +45,7 @@ const KINDS = {
     plan: 'Polar bear plunge',
     heading: `Polar bear plunges, winter ${YEAR}`,
     title: `Polar bear plunges ${YEAR}: PA, NJ, NY, CT, MD and DE | Flock`,
-    description: (n) => `${n} polar bear plunges after New Year's Day, from January to March ${YEAR}, with dates and what it costs to jump. ${LINK}`,
+    description: (n) => `${n} polar bear plunges from New Year's Day to March ${YEAR}, with dates and what it costs to jump. ${LINK}`,
   },
   'groundhog-day': {
     pic: 'groundhogs',

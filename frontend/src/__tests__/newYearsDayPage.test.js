@@ -4,6 +4,7 @@ const path = require('path');
 const React = require('react');
 const { act, render, screen, fireEvent, cleanup, within } = require('@testing-library/react');
 const DATA = require('../website/newYearsDay.json');
+const WINTER_PAGES = require('../website/winterPages.json');
 const { dayAhead, NEW_YEARS_DAY, NEW_YEARS_EVE } = require('../website/tonightNow');
 const { hourText } = require('../website/tonightList');
 const { dayHead, dayHref, dayWords, ELSE, listLinks, LISTS, STATE_LISTS } = require('../website/newYearsDayList');
@@ -108,12 +109,21 @@ describe('a list', () => {
     const { container } = open(`/new-years-day/${id}`);
     const { parts } = listOf(id);
     const rows = rowsOf(container);
-    expect(rows.map((row) => [row.querySelector('.tn-place').textContent, row.querySelector('.tn-place').getAttribute('href')])).toEqual(placesOf(parts).map(({ n, u }) => [n, u]));
+    expect(rows.map((row) => [row.querySelector('.tn-place').textContent, row.querySelector('.tn-place').getAttribute('href')])).toEqual(placesOf(parts).map(({ n, u, page }) => [n, page || u]));
     const chips = [...container.querySelectorAll('.tn-kind')];
     expect(chips.map((a) => a.getAttribute('href'))).toEqual(parts.length > 1 ? parts.map((part) => `#${part.id}`) : []);
     expect(chips.map((a) => a.textContent).filter((text) => text.length > 16)).toEqual([]);
     expect(within(screen.getByRole('region', { name: "Also on New Year's Day" })).getAllByRole('link').map((a) => a.getAttribute('href')))
       .toEqual([...IDS.filter((other) => other !== id).map((other) => `/new-years-day/${other}`), '/new-years-day']);
+  });
+
+  test('a plunge with a page of its own leads there, and the page is about the same plunge', () => {
+    const own = placesOf(listOf('polar-plunges').parts).filter(({ page }) => page);
+    expect(own.length).toBeGreaterThan(20);
+    expect(own.map(({ n, t, at, page }) => [n, t, at, page])).toEqual(own.map(({ page }) => {
+      const at = WINTER_PAGES.find(({ list, id }) => page === `/winter/${list}/${id}`);
+      return [at.row, at.t, at.days[0][1], page];
+    }));
   });
 
   test('the hikes lead on to the lists the states keep themselves, and no other list does', () => {

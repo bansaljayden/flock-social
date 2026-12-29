@@ -51,7 +51,7 @@ test('each thing has a town, its days, a page that says so and a name the start 
     const { n, t, u, w, d, e, h, p, r, o } = place;
     const day = /^2027-0[1-3]-[0-3]\d$/;
     expect([n, /^https?:\/\/[^\s"<>]+$/.test(u), /^\S.*, (PA|NJ|DE|NY|CT|MD)$/.test(t), n.length <= 44, w.length <= 46, /[<>"\u2013\u2014!]|\.$/.test(n + w)]).toEqual([n, true, true, true, true, false]);
-    expect([n, day.test(d), day.test(e), d >= '2027-01-02' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
+    expect([n, day.test(d), day.test(e), d >= '2027-01-01' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
     expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
     const q = asked(winterHref([place]));
     expect([n, q.get('where'), q.get('where').length <= 80, q.get('on') >= d && q.get('on') <= e]).toEqual([n, `${n}, ${t}`, true, true]);
