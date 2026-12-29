@@ -568,7 +568,7 @@ describe('the copy the app reads (backend/data/listedDays.json)', () => {
   const [eve, ...others] = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'listedDays.json'), 'utf8')).days;
 
   test('it is for the same night, one listing a place, in a town between Ocean City and Hartford', () => {
-    expect([eve.date, others]).toEqual([NEW_YEARS_EVE, []]);
+    expect(eve.date).toBe(NEW_YEARS_EVE);
     expect(eve.places.length).toBeGreaterThan(300);
     expect(new Set(eve.places.map(([id]) => id)).size).toBe(eve.places.length);
     eve.places.forEach(([id, name, , lat, lng]) => {
@@ -583,6 +583,27 @@ describe('the copy the app reads (backend/data/listedDays.json)', () => {
       expect([name, on.length]).toEqual([name, rows.length]);
       expect(on.map(([at, title]) => [at, (/, (\d\d)\+$/.exec(title) || [])[1]]).sort()).toEqual(rows.map((p) => [p.at, p.o && String(p.o)]).sort());
       on.forEach(([, title]) => expect(title).toMatch(/^New Year's Eve [a-z ]+(, (18|21)\+)?$/));
+    });
+  });
+
+  test('New Year\'s Day and the winter events follow, a date each, and all of them are on the site', () => {
+    expect(others[0].date).toBe('2027-01-01');
+    expect(others.map(({ date }) => date)).toEqual([...new Set(others.map(({ date }) => date))].sort());
+    const day = require('../website/newYearsDay.json').lists.flatMap(({ parts }) => parts).flatMap(({ places }) => places);
+    const winter = require('../website/winterPages.json');
+    const bare = (title) => title.replace(/, (18|21)\+$/, '');
+    others.forEach(({ date, name, places }) => {
+      expect(name).toBe(date === '2027-01-01' ? "New Year's Day" : 'Winter event');
+      expect(new Set(places.map(([id]) => id)).size).toBe(places.length);
+      places.forEach(([id, place, town, lat, lng, on]) => {
+        expect([place, /^[\w-]{20,}$/.test(id), lat > 38 && lat < 43, lng > -80.6 && lng < -71.7, on.length > 0]).toEqual([place, true, true, true, true]);
+        on.forEach(([at, title]) => {
+          const there = date === '2027-01-01'
+            ? day.some((p) => (p.t.startsWith(`${town}, `) || p.n.startsWith(place)) && p.at === at)
+            : winter.some((p) => p.n === bare(title) && p.t.startsWith(`${town}, `) && p.days.some(([d, from]) => d === date && from === at));
+          expect([date, place, title, there]).toEqual([date, place, title, true]);
+        });
+      });
     });
   });
 });

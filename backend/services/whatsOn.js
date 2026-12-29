@@ -32,7 +32,7 @@ const kindOf = (title) => (KINDS.find(([, named]) => named.test(title)) || ['oth
 
 // For somebody under 18, or of an age nobody knows, the nights search_venues would let through (isBarVenue
 // in routes/ai.js): something for all ages or a place that is no bar by its name, before 10 PM.
-const ALL_AGES = /\b(?:bowling|skat(?:e|ing)|climbing|jump|laser tag|go-karts|arcade|pinball|tubing|rides|(?:contra|country|square) danc\w*|family|kids|teen|student|fireworks|magic show)\b/i;
+const ALL_AGES = /\b(?:bowling|skat(?:e|ing)|climbing|jump|laser tag|go-karts|arcade|pinball|tubing|rides|(?:contra|country|square) danc\w*|family|kids|teen|student|fireworks|magic show|hikes?|parade|groundhog day|lunar new year|lion dance)\b/i;
 const ALL_AGES_PLACE = new RegExp(`\\b(?:${[
   'games', 'gaming', 'game (?:shop|vault|cafe)', 'strategist', 'coffee(?:house)?', 'roasters', 'library', 'church', 'center',
   'restaurant', 'grille?', 'kitchen', 'pizza', 'pizzeria', 'diner', 'bistro', 'trattoria', 'steakhouse', 'chophouse', 'deli', 'bakery',
