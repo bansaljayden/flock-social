@@ -5,7 +5,8 @@ import DROPS from './newYearsEveDrops.json';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import PlanPicks from './PlanPicks';
 import { hourText } from './tonightList';
-import { hourOfEve } from './tonightNow';
+import { NEW_YEARS_EVE } from './tonightNow';
+import useHour from '../hooks/useHour';
 import { dropsHead, dropsIn, EVERYWHERE, planHref, showsHead, showsIn, stillOn, withTown } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
@@ -70,7 +71,8 @@ export default function NewYearsEveDrops() {
   const id = window.location.pathname.toLowerCase().startsWith(`${BASE}/fireworks`) ? 'fireworks' : 'drops';
   const { groups, headOf, nameOf, wordsOf, fix } = LISTS[id];
   const path = `${BASE}/${id}`;
-  const left = useMemo(() => stillOn(groups, hourOfEve()), [groups]);
+  const hour = useHour(NEW_YEARS_EVE);
+  const left = useMemo(() => stillOn(groups, hour), [groups, hour]);
   return (
     <NightsPage head={headOf(groups)} path={path} trail={["New Year's Eve", id === 'drops' ? 'Drops' : 'Fireworks']} card={path} fix={{ label: fix, subject: `For flockcorp.com${path}` }} className="pk">
       <PlanPicks kinds="Where" shelf="eve" groups={left} keyOf={keyOf} nameOf={nameOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={planHref} />

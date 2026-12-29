@@ -5,7 +5,8 @@ import NightsPage, { AreaLinks, AreasByState, OtherLists } from './NightsPage';
 import PlanPicks, { Price } from './PlanPicks';
 import { hourText } from './tonightList';
 import { useOwners } from './ownersNights';
-import { hourOfEve } from './tonightNow';
+import { NEW_YEARS_EVE } from './tonightNow';
+import useHour from '../hooks/useHour';
 import { asOwnersSay, EVERYWHERE, groupsOf, headOf, planHref, wordsFor } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
@@ -17,7 +18,8 @@ const leadOf = (place) => <>{hourText(place.at)}<Price place={place} /></>;
 
 function AreaPlaces({ area }) {
   const owners = useOwners();
-  const groups = useMemo(() => groupsOf(asOwnersSay(area, owners), hourOfEve()), [area, owners]);
+  const hour = useHour(NEW_YEARS_EVE);
+  const groups = useMemo(() => groupsOf(asOwnersSay(area, owners), hour), [area, owners, hour]);
   return (
     <PlanPicks
       kinds="What kind of night"

@@ -256,11 +256,11 @@ describe('the page', () => {
     const early = PAGES.find((page) => page.e < '20:00');
     const before = open(early);
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
-    expect(screen.queryByText('This one is over for this year.')).toBeNull();
+    expect(before.container.querySelector('.ed-over')).toBeNull();
     before.unmount();
     open(early, '2027-01-01T01:00:00Z');
     expect(screen.queryByRole('link', { name: 'Plan it with friends' })).toBeNull();
-    expect(screen.getByText('This one is over for this year.')).toBeInTheDocument();
+    expect(screen.getByText(`This one was at ${hourText(early.falls)}.`)).toBeInTheDocument();
     cleanup();
     open(withNear, '2027-01-01T01:00:00Z');
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
@@ -277,7 +277,32 @@ describe('the page', () => {
     expect(container.querySelector('#near')).not.toBeNull();
     expect(dropHead(page).description).toContain('Sold out');
     cleanup();
-    expect(open(page, '2027-01-01T02:00:00Z').container.querySelector('.ed-over')).toHaveTextContent('This one is over for this year.');
+    expect(open(page, '2027-01-01T02:00:00Z').container.querySelector('.ed-over')).toHaveTextContent(`This one was at ${hourText(page.falls)}.`);
+  });
+
+  test('a single show asks for no plan once it has started, and one with a second at midnight still does', () => {
+    const shows = PAGES.filter(({ list, falls }) => list === 'fireworks' && falls === '18:00');
+    expect(new Set(shows.map(({ e }) => Boolean(e))).size).toBe(2);
+    for (const page of shows) {
+      const { unmount } = open(page, '2026-12-31T23:05:00Z');
+      expect([page.id, Boolean(screen.queryByRole('link', { name: 'Plan it with friends' }))]).toEqual([page.id, !page.e]);
+      unmount();
+    }
+  });
+
+  test('a page left open is read again when somebody comes back to it', () => {
+    const early = PAGES.find((page) => page.e < '20:00' && !page.full);
+    open(early);
+    jest.setSystemTime(new Date('2027-01-01T01:00:00Z'));
+    act(() => { window.dispatchEvent(new Event('pageshow')); });
+    expect(screen.queryByRole('link', { name: 'Plan it with friends' })).toBeNull();
+  });
+
+  test('a row that leads to a page with an end has one of its own', () => {
+    const ends = new Map(PAGES.map(({ list, id, e }) => [`${list}/${id}`, e]));
+    const rows = [...EVE.areas, ...KIDS.parts].flatMap(({ places }) => places).filter(({ s }) => ends.get(s));
+    expect(rows.length).toBeGreaterThan(40);
+    expect(rows.filter(({ e }) => !e).map(({ n }) => n)).toEqual([]);
   });
 
   test('one that is sold out says so on its list alone, and no other page leads to it', () => {

@@ -5,7 +5,8 @@ import PAGES from './newYearsEveDropPages.json';
 import NightsPage, { AreaLinks } from './NightsPage';
 import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
 import { hourText, inTown } from './tonightList';
-import { hourOfEve } from './tonightNow';
+import { NEW_YEARS_EVE } from './tonightNow';
+import useHour from '../hooks/useHour';
 import { dropHead, eventOf, EVERYWHERE, fallsWord, isFull, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
@@ -87,8 +88,11 @@ const Row = ({ until, lead, name, href, words }) => (
 
 // Nobody plans for what is over or sold out: the way on is what else is near.
 const Go = ({ page, now, onward }) => {
-  if (!isOver(page, now) && !isFull(page)) return <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>;
-  if (isOver(page, now)) return <p className="ed-over">This one is over for this year.</p>;
+  const { list, e, falls } = page;
+  // A single show is done once it starts. What drops can have a party that goes on after it.
+  const done = isOver(page, now) || (list === 'fireworks' && e && falls <= now);
+  if (done) return <p className="ed-over">{falls ? `This one was at ${hourText(falls)}.` : 'This one is over for this year.'}</p>;
+  if (!isFull(page)) return <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>;
   return (
     <>
       <p className="ed-over">{page.full}</p>
@@ -103,13 +107,13 @@ export default function NewYearsEveDrop() {
   const page = pageAt(window.location.pathname);
   const top = useRef(null);
   useQuietTop(top);
+  const now = useHour(NEW_YEARS_EVE);
   if (!page) {
     window.location.replace(`${BASE}/drops`);
     return null;
   }
   const { h, a, list, t, hours, more, near, also, later = [], area, u, official, v } = page;
   const path = pageOf(page);
-  const now = hourOfEve();
   const nearby = near.map(([id, miles]) => ({ miles, page: PAGES.find((other) => other.id === id) })).filter((row) => !isOver(row.page, now));
   const parties = also.filter((place) => !isOver(place, now));
   const event = eventOf(page, ORIGIN);

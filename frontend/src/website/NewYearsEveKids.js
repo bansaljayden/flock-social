@@ -4,7 +4,8 @@ import KIDS from './newYearsEveKids.json';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import PlanPicks, { Price } from './PlanPicks';
 import { hourText } from './tonightList';
-import { hourOfEve } from './tonightNow';
+import { NEW_YEARS_EVE } from './tonightNow';
+import useHour from '../hooks/useHour';
 import { EVERYWHERE, kidsHead, planHref, stillOn, wordsFor } from './newYearsEveList';
 
 const BASE = '/new-years-eve';
@@ -22,7 +23,8 @@ const wordsOf = (place) => {
 };
 
 export default function NewYearsEveKids() {
-  const groups = useMemo(() => stillOn(KIDS.parts, hourOfEve()), []);
+  const hour = useHour(NEW_YEARS_EVE);
+  const groups = useMemo(() => stillOn(KIDS.parts, hour), [hour]);
   return (
     <NightsPage head={kidsHead(KIDS.parts)} path={PATH} trail={["New Year's Eve", 'For kids']} card={PATH} fix={FIX} className="pk">
       <PlanPicks kinds="Where" many shelf="eve" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={wordsOf} hrefOf={planHref} />
