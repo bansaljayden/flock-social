@@ -53,7 +53,7 @@ const KINDS = {
     name: 'Groundhog Day',
     plan: 'Groundhog Day',
     heading: `Groundhog Day ${YEAR}`,
-    title: `Groundhog Day ${YEAR} events in PA, NJ, NY, MD and CT | Flock`,
+    title: `Groundhog Day ${YEAR} events in PA, NY, MD and CT | Flock`,
     description: (n) => `${n} Groundhog Day events for February 2, ${YEAR}: Punxsutawney and the smaller ones, with hours and prices. ${LINK}`,
   },
   'lunar-new-year': {
