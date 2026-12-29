@@ -904,6 +904,18 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    id: 'winter-event',
+    test: (p) => p.startsWith('/winter/groundhog-day/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'winter-event',
+    test: (p) => p.startsWith('/winter/lunar-new-year/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
+    Loading: PaperLoading,
+  },
+  {
     id: 'winter',
     test: (p) => p.startsWith('/winter/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "winter" */ './website/Winter'),

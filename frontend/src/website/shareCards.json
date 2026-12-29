@@ -90,5 +90,13 @@
   "/winter/polar-plunges": {
     "image": "https://www.flockcorp.com/cards/winter-plunges.png?v=f40f9552",
     "alt": "Polar bear plunges, winter 2027. A painting of a polar bear in a wool hat, up to its waist in water."
+  },
+  "/winter/groundhog-day": {
+    "image": "https://www.flockcorp.com/cards/winter-groundhogs.png?v=833f20b9",
+    "alt": "Groundhog Day 2027. A painting of a groundhog in a top hat and a red bow tie."
+  },
+  "/winter/lunar-new-year": {
+    "image": "https://www.flockcorp.com/cards/winter-lunar.png?v=b69b79b3",
+    "alt": "Lunar New Year 2027. A painting of the head of a dancing lion in red and gold."
   }
 }

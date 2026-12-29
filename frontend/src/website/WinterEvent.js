@@ -14,7 +14,7 @@ import './NewYearsEveDrop.css';
 const BASE = '/winter';
 // A plunge has one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
-const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', 'shows-and-fairs': 'More shows and fairs', 'restaurant-weeks': 'More restaurant weeks' };
+const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', 'shows-and-fairs': 'More shows and fairs', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (

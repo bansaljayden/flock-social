@@ -70,12 +70,14 @@ Updated: December 25, 2026.
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
 - [Winter 2027 festivals and shows](https://www.flockcorp.com/winter): What is on
   from January 2 to March 31, 2027, in the same six states, by month, with dates
-  and the page that announces each. It has four lists by state:
+  and the page that announces each. It has six lists by state:
   [ice festivals](https://www.flockcorp.com/winter/ice-festivals),
   [restaurant weeks](https://www.flockcorp.com/winter/restaurant-weeks),
-  [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs)
-  and [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges).
-  Most ice festivals and plunges have a page with the hours of each day, where
+  [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs),
+  [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges),
+  [Groundhog Day](https://www.flockcorp.com/winter/groundhog-day)
+  and [Lunar New Year](https://www.flockcorp.com/winter/lunar-new-year).
+  Most of these have a page with the hours of each day, where
   to go, the price and what to know first.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also

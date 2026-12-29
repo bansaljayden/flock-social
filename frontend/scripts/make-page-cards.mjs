@@ -36,6 +36,8 @@ const img = {
   swan: uri('scripts/card-art/winter-ice.webp', 'image/webp'),
   soup: uri('scripts/card-art/winter-dining.webp', 'image/webp'),
   cow: uri('scripts/card-art/winter-fairs.webp', 'image/webp'),
+  groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
+  lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
@@ -256,6 +258,22 @@ const CARDS = [
     line: 'Who jumps in after January 1, where, and what it costs.',
     alt: 'Polar bear plunges, winter 2027. A painting of a polar bear in a wool hat, up to its waist in water.',
     panel: `<div class="panel one"><img src="${img.plunges}" alt=""></div>`,
+  },
+  {
+    route: '/winter/groundhog-day',
+    name: 'winter-groundhogs',
+    title: 'Groundhog Day 2027',
+    line: 'Punxsutawney and the smaller ones: where to be at sunrise on February 2.',
+    alt: 'Groundhog Day 2027. A painting of a groundhog in a top hat and a red bow tie.',
+    panel: `<div class="panel one"><img src="${img.groundhog}" alt=""></div>`,
+  },
+  {
+    route: '/winter/lunar-new-year',
+    name: 'winter-lunar',
+    title: 'Lunar New Year 2027',
+    line: 'Parades, lion dances and festivals around February 6.',
+    alt: 'Lunar New Year 2027. A painting of the head of a dancing lion in red and gold.',
+    panel: `<div class="panel one"><img src="${img.lion}" alt=""></div>`,
   },
 ];
 

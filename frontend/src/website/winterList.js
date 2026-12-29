@@ -47,6 +47,24 @@ const KINDS = {
     title: `Polar bear plunges ${YEAR}: PA, NJ, NY, CT, MD and DE | Flock`,
     description: (n) => `${n} polar bear plunges after New Year's Day, from January to March ${YEAR}, with dates and what it costs to jump. ${LINK}`,
   },
+  'groundhog-day': {
+    pic: 'groundhogs',
+    many: 'events',
+    name: 'Groundhog Day',
+    plan: 'Groundhog Day',
+    heading: `Groundhog Day ${YEAR}`,
+    title: `Groundhog Day ${YEAR} events in PA, NJ, NY, MD and CT | Flock`,
+    description: (n) => `${n} Groundhog Day events for February 2, ${YEAR}: Punxsutawney and the smaller ones, with hours and prices. ${LINK}`,
+  },
+  'lunar-new-year': {
+    pic: 'lunar',
+    many: 'events',
+    name: 'Lunar New Year',
+    plan: 'Lunar New Year',
+    heading: `Lunar New Year ${YEAR}`,
+    title: `Lunar New Year ${YEAR} parades and festivals: PA, NJ, NY | Flock`,
+    description: (n) => `${n} Lunar New Year parades, lion dances and festivals around February 6, ${YEAR}, with dates and hours. ${LINK}`,
+  },
 };
 
 const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
