@@ -29,7 +29,7 @@ const {
 // vote row.
 const { broadcastGuestVote, VOTE_PLAN_LOCK_SQL, VOTE_WRITE_LOCK_SQL, votingClosedFor } = require('./venues');
 const { pushIfOffline } = require('../services/pushHelper');
-const { listedIdFor, isListedPlace } = require('../services/listedNights');
+const { listedIdFor, isListedPlace, listedPlace } = require('../services/listedNights');
 const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
 const {
   PRESENT_ANSWERS, settledCeiling, settleIfComplete, answerPayload, emitAnswer,
@@ -582,10 +582,13 @@ function placeProblem(text) {
     ? { error: 'A place cannot have a link, a handle or a phone number in it' } : null;
 }
 
-// A verified venue's own name gets the map provider's list. The place id alone never excuses one.
+// A place on our own lists goes in under the name they give it, and a verified venue's own name gets
+// the map provider's list. The place id alone never excuses one.
 async function givenPlaceProblem({ name, placeId }) {
   const problem = placeProblem(name);
-  if (!problem || !placeId || readsLikeContact(name) || !moderateVenueText(name, placeId).allowed) return problem;
+  if (!problem || !placeId) return problem;
+  if (listedPlace(placeId)?.name === shownVenueName(name)) return null;
+  if (readsLikeContact(name) || !moderateVenueText(name, placeId).allowed) return problem;
   const venue = await verifiedVenueAt(placeId);
   return venue && venue.name === shownVenueName(name) ? null : problem;
 }
