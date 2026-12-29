@@ -8,7 +8,7 @@ import { byMonth, daysText, listLinks, LISTS, stillAhead, winterHead, winterHref
 
 const BASE = '/winter';
 // A festival in the street or a plunge that names no price does not send people to ask for it.
-const FREE = ['ice-festivals', 'polar-plunges', 'groundhog-day', 'lunar-new-year'];
+const FREE = ['ice-festivals', 'polar-plunges', 'groundhog-day', 'lunar-new-year', 'st-patricks-parades'];
 
 const keyOf = (place) => `${place.n}|${place.t}`;
 const leadOf = (place) => <>{daysText(place)}{(place.p || !FREE.includes(place.k)) && <Price place={place} />}</>;

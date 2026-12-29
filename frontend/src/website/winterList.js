@@ -65,6 +65,15 @@ const KINDS = {
     title: `Lunar New Year ${YEAR} parades and festivals: PA, NJ, NY | Flock`,
     description: (n) => `${n} Lunar New Year parades, lion dances and festivals around February 6, ${YEAR}, with dates and hours. ${LINK}`,
   },
+  'st-patricks-parades': {
+    pic: 'parades',
+    many: 'parades',
+    name: "St. Patrick's parades",
+    plan: "St. Patrick's parade",
+    heading: `St. Patrick's Day parades ${YEAR}`,
+    title: `St. Patrick's Day parades ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
+    description: (n) => `${n} St. Patrick's Day parades from February 20 to March 28, ${YEAR}, with dates, step-off times and routes. ${LINK}`,
+  },
 };
 
 const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);

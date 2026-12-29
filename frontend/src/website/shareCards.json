@@ -98,5 +98,9 @@
   "/winter/lunar-new-year": {
     "image": "https://www.flockcorp.com/cards/winter-lunar.png?v=b69b79b3",
     "alt": "Lunar New Year 2027. A painting of the head of a dancing lion in red and gold."
+  },
+  "/winter/st-patricks-parades": {
+    "image": "https://www.flockcorp.com/cards/winter-parades.png?v=2acb1bac",
+    "alt": "St. Patrick’s Day parades 2027. A painting of a green marching drum with two sticks."
   }
 }

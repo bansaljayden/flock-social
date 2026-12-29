@@ -38,6 +38,7 @@ const img = {
   cow: uri('scripts/card-art/winter-fairs.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
+  drum: uri('scripts/card-art/winter-parades.webp', 'image/webp'),
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
@@ -274,6 +275,14 @@ const CARDS = [
     line: 'Parades, lion dances and festivals around February 6.',
     alt: 'Lunar New Year 2027. A painting of the head of a dancing lion in red and gold.',
     panel: `<div class="panel one"><img src="${img.lion}" alt=""></div>`,
+  },
+  {
+    route: '/winter/st-patricks-parades',
+    name: 'winter-parades',
+    title: 'St. Patrick\u2019s Day parades 2027',
+    line: 'Which town marches on which weekend, and when it steps off.',
+    alt: 'St. Patrick\u2019s Day parades 2027. A painting of a green marching drum with two sticks.',
+    panel: `<div class="panel one"><img src="${img.drum}" alt=""></div>`,
   },
 ];
 
