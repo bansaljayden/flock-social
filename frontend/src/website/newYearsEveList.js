@@ -188,7 +188,7 @@ export const fallsWord = ({ list, a, up, say }) => {
 export const startOf = ({ first, at }) => first || at;
 
 // The same thing a second time that night, and a smaller one before it for children.
-const AGAIN = /^(Second|Third) (ball drop|fireworks)|drops again$/;
+const AGAIN = /^(Second|Third) (ball drop|fireworks)|(drops|crawls) again\b|^The same party again|^Afternoon session ends with a ball drop/;
 const EARLY = /^(Baby|Early|First chip) .*drop/;
 const joined = (words) => words.join(', ').replace(/, ([^,]+)$/, ' and $1');
 

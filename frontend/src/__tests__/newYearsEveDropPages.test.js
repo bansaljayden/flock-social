@@ -127,6 +127,10 @@ describe('what the pages say', () => {
     expect(said('long-island-childrens-museum-garden-city')).toContain('drops at noon, 2 PM and 4 PM, starts at');
     expect(said('dillsburg-pickle-drop')).toMatch(/^Dillsburg Pickle Drop in Dillsburg, PA on New Year's Eve: drops at midnight, an early one at 7 PM, starts at/);
     expect(said('lewistown-chip-drop')).toContain('drops at midnight, an early one at 9 PM, starts at 8 PM');
+    expect(said('sunbury-light-bulb-drop')).toContain('drops at midnight, an early one at 7 PM');
+    expect(said('easton-crab-crawl')).toContain('at 9 PM and midnight');
+    expect(said('westchester-childrens-museum-rye')).toContain('drops at noon and 3 PM');
+    expect(said('childrens-museum-of-manhattan-upper-west-side')).toContain('drops at noon and 1 PM');
     for (const { h, t } of PAGES) expect(dropHead(PAGES.find((page) => page.h === h && page.t === t)).description).not.toContain(`${t.split(', ')[0]} in ${t}`);
   });
 });
