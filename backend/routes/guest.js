@@ -908,7 +908,7 @@ router.post('/:token/rsvp',
           if (existing.rows[0].name !== name
               && await nameInUse((q, p) => pool.query(q, p), link.flock_id, name, existing.rows[0].id)) {
             return res.status(409).json({
-              error: 'Someone already answered as that name. Open the link on the device you used, or add a last initial.',
+              error: 'Someone already answered as that name. If that was you, open the link in the app or browser you answered in. If not, add a last initial.',
               nameTaken: true,
             });
           }
@@ -1079,7 +1079,7 @@ router.post('/:token/rsvp',
       if (nameTaken) {
         return res.status(409).json({
           code: 'NAME_TAKEN',
-          error: 'Someone already answered as that name. Open the link on the device you used, or add a last initial.',
+          error: 'Someone already answered as that name. If that was you, open the link in the app or browser you answered in. If not, add a last initial.',
           nameTaken: true,
         });
       }

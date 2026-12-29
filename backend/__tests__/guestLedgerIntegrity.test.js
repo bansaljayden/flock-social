@@ -19,7 +19,7 @@ test('the same name cannot answer twice on one plan, and the refusal says what t
   assert.match(fn, /lower\(regexp_replace\(btrim\(name\)/);
   assert.match(src, /const taken = !again && !revoked && await nameInUse\(\(q, p\) => client\.query\(q, p\), link\.flock_id, name\);/);
   assert.match(src, /\} else if \(taken\) \{\s*nameTaken = true;\s*await client\.query\('ROLLBACK'\);/);
-  assert.match(src, /error: 'Someone already answered as that name\. Open the link on the device you used, or add a last initial\.',\s*nameTaken: true,/);
+  assert.match(src, /error: 'Someone already answered as that name\. If that was you, open the link in the app or browser you answered in\. If not, add a last initial\.',\s*nameTaken: true,/);
 });
 
 test('a guest who becomes a member disappears from every open client, not only the database', () => {

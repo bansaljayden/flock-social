@@ -12,7 +12,7 @@ const flocks = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend',
 test('the rename door has the same duplicate-name lock as the create door', () => {
   expect(guest).toMatch(/if \(existing\.rows\[0\]\.name !== name\s*&& await nameInUse\(\(q, p\) => pool\.query\(q, p\), link\.flock_id, name, existing\.rows\[0\]\.id\)\) \{/);
   // Both doors answer with the same sentence.
-  expect((guest.match(/Someone already answered as that name\. Open the link on the device you used, or add a last initial\./g) || []).length).toBe(2);
+  expect((guest.match(/Someone already answered as that name\. If that was you, open the link in the app or browser you answered in\. If not, add a last initial\./g) || []).length).toBe(2);
 });
 
 test('a guest\'s vote survives becoming a member, as ONE vote, and open clients re-tally', () => {

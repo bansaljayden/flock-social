@@ -6,7 +6,7 @@ const GuestInvite = require('../website/GuestInvite').default;
 const TOKEN = 'b'.repeat(24);
 const KEY = `flock_guest_${TOKEN}`;
 const RILEY = ['6'.repeat(8), '6'.repeat(4), `4${'6'.repeat(3)}`, `8${'6'.repeat(3)}`, '6'.repeat(12)].join('-');
-const TAKEN = 'Someone already answered as that name. Open the link on the device you used, or add a last initial.';
+const TAKEN = 'Someone already answered as that name. If that was you, open the link in the app or browser you answered in. If not, add a last initial.';
 const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 const plan = (over) => ({
   flock: { name: 'Dinner Friday', when: null, status: 'planning', chosenVenue: null }, host: 'Sam', unclaimed: true,
