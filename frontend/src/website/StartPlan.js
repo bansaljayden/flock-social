@@ -152,9 +152,9 @@ const keptDraft = (now) => {
   try {
     const kept = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)) || {};
     const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
-    // "Tomorrow" is another day once the date has changed.
-    const sameDay = kept.on === dateKeyOf(now) && clockOfChoice(kept.hour)
-      && (FLOCK_DAY_CHOICES.includes(kept.day) || DATE_KEY_RE.test(kept.day));
+    // "Tomorrow" is another day once the date has changed. A date is the same one until it has passed.
+    const sameDay = clockOfChoice(kept.hour) && (DATE_KEY_RE.test(kept.day) ? kept.day >= dateKeyOf(now)
+      : kept.on === dateKeyOf(now) && FLOCK_DAY_CHOICES.includes(kept.day));
     return {
       from: kept.from,
       venue: kept.venue,

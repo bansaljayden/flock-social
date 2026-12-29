@@ -1630,6 +1630,19 @@ describe('a form the phone dropped, or left for one of the lists', () => {
     expect([pressed('Tonight'), pressed('Tomorrow')]).toEqual(['true', 'false']);
   });
 
+  test('a date and an hour picked by hand are there the next day, until that day has passed', () => {
+    const kept = (day) => sessionStorage.setItem(DRAFT, JSON.stringify({ from: '', on: '2026-12-26', title: 'Dinner', day, hour: '8 PM' }));
+    const said = () => document.querySelector('.gi-when-at').textContent;
+    at(27, 10);
+    kept('2026-12-29');
+    const ahead = open();
+    expect(said()).toMatch(/ 29, 8:00 PM/);
+    ahead.unmount();
+    kept('2026-12-26');
+    open();
+    expect(said()).not.toMatch(/ 26, /);
+  });
+
   test.each(['not json', '[]', '"x"', '{"title":7,"places":[null,3],"day":"soon","hour":"noon","on":true}'])('%s kept there opens the empty form', (kept) => {
     sessionStorage.setItem(DRAFT, kept);
     open();
