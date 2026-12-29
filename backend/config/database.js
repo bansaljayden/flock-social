@@ -37,6 +37,15 @@ pool.on('error', (err) => {
   console.error(`Unexpected database pool error: ${err && err.message}${code}`);
 });
 
+// A connection that drops while a request holds it emits 'error' on the client itself. With nobody
+// listening that ends the process; with this, the request's own query fails and its catch answers.
+pool.on('connect', (client) => {
+  client.on('error', (err) => {
+    const code = err && err.code ? ` (${err.code})` : '';
+    console.error(`Database connection lost: ${err && err.message}${code}`);
+  });
+});
+
 // The guard reads a statement with its string literals and comments blanked, so a word inside a
 // value or a note ("we truncate the tap list") is not taken for a command.
 function blankStringLiterals(sql) {
