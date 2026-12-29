@@ -224,6 +224,17 @@ describe('the page', () => {
     for (const link of links) expect(link).toContain(hard.m);
     expect(fact(container, 'Where')).toContain(`${hard.spot}, ${hard.t}`);
     for (const { id, m } of PAGES) expect([id, m === undefined || (m.length > 8 && /, [A-Z]{2}$/.test(m))]).toEqual([id, true]);
+    // Followed on both maps: the names of these squares and parks open somewhere else.
+    const pins = {
+      'first-night-bradford': 'Veterans Square, 2 Main Street, Bradford, PA',
+      'york-white-rose-drop': 'George Street and Market Street, York, PA',
+      'hershey-kiss-raise': '1 W. Chocolate Avenue, Hershey, PA',
+      'downtown-salisbury-ball-drop': 'Main Street and Division Street, Salisbury, MD',
+      'first-night-oil-city': 'Justus Park, 1 Seneca Street, Oil City, PA',
+      'reading-fireworks': '5th Street and Penn Street, Reading, PA',
+      'avalon-beach-fireworks': '30th Street and Avalon Avenue, Avalon, NJ',
+    };
+    for (const [id, m] of Object.entries(pins)) expect([id, PAGES.find((page) => page.id === id).m]).toEqual([id, m]);
   });
 
   test('what else is near names its town, and its state only when that is another one', () => {
