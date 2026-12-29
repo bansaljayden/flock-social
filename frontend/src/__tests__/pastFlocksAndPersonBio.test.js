@@ -226,7 +226,7 @@ describe('past flocks screen', () => {
 
   it('a rerun lands in the new chat exactly the way flock creation does', () => {
     expect(rerunCode).toContain('newlyCreatedFlockRef.current = f.id');
-    expect(rerunCode).toContain('setFlocks(prev => [...prev, newFlock])');
+    expect(rerunCode).toContain('setFlocks(prev => [...prev.filter(p => p.id !== f.id), newFlock])');
     expect(rerunCode).toContain('setSelectedFlockId(f.id)');
     expect(rerunCode).toContain("setCurrentScreen('chatDetail')");
   });
@@ -277,6 +277,13 @@ describe('past flocks screen', () => {
     const s = await runRerun({ flock: MADE, invited_user_ids: [1, 6] });
     expect(s.setCurrentScreen).toHaveBeenCalledWith('chatDetail');
     expect(s.showToast).not.toHaveBeenCalled();
+  });
+
+  it('an answer naming a plan the list already holds does not list it twice', async () => {
+    const s = await runRerun({ flock: MADE, invited_user_ids: [1, 6] });
+    const listed = s.setFlocks.mock.calls[0][0]([{ id: 7 }, { id: 44, name: 'Friday' }]);
+    expect(listed.map((p) => p.id)).toEqual([7, 44]);
+    expect(listed[1].invitesOut).toBe(true);
   });
 
   it('a rerun that lands after they have moved on says where the plan is and opens nothing', async () => {

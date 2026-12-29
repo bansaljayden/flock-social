@@ -5627,7 +5627,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       const newFlock = { ...startedPlan(f, pf.name, eventTime, authUser), invitesOut: rerunInvited };
       hapticSuccess();
       newlyCreatedFlockRef.current = f.id;
-      setFlocks(prev => [...prev, newFlock]);
+      // The same request sent again is answered with the plan the first one made.
+      setFlocks(prev => [...prev.filter(p => p.id !== f.id), newFlock]);
       const stayed = hereRef.current === here;
       if (stayed) {
         setSelectedFlockId(f.id);
