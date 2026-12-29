@@ -566,6 +566,8 @@ describe('the title and description each page is found by', () => {
 
 describe('the copy the app reads (backend/data/listedDays.json)', () => {
   const [eve, ...others] = JSON.parse(fs.readFileSync(path.join(FRONTEND, '..', 'backend', 'data', 'listedDays.json'), 'utf8')).days;
+  // The app reads an hour before 4 AM as the end of the night before, so that night is the date it is under.
+  const fallsOn = (date, at) => (at >= '04:00' ? date : new Date(Date.parse(`${date}T12:00:00Z`) + 864e5).toISOString().slice(0, 10));
 
   test('it is for the same night, one listing a place, in a town between Ocean City and Hartford', () => {
     expect(eve.date).toBe(NEW_YEARS_EVE);
@@ -600,11 +602,26 @@ describe('the copy the app reads (backend/data/listedDays.json)', () => {
         on.forEach(([at, title]) => {
           const there = date === '2027-01-01'
             ? day.some((p) => (p.t.startsWith(`${town}, `) || p.n.startsWith(place)) && p.at === at)
-            : winter.some((p) => p.n === bare(title) && p.t.startsWith(`${town}, `) && p.days.some(([d, from]) => d === date && from === at));
+            : winter.some((p) => p.n === bare(title) && p.t.startsWith(`${town}, `) && p.days.some(([d, from]) => d === fallsOn(date, at) && from === at));
           expect([date, place, title, there]).toEqual([date, place, title, true]);
         });
       });
     });
+  });
+
+  test('what opens before dawn is under the night before, so a plan made from it in the app is for its own morning', () => {
+    const { eventPlanWhen } = require('../lib/venueEvents');
+    const { resolveEventTime } = require('../lib/planTime');
+    const early = others.flatMap(({ date, places }) => places.flatMap(([, place, , , , on]) => on.filter(([at]) => at < '04:00').map(([at, title]) => [date, at, place, title])));
+    early.forEach(([date, hour, place, title]) => {
+      const now = new Date(Date.parse(`${date}T17:00:00Z`) - 10 * 864e5);
+      const when = eventPlanWhen({ event_date: date, starts_at: hour }, now);
+      const at = resolveEventTime(when.day, when.time, now);
+      const local = [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-');
+      expect([place, title, local, at.getHours()]).toEqual([place, title, fallsOn(date, hour), Number(hour.slice(0, 2))]);
+    });
+    // Groundhog Day at Gobbler's Knob opens at 3 AM on February 2.
+    early.filter(([, , place]) => place === "Gobbler's Knob").forEach(([date, hour]) => expect([fallsOn(date, hour), hour]).toEqual(['2027-02-02', '03:00']));
   });
 });
 
