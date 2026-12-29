@@ -69,7 +69,7 @@ describe('a dead confirm link opened on a venue load', () => {
     return body.slice(0, end);
   })();
 
-  async function opens({ venueLoginFlag, outcome = 'expired' }) {
+  async function opens({ venueLoginFlag, outcome = 'expired', verified = false }) {
     const notes = [];
     const out = [];
     new Function(
@@ -77,10 +77,10 @@ describe('a dead confirm link opened on a venue load', () => {
       'resendVerificationEmail', 'hasVenueIntent', 'setAuthUser', 'setLinkNote',
       EFFECT,
     )(
-      { current: false }, outcome, { 1: 'Your email is confirmed.' }, { email: 'owner@example.com', email_verified: false }, venueLoginFlag,
+      { current: false }, outcome, { 1: 'Your email is confirmed.' }, { email: 'owner@example.com', email_verified: verified }, venueLoginFlag,
       (...args) => { const p = resendVerificationEmail(...args); out.push(p); return p; }, hasVenueIntent, () => {}, (n) => notes.push(n),
     );
-    await Promise.all(out);
+    await Promise.allSettled(out);
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
     return notes;
   }
@@ -94,6 +94,17 @@ describe('a dead confirm link opened on a venue load', () => {
   test('a broken link gets the same', async () => {
     await opens({ venueLoginFlag: true, outcome: 'invalid' });
     expect(asked()).toEqual(VENUE_LINK);
+  });
+
+  test('an older link than the newest says where the working one is', async () => {
+    const said = 'We just sent one. Check your inbox, then try again in under a minute.';
+    global.fetch.mockImplementation(async () => jsonRes({ error: said }, 429));
+    expect(await opens({ venueLoginFlag: false, outcome: 'invalid' })).toEqual([`That link no longer works. ${said}`]);
+  });
+
+  test('an account confirmed another way hears that it is, and is sent nothing', async () => {
+    expect(await opens({ venueLoginFlag: false, outcome: 'invalid', verified: true })).toEqual(['Your email is confirmed.']);
+    expect(asked()).toEqual([]);
   });
 
   test('a plain load asks for a plain link', async () => {

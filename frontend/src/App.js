@@ -16305,11 +16305,17 @@ const FlockApp = () => {
   }), []);
   // See EMAIL_VERIFIED_COPY.
   const [linkNote, setLinkNote] = useState(() => EMAIL_VERIFIED_COPY[EMAIL_VERIFIED_OUTCOME] || '');
-  // A dead link asks for a live one itself, once per page load. A refusal leaves the original note.
+  // A dead link asks for a live one itself, once per page load.
   const deadLinkResentRef = useRef(false);
   useEffect(() => {
     if (deadLinkResentRef.current) return;
     if (EMAIL_VERIFIED_OUTCOME !== 'expired' && EMAIL_VERIFIED_OUTCOME !== 'invalid') return;
+    // Confirmed since another way, as with Google.
+    if (authUser?.email_verified === true) {
+      deadLinkResentRef.current = true;
+      setLinkNote(EMAIL_VERIFIED_COPY[1]);
+      return;
+    }
     if (!authUser || authUser.email_verified !== false) return;
     deadLinkResentRef.current = true;
     // On a device with no stored intent too.
@@ -16325,7 +16331,8 @@ const FlockApp = () => {
         const where = authUser.email ? ` to ${authUser.email}` : '';
         setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. It lasts 24 hours.`);
       })
-      .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
+      // Refused because one went out just now: the server's words send them to the newest email.
+      .catch((err) => { if (err?.status === 429) setLinkNote(`That link no longer works. ${err.message}`); });
   }, [authUser, venueLoginFlag]);
   // "Confirmed" is news once, so with a session running it goes after a few seconds.
   useEffect(() => {
