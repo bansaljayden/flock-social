@@ -24,6 +24,12 @@ const asked = (href) => new URLSearchParams(new URL(href, 'https://flockcorp.com
 const plain = (text) => text.replace(/\s+/g, ' ');
 
 const BEFORE = '2026-12-26T17:00:00Z';
+// The calendar day a link's plan falls on: the start form reads an hour before 4 AM as the end of the night it is given.
+const fallsOn = (q) => {
+  const day = new Date(`${q.get('on')}T12:00:00Z`);
+  if (q.get('at') < '04:00') day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
 const open = (address, Page = Winter, now = BEFORE) => {
   jest.useFakeTimers('modern');
   jest.setSystemTime(new Date(now));
@@ -54,7 +60,7 @@ test('each thing has a town, its days, a page that says so and a name the start 
     expect([n, day.test(d), day.test(e), d >= '2027-01-01' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
     expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
     const q = asked(winterHref([place]));
-    expect([n, q.get('where'), q.get('where').length <= 80, q.get('on') >= d && q.get('on') <= e]).toEqual([n, `${n}, ${t}`, true, true]);
+    expect([n, q.get('where'), q.get('where').length <= 80, fallsOn(q) >= d && fallsOn(q) <= e]).toEqual([n, `${n}, ${t}`, true, true]);
   }
   expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(everyPlace.length);
 });
@@ -104,6 +110,19 @@ test('a plan goes by its kind, on the last Saturday still ahead, or else the las
   expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '10:00']);
   const plunge = (h) => on(BEFORE, { ...place, d: '2027-02-06', e: '2027-02-06', h, k: 'polar-plunges' })[2];
   expect([plunge('12:30'), plunge('10:15'), plunge(undefined)]).toEqual(['11:30', '09:00', '13:00']);
+});
+
+test('something before dawn is planned as the end of the night before, so it falls on its own morning', () => {
+  jest.useFakeTimers('modern');
+  const knob = everyPlace.find(({ n }) => n === "Groundhog Day at Gobbler's Knob");
+  expect([knob.d, knob.h]).toEqual(['2027-02-02', '03:00']);
+  const on = (now) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref([knob])); return [q.get('on'), q.get('at'), fallsOn(q)]; };
+  expect(on(BEFORE)).toEqual(['2027-02-01', '03:00', '2027-02-02']);
+  // At 2 AM that morning the night before is still the one running.
+  expect(on('2027-02-02T07:00:00Z')).toEqual(['2027-02-01', '03:00', '2027-02-02']);
+  const noon = { ...knob, h: '12:00' };
+  jest.setSystemTime(new Date(BEFORE));
+  expect(asked(winterHref([noon])).get('on')).toBe('2027-02-02');
 });
 
 test('what was picked on one list is there on the next', () => {

@@ -1179,6 +1179,19 @@ describe('a link that fills the form in', () => {
     expect(title()).toBe('');
   });
 
+  test("the winter list's link for something before dawn goes for its own morning", async () => {
+    at(2026, 11, 29);
+    const { LISTS, winterHref } = require('../website/winterList');
+    const knob = LISTS.flatMap(({ parts }) => parts).flatMap(({ places }) => places).find(({ n }) => n === "Groundhog Day at Gobbler's Knob");
+    open(`?${winterHref([knob]).split('#')[1]}`);
+    expect(title()).toBe('Groundhog Day');
+    fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
+    send();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 3 AM Eastern on February 2.
+    expect(sent[0].eventTime).toBe('2027-02-02T08:00:00.000Z');
+  });
+
   // Dec 26, 2026 is a Saturday.
   test.each([
     ['tue', 12, 29],

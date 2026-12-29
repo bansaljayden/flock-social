@@ -147,16 +147,25 @@ const meetAt = ({ d, e, h, k }) => {
   return `${String(Number(hours) - 1).padStart(2, '0')}:${minutes < '30' ? '00' : '30'}`;
 };
 
+// The start form reads an hour before 4 AM as the end of the night before, so that night is the day it is given.
+const nightFor = (date, at) => {
+  if (at >= '04:00') return date;
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+};
+
 /** The start form with these places filled in. A thing of several days gets
  *  the early afternoon, or dinner time at a restaurant. */
 export const winterHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
   const [first] = [...places].sort((a, b) => dayFor(a).localeCompare(dayFor(b)));
+  // m is the hour something of several days opens, when that is after the early afternoon.
+  const at = meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
     plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
-    on: dayFor(first),
-    // m is the hour something of several days opens, when that is after the early afternoon.
-    at: meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00'),
+    on: nightFor(dayFor(first), at),
+    at,
   });
 };

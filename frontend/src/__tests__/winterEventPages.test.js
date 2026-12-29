@@ -78,7 +78,10 @@ test('a plan of any of them is for an hour it is open', () => {
       expect([page.id, q.get('at'), q.get('on') >= page.d && q.get('on') <= page.e, new Date(`${q.get('on')}T12:00:00Z`).getUTCDay()]).toEqual([page.id, '19:00', true, 4]);
       continue;
     }
-    const day = page.days.find(([date]) => date === q.get('on'));
+    // An hour before 4 AM is given as the night before, which is how the start form reads it.
+    const on = new Date(`${q.get('on')}T12:00:00Z`);
+    if (q.get('at') < '04:00') on.setUTCDate(on.getUTCDate() + 1);
+    const day = page.days.find(([date]) => date === on.toISOString().slice(0, 10));
     expect([page.id, Boolean(day)]).toEqual([page.id, true]);
     const [, from, to] = day;
     if (page.list === 'polar-plunges') expect([page.id, !from || q.get('at') < from]).toEqual([page.id, true]);
