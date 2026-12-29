@@ -174,6 +174,91 @@ test('a friend who already said yes does not make the retry a second plan', asyn
   assert.equal(again.body.flock.id, first.body.flock.id);
 });
 
+// A finished plan of the host's with these friends in it, and "Do it again" on it.
+async function donePlan(host, friends) {
+  const { rows: [plan] } = await pool.query(
+    `INSERT INTO flocks (name, creator_id, venue_name, venue_id, venue_address, status, budget_enabled, budget_context, ghost_mode_enabled)
+     VALUES ('Friday', $1, 'The Bar', 'ChIJcreateRetry0001', '1 Main St', 'completed', true, 'dinner', true) RETURNING id`,
+    [host.id]
+  );
+  await pool.query(
+    "INSERT INTO flock_members (flock_id, user_id, status) SELECT $1, t.uid, 'accepted' FROM UNNEST($2::int[]) AS t(uid)",
+    [plan.id, [host.id, ...friends.map((f) => f.id)]]
+  );
+  return plan.id;
+}
+const again = (id, host) => call('POST', `/${id}/rerun`, host, { event_time: AT });
+const sorted = (ids) => [...ids].sort((a, b) => a - b);
+
+test('"Do it again" sent again lands in the plan the first one made, and tells nobody twice', async () => {
+  const [host, ana, ben] = [await mkUser('Host'), await mkUser('Ana'), await mkUser('Ben')];
+  const old = await donePlan(host, [ana, ben]);
+  const first = await again(old, host);
+  assert.equal(first.status, 201, first.text);
+  assert.deepEqual(sorted(first.body.invited_user_ids), sorted([ana.id, ben.id]));
+  // Somebody who said no in between is not asked a second time.
+  await pool.query("UPDATE flock_members SET status = 'declined' WHERE flock_id = $1 AND user_id = $2", [first.body.flock.id, ben.id]);
+  const second = await again(old, host);
+  assert.equal(second.status, 201, second.text);
+  assert.equal(second.body.flock.id, first.body.flock.id);
+  assert.deepEqual(sorted(second.body.invited_user_ids), sorted([ana.id, ben.id]));
+  assert.deepEqual(await plansOf(host), [old, first.body.flock.id]);
+  assert.deepEqual(inviteEmits(), [`user:${ana.id}`, `user:${ben.id}`].sort());
+  assert.deepEqual(sorted(pushes.map((p) => p.userId)), sorted([ana.id, ben.id]));
+  const { rows } = await pool.query('SELECT status FROM flock_members WHERE flock_id = $1 AND user_id = $2', [first.body.flock.id, ben.id]);
+  assert.equal(rows[0].status, 'declined');
+});
+
+test('two "Do it again" taps at the same moment make one plan and invite each friend once', async () => {
+  const [host, ana, ben] = [await mkUser('Host'), await mkUser('Ana'), await mkUser('Ben')];
+  const old = await donePlan(host, [ana, ben]);
+  // Holding the host's row stops the first at its insert, so the second arrives before it commits.
+  const hold = await pool.connect();
+  let taps;
+  try {
+    await hold.query('BEGIN');
+    await hold.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [host.id]);
+    taps = [1, 2].map(() => again(old, host));
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      const { rows } = await pool.query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+      if (rows.length === 2) break;
+      if (Date.now() > deadline) throw new Error('the two reruns never both waited');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  } finally {
+    await hold.query('ROLLBACK');
+    hold.release();
+  }
+  const answers = await Promise.all(taps);
+  assert.deepEqual(answers.map((a) => a.status), [201, 201]);
+  assert.equal(new Set(answers.map((a) => a.body.flock.id)).size, 1);
+  assert.equal((await plansOf(host)).length, 2);
+  assert.deepEqual(inviteEmits(), [`user:${ana.id}`, `user:${ben.id}`].sort());
+  const { rows } = await pool.query(
+    "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'invited' ORDER BY user_id", [answers[0].body.flock.id]
+  );
+  assert.deepEqual(rows.map((r) => r.user_id), sorted([ana.id, ben.id]));
+});
+
+test('a friend the first "Do it again" did not reach is invited into the same plan, and a plan already in use gets a new one', async () => {
+  const [host, ana, ben] = [await mkUser('Host'), await mkUser('Ana'), await mkUser('Ben')];
+  const old = await donePlan(host, [ana, ben]);
+  const first = await again(old, host);
+  await pool.query('DELETE FROM flock_members WHERE flock_id = $1 AND user_id = $2', [first.body.flock.id, ben.id]);
+  emits = [];
+  const second = await again(old, host);
+  assert.equal(second.body.flock.id, first.body.flock.id);
+  assert.deepEqual(sorted(second.body.invited_user_ids), sorted([ana.id, ben.id]));
+  assert.deepEqual(inviteEmits(), [`user:${ben.id}`]);
+
+  await pool.query("INSERT INTO messages (flock_id, sender_id, message_text) VALUES ($1, $2, 'hi')", [first.body.flock.id, host.id]);
+  const third = await again(old, host);
+  assert.equal(third.status, 201, third.text);
+  assert.notEqual(third.body.flock.id, first.body.flock.id);
+  assert.deepEqual(sorted(third.body.invited_user_ids), sorted([ana.id, ben.id]));
+});
+
 // A confirmed plan with "Still in?" open, answered by a member and a guest.
 async function askedPlan({ startsIn = 2, status = 'confirmed' } = {}) {
   const [host, ana] = [await mkUser('Host'), await mkUser('Ana')];

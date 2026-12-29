@@ -1960,24 +1960,28 @@ test('rerun: a block that happened since the old flock keeps the pair apart', as
   assertQueriesUnderstood();
 });
 
-for (const [step, statement] of [
-  ['the old roster read', "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2"],
-  ['the invite write', "SELECT $1::int, t.uid, 'invited' FROM UNNEST($2::int[])"],
-]) {
-  test(`rerun: ${step} failing after the clone committed answers with the new plan, not a 500 a retry would copy`, async () => {
-    flocks.get(10).status = 'completed';
-    failStatement = statement;
-    const res = await call('POST', '/api/flocks/10/rerun', 'bob');
-    const body = await res.json();
-    assert.strictEqual(res.status, 201, JSON.stringify(body));
-    assert.strictEqual(failStatement, null, 'the fault has to have fired for this to mean anything');
-    assert.strictEqual(body.invitesFailed, true);
-    assert.deepStrictEqual(body.invited_user_ids, []);
-    assert.ok(body.flock && body.flock.id && body.flock.id !== 10);
-    assert.ok(flocks.has(body.flock.id), 'the plan the answer names is the one that was made');
-    assert.deepStrictEqual(rowsOf(body.flock.id).filter((m) => m.status === 'accepted').map((m) => m.user_id), [2]);
-  });
-}
+test('rerun: the old roster is read before the clone, so that read failing makes nothing a retry would copy', async () => {
+  flocks.get(10).status = 'completed';
+  failStatement = "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2";
+  const res = await call('POST', '/api/flocks/10/rerun', 'bob');
+  assert.strictEqual(res.status, 500);
+  assert.strictEqual(failStatement, null, 'the fault has to have fired for this to mean anything');
+  noWriteMatching('INSERT INTO flocks');
+});
+
+test('rerun: the invite write failing after the clone committed answers with the new plan, not a 500 a retry would copy', async () => {
+  flocks.get(10).status = 'completed';
+  failStatement = "SELECT $1::int, t.uid, 'invited' FROM UNNEST($2::int[])";
+  const res = await call('POST', '/api/flocks/10/rerun', 'bob');
+  const body = await res.json();
+  assert.strictEqual(res.status, 201, JSON.stringify(body));
+  assert.strictEqual(failStatement, null, 'the fault has to have fired for this to mean anything');
+  assert.strictEqual(body.invitesFailed, true);
+  assert.deepStrictEqual(body.invited_user_ids, []);
+  assert.ok(body.flock && body.flock.id && body.flock.id !== 10);
+  assert.ok(flocks.has(body.flock.id), 'the plan the answer names is the one that was made');
+  assert.deepStrictEqual(rowsOf(body.flock.id).filter((m) => m.status === 'accepted').map((m) => m.user_id), [2]);
+});
 
 // This sweep is only complete while the route list is. A new endpoint added to
 // flocks.js without a line here means an ungated surface nobody audited.

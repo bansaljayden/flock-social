@@ -495,9 +495,10 @@ async function planJustMade(client, asked) {
   if (!rows[0]) return null;
   const { asked_ids: askedIds, ...flock } = rows[0];
   if (askedIds.some((uid) => !asked.wantedIds.includes(uid))) return null;
-  // Somebody the first create could not invite is still the same request. Anybody it could have is new.
+  // Somebody the first create could not invite is still the same request. Anybody it could have is new,
+  // except on a rerun: it asks for the same people every time, and invites whoever its plan lacks.
   const missing = asked.wantedIds.filter((uid) => !askedIds.includes(uid));
-  if (missing.length > 0) {
+  if (missing.length > 0 && !asked.rerun) {
     const fresh = await client.query(
       `SELECT 1 FROM users
         WHERE id = ANY($1::int[]) AND ${OPEN_TO_INVITER_SQL}
@@ -2076,22 +2077,41 @@ router.post('/:id/rerun',
         return res.status(400).json({ error: 'Only a completed or cancelled flock can be run again' });
       }
 
+      // Read before the clone, so the same request sent again can be told from a new one.
+      const prior = await pool.query(
+        "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
+        [sourceId, req.user.id]
+      );
+      const priorIds = prior.rows.map((r) => r.user_id);
+
       // The flock and its creator's row land together or not at all.
       const client = await pool.connect();
       let flock;
+      // Set when this is the same request again: who the plan it already made holds.
+      let alreadyAsked = null;
       try {
         await client.query('BEGIN');
-        const flockResult = await client.query(
-          `INSERT INTO flocks (name, creator_id, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, budget_enabled, budget_context, ghost_mode_enabled)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-           RETURNING *`,
-          [src.name, req.user.id, src.venue_name, src.venue_address, src.venue_id, src.venue_latitude, src.venue_longitude, src.venue_rating, src.venue_photo_url, event_time || null, !!src.budget_enabled, src.budget_context, src.budget_enabled ? !!src.ghost_mode_enabled : false]
-        );
-        flock = flockResult.rows[0];
-        await client.query(
-          `INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')`,
-          [flock.id, req.user.id]
-        );
+        const made = await planJustMade(client, {
+          userId: req.user.id, name: src.name, venue_name: src.venue_name, venue_id: src.venue_id, venue_address: src.venue_address,
+          event_time, wantedIds: priorIds, rerun: true,
+          budget: !!src.budget_enabled, budgetContext: src.budget_context ?? null, ghost: src.budget_enabled ? !!src.ghost_mode_enabled : false,
+        });
+        if (made) {
+          flock = made.flock;
+          alreadyAsked = made.invited_user_ids;
+        } else {
+          const flockResult = await client.query(
+            `INSERT INTO flocks (name, creator_id, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, budget_enabled, budget_context, ghost_mode_enabled)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             RETURNING *`,
+            [src.name, req.user.id, src.venue_name, src.venue_address, src.venue_id, src.venue_latitude, src.venue_longitude, src.venue_rating, src.venue_photo_url, event_time || null, !!src.budget_enabled, src.budget_context, src.budget_enabled ? !!src.ghost_mode_enabled : false]
+          );
+          flock = flockResult.rows[0];
+          await client.query(
+            `INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')`,
+            [flock.id, req.user.id]
+          );
+        }
         await client.query('COMMIT');
       } catch (txErr) {
         // A failed ROLLBACK must not hide the error that caused it.
@@ -2100,29 +2120,27 @@ router.post('/:id/rerun',
       } finally {
         client.release();
       }
-      console.log('[Rerun] Flock', sourceId, 'cloned as', flock.id, 'by user', req.user.id);
+      if (alreadyAsked) console.log('[Rerun] Same request again, answered with flock id:', flock.id);
+      else console.log('[Rerun] Flock', sourceId, 'cloned as', flock.id, 'by user', req.user.id);
 
       // The new plan exists from here on, whatever the invites do.
       const io = req.app.get('io');
+      const toInvite = alreadyAsked ? priorIds.filter((uid) => !alreadyAsked.includes(uid)) : priorIds;
       let outcome;
       try {
-        const prior = await pool.query(
-          "SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'accepted' AND user_id != $2",
-          [sourceId, req.user.id]
-        );
-        outcome = prior.rows.length > 0
+        outcome = toInvite.length > 0
           ? await inviteUsersToFlock({
               io,
               inviter: req.user,
               flockId: flock.id,
               flockName: flock.name,
-              userIds: prior.rows.map((r) => r.user_id),
+              userIds: toInvite,
               refuseClosed: true,
             })
           : { invited: [], throttled: false, full: false };
       } catch (inviteErr) {
         console.error('[Rerun] Flock', flock.id, 'made, its invites failed:', inviteErr.message);
-        return res.status(201).json({ flock, invited_user_ids: [], invitesFailed: true });
+        return res.status(201).json({ flock, invited_user_ids: alreadyAsked || [], invitesFailed: true });
       }
 
       // Closed between its creation and these invites: say so, and push nobody.
@@ -2131,7 +2149,7 @@ router.post('/:id/rerun',
       }
       res.status(201).json({
         flock,
-        invited_user_ids: outcome.invited.map((i) => i.user_id),
+        invited_user_ids: [...(alreadyAsked || []), ...outcome.invited.map((i) => i.user_id)],
         ...(outcome.closed ? { closed: true } : {}),
       });
 
