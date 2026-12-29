@@ -14,6 +14,15 @@ const realDb = require('./helpers/realDb');
 const db = realDb('budgetBillIntegrity');
 process.env.JWT_SECRET = 'test-secret-for-budget-bill-integrity';
 
+// The "You owe" pushes the bill route asks for, noted on their way to the real sender.
+const pushSender = require('../services/pushHelper');
+const sendPush = pushSender.pushIfOffline;
+const owed = [];
+pushSender.pushIfOffline = (toIo, userId, title, body, data) => {
+  if (data && data.type === 'bill_created') owed.push({ userId, body });
+  return sendPush(toIo, userId, title, body, data);
+};
+
 let pool;
 let server;
 let base;
@@ -636,6 +645,21 @@ const readBill = async (flockId, viewer) => {
   assert.equal(res.status, 200, res.text);
   return res;
 };
+
+test('a bill saved again as it stands tells nobody they owe, and a new total tells them the new figure', async () => {
+  const [pat, ann, bea] = [await mkUser('Pat'), await mkUser('Ann'), await mkUser('Bea')];
+  const flockId = await mkFlock(pat, [ann, bea], { budget: false, ghost: false });
+  const save = async (totalAmount) => {
+    owed.length = 0;
+    const r = await call('POST', `/api/billing/${flockId}/create`, { token: pat.token, body: { totalAmount } });
+    assert.equal(r.status, 201, r.text);
+    await new Promise((done) => setTimeout(done, 250));
+    return owed.map((p) => `${p.userId === ann.id ? 'Ann' : 'Bea'}: ${p.body}`).sort();
+  };
+  assert.deepEqual(await save(90), ['Ann: You owe Pat $30.00 for Dinner', 'Bea: You owe Pat $30.00 for Dinner']);
+  assert.deepEqual(await save(90), []);
+  assert.deepEqual(await save(120), ['Ann: You owe Pat $40.00 for Dinner', 'Bea: You owe Pat $40.00 for Dinner']);
+});
 
 // Ann made the plan and answered the budget with 47.13, the only answer in, which the
 // early ghost commit copied as it stood.

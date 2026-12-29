@@ -178,6 +178,8 @@ router.post('/:flockId/create',
       const existingSettled = new Map();
       // Paid so far, in cents, which is not the same as settled.
       const existingPaidCents = new Map();
+      // What each person already owed this same payer, in cents: saved again unchanged, it is not news.
+      const owedBefore = new Map();
       // Filled under the lock, spent just above the UPSERT.
       let retainedPaidCents = 0;
       // How many of those people's rows the second DELETE below leaves on the bill.
@@ -327,6 +329,10 @@ router.post('/:flockId/create',
             });
           }
           for (const row of shareResult.rows) {
+            if (prevPayer === payerId && row.settled !== true) {
+              owedBefore.set(row.user_id, Math.round(Number(row.amount) * 100)
+                - Math.round(Number(row.paid_amount == null ? 0 : row.paid_amount) * 100));
+            }
             if (row.committed) existingCommitments.set(row.user_id, true);
             // The payer's own share is auto-settled below; it is not a payment.
             const payerArtifact = row.user_id === prevPayer && prevPayer !== payerId;
@@ -529,7 +535,8 @@ router.post('/:flockId/create',
       // All at once; one failed push does not stop the rest.
       await Promise.allSettled(
         shares
-          .filter((share) => share.userId !== payerId && !share.settled)
+          .filter((share) => share.userId !== payerId && !share.settled
+            && owedBefore.get(share.userId) !== Math.round(share.outstanding * 100))
           // The OUTSTANDING figure, not the share.
           .map((share) => pushIfOffline(io, share.userId,
             'Bill split created',
