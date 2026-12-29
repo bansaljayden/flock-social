@@ -194,7 +194,7 @@ const joined = (words) => words.join(', ').replace(/, ([^,]+)$/, ' and $1');
 
 /** The title, description and heading of one drop's or show's page. */
 export const dropHead = (page) => {
-  const { h, falls, spot, t, p, hours: all } = page;
+  const { h, falls, spot, t, p, full, hours: all } = page;
   const at = startOf(page);
   const starts = `starts at ${saidHour(at)}`;
   const saidOf = (kind) => all.filter(([hour, what]) => hour !== falls && kind.test(what)).map(([hour]) => saidHour(hour));
@@ -202,12 +202,14 @@ export const dropHead = (page) => {
   const hours = falls ? [`${fallsWord(page).toLowerCase()} at ${joined([saidHour(falls), ...saidOf(AGAIN)])}`, early && `an early one at ${early}`, at !== falls && starts] : [starts];
   const [town, state] = t.split(', ');
   const named = h.endsWith(town) ? `${h}, ${state}` : `${h} in ${t}`;
-  const whole = `${h} ${YEAR}: New Year's Eve ${falls ? 'at' : 'from'} ${saidHour(falls || at)}`;
+  const whole = `${h} ${YEAR}: ${full ? "sold out for New Year's Eve" : `New Year's Eve ${falls ? 'at' : 'from'} ${saidHour(falls || at)}`}`;
   // A search result has room for about sixty letters, and the name comes first.
   const title = whole.length <= 62 ? whole : `${h}, New Year's Eve ${YEAR}`;
   return {
     title: title.length <= 52 ? `${title} | Flock` : title,
-    description: [`${named} on New Year's Eve: ${hours.filter(Boolean).join(', ')}`, spot, p, 'See what else is near.'].filter(Boolean).join('. '),
+    description: full
+      ? `${full} ${h} on New Year's Eve: ${hours.filter(Boolean).join(', ')}. See what else is near.`
+      : [`${named} on New Year's Eve: ${hours.filter(Boolean).join(', ')}`, spot, p, 'See what else is near.'].filter(Boolean).join('. '),
     heading: h,
   };
 };

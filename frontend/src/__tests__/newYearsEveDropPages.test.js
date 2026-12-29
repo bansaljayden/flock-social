@@ -290,7 +290,8 @@ describe('the page', () => {
     expect(screen.queryByText('Plan it with friends')).toBeNull();
     expect(container.querySelector('.ed-go')).toHaveAttribute('href', '#near');
     expect(container.querySelector('#near')).not.toBeNull();
-    expect(dropHead(page).description).toContain('Sold out');
+    expect(dropHead(page).title).toBe("Bethlehem Peeps Drop 2026: sold out for New Year's Eve");
+    expect(dropHead(page).description).toMatch(/^December 31 is sold out\. As of .* Bethlehem Peeps Drop on New Year's Eve: drops at 5:35 PM/);
     cleanup();
     expect(open(page, '2027-01-01T02:00:00Z').container.querySelector('.ed-over')).toHaveTextContent(`This one was at ${hourText(page.falls)}.`);
   });
