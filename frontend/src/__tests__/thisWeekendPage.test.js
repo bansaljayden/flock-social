@@ -85,6 +85,16 @@ test('every area has a page, and something with a date on it on nearly every wee
   }
 });
 
+test('nothing across open water is on a list, and Connecticut has all of its own', () => {
+  const towns = (id) => WEEKEND.areas[id].map((i) => WEEKEND.events[i].t);
+  const has = (id, wanted) => wanted.filter((t) => towns(id).includes(t));
+  // The Sound, the lower bay of New York and the mouth of the Delaware.
+  for (const id of ['connecticut', 'hudson-valley']) expect([id, has(id, ['Huntington, NY', 'Glen Cove, NY', 'Montauk, NY', 'Stony Brook, NY', 'Port Washington, NY'])]).toEqual([id, []]);
+  for (const id of ['queens', 'brooklyn']) expect([id, has(id, ['Highlands, NJ', 'Port Monmouth, NJ', 'Rumson, NJ', 'Manasquan, NJ'])]).toEqual([id, []]);
+  expect(has('south-jersey', ['Dewey Beach, DE', 'Rehoboth Beach, DE', 'Rockaway Beach, NY'])).toEqual([]);
+  expect([has('connecticut', ['Putnam, CT', 'Salisbury, CT']), has('queens', ['Huntington, NY'])]).toEqual([['Putnam, CT', 'Salisbury, CT'], ['Huntington, NY']]);
+});
+
 test('/this-weekend lists the areas, and an address that is not one does too', () => {
   for (const address of ['/this-weekend', '/this-weekend/atlantis']) {
     const { container, unmount } = open(address);
