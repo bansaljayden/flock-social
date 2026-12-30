@@ -3,8 +3,9 @@
 // ended since and the kind of night the link names go in here; from the things to do
 // (website/ThingsToDo.js) a place whose season is over comes out. The pages of New Year's Eve and
 // New Year's Day (website/NewYearsEve.js, website/NewYearsDay.js) are served as they are until
-// their day, and on it what is over comes out.
-import { dayAhead, eveAhead, hourOfEve, hourOn, NEW_YEARS_DAY, nightNow, winterOn } from '../../src/website/tonightNow.js';
+// their day, and on it what is over comes out. The weekend pages (website/ThisWeekend.js) hold every
+// weekend there is something for, and are served with the one it is.
+import { dayAhead, eveAhead, hourOfEve, hourOn, isOn, NEW_YEARS_DAY, nightNow, weekendNow, winterOn } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
@@ -52,6 +53,20 @@ export const forNewYearsDay = (html, now = new Date()) => {
   return left.includes('<li class="tn-row"') ? left : left.replace('</h1>', '</h1><p class="tn-note">These are over for this year.</p>');
 };
 
+const WEEKEND_PART = /(<section class="tn-day" id="(weekend|fri|sat|sun)"[^>]*><h2[^>]*>)[^<]*(<\/h2><ul>)(.*?)(<\/ul><\/section>)/g;
+const WEEKEND_ROW = /<li class="tn-row"(?: data-from="([\d-]+)")?(?: data-until="([\d-]+)")?>.*?<\/li>/g;
+// "Jan 8 to 10" in the title, the description and the heading.
+const SAID = /\b[A-Z][a-z][a-z] \d\d? to (?:[A-Z][a-z][a-z] )?\d\d?\b/g;
+export function forWeekend(html, now = new Date()) {
+  const { said, parts } = weekendNow(now);
+  const left = lessEmpty(lessPast(html, now).replace(WEEKEND_PART, (all, open, id, between, rows, close) => {
+    const part = parts.find((p) => p.id === id);
+    return open + part.title + between + (part.over ? '' : rows.replace(WEEKEND_ROW, (row, from, until) => (isOn(part, from, until) ? row : ''))) + close;
+  }));
+  const top = left.indexOf('</h1>');
+  return left.slice(0, top).replace(SAID, said) + left.slice(top);
+}
+
 const leadTo = (path) => new Response(null, { status: 302, headers: { Location: path, 'Cache-Control': 'no-store' } });
 
 // The file behind an area's address, however its letters were typed. An area that is not one
@@ -86,6 +101,7 @@ export async function tonightPage(context, request, url) {
   const { status } = await context.env.ASSETS.fetch(new Request(new URL(`/tonight/${area}`, url), { method: 'HEAD' }));
   return status === 200 ? leadTo(`/tonight/${area}`) : page;
 }
+export const weekendPage = (context, request, url, now = new Date()) => writtenPage(context, request, url, '/this-weekend', (html) => forWeekend(html, now));
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
 // Winter's festivals and shows (website/Winter.js, website/WinterEvent.js), without the ones that are
@@ -103,12 +119,12 @@ export async function newYearsEvePage(context, request, url, now = new Date()) {
   const list = one && /^(drops|fireworks)$/.test(area) ? `/new-years-eve/${area}` : '/new-years-eve';
   if (!hourOfEve(now)) return areaFile(context, request, url, list);
   if (eveAhead(now)) return writtenPage(context, request, url, list, (html) => forEve(html, now));
-  // After the night, an area's address goes to its weekly nights.
-  return leadTo(EVE_AREAS.includes(area) ? `/tonight/${area}` : '/tonight');
+  // After the night, an area's address goes to its weekend.
+  return leadTo(EVE_AREAS.includes(area) ? `/this-weekend/${area}` : '/this-weekend');
 }
 
 export async function newYearsDayPage(context, request, url, now = new Date()) {
   if (!hourOn(NEW_YEARS_DAY, now)) return areaFile(context, request, url, '/new-years-day');
   if (dayAhead(now)) return writtenPage(context, request, url, '/new-years-day', (html) => forNewYearsDay(html, now));
-  return leadTo('/things-to-do');
+  return leadTo('/this-weekend');
 }

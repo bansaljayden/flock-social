@@ -22,7 +22,7 @@ const demoRelayFunction = require('../../functions/api/demo-relay.js');
 const appSiteAssociationFunction = require('../../functions/api/apple-app-site-association.js');
 const inviteOgFunction = require('../../functions/api/invite-og.js');
 const { withByteRanges } = require('../../functions/_lib/range.js');
-const { forToday, forTonight, newYearsDayPage, newYearsEvePage } = require('../../functions/_lib/tonight.js');
+const { forToday, forTonight, newYearsDayPage, newYearsEvePage, weekendPage } = require('../../functions/_lib/tonight.js');
 const { edgeCached } = require('../../functions/_lib/edge-cache.js');
 const { runNodeHandler } = require('../../functions/_lib/node-adapter.js');
 const { cardSignature, sameSignature, MIN_SECRET } = require('../../functions/_lib/card-signature.js');
@@ -673,6 +673,36 @@ describe('the things to do pages (functions/_lib/tonight.js)', () => {
   });
 });
 
+describe('the weekend pages (functions/_lib/tonight.js)', () => {
+  const row = (date, name) => `<li class="tn-row"${date ? ` data-from="${date}" data-until="${date}"` : ''}>${name}</li>`;
+  const part = (id, ...rows) => `<section class="tn-day" id="${id}" aria-labelledby="pk-${id}"><h2 id="pk-${id}">Then</h2><ul>${rows.join('')}</ul></section>`;
+  const PAGE = '<title>In Media this weekend, Jan 1 to 3</title><h1>In Media this weekend, Jan 1 to 3</h1><nav class="tn-kinds" aria-label="Which day"><a class="tn-kind" href="#fri">Friday</a><a class="tn-kind" href="#sat">Saturday</a><a class="tn-kind" href="#sun">Sunday</a></nav>'
+    + part('fri', row('2027-01-01', 'hike'), row('2027-01-08', 'expo'), row('', 'trivia')) + part('sat', row('2027-01-02', 'show'), row('', 'karaoke')) + part('sun', row('2027-01-10', 'fair'));
+  const asked = async (address, iso) => {
+    const file = async (req) => (new URL(req.url).pathname === '/this-weekend/poconos' ? new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"abc"' } }) : new Response(SHELL, { status: 404 }));
+    const context = pagesContext(SITE + address, { env: { ASSETS: { fetch: file } } });
+    const res = await weekendPage(context, context.request, new URL(context.request.url), new Date(iso));
+    return [res.status, res.headers.get('Location') || res.headers.get('ETag'), await res.text()];
+  };
+
+  test('each has the weekend it is, from Monday the next one, without the days that are over', async () => {
+    const on = async (iso) => { const [status, tag, body] = await asked('/this-weekend/poconos', iso); return [status, tag, body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()]; };
+    // Nothing weekly is counted on for New Year's Day.
+    expect(await on('2026-12-30T17:00:00Z')).toEqual([200, null, 'In Media this weekend, Jan 1 to 3 In Media this weekend, Jan 1 to 3 Friday Saturday Friday, January 1 hike Saturday, January 2 show karaoke']);
+    expect(await on('2027-01-02T17:00:00Z')).toEqual([200, null, 'In Media this weekend, Jan 1 to 3 In Media this weekend, Jan 1 to 3 Saturday, January 2 show karaoke']);
+    expect(await on('2027-01-04T17:00:00Z')).toEqual([200, null, 'In Media this weekend, Jan 8 to 10 In Media this weekend, Jan 8 to 10 Friday Saturday Sunday Friday, January 8 expo trivia Saturday, January 9 karaoke Sunday, January 10 fair']);
+  });
+
+  test('an address typed in capitals, one that is no area and one that only begins the same', async () => {
+    expect((await asked('/This-Weekend/Poconos', '2027-01-04T17:00:00Z')).slice(0, 2)).toEqual([301, '/this-weekend/poconos']);
+    expect((await asked('/this-weekend/atlantis', '2027-01-04T17:00:00Z')).slice(0, 2)).toEqual([302, '/this-weekend']);
+    const file = async () => new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    for (const address of ['/this-weekend', '/this-weekend/poconos']) expect((await (await run(SITE + address, { env: { ASSETS: { fetch: file } } })).res.text()).includes('Then')).toBe(false);
+    const { context, res } = await run(SITE + '/this-weekender');
+    expect(res === context.staticAnswer).toBe(true);
+  });
+});
+
 describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   const BEFORE = new Date('2026-12-31T04:59:00Z');
   const LAST = new Date('2027-01-01T04:59:00Z');
@@ -713,9 +743,9 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
   });
 
   test.each([
-    ['/new-years-eve', '/tonight'], ['/new-years-eve/', '/tonight'], ['/new-years-eve/atlantis', '/tonight'],
-    ['/new-years-eve/poconos', '/tonight/poconos'], ['/New-Years-Eve/Poconos/', '/tonight/poconos'],
-    ['/new-years-eve/drops', '/tonight'], ['/new-years-eve/drops/dillsburg-pickle-drop', '/tonight'],
+    ['/new-years-eve', '/this-weekend'], ['/new-years-eve/', '/this-weekend'], ['/new-years-eve/atlantis', '/this-weekend'],
+    ['/new-years-eve/poconos', '/this-weekend/poconos'], ['/New-Years-Eve/Poconos/', '/this-weekend/poconos'],
+    ['/new-years-eve/drops', '/this-weekend'], ['/new-years-eve/drops/dillsburg-pickle-drop', '/this-weekend'],
   ])('after it, %s leads to %s', async (address, to) => {
     const assets = jest.fn(file);
     const res = await asked(address, OVER, assets);
@@ -739,12 +769,12 @@ describe("New Year's Day's pages (functions/_lib/tonight.js)", () => {
     return [res.status, res.headers.get('Location') || res.headers.get('ETag'), await res.text()];
   };
 
-  test('each is its file until that day, without what is over on it, and leads to things to do after it', async () => {
+  test('each is its file until that day, without what is over on it, and leads to the weekend after it', async () => {
     expect(await asked('/new-years-day/runs', '2027-01-01T04:59:00Z')).toEqual([200, '"abc"', PAGE]);
     expect(await asked('/new-years-day/runs', '2027-01-01T15:00:00Z')).toEqual([200, null, '<ul><li class="tn-row" data-until="13:00">late</li></ul>']);
     expect(await asked('/New-Years-Day/Runs', '2026-12-26T17:00:00Z')).toEqual([301, '/new-years-day/runs', '']);
     expect(await asked('/new-years-day/atlantis', '2026-12-26T17:00:00Z')).toEqual([302, '/new-years-day', '']);
-    for (const address of ['/new-years-day', '/new-years-day/runs', '/new-years-day/atlantis']) expect(await asked(address, '2027-01-02T05:00:00Z')).toEqual([302, '/things-to-do', '']);
+    for (const address of ['/new-years-day', '/new-years-day/runs', '/new-years-day/atlantis']) expect(await asked(address, '2027-01-02T05:00:00Z')).toEqual([302, '/this-weekend', '']);
   });
 
   test('the site hands them their addresses and no longer word', async () => {
@@ -934,7 +964,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/winter', '/winter/' + GOOD_TOKEN, '/winter/ice-festivals/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/this-weekend', '/this-weekend/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/winter', '/winter/' + GOOD_TOKEN, '/winter/ice-festivals/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 

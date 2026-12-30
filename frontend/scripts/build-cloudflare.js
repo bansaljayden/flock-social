@@ -186,6 +186,8 @@ const PRERENDER = [
   { route: '/ai', file: 'ai.html' },
   { route: '/tonight', file: 'tonight.html' },
   ...require('../src/website/tonight.json').areas.flatMap(({ id, pages }) => [id, ...pages.map((kind) => id + '/' + kind)]).map((page) => ({ route: '/tonight/' + page, file: 'tonight/' + page + '.html' })),
+  { route: '/this-weekend', file: 'this-weekend.html' },
+  ...require('../src/website/tonight.json').areas.map(({ id }) => ({ route: '/this-weekend/' + id, file: 'this-weekend/' + id + '.html' })),
   { route: '/things-to-do', file: 'things-to-do.html' },
   ...require('../src/website/thingsToDo.json').areas.map(({ id }) => ({ route: '/things-to-do/' + id, file: 'things-to-do/' + id + '.html' })),
   { route: '/new-years-eve', file: 'new-years-eve.html' },
@@ -437,6 +439,7 @@ async function prerender(out) {
     const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
     await context.addInitScript(() => {
       try { window.localStorage.setItem('flock_analytics_consent', 'no'); } catch (e) { /* no storage */ }
+      window.flockWritesFile = true;
       window.IntersectionObserver = class {
         observe() {}
         unobserve() {}

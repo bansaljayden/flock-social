@@ -138,7 +138,7 @@ describe('cloudflare/ is vercel.json, value for value', () => {
     expect(routes.exclude).toEqual([]);
     expect(new Set(routes.include)).toEqual(new Set([
       '/', '/landing', '/about', '/support', '/privacy', '/terms',
-      '/i/*', '/w/*', '/plan/*', '/tonight/*', '/things-to-do/*', '/new-years-eve/*', '/new-years-day/*', '/winter/*', '/get', '/get/', '/Get', '/GET', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
+      '/i/*', '/w/*', '/plan/*', '/tonight/*', '/this-weekend/*', '/things-to-do/*', '/new-years-eve/*', '/new-years-day/*', '/winter/*', '/get', '/get/', '/Get', '/GET', '/relay/public/*', '/api/*', '/bg-city.mp4', '/404', '/404.html',
     ]));
     // Every function file is under a routed path, and every api/ handler a
     // function wraps has one at its own /api/<name> URL, as on Vercel.
@@ -353,6 +353,7 @@ describe('finishing an output directory', () => {
     expect(build.PRERENDER.map((p) => p.file)).toEqual([
       'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html',
       'tonight.html', ...require('../website/tonight.json').areas.flatMap((a) => [`tonight/${a.id}.html`, ...a.pages.map((kind) => `tonight/${a.id}/${kind}.html`)]),
+      'this-weekend.html', ...require('../website/tonight.json').areas.map((a) => `this-weekend/${a.id}.html`),
       'things-to-do.html', ...require('../website/thingsToDo.json').areas.map((a) => `things-to-do/${a.id}.html`),
       'new-years-eve.html', 'new-years-eve/drops.html', 'new-years-eve/fireworks.html', 'new-years-eve/kids.html', ...require('../website/newYearsEveAreas.json').map((id) => `new-years-eve/${id}.html`),
       'new-years-day.html', ...require('../website/newYearsDay.json').lists.map(({ id }) => `new-years-day/${id}.html`),

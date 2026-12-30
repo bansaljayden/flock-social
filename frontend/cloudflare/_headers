@@ -238,6 +238,14 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/tonight/:area/:kind>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/this-weekend
+  Link: <https://www.flockcorp.com/this-weekend>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
+/this-weekend/:area
+  Link: <https://www.flockcorp.com/this-weekend/:area>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 /things-to-do
   Link: <https://www.flockcorp.com/things-to-do>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
