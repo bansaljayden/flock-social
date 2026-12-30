@@ -4,7 +4,7 @@ import { LISTS } from './winterList';
 
 const MONTHS = ['January', 'February', 'March'];
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
+export const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
 const monthDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8))}`;
 
 /** Its own picture, or its list's. */
@@ -18,6 +18,19 @@ export const datesText = ({ d, e }) => {
   return `${monthDay(d)} ${Date.parse(e) - Date.parse(d) === 864e5 ? 'and' : 'to'} ${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : monthDay(e)}`;
 };
 export const whenText = (page) => `${page.d === page.e ? longDay(page.d) : datesText(page)}, 2027`;
+
+/** The one moment of a plunge that names no closing hour, when everybody goes in. */
+export const plungeAt = ({ list, days: [[, from, until]] }) => (list === 'polar-plunges' && !until && from) || '';
+/**
+ * Whether what is on one day alone is behind us at an hour of that day, '' until the day comes
+ * (tonightNow.js): a plunge once people are in, anything else at the hour it closes. A closing hour
+ * of midnight is the night's own, and no hour of the day is past it.
+ */
+export const passedBy = (page, hour) => {
+  const [, from, until] = page.days[0];
+  const moment = plungeAt(page);
+  return page.days.length === 1 && Boolean(hour) && (moment ? moment <= hour : until > from && until <= hour);
+};
 
 /** A day's hours: "11 AM to 4 PM", "from 4 PM", "until 9 PM", or nothing. */
 export const hoursText = ([, from, to]) => (from && to && `${saidHour(from)} to ${saidHour(to)}`)

@@ -2,12 +2,13 @@
 // is, and what else is on nearby.
 import React, { useRef } from 'react';
 import PAGES from './winterPages.json';
+import useHour from '../hooks/useHour';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
 import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
-import { eventOf, eventHead, hoursText, longDay, othersOf, pathOf, picOf, rowOf, whenText } from './winterEvents';
+import { eventOf, eventHead, hoursText, longDay, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -56,6 +57,8 @@ export default function WinterEvent() {
   const page = PAGES.find((one) => pathOf(one) === at);
   const top = useRef(null);
   useQuietTop(top);
+  // The hour on the day of what is on one day alone.
+  const now = useHour(page ? page.days[0][0] : '');
   if (!page) {
     window.location.replace(at.split('/').slice(0, 3).join('/'));
     return null;
@@ -85,8 +88,8 @@ export default function WinterEvent() {
           <Fact name="Where">{`${spot}, ${t}`}<MapLinks find={dining ? `Restaurants in ${t}` : `${spot}, ${t}`} /></Fact>
           {(p || r) && <Fact name={p ? 'Price' : 'Entry'}>{capital([p, r && 'sign up first'].filter(Boolean).join(', '))}</Fact>}
         </dl>
-        {e < date
-          ? <p className="ed-over">This one is over for this winter.</p>
+        {e < date || passedBy(page, now)
+          ? <p className="ed-over">{e >= date && plungeAt(page) ? `This one was at ${saidHour(plungeAt(page))}.` : 'This one is over for this winter.'}</p>
           : <a className="ed-btn ed-go" href={winterHref([rowOf(page)])}>Plan it with friends</a>}
       </div>
       <ShareButton title={n} path={path} />

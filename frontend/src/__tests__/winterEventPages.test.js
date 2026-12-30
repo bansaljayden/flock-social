@@ -5,7 +5,7 @@ const React = require('react');
 const { cleanup, fireEvent, render, screen, within } = require('@testing-library/react');
 const PAGES = require('../website/winterPages.json');
 const { LISTS, winterHref } = require('../website/winterList');
-const { datesText, eventHead, eventOf, hoursText, othersOf, pathOf, rowOf } = require('../website/winterEvents');
+const { datesText, eventHead, eventOf, hoursText, othersOf, passedBy, pathOf, rowOf } = require('../website/winterEvents');
 const { PAGE_CARDS } = require('../website/shareCard');
 const { forWinter, winterPage } = require('../../functions/_lib/tonight.js');
 const Winter = require('../website/Winter').default;
@@ -147,6 +147,52 @@ test('what is over leaves the page and the file as it is served, and the page sa
   const rows = (html) => [...html.matchAll(/data-until="([\d-]+)"/g)].map(([, until]) => until);
   expect(rows(file).length).toBeGreaterThan(rows(after.innerHTML).length);
   expect(rows(forWinter(file, new Date(now)))).toEqual(rows(after.innerHTML));
+});
+
+test('on its own day a plunge asks for no plan once people are in, and a day with a closing hour none after it', () => {
+  const plan = () => screen.queryByRole('link', { name: 'Plan it with friends' });
+  // January in the East is five hours behind UTC.
+  for (const [id, clock, asks, says] of [
+    ['atlantic-city-polar-bear-plunge', '11:59', true],
+    ['atlantic-city-polar-bear-plunge', '12:00', false, 'This one was at noon.'],
+    ['sons-of-ireland-polar-bear-plunge-asbury-park', '13:04', true],
+    ['sons-of-ireland-polar-bear-plunge-asbury-park', '13:05', false, 'This one was at 1:05 PM.'],
+    ['coney-island-polar-bear-plunge-brooklyn', '13:59', true],
+    ['coney-island-polar-bear-plunge-brooklyn', '14:00', false, 'This one is over for this winter.'],
+  ]) {
+    const { container } = open(pathOf(byId(id)), `2027-01-01T${clock}:00-05:00`);
+    expect([id, clock, Boolean(plan())]).toEqual([id, clock, asks]);
+    if (!asks) expect(container.querySelector('.ed-over').textContent).toBe(says);
+    cleanup();
+  }
+  // The evening before nothing has passed, and the day after says the winter's own sentence.
+  const plunge = byId('atlantic-city-polar-bear-plunge');
+  open(pathOf(plunge), '2026-12-31T23:30:00-05:00');
+  expect(Boolean(plan())).toBe(true);
+  cleanup();
+  expect(open(pathOf(plunge), '2027-01-02T09:00:00-05:00').container.querySelector('.ed-over').textContent).toBe('This one is over for this winter.');
+  cleanup();
+
+  const clocks = Array.from({ length: 288 }, (_, i) => `${String(Math.floor(i / 12)).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}`);
+  const behind = [];
+  for (const page of PAGES) {
+    expect([page.id, passedBy(page, '')]).toEqual([page.id, false]);
+    const [[, from, until]] = page.days;
+    const first = clocks.find((clock) => passedBy(page, clock));
+    // Several days, no hour, or an hour it starts and none it closes: the day itself is never behind us.
+    const allDay = page.days.length > 1 || (!from && !until) || (page.list !== 'polar-plunges' && !(until > from));
+    if (allDay) expect([page.id, first]).toEqual([page.id, undefined]);
+    // Never before people go in, or before it closes.
+    else {
+      expect([page.id, first >= (page.list === 'polar-plunges' && !until ? from : until), passedBy(page, '23:59')]).toEqual([page.id, true, true]);
+      behind.push(page.id);
+    }
+  }
+  expect(behind.length).toBeGreaterThan(100);
+  // A party that closes at midnight is on all evening.
+  const late = PAGES.filter(({ days }) => days.length === 1 && days[0][2] && days[0][2] <= days[0][1]);
+  expect(late.length).toBeGreaterThan(0);
+  expect(late.filter((page) => clocks.some((clock) => passedBy(page, clock))).map(({ id }) => id)).toEqual([]);
 });
 
 test("search is told of the event's days, place and price", () => {
