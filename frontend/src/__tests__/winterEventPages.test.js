@@ -45,7 +45,13 @@ test('each says what its row says, at an address of its own, and only its row le
     // The hour of the row is one the page knows.
     if (row.h) expect([page.id, [...page.days.flat(), ...page.hours.map(([, hour]) => hour)].includes(row.h)]).toEqual([page.id, true]);
   }
-  expect(LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter(({ page }) => page)).toHaveLength(PAGES.length);
+  const rows = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter(({ page }) => page);
+  expect(rows.filter((row) => !row.in)).toHaveLength(PAGES.length);
+  // On a second list a show says what it says on the first, and leads to the same page.
+  for (const { k, in: first, ...row } of rows.filter((one) => one.in)) {
+    expect(first).not.toBe(k);
+    expect(rows.filter((one) => !one.in && one.page === row.page).map(({ k: list, ...one }) => one)).toEqual([row]);
+  }
 });
 
 test('the days and hours are in order, and the words are whole', () => {
@@ -76,7 +82,7 @@ test('titles and descriptions are their own, name the town and the dates, and ar
   const heads = PAGES.map((page) => ({ page, ...eventHead(page) }));
   expect(new Set(heads.map(({ title }) => title)).size).toBe(PAGES.length);
   for (const { page, title, description } of heads) {
-    expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(datesText(page))]).toEqual([page.id, true, true, true, true]);
+    expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(page.x ? datesText(page).replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '') : datesText(page))]).toEqual([page.id, true, true, true, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
   expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');
@@ -252,6 +258,22 @@ test('on its own day a plunge asks for no plan once people are in, and a day wit
   expect(['', '00:10', '01:00'].map((clock) => closesBy(closingOnly, clock))).toEqual(['', '01:00', '']);
 });
 
+test('a show that comes back on single days names each of them, and a plan is for the next one', () => {
+  const page = byId('pittsburgh-reptile-show-tarentum');
+  const { container } = open(pathOf(page), '2027-01-04T17:00:00Z');
+  expect(container.querySelector('.ed-day').textContent).toBe('January 3, February 7 and March 7, 2027');
+  expect(factsIn(container).Hours).toBe('9 AM to 3 PM');
+  expect([...container.querySelectorAll('.ed-date')].map((h) => h.textContent)[1]).toBe('Sunday, February 79 AM to 3 PM');
+  const q = new URLSearchParams(screen.getByRole('link', { name: 'Plan it with friends' }).getAttribute('href').split('#')[1]);
+  expect([q.get('on'), q.get('at')]).toEqual(['2027-02-07', '09:00']);
+  expect(eventHead(page)).toMatchObject({ title: 'Pittsburgh Reptile Show 2027 in Tarentum, PA: Jan 3, Feb 7 and Mar 7 | Flock' });
+  expect(eventHead(page).description).toContain('January 3, February 7 and March 7, 2027, 9 AM to 3 PM.');
+  expect(eventOf(page, '').map(({ startDate, endDate }) => [startDate, endDate])).toEqual([
+    ['2027-01-03T09:00:00-05:00', '2027-01-03T15:00:00-05:00'], ['2027-02-07T09:00:00-05:00', '2027-02-07T15:00:00-05:00'], ['2027-03-07T09:00:00-05:00', '2027-03-07T15:00:00-05:00']]);
+  // A restaurant week has only its first and last day, and is one thing.
+  expect(PAGES.filter(({ list, x }) => x && list === 'restaurant-weeks')).toEqual([]);
+});
+
 test("search is told of the event's days, place and price", () => {
   const event = eventOf(lititz, 'https://www.flockcorp.com');
   expect(event).toMatchObject({ '@type': 'Event', startDate: '2027-02-12T16:00:00-05:00', endDate: '2027-02-21T21:00:00-05:00', url: 'https://www.flockcorp.com/winter/ice-festivals/lititz-fire-and-ice-festival', organizer: { name: 'Venture Lititz' } });
@@ -259,8 +281,7 @@ test("search is told of the event's days, place and price", () => {
   // Clocks go forward on March 14.
   expect(eventOf(byId('denville-polar-plunge'), '').startDate).toBe('2027-03-20T12:00:00-04:00');
   for (const page of PAGES) {
-    const { offers } = eventOf(page, '');
-    expect([page.id, !offers || Number.isFinite(offers.price)]).toEqual([page.id, true]);
+    for (const { offers } of [].concat(eventOf(page, ''))) expect([page.id, !offers || Number.isFinite(offers.price)]).toEqual([page.id, true]);
   }
   expect(hoursText(['', '11:00', '16:00'])).toBe('11 AM to 4 PM');
 });

@@ -47,6 +47,24 @@ const KINDS = {
     title: `Card shows and record shows ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
     description: (n) => `${n} trading card shows and vinyl record shows from January to March ${YEAR}, with their hours and entry prices. ${LINK}`,
   },
+  'model-train-shows': {
+    pic: 'trains',
+    many: 'shows',
+    name: 'Model train shows',
+    plan: 'Model train show',
+    heading: `Model train shows, winter ${YEAR}`,
+    title: `Model train shows ${YEAR}: PA, NJ, NY and DE | Flock`,
+    description: (n) => `${n} model train shows and railroad club open houses from January to March ${YEAR}, with hours and entry prices. ${LINK}`,
+  },
+  'reptile-shows': {
+    pic: 'reptiles',
+    many: 'shows',
+    name: 'Reptile shows',
+    plan: 'Reptile show',
+    heading: `Reptile shows, winter ${YEAR}`,
+    title: `Reptile shows and expos ${YEAR}: PA, NJ, NY and MD | Flock`,
+    description: (n) => `${n} reptile shows and expos from January to March ${YEAR}, with their hours and what it costs to get in. ${LINK}`,
+  },
   'polar-plunges': {
     pic: 'plunges',
     many: 'plunges',
@@ -89,20 +107,22 @@ const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
 const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase()).replace(' ', NBSP);
 const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${NBSP}${Number(date.slice(8))}`;
 
-/** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7". */
-export const daysText = ({ d, e }) => {
+/** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", or each day of a show that comes back (x): "Jan 3, Feb 7". */
+export const daysText = ({ d, e, x }) => {
+  if (x) return x.map(saidDay).join(', ');
   if (d === e) return saidDay(d);
   return `${saidDay(d)} to${NBSP}${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : saidDay(e)}`;
 };
 
-/** The lists, each with its parts. A pick carries its list with it, which names the plan, and the page we have of it. */
+/** The lists, each with its parts. A pick carries its list with it, which names the plan, and the page we have of it.
+    A show that stands on a second list has its page's list there (`in`). */
 export const LISTS = DATA.lists.map(({ id, parts }) => ({
-  id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id, page: place.s && `/winter/${id}/${place.s}` })) })),
+  id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id, page: place.s && `/winter/${place.in || id}/${place.s}` })) })),
 }));
 
 /** Everything on the lists, by the month it starts in. */
 export const byMonth = () => {
-  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places));
+  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in);
   return MONTHS.map((title, i) => ({
     id: title.toLowerCase(),
     title,
@@ -132,17 +152,19 @@ export const winterHead = (list) => {
 };
 
 /** What a row says: its town, what it is, and what somebody has to know before they set out. */
-export const winterWords = ({ t, w, d, e, h, r, o, k }) => [
+export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
   `${t.slice(0, -', PA'.length)} ${DOT} ${w}`,
   // Something of several days keeps other hours on the others.
-  h && d === e && `${k === 'polar-plunges' ? 'in at' : 'from'} ${saidHour(h)}`,
+  h && (x || d === e) && `${k === 'polar-plunges' ? 'in at' : 'from'} ${saidHour(h)}`,
   r && 'sign up first',
   o && `${o} and over`,
 ].filter(Boolean).join(', ');
 
 // The day to plan for: a thing's last Saturday, or its last day when it has none ahead. Many
-// restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday.
-const dayFor = ({ d, e, k }) => {
+// restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday. A
+// show that comes back gets its next day.
+const dayFor = ({ d, e, x, k }) => {
+  if (x) return x.find((date) => date >= nightNow().date) || e;
   const day = new Date(`${e}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + (k === 'restaurant-weeks' ? 3 : 1)) % 7));
   const date = day.toISOString().slice(0, 10);
@@ -150,8 +172,8 @@ const dayFor = ({ d, e, k }) => {
 };
 
 // A one-day thing starts at its hour, and people meet for a plunge an hour before the water.
-const meetAt = ({ d, e, h, k }) => {
-  if (d !== e || !h || k !== 'polar-plunges') return d === e && h;
+const meetAt = ({ d, e, x, h, k }) => {
+  if (d !== e || !h || k !== 'polar-plunges') return (x || d === e) && h;
   const [hours, minutes] = h.split(':');
   return `${String(Number(hours) - 1).padStart(2, '0')}:${minutes < '30' ? '00' : '30'}`;
 };

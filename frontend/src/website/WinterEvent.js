@@ -8,14 +8,14 @@ import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
 import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
-import { closesBy, eventOf, eventHead, hoursText, longDay, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
+import { closesBy, eventOf, eventHead, hoursText, longDay, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
 const BASE = '/winter';
 // A plunge has one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
-const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
+const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (
@@ -67,7 +67,7 @@ export default function WinterEvent() {
   const path = pathOf(page);
   const { name } = LISTS.find(({ id }) => id === list);
   const { date } = nightNow();
-  const open = days.length === 1 && hoursText(days[0]);
+  const open = openText(page);
   const others = othersOf(page).filter((place) => place.e >= date);
   const dining = list === 'restaurant-weeks';
   const over = e < date || passedBy(page, now);

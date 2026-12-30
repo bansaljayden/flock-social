@@ -20,6 +20,8 @@ const IDS = DATA.lists.map(({ id }) => id);
 const ROUTES = ['/winter', ...IDS.map((id) => `/winter/${id}`)];
 const placesOf = (groups) => groups.flatMap(({ places }) => places);
 const everyPlace = LISTS.flatMap(({ parts }) => placesOf(parts));
+// A train or reptile show may stand on the shows and fairs as well, where its page is.
+const eachOnce = everyPlace.filter((place) => !place.in);
 const asked = (href) => new URLSearchParams(new URL(href, 'https://flockcorp.com').hash.slice(1));
 const plain = (text) => text.replace(/\s+/g, ' ');
 
@@ -63,7 +65,7 @@ test('each thing has a town, its days, a page that says so and a name the start 
     expect(q.get('plan')).toBe(n);
     expect([n, q.get('where'), q.get('where').length <= 80, fallsOn(q) >= d && fallsOn(q) <= e]).toEqual([n, `${n}, ${t}`, true, true]);
   }
-  expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(everyPlace.length);
+  expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(eachOnce.length);
 });
 
 test('a plan can be made today for the last day of it', () => {
@@ -74,6 +76,9 @@ test('a row says its days, and the hour only when there is one', () => {
   const place = { t: 'Media, PA', w: 'Carvers at work', d: '2027-01-29', e: '2027-02-07', h: '16:00', k: 'ice-festivals' };
   const one = { ...place, e: place.d };
   expect([place, { ...place, e: '2027-01-31' }, one].map((p) => plain(daysText(p)))).toEqual(['Jan 29 to Feb 7', 'Jan 29 to 31', 'Jan 29']);
+  // One that comes back names its days, and its hour holds on each.
+  const again = { ...place, x: ['2027-01-29', '2027-02-07'] };
+  expect([daysText(again), winterWords(again)].map(plain)).toEqual(['Jan 29, Feb 7', 'Media \u00b7 Carvers at work, from 4 PM']);
   expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }].map((p) => plain(winterWords(p)))).toEqual([
     'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over']);
 });
@@ -88,7 +93,7 @@ test('/winter leads to its lists and holds everything on them by month', () => {
     expect(plain(a.textContent)).toContain(`${placesOf(LISTS[i].parts).length} `);
   });
   expect(namesOf(container)).toEqual(placesOf(byMonth()).map(({ n }) => n));
-  expect(namesOf(container)).toHaveLength(everyPlace.length);
+  expect(namesOf(container)).toHaveLength(eachOnce.length);
 });
 
 test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and leads to the others', (id) => {

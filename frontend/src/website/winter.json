@@ -274,6 +274,49 @@
       {"n": "Enfield Record Riot", "t": "Enfield, CT", "u": "https://www.recordriots.com/enfield/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-02-07", "e": "2027-02-07", "h": "09:30", "p": "$5", "s": "enfield-record-riot"}
     ]}
   ]},
+  {"id": "model-train-shows", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Western Pennsylvania Model Railroad Museum", "t": "Gibsonia, PA", "u": "https://wpmrm.org/?page_id=22", "w": "Holiday show on a 40 by 100 foot layout", "d": "2027-01-02", "e": "2027-01-18", "h": "11:00", "p": "$12", "s": "western-pennsylvania-model-railroad-museum-gibsonia"},
+      {"n": "Abington Lines Model Railroad Club", "t": "Richboro, PA", "u": "https://www.abingtonlines.org/id6.html", "w": "Club layout open house, admission by donation", "d": "2027-01-02", "e": "2027-02-14", "h": "12:00", "s": "abington-lines-model-railroad-club-richboro"},
+      {"n": "Greenberg's Train and Toy Show", "t": "Oaks, PA", "u": "https://phillyexpocenter.com/events/greenbergs-great-train-and-toy-show-267-876-256-465/", "w": "Model railroads running and for sale", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "in": "shows-and-fairs", "p": "From $11", "s": "greenbergs-great-train-and-toy-show-oaks"},
+      {"n": "TCA Atlantic Division Train Meet", "t": "Upper Chichester, PA", "u": "https://www.tcatrains.org/event/tca-atlantic-division-train-meet-9/", "w": "Over 120 tables of trains and a running layout", "d": "2027-01-17", "e": "2027-03-07", "h": "08:00", "p": "$5", "s": "tca-atlantic-division-train-meet-upper-chichester", "x": ["2027-01-17", "2027-03-07"]},
+      {"n": "Fort Pitt Division Train Show", "t": "Cheswick, PA", "u": "https://hobbytraincollectors.starchapter.com/meetinginfo.php?id=99&ts=1798567242", "w": "Toy train show of a club that turns 50", "d": "2027-01-23", "e": "2027-01-23", "h": "09:00", "r": 1, "p": "$5", "s": "fort-pitt-division-train-show-cheswick"},
+      {"n": "TCA Keystone Division Early Spring Meet", "t": "Lancaster, PA", "u": "https://www.tcatrains.org/event/tca-keystone-division-early-spring-meet/", "w": "Toy train collectors' meet, open to the public", "d": "2027-01-30", "e": "2027-01-30", "h": "09:00", "s": "tca-keystone-division-early-spring-meet-lancaster"},
+      {"n": "Greenberg's Train and Toy Show", "t": "Monroeville, PA", "u": "https://www.greenbergshows.com/", "w": "Toy trains for sale and big running layouts", "d": "2027-02-20", "e": "2027-02-21", "in": "shows-and-fairs", "s": "greenbergs-train-and-toy-show-monroeville"},
+      {"n": "Spring Thaw Train Meet", "t": "Allentown, PA", "u": "https://www.allentowntrainmeet.com", "w": "More than 625 dealer tables of trains", "d": "2027-02-27", "e": "2027-02-28", "h": "09:00", "p": "$10", "s": "spring-thaw-train-meet-allentown"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Jersey Central Train Show", "t": "Clark, NJ", "u": "https://jcrhs.org/rrshow.html", "w": "Trains and railroad finds at a high school", "d": "2027-03-07", "e": "2027-03-07", "h": "09:00", "p": "$7", "s": "jersey-central-train-show-clark"}
+    ]},
+    {"id": "delaware", "title": "Delaware", "places": [
+      {"n": "Delmarva Model Railroad Club Open House", "t": "Delmar, DE", "u": "https://delmarvamodelrailroadclub.org/openhouse/", "w": "Eight layouts in seven scales", "d": "2027-01-02", "e": "2027-01-10", "h": "11:00", "s": "delmarva-model-railroad-club-open-house"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Kingston Model Train and Railroad Hobby Show", "t": "Kingston, NY", "u": "https://www.kingstontrainshow.com", "w": "Working layouts, dealers and a kids' corner", "d": "2027-03-21", "e": "2027-03-21", "h": "10:00", "p": "$9", "s": "kingston-model-train-and-railroad-hobby-show"}
+    ]}
+  ]},
+  {"id": "reptile-shows", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Erie Reptile Expo", "t": "Erie, PA", "u": "https://www.reptiroots.com/erie-reptile-expo", "w": "Reptiles, exotic pets and supplies for sale", "d": "2027-01-02", "e": "2027-01-02", "h": "09:00", "p": "$6", "s": "erie-reptile-expo"},
+      {"n": "Pittsburgh Reptile Show", "t": "Tarentum, PA", "u": "https://www.reptiroots.com/pittsburgh-reptile-show-1", "w": "Snakes, lizards, turtles and frogs for sale", "d": "2027-01-03", "e": "2027-03-07", "h": "09:00", "p": "$6", "s": "pittsburgh-reptile-show-tarentum", "x": ["2027-01-03", "2027-02-07", "2027-03-07"]},
+      {"n": "Reptiles at the York Expo", "t": "York, PA", "u": "https://mdreptilefarm.com/events/reptiles-at-the-york-expo-923-562-461-772-907-591/", "w": "Reptiles and supplies for sale", "d": "2027-01-30", "e": "2027-01-30", "h": "09:00", "p": "$10", "s": "reptiles-at-the-york-expo"},
+      {"n": "Mid-Atlantic Reptile Expo", "t": "Carlisle, PA", "u": "https://www.midatlanticreptileexpo.com/carlisle-pa", "w": "More than 150 tables of reptiles and supplies", "d": "2027-03-06", "e": "2027-03-06", "h": "09:00", "p": "$10", "s": "mid-atlantic-reptile-expo-carlisle"},
+      {"n": "York County Reptile Show", "t": "York, PA", "u": "https://mdreptilefarm.com/events/york-county-reptile-show-355-436-358-840-645-156-156-755/", "w": "Reptiles and supplies for sale", "d": "2027-03-14", "e": "2027-03-14", "h": "10:00", "p": "$10", "s": "york-county-reptile-show"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "New Jersey Reptile and Exotic Animal Show", "t": "Port Monmouth, NJ", "u": "https://www.newjerseyreptileshow.com", "w": "Reptiles, amphibians and small exotic pets", "d": "2027-02-21", "e": "2027-02-21", "h": "09:00", "p": "$20", "s": "new-jersey-reptile-and-exotic-animal-show-port-monmouth"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "All-Maryland Reptile Show", "t": "Havre de Grace, MD", "u": "https://mdreptilefarm.com/events/all-maryland-reptile-show-116-396-329-333-674-736-180-678-571-776-493-332-898-963-404-591-743-417-144-870-320-544-842-511-148-118-321-786/", "w": "Reptiles and supplies for sale", "d": "2027-01-09", "e": "2027-03-13", "h": "09:00", "p": "$10", "s": "all-maryland-reptile-show-havre-de-grace", "x": ["2027-01-09", "2027-02-06", "2027-03-13"]},
+      {"n": "Washington County Reptile Show", "t": "Boonsboro, MD", "u": "https://mdreptilefarm.com/events/washington-county-reptile-show-629-395-116/", "w": "Reptiles and supplies for sale", "d": "2027-01-10", "e": "2027-01-10", "h": "10:00", "p": "$10", "s": "washington-county-reptile-show-boonsboro"},
+      {"n": "Winter Repticon Baltimore", "t": "Timonium, MD", "u": "https://marylandstatefair.com/events/", "w": "Reptile and exotic animal show", "d": "2027-01-16", "e": "2027-01-17"},
+      {"n": "Western Maryland Reptile Show", "t": "Frederick, MD", "u": "https://mdreptilefarm.com/events/western-maryland-reptile-show-173-695-751-691-770/", "w": "Reptiles and supplies for sale", "d": "2027-03-06", "e": "2027-03-06", "h": "09:00", "p": "$10", "s": "western-maryland-reptile-show-frederick"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "New York Metro ReptileExpo", "t": "White Plains, NY", "u": "https://reptileexpo.com/new-york-metro-reptileexpo/", "w": "Snakes, lizards and frogs from breeders", "d": "2027-01-31", "e": "2027-01-31", "h": "09:00", "in": "shows-and-fairs", "p": "$12", "s": "new-york-metro-reptileexpo-white-plains"},
+      {"n": "Nassau Reptile Expo", "t": "Garden City, NY", "u": "https://www.cradleofaviation.org/plan_your_visit/event_calendar.html/event/2027/02/20/nassau-reptile-expo-", "w": "More than 175 tables in an aviation museum", "d": "2027-02-20", "e": "2027-02-20", "h": "09:30", "s": "nassau-reptile-expo-garden-city"}
+    ]}
+  ]},
   {"id": "polar-plunges", "parts": [
     {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
       {"n": "Pottstown Polar Bear Swim", "t": "Pottstown, PA", "u": "https://www.parrc.net", "w": "Schuylkill River, hot dogs and kraut to buy", "d": "2027-01-01", "e": "2027-01-01", "h": "10:30", "o": 16, "s": "pottstown-polar-bear-swim"},
@@ -426,7 +469,7 @@
       {"n": "Lion Dance at Chevy Chase Library", "t": "Chevy Chase, MD", "u": "https://mcpl.libnet.info/event/17886523", "w": "A lion dances all over the main floor", "d": "2027-01-23", "e": "2027-01-23", "h": "11:00", "s": "lion-dance-at-chevy-chase-library"},
       {"n": "Baltimore Symphony Lunar New Year", "t": "North Bethesda, MD", "u": "https://my.bsomusic.org/overview/20552", "w": "Orchestra with traditional Eastern instruments", "d": "2027-02-04", "e": "2027-02-04", "h": "19:30", "r": 1, "s": "baltimore-symphony-lunar-new-year-north-bethesda"},
       {"n": "Lunar New Year at Olney Library", "t": "Olney, MD", "u": "https://mcpl.libnet.info/event/17799924", "w": "Folk dances and yoyo tricks for families", "d": "2027-02-06", "e": "2027-02-06", "h": "11:00", "s": "lunar-new-year-at-olney-library"},
-      {"n": "Lunar New Year at Westfield Montgomery", "t": "Bethesda, MD", "u": "https://www.westfield.com/en/united-states/montgomery/events/lunar-new-year/141190", "w": "Lion and dragon dances, Feb 6 and Feb 20 only", "d": "2027-02-06", "e": "2027-02-20", "h": "11:00", "s": "lunar-new-year-at-westfield-montgomery-bethesda"},
+      {"n": "Lunar New Year at Westfield Montgomery", "t": "Bethesda, MD", "u": "https://www.westfield.com/en/united-states/montgomery/events/lunar-new-year/141190", "w": "Lion and dragon dances, Feb 6 and Feb 20 only", "d": "2027-02-06", "e": "2027-02-20", "h": "11:00", "s": "lunar-new-year-at-westfield-montgomery-bethesda", "x": ["2027-02-06", "2027-02-20"]},
       {"n": "Lion Dance at Potomac Library", "t": "Potomac, MD", "u": "https://mcpl.libnet.info/event/17917430", "w": "A lion dance team and traditional music", "d": "2027-02-20", "e": "2027-02-20", "h": "11:00", "s": "lion-dance-at-potomac-library"},
       {"n": "Lion Dance at Quince Orchard Library", "t": "Gaithersburg, MD", "u": "https://mcpl.libnet.info/event/17897886", "w": "A lion dances all through the library", "d": "2027-02-20", "e": "2027-02-20", "h": "15:00", "s": "lion-dance-at-quince-orchard-library-gaithersburg"},
       {"n": "Lunar New Year at Davis Library", "t": "Bethesda, MD", "u": "https://mcpl.libnet.info/event/18236643", "w": "Folk dance, yoyo, calligraphy, paper cutting", "d": "2027-02-20", "e": "2027-02-20", "h": "11:30", "s": "lunar-new-year-at-davis-library-bethesda"},
