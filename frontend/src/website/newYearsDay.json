@@ -72,23 +72,19 @@
       {"n": "Prince Gallitzin State Park, Bollinger", "t": "Flinton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-bollinger-trail", "w": "Loop through fields and woods by a creek", "at": "13:30", "e": "13:30"},
       {"n": "Laurel Hill State Park", "t": "Somerset, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-4529", "w": "2.5 easy miles", "at": "14:00", "e": "14:00"}
     ]},
-    {"id": "north-jersey", "title": "North and Central Jersey", "chip": "North Jersey", "places": [
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Sandy Hook, birds with NJ Audubon", "t": "Highlands, NJ", "u": "https://njaudubon.org/event/kick-off-your-year-list-2027-sandy-hook/", "w": "A few hours of birding on flat, sandy ground", "at": "09:00", "p": "$30", "r": 1, "e": "09:00"},
       {"n": "Limestone Ridge Preserve", "t": "Blairstown, NJ", "u": "https://www.tlc-nj.org/events/first-day-hike-2027", "w": "Guided walk of an hour", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Paulinskill Valley Trail", "t": "Blairstown, NJ", "u": "https://www.explorewarren.org/events/42nd-annual-new-years-day-group-hike-paulinskill-valley-trail", "w": "4 easy, level miles on an old railbed", "at": "10:00", "r": 1, "e": "10:00"},
       {"n": "Pyramid Mountain", "t": "Montville, NJ", "u": "https://www.morrisparks.net/events/new-years-hike-2/", "w": "Strenuous, for experienced hikers", "at": "10:00", "p": "$8", "r": 1, "o": 18, "e": "10:00"},
       {"n": "Richard DeKorte Park", "t": "Lyndhurst, NJ", "u": "https://bergencountyaudubon.org/field-trips/", "w": "Bird walk of up to two hours", "at": "10:00", "e": "10:00"},
-      {"n": "Round Valley Recreation Area", "t": "Lebanon, NJ", "u": "https://www.eventbrite.com/e/round-valley-first-day-of-2027-hike-tickets-2007245498319", "w": "2.5 hours through pines by the reservoir", "at": "10:00", "r": 1, "e": "10:00"},
-      {"n": "Washington Crossing State Park", "t": "Titusville, NJ", "u": "https://www.eventbrite.com/e/first-day-hike-tickets-2004826003545", "w": "Two hours in the park", "at": "10:00", "r": 1, "e": "10:00"},
       {"n": "Wawayanda State Park", "t": "Hewitt, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "Guided, about 3 hours, ask if you must sign up", "at": "10:00", "e": "10:00"},
       {"n": "White Lake Natural Resource Area", "t": "Hardwick, NJ", "u": "https://www.explorewarren.org/events/first-day-hike", "w": "4 miles or 2.5, some hills, rocky", "at": "10:00", "e": "10:00"},
       {"n": "Wallace House and Old Dutch Parsonage", "t": "Somerville, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "History walk, ask if you must sign up", "at": "10:30", "e": "10:30"},
       {"n": "Cheesequake State Park", "t": "Matawan, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "Guided, about 2 hours, ask if you must sign up", "at": "11:00", "e": "11:00"},
-      {"n": "Mapleton Preserve", "t": "Kingston, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "1.5 easy miles, ask if you must sign up", "at": "12:00", "e": "12:00"}
-    ]},
-    {"id": "south-jersey", "title": "The Shore and South Jersey", "chip": "Jersey Shore", "places": [
-      {"n": "Sandy Hook, birds with NJ Audubon", "t": "Highlands, NJ", "u": "https://njaudubon.org/event/kick-off-your-year-list-2027-sandy-hook/", "w": "A few hours of birding on flat, sandy ground", "at": "09:00", "p": "$30", "r": 1, "e": "09:00"},
-      {"n": "Monmouth Battlefield State Park", "t": "Manalapan, NJ", "u": "https://www.eventbrite.com/e/first-day-battlefield-walk-monmouth-battlefield-tickets-2006436955947", "w": "Two hours over the old battlefield", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Monmouth Battlefield State Park", "t": "Manalapan, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "On the battlefield, ask if you must sign up", "at": "11:00", "e": "11:00"},
       {"n": "Sandy Hook, Littoral Society walk", "t": "Highlands, NJ", "u": "https://littoralsociety.org/new-years-walk-sandy-hook.html", "w": "5 miles to the tip, then hot dogs", "at": "11:00", "p": "Free", "e": "11:00"},
+      {"n": "Mapleton Preserve", "t": "Kingston, NJ", "u": "https://njtoday.news/2026/12/21/new-jersey-state-parks-plan-30-guided-first-day-hikes-for-jan-1/", "w": "1.5 easy miles, ask if you must sign up", "at": "12:00", "e": "12:00"},
       {"n": "Island Beach State Park", "t": "Seaside Park, NJ", "u": "https://friendsofibsp.org/new-years-day-beach-walk-2/", "w": "1.5 miles on the sand, then a bonfire", "at": "13:00", "r": 1, "e": "13:00"}
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
@@ -175,14 +171,11 @@
       {"n": "Wolfe's Pond Park", "t": "Staten Island, NY", "u": "https://www.nycgovparks.org/events/2027/01/01/new-years-day-hike", "w": "90 minutes, led by Urban Park Rangers", "at": "11:00", "e": "11:00"},
       {"n": "Gantry Plaza State Park", "t": "Long Island City, NY", "u": "https://hunterspointparks.org/events/first-day-hike", "w": "A guided walk along the waterfront", "at": "12:00", "e": "12:00"},
       {"n": "Great Kills Park", "t": "Staten Island, NY", "u": "https://www.siprotectors.org/event-details/35th-annual-new-years-day-beach-walk", "w": "Two hours along the beach and dunes", "at": "12:00", "e": "12:00"},
-      {"n": "Clay Pit Ponds State Park Preserve", "t": "Staten Island, NY", "u": "https://www.eventbrite.com/e/2004322907772", "w": "Up to 2 easy miles with a guide", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"},
       {"n": "Flushing Meadows Corona Park", "t": "Flushing, NY", "u": "https://www.nycgovparks.org/events/2027/01/01/new-years-day-hike2", "w": "Brisk hike round Meadow Lake for waterfowl", "at": "13:00", "e": "13:00"},
       {"n": "Shirley Chisholm State Park", "t": "Brooklyn, NY", "u": "https://www.jbrpc.org/events/2027/1/1/first-day-hike", "w": "3 miles of gravel, some climbing, no pets", "at": "13:00", "p": "Free", "r": 1, "e": "13:00"}
     ]},
     {"id": "long-island", "title": "Long Island", "chip": "Long Island", "places": [
       {"n": "Bethpage State Park", "t": "Farmingdale, NY", "u": "https://ligreenbelt.org/hikes/cih352y4z6nlyy11h0bohhkvar74c0", "w": "5 to 7 miles, moderate, ways to cut it short", "at": "10:00", "e": "10:00"},
-      {"n": "Hallock State Park Preserve", "t": "Riverhead, NY", "u": "https://www.eventbrite.com/e/first-day-hike-beach-clean-up-w-amseas-at-hallock-state-park-tickets-2004715215174", "w": "Beach walk and clean-up, watching for turtles", "at": "10:00", "e": "10:00"},
-      {"n": "Nissequogue River State Park", "t": "Kings Park, NY", "u": "https://www.eventbrite.com/e/nissequogue-river-state-park-first-day-hike-family-program-free-event-tickets-2006033809124", "w": "2 miles to the bluff top, some steep bits", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Springs Woodblock and Nancy Kelley Preserve", "t": "East Hampton, NY", "u": "https://ligreenbelt.org/hikes/wzdvxm3v4xfi1b1lcio5lpv9y20v6k", "w": "4 flat miles through woods and old fields", "at": "10:00", "e": "10:00"}
     ]},
     {"id": "hudson-valley", "title": "Hudson Valley and the Catskills", "chip": "Hudson Valley", "places": [
@@ -235,7 +228,7 @@
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
       {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Ocean at Bayard Street, sign in by 10, bonfire", "at": "10:30", "g": "09:00", "e": "10:30", "page": "/winter/polar-plunges/fenwick-freeze-fenwick-island"},
-      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://www.eventbrite.com/e/2027-dewey-dunk-tickets-2006374990607", "w": "Ocean at Dagsworthy Street, tickets from $18", "at": "12:00", "g": "11:30", "e": "12:00", "page": "/winter/polar-plunges/dewey-dunk-dewey-beach"},
+      {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://deweybusinesspartnership.com/events/", "w": "Atlantic Ocean at Dagsworthy Street", "at": "11:30", "e": "11:30", "page": "/winter/polar-plunges/dewey-dunk-dewey-beach"},
       {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, online until Dec. 31", "at": "12:00", "g": "08:30", "p": "$30", "e": "12:00", "page": "/winter/polar-plunges/leo-brady-ocean-plunge-bethany-beach"}
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
@@ -290,7 +283,6 @@
       {"n": "City Winery Philadelphia", "t": "Philadelphia, PA", "u": "https://citywinery.com/philadelphia", "w": "Brunch of small plates and mains", "at": "10:00", "to": "15:00", "e": "15:00"},
       {"n": "City Winery Pittsburgh", "t": "Pittsburgh, PA", "u": "https://citywinery.com/pages/barrel-room-brunch-menu-pittsburgh", "w": "Brunch of small plates and mains", "at": "10:00", "to": "15:00", "e": "15:00"},
       {"n": "Cinderlands Warehouse", "t": "Pittsburgh, PA", "u": "https://www.cinderlands.com/events/the-morning-after-brunch/", "w": "Brunch, bluegrass from noon", "at": "10:30", "to": "14:00", "e": "14:00"},
-      {"n": "The Brass Tap", "t": "Philadelphia, PA", "u": "https://www.eventbrite.com/e/new-years-day-hangover-brunch-bottomless-mimosas-tickets-2006806533363", "w": "Two hours of brunch", "at": "11:00", "to": "16:00", "p": "$28.52", "e": "16:00"},
       {"n": "Washington Crossing Inn", "t": "Washington Crossing, PA", "u": "https://www.washingtoncrossinginn.com/new-years-day", "w": "Buffet with omelets, prime rib and seafood", "at": "11:00", "to": "15:00", "p": "$49", "e": "15:00"},
       {"n": "The Yardley Inn", "t": "Yardley, PA", "u": "https://bucks.happeningmag.com/new-years-eve-guide-ring-in-2027-in-bucks/", "w": "Duck, sea bass and lobster ravioli specials", "at": "11:30", "to": "21:00", "e": "21:00"},
       {"n": "Blue Grillhouse", "t": "Bethlehem, PA", "u": "https://www.discoverlehighvalley.com/blog/whats-open-on-new-years-eve-and-new-years-day-in-lehigh-valley/", "w": "Full dinner menu and holiday features", "at": "12:00", "to": "22:00", "e": "22:00"},
@@ -308,11 +300,10 @@
       {"n": "Boatyard Bar & Grill", "t": "Annapolis, MD", "u": "https://www.boatyardbarandgrill.com/", "w": "Brunch, no reservations, call ahead for room", "at": "09:00", "to": "13:00", "e": "13:00"},
       {"n": "Summer House", "t": "North Bethesda, MD", "u": "https://www.lettuce.com/blog/new-years-day-in-the-metro-d-c-area/", "w": "Brunch in pajamas, cinnamon rolls, huevos", "at": "09:00", "to": "15:00", "e": "15:00"},
       {"n": "Dear Charles", "t": "Baltimore, MD", "u": "https://www.dearcharles.com/menus", "w": "Brunch with live jazz", "at": "10:00", "to": "15:00", "e": "15:00"},
-      {"n": "The Point in Fells", "t": "Baltimore, MD", "u": "https://www.eventbrite.com/e/new-years-day-2027-bottomless-brunch-at-the-point-in-fells-tickets-2006853652297", "w": "Brunch", "at": "10:00", "to": "15:30", "e": "15:30"},
+      {"n": "The Point in Fells", "t": "Baltimore, MD", "u": "https://www.thepointfells.com/nyd-brunch", "w": "The full brunch menu, with music", "at": "10:00", "to": "15:30", "e": "15:30"},
       {"n": "Gunther & Co.", "t": "Baltimore, MD", "u": "https://eatatgunther.com/calendar/new-years-day-brunch-4k8rk", "w": "Brunch and supper, both a la carte", "at": "11:00", "to": "22:00", "e": "22:00"},
       {"n": "Jimmy's Famous Seafood", "t": "Baltimore, MD", "u": "https://jimmysfamousseafood.com/product/k-pop-demon-hunters-brunch-jan-1/", "w": "K-pop brunch with a DJ, food extra", "at": "11:00", "p": "From $30", "r": 1, "e": "15:00"},
       {"n": "Mon Ami Gabi", "t": "Bethesda, MD", "u": "https://www.lettuce.com/blog/new-years-day-in-the-metro-d-c-area/", "w": "French brunch until 3, then the dinner menu", "at": "11:00", "e": "21:00"},
-      {"n": "NOLA Seafood & Spirits", "t": "Baltimore, MD", "u": "https://www.eventbrite.com/e/day-one-new-years-day-annual-hangover-rb-brunch-nola-seafood-tickets-2006783277805", "w": "Brunch with an R&B DJ", "at": "11:00", "to": "15:00", "e": "15:00"},
       {"n": "The Walrus Oyster & Ale House", "t": "National Harbor, MD", "u": "https://www.walrusoysterandale.com/promotions/new-years-day-brunch-in-national-harbor", "w": "Brunch classics and oysters", "at": "11:00", "to": "15:00", "e": "15:00"},
       {"n": "True Chesapeake", "t": "Baltimore, MD", "u": "https://truechesapeake.com/events/new-years-day-brunch-at-true-chesapeake/", "w": "Buffet with crab mac, brisket and waffles", "at": "11:00", "to": "15:00", "p": "$65", "r": 1, "e": "15:00"},
       {"n": "Succotash National Harbor", "t": "National Harbor, MD", "u": "https://www.succotashrestaurant.com/", "w": "Southern holiday menu", "at": "12:00", "to": "22:00", "e": "22:00"}
@@ -374,13 +365,11 @@
     {"n": "A Longwood Christmas", "t": "Kennett Square, PA", "u": "https://longwoodgardens.org/events-performances/calendar", "w": "Lights, fountain shows and organ music", "at": "10:00", "to": "23:00", "r": 1, "e": "23:00"},
     {"n": "Comcast Holiday Spectacular", "t": "Philadelphia, PA", "u": "https://comcastcentercampus.com/holidays/", "w": "Free show on a giant video wall, last at 4 PM", "at": "10:00", "p": "Free", "e": "16:15"},
     {"n": "RiverRink Winterfest", "t": "Philadelphia, PA", "u": "https://www.delawareriverwaterfront.com/where-to-go/blue-cross-riverrink-winterfest/hours-of-operation", "w": "Skating, rides and fire pits, open until 1 AM", "at": "11:00", "p": "Free", "e": "24:00"},
-    {"n": "Fancy Brigade Finale, 11:30 show", "t": "Philadelphia, PA", "u": "https://www.eventbrite.com/e/2027-mummers-parade-fancy-brigade-finale-tickets-tickets-2003923644565?keep_tld=true&aff=oddtdtcreator", "w": "Ten Mummers brigades on stage, for families", "at": "11:30", "to": "14:00", "p": "$43", "r": 1, "e": "14:00"},
     {"n": "Ice skating at Dilworth Park", "t": "Philadelphia, PA", "u": "https://centercityphila.org/explore/dilworth-park-winter/rink/", "w": "90 minute sessions by City Hall, skates $11", "at": "11:30", "to": "23:00", "p": "$10", "e": "23:00"},
     {"n": "Made in Philadelphia Holiday Market", "t": "Philadelphia, PA", "u": "https://centercityphila.org/explore/upcoming-events/", "w": "Last day of the craft stalls by City Hall", "at": "12:00", "to": "21:00", "e": "21:00"},
     {"n": "New Year's Day Skate at Philly SkatePlex", "t": "Philadelphia, PA", "u": "https://phillyskateplex.com/special-event/01-01-2027-new-years-day-skate/", "w": "Roller skating, games and prize giveaways", "at": "12:00", "to": "22:00", "p": "$12", "e": "22:00"},
     {"n": "Fresh Start Skate at Rolling Thunder", "t": "Philadelphia, PA", "u": "https://rollingthunderskating.com/special-event/%F0%9F%8E%89%F0%9F%9B%BC-fresh-start-skate-friday-january-1st-2027/", "w": "Roller skating all afternoon, games and deals", "at": "13:00", "to": "18:00", "p": "$2.27", "e": "18:00"},
     {"n": "New Year's Day on the Farm", "t": "Glenmoore, PA", "u": "https://www.chesco.org/6062/New-Years-Day-on-the-Farm", "w": "Feed the animals, warm treats, crafts", "at": "13:00", "to": "15:00", "p": "Free", "e": "15:00"},
-    {"n": "Fancy Brigade Finale, 5 PM judged show", "t": "Philadelphia, PA", "u": "https://www.eventbrite.com/e/2027-mummers-parade-fancy-brigade-finale-tickets-tickets-2003923644565?keep_tld=true&aff=oddtdtcreator", "w": "Ten Mummers brigades compete on stage", "at": "17:00", "to": "19:30", "p": "$43", "r": 1, "e": "19:30"},
     {"n": "First Friday at Ministry of Awe", "t": "Philadelphia, PA", "u": "https://www.oldcitydistrict.org/events/ministry-awe-new-years-day-first-friday", "w": "Six floors of art, live music from 6 PM", "at": "17:30", "to": "20:30", "p": "From $20", "e": "20:30"},
     {"n": "Jazzy First Friday at Positano Coast", "t": "Philadelphia, PA", "u": "https://www.oldcitydistrict.org/events/jazzy-first-fridays-positano-coast-7", "w": "Live jazz with dinner in Old City", "at": "18:00", "to": "22:00", "e": "22:00"},
     {"n": "Gospel New Year Skate Night", "t": "Philadelphia, PA", "u": "https://rollingthunderskating.com/special-event/%f0%9f%99%8c%f0%9f%8e%b6-gospel-new-year-skate-night-friday-january-1st-2027/", "w": "Roller skating to gospel music all night", "at": "18:30", "to": "22:00", "p": "$12", "e": "22:00"}
