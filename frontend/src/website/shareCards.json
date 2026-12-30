@@ -134,5 +134,9 @@
   "/winter/christmas-lights": {
     "image": "https://www.flockcorp.com/cards/winter-lights.png?v=0e5a4091",
     "alt": "Christmas lights still on in January 2027. A painting of a small red car with a wreath on the back under an arch of colored lights."
+  },
+  "/winter/ice-rinks": {
+    "image": "https://www.flockcorp.com/cards/winter-rinks.png?v=2cc8f8f6",
+    "alt": "Outdoor ice rinks open in winter 2027. A painting of a pair of white figure skates."
   }
 }

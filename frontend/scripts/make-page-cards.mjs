@@ -42,6 +42,7 @@ const img = {
   bouquet: uri('scripts/card-art/winter-bridal.webp', 'image/webp'),
   sneaker: uri('scripts/card-art/winter-runs.webp', 'image/webp'),
   redcar: uri('scripts/card-art/winter-lights.webp', 'image/webp'),
+  whiteskates: uri('scripts/card-art/winter-rinks.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -327,6 +328,14 @@ const CARDS = [
     line: 'Light shows open after New Year\'s Day, with last nights, hours and prices.',
     alt: 'Christmas lights still on in January 2027. A painting of a small red car with a wreath on the back under an arch of colored lights.',
     panel: `<div class="panel one"><img src="${img.redcar}" alt=""></div>`,
+  },
+  {
+    route: '/winter/ice-rinks',
+    name: 'winter-rinks',
+    title: 'Outdoor ice rinks open in&nbsp;winter&nbsp;2027',
+    line: 'Places to skate outside near you, with last days, hours and prices.',
+    alt: 'Outdoor ice rinks open in winter 2027. A painting of a pair of white figure skates.',
+    panel: `<div class="panel one"><img src="${img.whiteskates}" alt=""></div>`,
   },
   {
     route: '/winter/runs',
