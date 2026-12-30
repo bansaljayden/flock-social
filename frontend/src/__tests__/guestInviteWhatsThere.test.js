@@ -98,7 +98,7 @@ describe('what the lists say of a place', () => {
         const name = `${place.n}, ${place.t}`;
         const { line, href } = (await whatsThere([name], new Date(2026, 11, 31, 17, 1)))[name];
         expect([name, line.length > 10]).toEqual([name, true]);
-        if (!onAreas.has(name)) { lines[place.n] = shown(line); expect([name, href]).toEqual([name, place.u]); }
+        if (!onAreas.has(name)) { lines[place.n] = shown(line); expect([name, href]).toEqual([name, place.s ? `/new-years-eve/${place.s}` : place.u]); }
       }
     }
     expect(lines['First Night Bradford']).toBe('At midnight \u00b7 A gazebo');
@@ -146,9 +146,9 @@ describe('the plan page', () => {
     host: 'Maya', unclaimed: true, going: 1, people: [{ name: 'Maya', rsvp: 'in', kind: 'guest', isHost: true }], budget: null, reconfirm: null,
     venues: venues.map((venue_name) => ({ venue_name, votes: 0 })),
   });
-  const open = (plan) => {
+  const open = (plan, now = new Date(2027, 0, 5, 12)) => {
     window.history.pushState({}, '', `/w/${TOKEN}`);
-    jest.spyOn(Date, 'now').mockImplementation(() => new Date(2027, 0, 5, 12).getTime());
+    jest.spyOn(Date, 'now').mockImplementation(() => now.getTime());
     const sent = [];
     global.fetch = jest.fn((url, init = {}) => {
       if (/public-nights$/.test(url)) return reply(200, { places: owners });
@@ -183,6 +183,20 @@ describe('the plan page', () => {
     expect(within(where).getByRole('link', { name: siteOf(listed.place.u) })).toHaveAttribute('href', listed.place.u);
     expect(within(row(listed.name)).queryByRole('link')).toBeNull();
     expect(within(row(other.name)).getByText(other.place.w)).toBeInTheDocument();
+  });
+
+  test('what has a page here leads to that page, where the whole night is', async () => {
+    const [picked, other2] = DROPS.parts.flatMap(({ places }) => places).filter((place) => place.s && place.falls === '00:00');
+    const nameOf = (place) => `${place.n}, ${place.t}`;
+    const eve = new Date(2026, 11, 31, 23).toISOString();
+    open(planOf({ when: eve, chosenVenue: nameOf(picked) }, [nameOf(picked), nameOf(other2)]), new Date(2026, 11, 30, 12));
+    const mine = await screen.findByRole('link', { name: 'Details' });
+    expect(mine).toHaveAttribute('href', `/new-years-eve/${picked.s}`);
+    expect(mine.closest('.gi-fact')).not.toBeNull();
+    expect(within(mine.closest('.gi-fact')).queryByRole('link', { name: siteOf(picked.u) })).toBeNull();
+    const theirs = within(row(nameOf(other2))).getByRole('link', { name: `Details of ${nameOf(other2)}` });
+    expect(theirs).toHaveAttribute('href', `/new-years-eve/${other2.s}`);
+    expect(theirs).toHaveTextContent('Details');
   });
 
   test('names with no town in them ask the lists for nothing', async () => {

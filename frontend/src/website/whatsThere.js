@@ -43,7 +43,7 @@ async function onThatNight(night) {
   if (date === NEW_YEARS_EVE) {
     const [{ default: list }, { default: drops }] = await Promise.all([import('./newYearsEve.json'), import('./newYearsEveDrops.json')]);
     const found = byName(list.areas.map((area) => eveAsOwnersSay(area, owners)), (place) => [
-      { at: place.at, url: place.u, words: [wordsFor({ ...place, o: 0 }), place.p, place.o && `${place.o}+`] },
+      { at: place.at, url: place.u, page: place.s, words: [wordsFor({ ...place, o: 0 }), place.p, place.o && `${place.o}+`] },
     ]);
     // What falls in a town without an area page: "A gazebo", or of a show the words about it.
     for (const { id, places } of drops.parts) {
@@ -51,7 +51,7 @@ async function onThatNight(night) {
         const name = `${place.n}, ${place.t}`;
         const words = place.w.split(' \u00b7 ')[1];
         const what = id === 'fireworks' ? `${/drone/i.test(place.d) ? 'Drones' : 'Fireworks'} ${words}` : place.d;
-        if (!found.has(name)) found.set(name, [{ at: place.falls || place.at, falls: Boolean(place.falls), url: place.u, words: [what, place.p] }]);
+        if (!found.has(name)) found.set(name, [{ at: place.falls || place.at, falls: Boolean(place.falls), url: place.u, page: place.s, words: [what, place.p] }]);
       }
     }
     return onNewYearsDay(found, (at) => at < '04:00');
@@ -72,7 +72,10 @@ async function toDoThere(night) {
   return byName(list.areas, (place) => (place.e < date ? [] : [{ url: place.u, words: [place.w] }]));
 }
 
-/** { [name]: { line, site, href } } for those of `names` that are on a list. `when` is the plan's time, or null. */
+/**
+ * { [name]: { line, site, href } } for those of `names` that are on a list. `when` is the plan's time, or null.
+ * What has a page here leads to it, with `ours` set: the whole night is there, and the way to the place's own site.
+ */
 export async function whatsThere(names, when) {
   // The lists' hours are those where the places are.
   const there = clockThere(when || new Date());
@@ -89,6 +92,7 @@ export async function whatsThere(names, when) {
     const lead = row.at && inMinutes(row.at) !== start && `${row.falls ? 'At' : 'Starts at'} ${inWords(row.at)}${zone}`;
     // The dot stays on the line of the words before it.
     const line = [lead, ...row.words].filter(Boolean).join('\u00a0\u00b7 ');
+    if (row.page) return [[name, { line, site: 'Details', href: `/new-years-eve/${row.page}`, ours: true }]];
     return [[name, { line, site: siteOf(row.url), href: row.url }]];
   }));
 }

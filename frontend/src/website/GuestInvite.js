@@ -2379,7 +2379,7 @@ export default function GuestInvite() {
                 // The pick's own is up in the Where line.
                 const what = isThePick(v) ? null : there[v.venue_name];
                 const site = what && (
-                  <a className="gi-venue-site" target="_blank" rel="noreferrer" href={what.href} aria-label={`${v.venue_name} on ${what.site}`}>
+                  <a className="gi-venue-site" target="_blank" rel="noreferrer" href={what.href} aria-label={what.ours ? `Details of ${v.venue_name}` : `${v.venue_name} on ${what.site}`}>
                     {what.site}
                   </a>
                 );
