@@ -410,7 +410,7 @@ describe('the card a chat app shows for the link', () => {
 
   test('a weekly plan is named by its day and hour, never by one date', () => {
     const copy = card(page({ weekly: { day: 2, time: '19:30' }, chosenVenue: 'Bolete' }));
-    expect(copy.title).toBe('Sam invited you to Trivia team');
+    expect(copy.title).toBe('Sam invited you to Trivia team at Bolete');
     expect(copy.description).toMatch(/^Every Tuesday at 7:30 PM/);
     expect(copy.card.when).toBe('Every Tuesday at 7:30 PM');
   });

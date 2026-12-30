@@ -190,10 +190,15 @@ function describe(payload) {
     );
   }
 
+  // Some chats show the title and nothing under it, so it says where too, unless that is up for a vote.
+  const voting = status === 'planning' && Array.isArray(payload.venues) && payload.venues.length > 1;
+  const place = voting ? '' : clean(clean(flock.chosenVenue, 255).split(',')[0], 40);
+  const plan = place && !name.toLowerCase().includes(place.toLowerCase()) ? name + ' at ' + place : name;
+
   let title;
-  if (host && name) title = host + ' invited you to ' + name;
+  if (host && name) title = host + ' invited you to ' + plan;
   else if (host) title = host + ' invited you to a plan';
-  else if (name) title = "You're invited to " + name;
+  else if (name) title = "You're invited to " + plan;
   else title = DEFAULT_TITLE;
 
   // Date and time first, then where, then how many. Middot separated to match

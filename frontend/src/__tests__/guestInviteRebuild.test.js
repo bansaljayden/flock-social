@@ -1019,7 +1019,7 @@ describe('invite-preview: the card the link draws in a group chat', () => {
       host: 'Maya',
       going: 3,
     });
-    expect(copy.title).toBe('Maya invited you to Friday Night Out');
+    expect(copy.title).toBe('Maya invited you to Friday Night Out at Good Dog Bar');
     expect(copy.description).toMatch(/Good Dog Bar/);
     expect(copy.description).toMatch(/3 going/);
     expect(copy.title).not.toMatch(/Nurturing friendship, one flock at a time/);

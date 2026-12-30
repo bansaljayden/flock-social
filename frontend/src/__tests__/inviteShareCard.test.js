@@ -102,6 +102,29 @@ describe('the preview says what friends are asked to pick between', () => {
   });
 });
 
+describe('the title says where, which is all some chats show beside the picture', () => {
+  const { describe: said } = require('../../api/invite-preview.js');
+  const [ONE, TWO] = [['Midnight on Main, Patchogue, NY'], ['El Vez', 'Kome']].map((names) => names.map((venue_name) => ({ venue_name, votes: 1 })));
+  const card = (flock, venues = []) => said({
+    flock: { name: "New Year's Eve", when: '2027-01-01T04:30:00.000Z', chosenVenue: null, status: 'planning', ...flock }, host: 'Maya', going: 1, venues,
+  });
+
+  test('the place of a plan with one, or the one it is locked in at, without its town', () => {
+    expect(card({ chosenVenue: 'Midnight on Main, Patchogue, NY' }, ONE).title).toBe("Maya invited you to New Year's Eve at Midnight on Main");
+    expect(card({ chosenVenue: 'El Vez', status: 'confirmed' }, TWO).title).toBe("Maya invited you to New Year's Eve at El Vez");
+  });
+
+  test('none while friends vote between places, and none twice', () => {
+    expect(card({ chosenVenue: 'El Vez' }, TWO).title).toBe("Maya invited you to New Year's Eve");
+    expect(card({}).title).toBe("Maya invited you to New Year's Eve");
+    expect(card({ name: 'Dinner at el vez', chosenVenue: 'El Vez, Philadelphia, PA' }).title).toBe('Maya invited you to Dinner at el vez');
+  });
+
+  test('the picture keeps to the name of the plan', () => {
+    expect(card({ chosenVenue: 'El Vez' }).card.name).toBe("New Year's Eve");
+  });
+});
+
 describe('the edge function stays thin and cacheable', () => {
   test('it runs at the edge and delegates everything to the pure module', () => {
     expect(OG_FN).toContain("export const config = { runtime: 'edge' };");
