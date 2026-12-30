@@ -1610,7 +1610,7 @@ export default function GuestInvite() {
       complain('host', refused);
     }
   };
-  const copyLink = () => putOnClipboard(planLink, 'Link copied.', 'That did not copy. Select the link above and copy it.');
+  const copyLink = () => putOnClipboard(planLink, 'Link copied. Paste it in your group chat.', 'That did not copy. Select the link above and copy it.');
 
   // ---------------------------------------------------------------- states
 
@@ -1788,15 +1788,17 @@ export default function GuestInvite() {
     'Copied. Keep this one for yourself: it changes the plan from any phone.',
     'That did not copy. Try it in your own browser.',
   );
+  const spot = (settledPlace || '').split(',')[0];
   const shareLink = async () => {
     try {
       await navigator.share({
         title: flockName || 'Flock',
         text: `${flockName || 'A plan'}${weekly
           ? `, every ${weekdayOf(weekly)} at ${hourSaid(choiceOfClock(weekly.time)).replace(/^[NM]/, (first) => first.toLowerCase())}`
-          : when ? `, ${when}` : ''}. Say if you're in, no app needed.`,
+          : when ? `, ${when}` : ''}${spot && !flockName.toLowerCase().includes(spot.toLowerCase()) ? ` at ${spot}` : ''}. Say if you're in, no app needed.`,
         url: planLink,
       });
+      say('host', 'Answers show up on this page.');
     } catch (e) {
       if (e && e.name === 'AbortError') return; // closed the share sheet
       copyLink();

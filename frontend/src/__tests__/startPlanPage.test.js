@@ -976,7 +976,7 @@ describe('a browser that will not keep the host\'s mark', () => {
     expect(screen.queryByLabelText('What is the plan?')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    await waitFor(() => expect(panel().querySelector('[role="status"]').textContent).toBe('Link copied.'));
+    await waitFor(() => expect(panel().querySelector('[role="status"]').textContent).toBe('Link copied. Paste it in your group chat.'));
     expect(writeText).toHaveBeenCalledWith(`https://flockcorp.com/w/${LINK}`);
 
     // The way back to changing it, since nothing here remembers who made it.

@@ -456,7 +456,7 @@ export default function StartPlan() {
   const copyLink = async () => {
     try {
       await copyText(linkUrl);
-      setCopied({ kind: 'note', text: 'Link copied.' });
+      setCopied({ kind: 'note', text: 'Link copied. Paste it in your group chat.' });
     } catch {
       setCopied({ kind: 'problem', text: 'That did not copy. Select the link above and copy it.' });
     }

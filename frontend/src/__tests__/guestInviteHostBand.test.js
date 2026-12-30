@@ -89,7 +89,7 @@ describe('the host of a plan whose page does not open', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Your plan is saved' })).toBeInTheDocument();
     expect(band().querySelector('.gi-host-link').textContent).toBe(`flockcorp.com/i/${TOKEN}`);
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Link copied.'));
+    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Link copied. Paste it in your group chat.'));
     expect(writeText).toHaveBeenCalledWith(LINK);
     up = true;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -203,7 +203,7 @@ describe('the host of a plan started on the website', () => {
     mount({ '': () => reply(200, WEB_PLAN), '/me': () => reply(200, me(true)) });
     await waitFor(() => expect(band()).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Link copied.'));
+    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Link copied. Paste it in your group chat.'));
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(LINK);
   });
@@ -227,6 +227,28 @@ describe('the host of a plan started on the website', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share).toHaveBeenCalledWith({ title: 'Dinner Friday', text: "Dinner Friday. Say if you're in, no app needed.", url: LINK });
+    // Back from the chat it went to, the host is told where friends' answers come in.
+    await waitFor(() => expect(band().querySelector('[role="status"]').textContent).toBe('Answers show up on this page.'));
+  });
+
+  test.each([
+    ['its one place, without the town', 'Dinner Friday', ['Kome, Allentown, PA'], 'Dinner Friday at Kome'],
+    ['no place twice', 'Dinner at Kome', ['Kome, Allentown, PA'], 'Dinner at Kome'],
+    ['none while there is a vote between two', 'Dinner Friday', ['Kome, Allentown, PA', 'Bolete, Bethlehem, PA'], 'Dinner Friday'],
+  ])('the message Share starts says %s', async (_, name, places, said) => {
+    asHost();
+    const share = jest.fn(() => Promise.resolve());
+    Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
+    const plan = {
+      ...WEB_PLAN,
+      flock: { ...WEB_PLAN.flock, name, chosenVenue: places.length === 1 ? places[0] : null },
+      venues: places.map((venue_name) => ({ venue_name, votes: 1 })),
+    };
+    mount({ '': () => reply(200, plan), '/me': () => reply(200, me(true)) });
+    await waitFor(() => expect(band()).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].text).toBe(`${said}. Say if you're in, no app needed.`);
   });
 
   test('a share sheet closed says nothing, and one that fails falls back to the copy', async () => {
