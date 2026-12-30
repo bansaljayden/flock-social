@@ -802,6 +802,19 @@ const PAGES = [
     Loading: PaperLoading,
   },
   {
+    // What is on from Friday to Sunday near a town (website/ThisWeekend.js).
+    id: 'this-weekend',
+    test: (p) => p === '/this-weekend' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "thisweekend" */ './website/ThisWeekend'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'this-weekend',
+    test: (p) => p.startsWith('/this-weekend/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "thisweekend" */ './website/ThisWeekend'),
+    Loading: PaperLoading,
+  },
+  {
     // Places to go with friends near a town (website/ThingsToDo.js).
     id: 'things-to-do',
     test: (p) => p === '/things-to-do' && !isNativeShell,

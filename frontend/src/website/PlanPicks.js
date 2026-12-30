@@ -1,5 +1,5 @@
 // A list of places to add to one plan. Up to four go to the start form together, and the group votes
-// between them (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveKids.js, ThingsToDo.js).
+// between them (NewYearsEve.js, NewYearsEveDrops.js, NewYearsEveKids.js, ThingsToDo.js, ThisWeekend.js).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { holdConsentBar } from '../lib/consentBarHold';
 import useRestoredPage from '../hooks/useRestoredPage';
@@ -28,7 +28,7 @@ function Row({ place, name, lead, words, href, added, full, onToggle }) {
     if (!off) onToggle();
   };
   return (
-    <li className="tn-row" data-until={place.e}>
+    <li className="tn-row" data-from={place.from} data-until={place.e}>
       {lead && <span className="tn-hour">{lead}</span>}
       <span className="tn-words">
         {/* A drop or a festival can have a page here (NewYearsEveDrop.js, WinterEvent.js), which leads on to its own. */}
