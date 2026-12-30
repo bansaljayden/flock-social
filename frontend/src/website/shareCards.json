@@ -106,5 +106,13 @@
   "/winter/card-and-record-shows": {
     "image": "https://www.flockcorp.com/cards/winter-cards.png?v=621f036c",
     "alt": "Card and record shows, winter 2027. A painting of five collecting cards in a fan, a songbird on each."
+  },
+  "/winter/model-train-shows": {
+    "image": "https://www.flockcorp.com/cards/winter-trains.png?v=369df205",
+    "alt": "Model train shows, winter 2027. A painting of a green steam locomotive."
+  },
+  "/winter/reptile-shows": {
+    "image": "https://www.flockcorp.com/cards/winter-reptiles.png?v=04407d1e",
+    "alt": "Reptile shows, winter 2027. A painting of a green chameleon on a branch."
   }
 }
