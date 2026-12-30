@@ -162,7 +162,7 @@
   ]},
   {"id": "brooklyn", "title": "Brooklyn", "state": "NY", "places": [
     {"n": "Kid's Social", "t": "Bay Ridge, NY", "u": "https://kidssocialusa.com/newyears", "w": "Kids' party with balloon drops, three sessions", "at": "10:00", "p": "$35", "e": "16:00"},
-    {"n": "Brooklyn Children's Museum", "t": "Crown Heights, NY", "u": "https://www.brooklynkids.org/events/noon-years-eve", "w": "Dance party, noon countdown, cider toast", "at": "11:00", "p": "Free", "to": "15:00", "e": "15:00"},
+    {"n": "Brooklyn Children's Museum", "t": "Crown Heights, NY", "u": "https://www.brooklynkids.org/events/noon-years-eve", "w": "Sold out online, limited tickets at the door", "at": "11:00", "p": "Free", "to": "15:00", "e": "15:00"},
     {"n": "Vineapple", "t": "Brooklyn Heights, NY", "u": "https://www.gensa.family/new-york-city/news/new-year-s-eve-and-new-year-s-day-fun-for-brooklyn-families-2026", "w": "Hat making, family bingo, ball drop at 7", "at": "17:00", "falls": "19:00", "to": "20:00", "e": "20:00", "s": "drops/vineapple-brooklyn-heights"},
     {"n": "Ziggy's Roman Cafe", "t": "DUMBO, NY", "u": "https://www.gensa.family/new-york-city/news/new-year-s-eve-and-new-year-s-day-fun-for-brooklyn-families-2026", "w": "A vintage ball drop on screen at 6 and 8", "at": "18:00"}
   ]},
@@ -203,8 +203,7 @@
     {"n": "High Rollers at Foxwoods", "t": "Mashantucket, CT", "u": "https://www.foxwoods.com/new-years-eve", "w": "Two hours of bowling with pizza and cupcakes", "at": "12:00", "p": "From $40", "to": "18:30", "e": "18:30"},
     {"n": "Roger Sherman Inn", "t": "New Canaan, CT", "u": "https://www.eventbrite.com/e/childrens-new-years-eve-celebration-at-the-roger-sherman-inn-tickets-2007601309560", "w": "Crafts, a balloon drop, hot chocolate, cookies", "at": "13:00", "p": "Free", "to": "15:00", "e": "15:00"},
     {"n": "First Night Hartford", "t": "Hartford, CT", "u": "https://firstnighthartford.org/", "w": "Fireworks at 6 and midnight, shows $5 to $15", "at": "14:00", "falls": "18:00", "p": "Free", "s": "fireworks/first-night-hartford"},
-    {"n": "Mystic Seaport Museum", "t": "Mystic, CT", "u": "https://ctvisit.com/events/kids-countdown-new-year", "w": "Kids' concert, then a confetti countdown at 3", "at": "14:15", "p": "From $25", "e": "15:00"},
-    {"n": "Mystic Fish Camp", "t": "Mystic, CT", "u": "https://www.eventbrite.com/e/kids-new-years-eve-celebration-tickets-2006156120962", "w": "Kids' party, ball drop and cider toast at 8", "at": "18:00", "falls": "20:00", "to": "20:30", "e": "20:30", "s": "drops/mystic-fish-camp"}
+    {"n": "Mystic Seaport Museum", "t": "Mystic, CT", "u": "https://ctvisit.com/events/kids-countdown-new-year", "w": "Kids' concert, then a confetti countdown at 3", "at": "14:15", "p": "From $25", "e": "15:00"}
   ]},
   {"id": "baltimore", "title": "Baltimore", "state": "MD", "places": [
     {"n": "B&O Railroad Museum", "t": "Baltimore, MD", "u": "https://www.borail.org/events/noon-years-eve/", "w": "Live DJ, crafts and an apple juice toast", "at": "10:00", "p": "From $18", "to": "14:00", "e": "14:00"},
