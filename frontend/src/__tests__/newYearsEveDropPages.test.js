@@ -9,7 +9,7 @@ const DROPS = require('../website/newYearsEveDrops.json');
 const EVE = require('../website/newYearsEve.json');
 const KIDS = require('../website/newYearsEveKids.json');
 const { hourText } = require('../website/tonightList');
-const { dropHead, eventOf, fallsWord, pageOf, planHref, startOf, wordsFor } = require('../website/newYearsEveList');
+const { dropHead, eventOf, fallsWord, pageOf, planHref, startOf, tooLateToPlan, wordsFor } = require('../website/newYearsEveList');
 const WINTER = require('../website/winterPages.json');
 const { daysText } = require('../website/winterList');
 const NewYearsEveDrop = require('../website/NewYearsEveDrop').default;
@@ -286,6 +286,42 @@ describe('the page', () => {
     cleanup();
     open(withNear, '2027-01-01T01:00:00Z');
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
+  });
+
+  test('once a plan could only be for its end it asks for none, and never before the thing has fallen', () => {
+    // [the page, the clock there on December 31, whether a plan is still asked for]
+    for (const [id, clock, asks] of [
+      ['patchogue-ball-drop', '19:35', true],
+      ['patchogue-ball-drop', '20:10', false],
+      // A second ball at 8.
+      ['haddonfield-family-ball-drop', '18:10', true],
+      ['haddonfield-family-ball-drop', '19:35', true],
+      ['haddonfield-family-ball-drop', '20:10', false],
+      ['carlisle-hot-chee-dog-drop', '20:10', true],
+      ['carlisle-hot-chee-dog-drop', '21:05', false],
+    ]) {
+      const page = PAGES.find((one) => one.id === id);
+      const [h, min] = clock.split(':').map(Number);
+      const { container, unmount } = open(page, new Date(Date.UTC(2026, 11, 31, h + 5, min)).toISOString());
+      expect([id, clock, Boolean(screen.queryByRole('link', { name: 'Plan it with friends' }))]).toEqual([id, clock, asks]);
+      if (!asks) expect(container.querySelector('.ed-over')).toHaveTextContent(`This one was at ${hourText(page.falls)}.`);
+      unmount();
+    }
+    const clocks = Array.from({ length: 18 * 12 }, (_, i) => `${String(6 + Math.floor(i / 12)).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}`);
+    const ended = PAGES.filter((page) => page.e);
+    expect(ended.length).toBeGreaterThan(60);
+    // Nothing is said to be over while it has yet to fall, and before the day nothing is.
+    expect(ended.filter((page) => clocks.some((clock) => clock < page.falls && tooLateToPlan(page, clock))).map(({ id }) => id)).toEqual([]);
+    expect(ended.filter((page) => tooLateToPlan(page, '')).map(({ id }) => id)).toEqual([]);
+    // Once it has fallen, with its end half an hour on, the next hour is too late.
+    const minutes = (at) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3));
+    const once = ended.filter((page) => page.falls && minutes(page.e) - minutes(page.falls) === 30);
+    expect(once.length).toBeGreaterThan(50);
+    expect(once.filter((page) => !tooLateToPlan(page, `${page.falls.slice(0, 2)}:59`)).map(({ id }) => id)).toEqual([]);
+    // One with no end is planned for until midnight, and one whose hour nobody printed until its end.
+    const kept = PAGES.filter((page) => !page.e || !page.falls);
+    expect(kept.filter(({ e }) => e).length).toBeGreaterThan(0);
+    expect(kept.filter((page) => clocks.some((clock) => tooLateToPlan(page, clock))).map(({ id }) => id)).toEqual([]);
   });
 
   test('one that is sold out says so, asks for no plan and leads on to what is near', () => {

@@ -7,7 +7,7 @@ import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts
 import { hourText, inTown } from './tonightList';
 import { NEW_YEARS_EVE } from './tonightNow';
 import useHour from '../hooks/useHour';
-import { dropHead, eventOf, EVERYWHERE, fallsWord, isFull, isOver, pageOf, planHref, startOf, wordsFor } from './newYearsEveList';
+import { dropHead, eventOf, EVERYWHERE, fallsWord, isFull, isOver, pageOf, planHref, startOf, tooLateToPlan, wordsFor } from './newYearsEveList';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -90,7 +90,7 @@ const Row = ({ until, lead, name, href, words }) => (
 const Go = ({ page, now, onward }) => {
   const { list, e, falls } = page;
   // A single show is done once it starts. What drops can have a party that goes on after it.
-  const done = isOver(page, now) || (list === 'fireworks' && e && falls <= now);
+  const done = isOver(page, now) || (list === 'fireworks' && e && falls <= now) || tooLateToPlan(page, now);
   if (done) return <p className="ed-over">{falls ? `This one was at ${hourText(falls)}.` : 'This one is over for this year.'}</p>;
   if (!isFull(page)) return <a className="ed-btn ed-go" href={planHref([page])}>Plan it with friends</a>;
   return (

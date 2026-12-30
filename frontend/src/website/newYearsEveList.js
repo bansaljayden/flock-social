@@ -103,6 +103,14 @@ export const planHour = (places) => {
   return among.reduce((best, at) => (sharing(at) > sharing(best) ? at : best));
 };
 
+/**
+ * Whether a plan from a place's own page could only be for its end. Once the thing has fallen the
+ * start form (website/StartPlan.js) sets a plan for the next hour: friends get half an hour of
+ * what is left, or no plan is asked for.
+ */
+export const tooLateToPlan = ({ e, falls = '' }, hour) => Boolean(e && hour && falls >= '06:00' && falls <= hour
+  && (Number(hour.slice(0, 2)) + 1) * 60 + 30 > inMinutes(e));
+
 /** The start form with these places filled in. `by` is when a single one falls before midnight. */
 export const planHref = (places, area) => {
   const { falls = '' } = places.length === 1 ? places[0] : {};
