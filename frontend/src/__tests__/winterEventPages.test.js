@@ -6,6 +6,7 @@ const { cleanup, fireEvent, render, screen, within } = require('@testing-library
 const PAGES = require('../website/winterPages.json');
 const { LISTS, winterHref } = require('../website/winterList');
 const { closesBy, datesText, eventHead, eventOf, hoursText, othersOf, passedBy, pathOf, rowOf } = require('../website/winterEvents');
+const { hourText } = require('../website/tonightList');
 const { PAGE_CARDS } = require('../website/shareCard');
 const { forWinter, winterPage } = require('../../functions/_lib/tonight.js');
 const Winter = require('../website/Winter').default;
@@ -57,6 +58,18 @@ test('the days and hours are in order, and the words are whole', () => {
     expect([id, more.length > 1, new Set(more).size === more.length, spot.length > 4, /^https?:\/\/[^\s"<>]+$/.test(u)]).toEqual([id, true, true, true, true]);
     expect([id, [spot, ...more, ...hours.map(([, , what]) => what)].filter((words) => /[<>\u2013\u2014!]|undefined|\.$|\b[ap]\.m\b/.test(words))]).toEqual([id, []]);
   }
+});
+
+test('a plunge on New Year\'s Day opens with the weather for its hour, then the water and the day it was read', () => {
+  const plunges = PAGES.filter(({ list, d }) => list === 'polar-plunges' && d === '2027-01-01');
+  expect(plunges.length).toBeGreaterThan(20);
+  for (const { id, days, more } of plunges) {
+    const [, degrees, hour] = /^[A-Z][a-z ]+,? (?:and )?about (\d+) degrees(?: and a \d+ mph wind)? at (.+), says the National Weather Service$/.exec(more[0]) || [];
+    expect([id, Number(degrees) > 0 && Number(degrees) < 70, hour]).toEqual([id, true, hourText(days[0][1]).replace('Noon', 'noon').replace(/\u00a0/g, ' ')]);
+  }
+  const water = PAGES.flatMap(({ list, more }) => more.filter((line) => /says (NOAA|the U\.S\. Geological Survey)$/.test(line)).map((line) => [list, line]));
+  expect(water.length).toBeGreaterThan(15);
+  expect(water.filter(([list, line]) => list !== 'polar-plunges' || !/^The .+ was (3[2-9]|[45]\d) degrees on December (30|31), says /.test(line))).toEqual([]);
 });
 
 test('titles and descriptions are their own, name the town and the dates, and are short enough', () => {
