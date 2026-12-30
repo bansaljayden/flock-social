@@ -1238,7 +1238,7 @@ describe('a link that fills the form in', () => {
     const { LISTS, winterHref } = require('../website/winterList');
     const knob = LISTS.flatMap(({ parts }) => parts).flatMap(({ places }) => places).find(({ n }) => n === "Groundhog Day at Gobbler's Knob");
     open(`?${winterHref([knob]).split('#')[1]}`);
-    expect(title()).toBe('Groundhog Day');
+    expect(title()).toBe("Groundhog Day at Gobbler's Knob");
     fireEvent.change(screen.getByLabelText('Your first name'), { target: { value: 'Sam' } });
     send();
     await waitFor(() => expect(sent).toHaveLength(1));

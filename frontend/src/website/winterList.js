@@ -164,7 +164,7 @@ export const winterHref = (places) => {
   // m is the hour something of several days opens, when that is after the early afternoon.
   const at = meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
-    plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
+    plan: places.length === 1 ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: nightFor(dayFor(first), at),
     at,
     // When a single plunge itself is: a plan made in its last half hour is for it, not for the hour after.

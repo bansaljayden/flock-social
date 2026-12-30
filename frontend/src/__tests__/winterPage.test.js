@@ -60,6 +60,7 @@ test('each thing has a town, its days, a page that says so and a name the start 
     expect([n, day.test(d), day.test(e), d >= '2027-01-01' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
     expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
     const q = asked(winterHref([place]));
+    expect(q.get('plan')).toBe(n);
     expect([n, q.get('where'), q.get('where').length <= 80, fallsOn(q) >= d && fallsOn(q) <= e]).toEqual([n, `${n}, ${t}`, true, true]);
   }
   expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(everyPlace.length);
@@ -100,13 +101,14 @@ test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and
     .toEqual([...IDS.filter((other) => other !== id).map((other) => `/winter/${other}`), '/winter']);
 });
 
-test('a plan goes by its kind, on the last Saturday still ahead, or else the last day, and a restaurant week on a Thursday', () => {
+test('a plan of one thing goes by its name and of several by their kind, on the last Saturday still ahead, or else the last day, and a restaurant week on a Thursday', () => {
   jest.useFakeTimers('modern');
   const place = { n: 'Fire and Ice', t: 'Media, PA', d: '2027-02-12', e: '2027-02-21', h: '16:00', k: 'ice-festivals' };
   const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
-  expect(on(BEFORE, place)).toEqual(['Ice festival', '2027-02-20', '13:00']);
-  expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Ice festival', '2027-02-21', '13:00']);
-  expect(on(BEFORE, { ...place, k: 'restaurant-weeks' })).toEqual(['Restaurant week', '2027-02-18', '19:00']);
+  expect(on(BEFORE, place)).toEqual(['Fire and Ice', '2027-02-20', '13:00']);
+  expect(on('2027-02-21T15:00:00Z', place)).toEqual(['Fire and Ice', '2027-02-21', '13:00']);
+  expect(on(BEFORE, place, { ...place, n: 'Ice Walk' })).toEqual(['Ice festival', '2027-02-20', '13:00']);
+  expect(on(BEFORE, { ...place, n: 'Media Restaurant Week', k: 'restaurant-weeks' })).toEqual(['Media Restaurant Week', '2027-02-18', '19:00']);
   expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '10:00']);
   const plunge = (h) => on(BEFORE, { ...place, d: '2027-02-06', e: '2027-02-06', h, k: 'polar-plunges' })[2];
   expect([plunge('12:30'), plunge('10:15'), plunge(undefined)]).toEqual(['11:30', '09:00', '13:00']);
