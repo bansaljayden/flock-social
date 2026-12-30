@@ -213,7 +213,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Slack-ImgProxy|Discordbot|WhatsApp|TelegramBot|LinkedInBot|Applebot|redditbot|Pinterest|SkypeUriPreview|Iframely|Embedly|vkShare|Bluesky|bskylink|Mastodon|Snapchat|Snap URL Preview|nuzzel).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Slack-ImgProxy|Discordbot|WhatsApp|TelegramBot|LinkedInBot|Applebot|redditbot|Pinterest|SkypeUriPreview|Iframely|Embedly|vkShare|Bluesky|bskylink|Mastodon|Snapchat|Snap URL Preview|nuzzel|GoogleMessages|GroupMeBot|Meta-ExternalHit|SnapURLPreview|ViberUrlDownloader|web/snippet).*"
         }
       ],
       "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
@@ -363,7 +363,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Slack-ImgProxy|Discordbot|WhatsApp|TelegramBot|LinkedInBot|Applebot|redditbot|Pinterest|SkypeUriPreview|Iframely|Embedly|vkShare|Bluesky|bskylink|Mastodon|Snapchat|Snap URL Preview|nuzzel).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|Slackbot|Slack-ImgProxy|Discordbot|WhatsApp|TelegramBot|LinkedInBot|Applebot|redditbot|Pinterest|SkypeUriPreview|Iframely|Embedly|vkShare|Bluesky|bskylink|Mastodon|Snapchat|Snap URL Preview|nuzzel|GoogleMessages|GroupMeBot|Meta-ExternalHit|SnapURLPreview|ViberUrlDownloader|web/snippet).*"
         }
       ],
       "destination": "/api/invite-preview?token=:token"

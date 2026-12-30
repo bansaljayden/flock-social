@@ -61,6 +61,22 @@ const UA = {
   gptbot: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.3)',
 };
 
+// What each app a group writes in sends when a link is pasted there.
+const CHAT_READERS = {
+  iMessage: UA.imessage,
+  'Google Messages': 'GoogleMessages',
+  WhatsApp: 'WhatsApp/2.23.20.0',
+  Snapchat: UA.snapPreview,
+  'Snapchat, compact': 'Mozilla/5.0 (compatible; SnapURLPreview/1.0; +https://www.snapchat.com)',
+  Messenger: 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+  'Meta, renamed': 'Mozilla/5.0 (compatible; Meta-ExternalHit/1.1; +http://www.facebook.com/externalhit_uatext.php)',
+  GroupMe: 'GroupMeBot/1.0',
+  'Google Chat': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/56.0.2924.87 Safari/537.36 Google-PageRenderer Google (+https://developers.google.com/+/web/snippet/)',
+  Viber: 'ViberUrlDownloader',
+  Discord: 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+  Telegram: 'TelegramBot (like TwitterBot)',
+};
+
 const GOOD_TOKEN = 'GoodToken0123456789';
 const PAYLOAD = {
   flock: { name: 'Friday Tacos', when: '2026-10-10T01:00:00Z', chosenVenue: 'El Vez', status: 'confirmed' },
@@ -263,6 +279,14 @@ describe('who gets what', () => {
     }
     // The first answer is kept for its s-maxage ten minutes.
     expect(upstream.map((u) => u.path)).toEqual(['/api/guest/' + GOOD_TOKEN]);
+  });
+
+  test('every app a group writes in gets the plan\'s own card', async () => {
+    const expected = invitePage(GOOD_TOKEN);
+    for (const [app, ua] of Object.entries(CHAT_READERS)) {
+      const { res } = await run(SITE + '/i/' + GOOD_TOKEN, { headers: { 'User-Agent': ua } });
+      expect([app, await res.text()]).toEqual([app, expected]);
+    }
   });
 
   test('a preview bot\'s HEAD fills the edge copy its GET then uses', async () => {
