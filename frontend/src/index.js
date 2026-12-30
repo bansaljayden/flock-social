@@ -881,61 +881,7 @@ const PAGES = [
   {
     // One festival, plunge, show or restaurant week (website/WinterEvent.js).
     id: 'winter-event',
-    test: (p) => p.startsWith('/winter/ice-festivals/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/polar-plunges/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/shows-and-fairs/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/card-and-record-shows/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/model-train-shows/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/reptile-shows/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/restaurant-weeks/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/groundhog-day/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/lunar-new-year/') && !isNativeShell,
-    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
-    Loading: PaperLoading,
-  },
-  {
-    id: 'winter-event',
-    test: (p) => p.startsWith('/winter/st-patricks-parades/') && !isNativeShell,
+    test: (p) => /^\/winter\/[^/]+\/./.test(p) && !isNativeShell,
     load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
     Loading: PaperLoading,
   },

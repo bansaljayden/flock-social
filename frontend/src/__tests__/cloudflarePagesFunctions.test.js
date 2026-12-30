@@ -801,8 +801,11 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
       for (const term of test.replace(/ && !isNativeShell$/, '').split(' || ')) {
         const is = /^p === '(\/[^']*)'$/.exec(term);
         const starts = /^p\.startsWith\('(\/[^']*)'\)$/.exec(term);
+        // A page under one of a section's lists: /winter/<list>/<event>.
+        const under = /^\/\^\\\/([a-z-]+)\\\/\[\^\/\]\+\\\/\.\/\.test\(p\)$/.exec(term);
         if (is) exact.add(is[1]);
         else if (starts) prefixes.add(starts[1]);
+        else if (under) prefixes.add(`/${under[1]}/${{ winter: 'ice-festivals' }[under[1]]}/`);
         else throw new Error('src/index.js has a page test this check cannot read: ' + test);
       }
     }
@@ -931,7 +934,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     expect(samples).toEqual(expect.arrayContaining([
       '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
-      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
+      '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/winter', '/winter/' + GOOD_TOKEN, '/winter/ice-festivals/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));
   });
 

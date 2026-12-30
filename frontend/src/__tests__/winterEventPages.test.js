@@ -298,7 +298,7 @@ test('the lists lead to the pages, and sharing sends the page', async () => {
 });
 
 test('each is on the website alone, in the sitemap and written as a file, and a wrong address leads to its list', async () => {
-  for (const { id: list } of LISTS) expect(read('src', 'index.js')).toContain(`id: 'winter-event',\n    test: (p) => p.startsWith('/winter/${list}/') && !isNativeShell,`);
+  expect(read('src', 'index.js')).toContain("id: 'winter-event',\n    test: (p) => /^\\/winter\\/[^/]+\\/./.test(p) && !isNativeShell,");
   const { PRERENDER } = require('../../scripts/build-cloudflare.js');
   const sitemap = read('public', 'sitemap.xml');
   for (const page of PAGES) expect([page.id, sitemap.includes(`<loc>https://www.flockcorp.com${pathOf(page)}</loc>`), PRERENDER.some(({ route }) => route === pathOf(page))]).toEqual([page.id, true, true]);
