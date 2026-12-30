@@ -114,19 +114,22 @@
       {"n": "Jurassic Quest", "t": "Oaks, PA", "u": "https://www.jurassicquest.com/events/0WFGSC", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-02-26", "e": "2027-02-28", "h": "13:00", "p": "$28", "s": "jurassic-quest-oaks"},
       {"n": "Zolocon", "t": "King of Prussia, PA", "u": "https://zolocon.com/pages/event-page", "w": "Collectible toys, comics and gaming", "d": "2027-02-27", "e": "2027-02-28", "h": "12:00", "p": "From $15", "s": "zolocon-king-of-prussia"},
       {"n": "Greater Philadelphia Pet Expo", "t": "Oaks, PA", "u": "https://www.familypetshows.com/greater-philadelphia-pet-expo", "w": "Pet shows and shopping, leashed pets welcome", "d": "2027-03-05", "e": "2027-03-07", "h": "15:00", "p": "From $15", "s": "greater-philadelphia-pet-expo-oaks"},
-      {"n": "The Philly Show", "t": "Oaks, PA", "u": "https://www.phillyshow.com", "w": "Sports cards and athlete autographs", "d": "2027-03-05", "e": "2027-03-07", "h": "13:00", "p": "From $15"},
       {"n": "Greater Philadelphia Boat Show", "t": "Oaks, PA", "u": "https://www.phillyboatshow.com", "w": "New boats from area dealers", "d": "2027-03-12", "e": "2027-03-14", "h": "12:00", "p": "$12"},
       {"n": "Bucks & Montgomery County Home Show", "t": "Newtown, PA", "u": "https://bucksmontcohomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-03-13", "e": "2027-03-14", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Philadelphia Flower Show", "t": "Philadelphia, PA", "u": "https://phsonline.org/the-flower-show", "w": "Large garden displays and plant shopping", "d": "2027-03-13", "e": "2027-03-21", "h": "10:00", "s": "philadelphia-flower-show"},
       {"n": "Philadelphia RV Show", "t": "Oaks, PA", "u": "https://rvsupershows.com/events/philadelphia-rv-show-attendee-tickets", "w": "Campers and motor homes to walk through", "d": "2027-03-18", "e": "2027-03-21", "h": "10:00", "p": "$15", "r": 1}
     ]},
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
+      {"n": "Allentown Toy Show", "t": "Schnecksville, PA", "u": "https://allentowntoyshow.com/", "w": "Vintage and new toys, comics and cards", "d": "2027-01-24", "e": "2027-01-24", "h": "09:00", "p": "$5", "s": "allentown-toy-show-schnecksville"},
       {"n": "Lehigh Valley Pet Expo", "t": "Allentown, PA", "u": "https://www.familypetshows.com/lehigh-valley-pet-expo", "w": "Animal shows and shops, leashed pets welcome", "d": "2027-02-05", "e": "2027-02-07", "h": "15:00", "p": "From $12", "s": "lehigh-valley-pet-expo-allentown"},
-      {"n": "Eastern PA Lehigh Valley Spring Home Show", "t": "Allentown, PA", "u": "https://jenksproductions.com/event/eastern-pennsylvania-spring/", "w": "Local builders, remodelers and garden firms", "d": "2027-03-05", "e": "2027-03-07", "h": "16:00", "p": "$10"}
+      {"n": "Allentown Toy Show, February", "t": "Schnecksville, PA", "u": "https://allentowntoyshow.com/", "w": "Vintage and new toys, comics and cards", "d": "2027-02-21", "e": "2027-02-21", "h": "09:00", "p": "$5"},
+      {"n": "Eastern PA Lehigh Valley Spring Home Show", "t": "Allentown, PA", "u": "https://jenksproductions.com/event/eastern-pennsylvania-spring/", "w": "Local builders, remodelers and garden firms", "d": "2027-03-05", "e": "2027-03-07", "h": "16:00", "p": "$10"},
+      {"n": "Allentown Toy Show, March", "t": "Schnecksville, PA", "u": "https://allentowntoyshow.com/", "w": "Vintage and new toys, comics and cards", "d": "2027-03-21", "e": "2027-03-21", "h": "09:00", "p": "$5"}
     ]},
     {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
       {"n": "Suburban Pennsylvania Home Show", "t": "Lancaster, PA", "u": "https://lancasterhomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Cabin Fever Expo", "t": "Lebanon, PA", "u": "https://www.cabinfeverexpo.com/", "w": "Model engines and hobby machining", "d": "2027-01-15", "e": "2027-01-16", "h": "09:00", "p": "$20", "s": "cabin-fever-model-engineering-expo-lebanon"},
+      {"n": "Leesport Market Toy Show", "t": "Leesport, PA", "u": "https://www.leesportmarket.com/", "w": "Toy sellers fill the market's banquet hall", "d": "2027-02-14", "e": "2027-02-14", "h": "07:00", "p": "Free", "s": "leesport-market-toy-show"},
       {"n": "Pennsylvania Fly Fishing Show", "t": "Lancaster, PA", "u": "https://flyfishingshow.com/pennsylvania/", "w": "Casting lessons, fly tying and gear", "d": "2027-03-13", "e": "2027-03-14", "h": "09:00", "p": "From $22.50"},
       {"n": "Zenkaikon", "t": "Lancaster, PA", "u": "https://www.zenkaikon.com/", "w": "Anime, science fiction and cosplay weekend", "d": "2027-03-18", "e": "2027-03-21", "p": "From $45", "s": "zenkaikon-lancaster"}
     ]},
@@ -148,7 +151,9 @@
       {"n": "Pittsburgh RV & Boat Show", "t": "Pittsburgh, PA", "u": "https://pittrvshow.com/", "w": "Campers and boats, Friday to Sunday only", "d": "2027-01-08", "e": "2027-01-17", "h": "12:00", "p": "$15"},
       {"n": "Pittsburgh Travel Showcase", "t": "Pittsburgh, PA", "u": "https://www.pittsburghcc.com/events/2027-pittsburgh-travel-showcase/", "w": "Tour and cruise companies, open to all", "d": "2027-01-22", "e": "2027-01-24"},
       {"n": "Pittsburgh World of Wheels", "t": "Pittsburgh, PA", "u": "https://autorama.com/attend/pittsburgh/", "w": "Hot rods and custom cars, $29 at the gate", "d": "2027-01-22", "e": "2027-01-24", "h": "15:00", "p": "$29", "s": "pittsburgh-world-of-wheels"},
+      {"n": "Setsucon", "t": "Altoona, PA", "u": "https://setsucon.com/registration/", "w": "Anime convention with cosplay and a swap meet", "d": "2027-01-29", "e": "2027-01-31", "p": "From $25", "s": "setsucon-altoona"},
       {"n": "Pittsburgh International Auto Show", "t": "Pittsburgh, PA", "u": "https://www.pittautoshow.com/tickets/", "w": "New cars in one hall, half price on Monday", "d": "2027-02-12", "e": "2027-02-15", "h": "10:00", "p": "$16", "s": "pittsburgh-international-auto-show"},
+      {"n": "Greenberg's Train and Toy Show", "t": "Monroeville, PA", "u": "https://www.greenbergshows.com/", "w": "Toy trains for sale and big running layouts", "d": "2027-02-20", "e": "2027-02-21", "s": "greenbergs-train-and-toy-show-monroeville"},
       {"n": "Horror Realm", "t": "Pittsburgh, PA", "u": "https://www.horrorrealmcon.com/?page_id=2", "w": "Horror film guests and vendors", "d": "2027-02-26", "e": "2027-02-28", "h": "17:00", "p": "From $20", "s": "horror-realm-pittsburgh"},
       {"n": "Pittsburgh Home & Garden Show", "t": "Pittsburgh, PA", "u": "https://www.pghhome.com/phgs/", "w": "Hundreds of remodeling and yard displays", "d": "2027-03-05", "e": "2027-03-14", "h": "10:00", "p": "From $10"},
       {"n": "Jurassic Quest", "t": "Monroeville, PA", "u": "https://www.jurassicquest.com/events/C7HR2Y", "w": "Moving dinosaurs for kids, closed on Easter", "d": "2027-03-26", "e": "2027-03-29", "h": "13:00", "p": "$28", "s": "jurassic-quest-monroeville"}
@@ -161,12 +166,14 @@
       {"n": "The Chocolate Expo", "t": "East Rutherford, NJ", "u": "https://thechocolateexpo.com/tickets-american-dream", "w": "Tastings and sweets from many makers", "d": "2027-01-17", "e": "2027-01-17", "h": "10:00", "p": "$20", "s": "the-chocolate-expo-east-rutherford"},
       {"n": "New Jersey Fly Fishing Show", "t": "Edison, NJ", "u": "https://flyfishingshow.com/new-jersey/", "w": "Casting lessons, fly tying and gear", "d": "2027-01-22", "e": "2027-01-24", "h": "09:00", "p": "From $22.50"},
       {"n": "Garden State Home Show", "t": "Secaucus, NJ", "u": "https://njhomeshow-me.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "Free", "r": 1},
+      {"n": "Garden State Winter Fest", "t": "Augusta, NJ", "u": "https://www.gardenstatecomicfest.com/about/", "w": "The winter show of Garden State Comic Fest", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "s": "garden-state-winter-fest-augusta"},
       {"n": "New Jersey Boat Sale and Expo", "t": "Edison, NJ", "u": "https://www.jerseyboatexpo.com/new-jersey-boat-sale-and-expo/", "w": "Hundreds of new boats on sale", "d": "2027-02-04", "e": "2027-02-07", "h": "12:00", "p": "$15"},
       {"n": "New Jersey Home & Garden Show", "t": "Edison, NJ", "u": "https://www.njhomeandgardenshow.com/", "w": "Remodelers, garden ideas and laundry camp", "d": "2027-02-19", "e": "2027-02-21", "h": "15:00", "p": "From $10"},
       {"n": "Atlantic City Boat Show", "t": "Atlantic City, NJ", "u": "https://www.acboatshow.com/", "w": "Yachts and small boats to climb aboard", "d": "2027-02-24", "e": "2027-02-28", "h": "12:00"},
       {"n": "South Jersey Home Show", "t": "Voorhees, NJ", "u": "https://njhomeshow-vc.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Monster-Mania Con", "t": "Cherry Hill, NJ", "u": "https://www.monstermania.net", "w": "Horror film stars, autographs and vendors", "d": "2027-03-05", "e": "2027-03-07", "p": "From $40", "s": "monster-mania-con-cherry-hill"},
       {"n": "The Chocolate Expo", "t": "Edison, NJ", "u": "https://thechocolateexpo.com/tickets-nj-expo-center", "w": "Tastings and sweets from many makers", "d": "2027-03-06", "e": "2027-03-07", "h": "10:00", "p": "$20", "s": "the-chocolate-expo-edison"},
+      {"n": "The Nostalgia Con", "t": "Secaucus, NJ", "u": "https://thenostalgiacon.com/new-jersey", "w": "Cartoon voice actors and an artist alley", "d": "2027-03-13", "e": "2027-03-14", "p": "From $32", "s": "the-nostalgia-con-new-jersey-secaucus"},
       {"n": "NJ Saltwater Fishing Expo", "t": "Edison, NJ", "u": "https://saltwater.sportshows.com/", "w": "Tackle booths and captains giving seminars", "d": "2027-03-19", "e": "2027-03-21", "h": "12:00"}
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
@@ -211,7 +218,61 @@
       {"n": "Jurassic Quest", "t": "Hartford, CT", "u": "https://www.jurassicquest.com/events/XNWQPD", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-02-26", "e": "2027-02-28", "h": "13:00", "p": "$28", "s": "jurassic-quest-hartford"},
       {"n": "Connecticut Home & Remodeling Show", "t": "Hartford, CT", "u": "https://www.ctconventions.com/event/79-connecticut-home-remodeling-show/", "w": "Kitchen, bath and yard companies", "d": "2027-03-05", "e": "2027-03-07", "h": "12:00"},
       {"n": "Western New England Home Show", "t": "Danbury, CT", "u": "https://jenksproductions.com/event/western-ne-home-show/", "w": "Builders, remodelers and garden firms", "d": "2027-03-13", "e": "2027-03-14", "h": "11:00", "p": "$10"},
-      {"n": "Connecticut Fishing & Outdoor Show", "t": "Uncasville, CT", "u": "https://ctfishingoutdoorshow.com/dates-hours-pricing/", "w": "Tackle, guides and hunting gear", "d": "2027-03-19", "e": "2027-03-21", "h": "15:00", "p": "From $12"}
+      {"n": "Connecticut Fishing & Outdoor Show", "t": "Uncasville, CT", "u": "https://ctfishingoutdoorshow.com/dates-hours-pricing/", "w": "Tackle, guides and hunting gear", "d": "2027-03-19", "e": "2027-03-21", "h": "15:00", "p": "From $12"},
+      {"n": "CT Gamer Con", "t": "Uncasville, CT", "u": "https://www.ctgamercon.com/tickets", "w": "Gaming and anime convention with a dealer room", "d": "2027-03-20", "e": "2027-03-21", "h": "11:00", "p": "From $35", "s": "ct-gamer-con-uncasville"}
+    ]}
+  ]},
+  {"id": "card-and-record-shows", "parts": [
+    {"id": "pennsylvania", "title": "Pennsylvania", "places": [
+      {"n": "Leesport Record Riot", "t": "Leesport, PA", "u": "https://www.recordriots.com/leesport-pa/", "w": "LPs, CDs and 45s on 50 or more tables", "d": "2027-01-03", "e": "2027-01-03", "h": "10:00", "p": "$5"},
+      {"n": "Lehigh Valley Record Riot", "t": "Palmer Township, PA", "u": "https://www.recordriots.com/palmer-township-pa/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-01-09", "e": "2027-01-09", "h": "10:00", "p": "$5", "s": "lehigh-valley-record-riot-palmer-township"},
+      {"n": "Steel City TCG Winter Card Show", "t": "Pittsburgh, PA", "u": "https://www.steelcitytcg.com/events/steel-city-tcg-winter-card-show-2027-01-23-09-00", "w": "100 or more tables of trading cards", "d": "2027-01-23", "e": "2027-01-24", "h": "09:00", "p": "Free", "s": "steel-city-tcg-winter-card-show-pittsburgh"},
+      {"n": "Erie Record Riot", "t": "Erie, PA", "u": "https://www.recordriots.com/erie-pa/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-01-30", "e": "2027-01-30", "h": "10:00", "p": "$5", "s": "erie-record-riot"},
+      {"n": "Exton Record Riot", "t": "Exton, PA", "u": "https://www.recordriots.com/exton-pa/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-01-30", "e": "2027-01-30", "h": "10:00", "p": "$5", "s": "exton-record-riot"},
+      {"n": "Reading Record Riot", "t": "Reading, PA", "u": "https://www.recordriots.com/reading-pa/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-02-07", "e": "2027-02-07", "h": "12:00", "p": "$5", "s": "reading-record-riot"},
+      {"n": "Steel City TCG February Card Show", "t": "Washington, PA", "u": "https://www.steelcitytcg.com/events/steel-city-tcg-february-card-show-2027-02-27-09-00", "w": "Pokémon, sports cards, One Piece and Magic", "d": "2027-02-27", "e": "2027-02-28", "h": "09:00", "p": "Free", "s": "steel-city-tcg-february-card-show-washington"},
+      {"n": "The Philly Show", "t": "Oaks, PA", "u": "https://www.phillyshow.com/", "w": "Sports cards, memorabilia and autograph guests", "d": "2027-03-05", "e": "2027-03-07", "h": "13:00", "p": "From $15", "s": "the-philly-show-oaks"},
+      {"n": "Steel City TCG Spring Card Show", "t": "Pittsburgh, PA", "u": "https://www.steelcitytcg.com/events/steel-city-tcg-spring-card-show-2027-03-06-09-00", "w": "100 or more tables of trading cards", "d": "2027-03-06", "e": "2027-03-07", "h": "09:00", "p": "Free"},
+      {"n": "Exton Record Riot, March", "t": "Exton, PA", "u": "https://www.recordriots.com/exton-pa/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-03-27", "e": "2027-03-27", "h": "10:00", "p": "$5"}
+    ]},
+    {"id": "new-jersey", "title": "New Jersey", "places": [
+      {"n": "Toms River Record Riot, January", "t": "Toms River, NJ", "u": "https://www.recordriots.com/toms-river-nj/", "w": "LPs, CDs and 45s on 42 tables", "d": "2027-01-02", "e": "2027-01-02", "h": "10:00", "p": "$5"},
+      {"n": "Sports Card World Expo, January 7", "t": "Englewood, NJ", "u": "https://sportscardworldexpo.com/", "w": "Thursday evening sports card trade night", "d": "2027-01-07", "e": "2027-01-07", "h": "17:00", "p": "$5"},
+      {"n": "Clark Record Riot", "t": "Clark, NJ", "u": "https://www.recordriots.com/clark-nj/", "w": "LPs, CDs and 45s on 50 or more tables", "d": "2027-01-10", "e": "2027-01-10", "h": "10:00", "p": "$5", "s": "clark-record-riot"},
+      {"n": "Burlington Record Riot", "t": "Burlington, NJ", "u": "https://www.recordriots.com/burlington-nj/", "w": "LPs, CDs and 45s on 30 or more tables", "d": "2027-01-17", "e": "2027-01-17", "h": "10:00", "p": "$5", "s": "burlington-record-riot"},
+      {"n": "Evolving TCG Show Jersey City", "t": "Jersey City, NJ", "u": "https://evolvingtcg.net/shows/jersey-city-2027-01-17", "w": "200 or more tables of trading cards", "d": "2027-01-17", "e": "2027-01-17", "h": "10:00", "p": "From $5", "s": "evolving-tcg-show-jersey-city"},
+      {"n": "Sports Card World Expo", "t": "Englewood, NJ", "u": "https://sportscardworldexpo.com/", "w": "Thursday evening sports card trade night", "d": "2027-01-21", "e": "2027-01-21", "h": "17:00", "p": "$5", "s": "sports-card-world-expo-englewood"},
+      {"n": "Mahwah Record Riot", "t": "Mahwah, NJ", "u": "https://www.recordriots.com/mahwah-nj/", "w": "LPs, CDs and 45s on 35 or more tables", "d": "2027-01-23", "e": "2027-01-23", "h": "10:00", "p": "$5", "s": "mahwah-record-riot"},
+      {"n": "Gloucester County Card Show", "t": "Deptford, NJ", "u": "https://www.gloucestercountycardshow.com/", "w": "180 or more tables in a high school", "d": "2027-01-30", "e": "2027-01-30", "h": "10:00", "p": "$5", "s": "gloucester-county-card-show-deptford"},
+      {"n": "Sports Card World Expo, February 4", "t": "Englewood, NJ", "u": "https://sportscardworldexpo.com/", "w": "Thursday evening sports card trade night", "d": "2027-02-04", "e": "2027-02-04", "h": "17:00", "p": "$5"},
+      {"n": "Evolving TCG Show Jersey City, February", "t": "Jersey City, NJ", "u": "https://evolvingtcg.net/shows/jersey-city-2027-02-13", "w": "200 or more tables of trading cards", "d": "2027-02-13", "e": "2027-02-14", "h": "10:00", "p": "From $10"},
+      {"n": "Montclair Record Riot", "t": "Montclair, NJ", "u": "https://www.recordriots.com/montclair-nj/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-03-06", "e": "2027-03-07", "h": "11:00", "p": "Free", "s": "montclair-record-riot"},
+      {"n": "Hillsborough Record Riot", "t": "Hillsborough, NJ", "u": "https://www.recordriots.com/hillsborough-nj/", "w": "LPs, CDs and 45s on 35 or more tables", "d": "2027-03-13", "e": "2027-03-13", "h": "10:00", "p": "$5", "s": "hillsborough-record-riot"},
+      {"n": "Cherry Hill Record Riot", "t": "Cherry Hill, NJ", "u": "https://www.recordriots.com/cherry-hill-nj/", "w": "LPs, CDs and 45s on 45 or more tables", "d": "2027-03-14", "e": "2027-03-14", "h": "10:00", "p": "$5", "s": "cherry-hill-record-riot"},
+      {"n": "Burlington Record Riot, March", "t": "Burlington, NJ", "u": "https://www.recordriots.com/burlington-nj/", "w": "LPs, CDs and 45s on 30 or more tables", "d": "2027-03-21", "e": "2027-03-21", "h": "10:00", "p": "$5"},
+      {"n": "Toms River Record Riot", "t": "Toms River, NJ", "u": "https://www.recordriots.com/toms-river-nj/", "w": "LPs, CDs and 45s on 42 tables", "d": "2027-03-27", "e": "2027-03-27", "h": "10:00", "p": "$5", "s": "toms-river-record-riot"}
+    ]},
+    {"id": "maryland", "title": "Maryland", "places": [
+      {"n": "Gaithersburg Record Riot", "t": "Gaithersburg, MD", "u": "https://www.recordriots.com/gaithersburg-md/", "w": "Records, sports cards and Pokémon cards", "d": "2027-01-03", "e": "2027-01-03", "h": "10:00", "p": "Free"},
+      {"n": "Baltimore Celebfest Card Show", "t": "Severn, MD", "u": "https://www.baltimorecelebfest.com/", "w": "Sports cards and an autograph guest", "d": "2027-01-16", "e": "2027-01-16", "h": "13:00", "p": "Free", "s": "baltimore-celebfest-card-show-severn"},
+      {"n": "Mid-Atlantic Sports Card Show", "t": "Silver Spring, MD", "u": "https://www.mid-atlanticshow.com/attend", "w": "190 tables and a Ryan Zimmerman signing", "d": "2027-02-06", "e": "2027-02-07", "h": "11:00", "p": "$5", "s": "mid-atlantic-sports-card-show-silver-spring"},
+      {"n": "Baltimore Celebfest Trading Card Game Show", "t": "Severn, MD", "u": "https://www.baltimorecelebfest.com/", "w": "Trading card games only", "d": "2027-02-13", "e": "2027-02-13", "h": "10:00", "p": "$5"},
+      {"n": "Baltimore Record Riot at White Marsh Mall", "t": "Baltimore, MD", "u": "https://www.recordriots.com/white-marsh-md/", "w": "LPs, CDs and 45s on 35 or more tables", "d": "2027-02-13", "e": "2027-02-13", "h": "12:00", "p": "$5", "s": "baltimore-record-riot-at-white-marsh-mall"},
+      {"n": "Frederick Record Riot", "t": "Frederick, MD", "u": "https://www.recordriots.com/frederick-md/", "w": "LPs, CDs and 45s on 50 or more tables", "d": "2027-02-20", "e": "2027-02-20", "h": "10:00", "p": "$5", "s": "frederick-record-riot"},
+      {"n": "Bel Air Record Riot", "t": "Bel Air, MD", "u": "https://www.recordriots.com/bel-air-md/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-02-21", "e": "2027-02-21", "h": "11:00", "p": "$5", "s": "bel-air-record-riot"},
+      {"n": "Waldorf Record Riot", "t": "Waldorf, MD", "u": "https://www.recordriots.com/waldorf-md/", "w": "LPs, CDs and 45s on 35 or more tables", "d": "2027-03-13", "e": "2027-03-13", "h": "10:00", "p": "$5", "s": "waldorf-record-riot"},
+      {"n": "Maryland Trading Card Expo", "t": "Timonium, MD", "u": "https://marylandtradingcardexpo.com/", "w": "95 or more sellers of sports and game cards", "d": "2027-03-20", "e": "2027-03-20", "h": "10:00", "p": "$10", "s": "maryland-trading-card-expo-timonium"},
+      {"n": "Baltimore Celebfest Card Show, March", "t": "Severn, MD", "u": "https://www.baltimorecelebfest.com/", "w": "Sports cards only", "d": "2027-03-27", "e": "2027-03-27", "h": "13:00", "p": "Free"}
+    ]},
+    {"id": "new-york", "title": "New York", "places": [
+      {"n": "Lucky's Winter Extravaganza", "t": "White Plains, NY", "u": "https://luckycardshows.com/white-plains", "w": "600 tables of sports cards on two floors", "d": "2027-01-15", "e": "2027-01-17", "h": "15:00", "p": "$15", "s": "luckys-winter-extravaganza-white-plains"},
+      {"n": "West Village Record Riot", "t": "New York, NY", "u": "https://www.recordriots.com/new-york-ny/", "w": "LPs, CDs and 45s on 30 or more tables", "d": "2027-01-23", "e": "2027-01-23", "h": "10:00", "p": "$5", "s": "west-village-record-riot-new-york"},
+      {"n": "New York TCG Show", "t": "White Plains, NY", "u": "https://newyorktcgshow.com/pages/new-york-tcg-show-2027", "w": "250 tables of trading cards on three floors", "d": "2027-01-23", "e": "2027-01-24", "h": "11:00", "p": "$15.21", "s": "new-york-tcg-show-white-plains"},
+      {"n": "Evolving TCG New York Show", "t": "Flushing, NY", "u": "https://evolvingtcg.net/shows/new-york-2027-03-14", "w": "100 or more tables of trading cards", "d": "2027-03-14", "e": "2027-03-14", "h": "10:00", "p": "From $10", "s": "evolving-tcg-new-york-show-flushing"}
+    ]},
+    {"id": "connecticut", "title": "Connecticut", "places": [
+      {"n": "Plainville Record Riot", "t": "Plainville, CT", "u": "https://www.recordriots.com/plainville-ct/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-01-10", "e": "2027-01-10", "h": "09:30", "p": "$5", "s": "plainville-record-riot"},
+      {"n": "Enfield Record Riot", "t": "Enfield, CT", "u": "https://www.recordriots.com/enfield/", "w": "LPs, CDs and 45s on 40 or more tables", "d": "2027-02-07", "e": "2027-02-07", "h": "09:30", "p": "$5", "s": "enfield-record-riot"}
     ]}
   ]},
   {"id": "polar-plunges", "parts": [

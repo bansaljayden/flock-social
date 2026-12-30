@@ -70,10 +70,11 @@ Updated: December 25, 2026.
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
 - [Winter 2027 festivals and shows](https://www.flockcorp.com/winter): What is on
   from January 1 to March 31, 2027, in the same six states, by month, with dates
-  and the page that announces each. It has seven lists by state:
+  and the page that announces each. It has eight lists by state:
   [ice festivals](https://www.flockcorp.com/winter/ice-festivals),
   [restaurant weeks](https://www.flockcorp.com/winter/restaurant-weeks),
   [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs),
+  [card and record shows](https://www.flockcorp.com/winter/card-and-record-shows),
   [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges),
   [Groundhog Day](https://www.flockcorp.com/winter/groundhog-day),
   [Lunar New Year](https://www.flockcorp.com/winter/lunar-new-year)
