@@ -51,6 +51,41 @@ export function nightNow(now = new Date()) {
   return { day: today, date: first, through, notes };
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthOf = (date) => MONTHS[Number(date.slice(5, 7)) - 1];
+
+/** The date so many days after another. */
+export const daysAfter = (date, n) => {
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + n);
+  return day.toISOString().slice(0, 10);
+};
+
+/** "Jan 8", from its date. */
+export const shortDay = (date) => `${monthOf(date).slice(0, 3)} ${Number(date.slice(8))}`;
+
+/**
+ * This week's weekend, on Monday the one ahead: { said: 'Jan 8 to 10', parts }. A part is a day of it,
+ * { id: 'sat', name: 'Saturday', title: 'Saturday, January 9', day: '2027-01-09', holiday, over }, and
+ * the first is for what is on from Friday to Sunday, which goes by the Friday.
+ */
+export function weekendNow(now = new Date()) {
+  const { day: today, date, notes } = nightNow(now);
+  const since = DAYS.findIndex(([id]) => id === today);
+  const days = DAYS.slice(4).map(([id, name], i) => {
+    const day = daysAfter(date, 4 + i - since);
+    return { id, name, title: `${name}, ${monthOf(day)} ${Number(day.slice(8))}`, day, holiday: Boolean(notes[id]), over: day < date };
+  });
+  const [first, , last] = days.map(({ day }) => day);
+  return {
+    said: `${shortDay(first)} to ${first.slice(0, 7) === last.slice(0, 7) ? Number(last.slice(8)) : shortDay(last)}`,
+    parts: [{ id: 'weekend', name: 'All weekend', title: 'All weekend', day: first, holiday: false, over: false }, ...days],
+  };
+}
+
+/** Whether something is on then: what has a day of its own on that day, and a weekly night between its first and its last, but on no holiday. */
+export const isOn = ({ day, holiday }, from, until) => !(from > day || until < day) && (!holiday || (Boolean(from) && from === until));
+
 /** The night /new-years-eve is about, and whether it is still to come or on now. */
 export const NEW_YEARS_EVE = '2026-12-31';
 export const eveAhead = (now = new Date()) => nightNow(now).date <= NEW_YEARS_EVE;
