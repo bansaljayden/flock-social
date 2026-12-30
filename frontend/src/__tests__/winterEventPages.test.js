@@ -82,6 +82,11 @@ test('titles and descriptions are their own, name the town and the dates, and ar
   const heads = PAGES.map((page) => ({ page, ...eventHead(page) }));
   expect(new Set(heads.map(({ title }) => title)).size).toBe(PAGES.length);
   for (const { page, title, description } of heads) {
+    expect([page.id, /undefined|null|NaN/.test(title + description)]).toEqual([page.id, false]);
+    if (page.list === 'ice-rinks') {
+      expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), /: ((ice skating )?(hours|prices|hours and prices) 2027|(free )?ice skating until January \d+, 2027) \| Flock$/.test(title)]).toEqual([page.id, true, true, true, true]);
+      continue;
+    }
     expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(page.x ? datesText(page).replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '') : datesText(page))]).toEqual([page.id, true, true, true, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
@@ -95,6 +100,11 @@ test('a plan of any of them is for an hour it is open', () => {
     const q = new URLSearchParams(winterHref([rowOf(page)]).split('#')[1]);
     if (page.list === 'restaurant-weeks') {
       expect([page.id, q.get('at'), q.get('on') >= page.d && q.get('on') <= page.e, new Date(`${q.get('on')}T12:00:00Z`).getUTCDay()]).toEqual([page.id, '19:00', true, 4]);
+      continue;
+    }
+    // A rink is open for weeks, and its row names the days to plan for.
+    if (page.list === 'ice-rinks') {
+      expect([page.id, q.get('on') >= page.d, [q.get('on'), q.get('at')]]).toEqual([page.id, true, Object.entries(rowOf(page).y)[0]]);
       continue;
     }
     // An hour before 4 AM is given as the night before, which is how the start form reads it.
@@ -301,6 +311,43 @@ test('a light show that opened before New Year says until when, puts evenings al
   const { container: next } = open(pathOf(lanterns));
   expect(factsIn(next).Hours).toBe('5 PM to 10 PM');
   expect([...next.querySelectorAll('.ed-date')].map((h) => h.textContent)).toEqual(['Friday, January 1 to Sunday, January 35 PM to 10 PM', 'Thursday, January 7 to Sunday, January 105 PM to 10 PM']);
+});
+
+test('a rink has its hours by the week, leaves a holiday out once it is past, and leads to the nearest others in any state', () => {
+  const page = byId('rothman-rink-at-dilworth-park-philadelphia');
+  const linesOn = (now) => [...open(pathOf(page), now).container.querySelectorAll('.ed-date')].map((line) => line.textContent);
+  const lines = linesOn('2027-01-01T17:00:00Z');
+  expect([lines[0], lines[4], lines.length]).toEqual(['Monday to ThursdayNoon to 9 PM', 'December 31 and January 111:30 AM to 11 PM', 6]);
+  expect(screen.getByRole('heading', { name: 'Hours' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Day by day' })).toBeNull();
+  expect(screen.getByText('Until Sunday, February 21, 2027')).toBeInTheDocument();
+  expect([...document.querySelectorAll('script')].filter((s) => s.textContent.includes('"Event"'))).toEqual([]);
+  cleanup();
+  expect(linesOn('2027-01-02T17:00:00Z')).toEqual(lines.filter((line) => !line.startsWith('December 31')));
+  cleanup();
+  expect(linesOn('2027-01-19T17:00:00Z')).toEqual(lines.slice(0, 4));
+  // Brandywine's is over, so the sixth nearest moves up, across the Delaware.
+  const near = (date) => othersOf(page, date).map(({ n }) => n);
+  expect(near('2027-01-01')).toEqual(['Blue Cross RiverRink Winterfest', 'Flight on Ice', 'Brandywine Ice Rink', 'Bethlehem Municipal Ice Rink', 'The Westfield Rink']);
+  expect(near('2027-01-19')).toEqual(['Blue Cross RiverRink Winterfest', 'Flight on Ice', 'Bethlehem Municipal Ice Rink', 'The Westfield Rink', 'Skate Staten Island']);
+});
+
+test('the page of a rink is headed by what it can answer, and one that names no last day says so in its own words', () => {
+  const said = (id) => { const { title, description } = eventHead(byId(id)); return [title.replace(' | Flock', ''), description.split('. ')[0]]; };
+  expect(said('glen-burnie-ice-rink')).toEqual(['Glen Burnie Ice Rink: ice skating hours and prices 2027', 'Glen Burnie Ice Rink: ice skating until Sunday, February 28, 2027, $11']);
+  // Its hours for the week are not known past the holidays.
+  expect(said('wpal-rink-at-longshore-westport')).toEqual(['WPAL Rink at Longshore in Westport, CT: ice skating prices 2027', 'WPAL Rink at Longshore in Westport, CT: ice skating this winter, from $15']);
+  expect(said('the-westfield-rink')).toEqual(['The Westfield Rink: ice skating hours 2027', 'The Westfield Rink: ice skating to early March 2027']);
+  expect(said('winterfest-hartford')).toEqual(['Winterfest Hartford: free ice skating until January 3, 2027', 'Winterfest Hartford: ice skating until Sunday, January 3, 2027, free']);
+  expect(said('flight-on-ice-newtown-square')[0]).toBe('Flight on Ice in Newtown Square, PA: ice skating until January 31, 2027');
+  expect(said('cohen-skating-center-at-mill-river-park-stamford')[0]).toBe('Cohen Skating Center at Mill River Park in Stamford, CT: hours and prices 2027');
+  const day = (id) => { const { container } = open(pathOf(byId(id))); const text = container.querySelector('.ed-day').textContent; cleanup(); return text; };
+  expect(['the-westfield-rink', 'schenley-park-skating-rink-pittsburgh', 'newport-skates-jersey-city'].map(day)).toEqual(['Open to early March 2027', 'Open through March 2027', 'Open this winter']);
+  // Every line of a week has its hours, and a dated one the day it stops being true.
+  for (const { id, week, d, e } of PAGES.filter(({ list }) => list === 'ice-rinks')) {
+    for (const [label, hours, last] of week) expect([id, label, hours.length > 3, last ? last >= '2026-12-31' && last <= e : !/\b(January|February|March|December)\b/.test(label)]).toEqual([id, label, true, true]);
+    expect([id, new Set(week.map(([label]) => label)).size, d < e]).toEqual([id, week.length, true]);
+  }
 });
 
 test('no day is lost when days alike stand together, and only a light show has them so', () => {

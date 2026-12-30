@@ -8,7 +8,7 @@ import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
 import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
-import { closesBy, eventOf, eventHead, hoursText, inRows, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, rowText, saidHour, whenText } from './winterEvents';
+import { closesBy, eventOf, eventHead, hoursText, inRows, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, rowText, saidHour, weekOf, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -16,7 +16,7 @@ const BASE = '/winter';
 // A plunge and a run have one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
 const MOMENT = { [PLUNGE]: 'Plunge', runs: 'Start' };
-const MORE = { 'christmas-lights': 'More Christmas lights', 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
+const MORE = { 'christmas-lights': 'More Christmas lights', 'ice-rinks': 'More ice rinks', 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (
@@ -72,6 +72,9 @@ export default function WinterEvent() {
   const open = openText(page);
   const others = othersOf(page, date);
   const dining = list === 'restaurant-weeks';
+  // Neither has one event a day: a restaurant week is each kitchen's own hours, and a rink has its hours by the week.
+  const daily = !dining && list !== 'ice-rinks';
+  const week = weekOf(page, date);
   const over = e < date || passedBy(page, now);
   const closes = closesBy(page, now);
   return (
@@ -97,8 +100,13 @@ export default function WinterEvent() {
           : <a className="ed-btn ed-go" href={winterHref([rowOf(page)])}>Plan it with friends</a>}
       </div>
       <ShareButton title={n} path={path} />
-      {/* A restaurant week is every day of it, at each kitchen's own hours. */}
-      {!dining && <Days days={inRows(page)} hours={hours} />}
+      {daily && <Days days={inRows(page)} hours={hours} />}
+      {week.length > 0 && (
+        <section className="tn-day" aria-labelledby="ed-hours">
+          <h2 id="ed-hours">Hours</h2>
+          {week.map(([label, said]) => <p key={label} className="ed-date">{label}<span>{said}</span></p>)}
+        </section>
+      )}
       <section className="tn-day" aria-labelledby="ed-more">
         <h2 id="ed-more">Good to know</h2>
         <ul>{more.map((line) => <li key={line} className="ed-line">{line}</li>)}</ul>
@@ -122,7 +130,7 @@ export default function WinterEvent() {
       )}
       <AreaLinks id="tn-lists-winter" title="Also this winter" base={BASE} areas={listLinks()} all="Everything this winter" />
       <OtherLists area={page.area && { id: page.area[0], name: page.area[1] }} here={BASE} />
-      {!dining && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(eventOf(page, ORIGIN)).replace(/</g, '\\u003c') }} />}
+      {daily && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(eventOf(page, ORIGIN)).replace(/</g, '\\u003c') }} />}
     </NightsPage>
   );
 }

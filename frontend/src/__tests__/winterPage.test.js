@@ -56,13 +56,13 @@ test('each thing has a town, its days, a page that says so and a name the start 
   jest.setSystemTime(new Date(BEFORE));
   expect(everyPlace.length).toBeGreaterThan(80);
   for (const place of everyPlace) {
-    const { n, t, u, w, d, e, h, p, r, o } = place;
+    const { n, t, u, w, d, e, h, p, r, o, k } = place;
     const day = /^2027-0[1-3]-[0-3]\d$/;
     expect([n, /^https?:\/\/[^\s"<>]+$/.test(u), /^\S.*, (PA|NJ|DE|NY|CT|MD)$/.test(t), n.length <= 44, w.length <= 46, /[<>"\u2013\u2014!]|\.$/.test(n + w)]).toEqual([n, true, true, true, true, false]);
     expect([n, day.test(d), day.test(e), d >= '2027-01-01' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
     expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
     const q = asked(winterHref([place]));
-    expect(q.get('plan')).toBe(n);
+    expect(q.get('plan')).toBe(k === 'ice-rinks' ? 'Ice skating' : n);
     expect([n, q.get('where'), q.get('where').length <= 80, fallsOn(q) >= d && fallsOn(q) <= e]).toEqual([n, `${n}, ${t}`, true, true]);
   }
   expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(eachOnce.length);
@@ -81,6 +81,7 @@ test('a row says its days, and the hour only when there is one', () => {
   expect([daysText(again), winterWords(again)].map(plain)).toEqual(['Jan 29, Feb 7', 'Media \u00b7 Carvers at work, from 4 PM']);
   // One that was on before the winter says its last day.
   expect(plain(daysText({ ...place, since: 1 }))).toBe('until Feb 7');
+  expect(daysText({ ...place, since: 1, til: 'to mid-March' })).toBe('to\u00a0mid\u2011March');
   expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }, { ...one, k: 'runs' }].map((p) => plain(winterWords(p)))).toEqual([
     'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over', 'Media \u00b7 Carvers at work, at 4 PM']);
 });
@@ -94,9 +95,11 @@ test('/winter leads to its lists and holds everything on them by month', () => {
     expect([src, fs.existsSync(path.join(FRONTEND, 'public', src))]).toEqual([src, true]);
     expect(plain(a.textContent)).toContain(`${placesOf(LISTS[i].parts).length} `);
   });
-  expect([links[0], links[1]].map((a) => /(from|until) [A-Z][a-z]+ \d+$/.exec(plain(a.textContent))[0])).toEqual(['until Jan 31', 'from Jan 8']);
+  // The rinks' is the last day any of them names.
+  expect(links.slice(0, 3).map((a) => /(from|until) [A-Z][a-z]+ \d+$/.exec(plain(a.textContent))[0])).toEqual(['until Jan 31', 'until Mar 16', 'from Jan 8']);
   expect(namesOf(container)).toEqual(placesOf(byMonth()).map(({ n }) => n));
-  expect(namesOf(container)).toHaveLength(eachOnce.length);
+  // The rinks are open all winter and stay on their own list.
+  expect(namesOf(container)).toHaveLength(eachOnce.filter(({ k }) => k !== 'ice-rinks').length);
 });
 
 test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and leads to the others', (id) => {
@@ -139,6 +142,26 @@ test('a light show is planned for the next of the evenings named for it, at the 
   for (const { n, d, e, y } of shows) {
     const days = Object.keys(y);
     expect([n, days, days[days.length - 1], days.every((day) => day >= d), Object.values(y).filter((hour) => hour < '13:00')]).toEqual([n, [...days].sort(), e, true, []]);
+  }
+});
+
+test('skating is planned for the next Saturday the rink is open, and goes by what people do there', () => {
+  jest.useFakeTimers('modern');
+  const rinks = placesOf(LISTS.find(({ id }) => id === 'ice-rinks').parts);
+  expect(rinks.length).toBeGreaterThan(25);
+  const [foxwoods, simsbury, rothman] = ['Foxwoods Ice Rink', 'Simsbury Farms Ice Rink', 'Rothman Rink at Dilworth Park'].map((name) => rinks.find(({ n }) => n === name));
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  expect(on(BEFORE, rothman)).toEqual(['Ice skating', '2027-01-02', '19:00']);
+  // Closed on Saturday the 9th, and no Saturday session at all.
+  expect(on('2027-01-03T17:00:00Z', foxwoods)).toEqual(['Ice skating', '2027-01-16', '18:00']);
+  expect(on('2027-01-04T17:00:00Z', simsbury)).toEqual(['Ice skating', '2027-01-10', '14:00']);
+  expect(on('2027-02-21T15:00:00Z', rothman)).toEqual(['Ice skating', '2027-02-21', '13:00']);
+  expect(on(BEFORE, rothman, foxwoods)[0]).toBe('Ice skating');
+  expect(on(BEFORE, rothman, placesOf(LISTS.find(({ id }) => id === 'ice-festivals').parts)[0])[0]).toBe('Winter day out');
+  for (const { n, d, e, y } of rinks) {
+    const days = Object.keys(y);
+    const weekdays = new Set(days.slice(0, -1).map((day) => new Date(`${day}T12:00:00Z`).getUTCDay()));
+    expect([n, days, days[days.length - 1], days[0] >= d, [...weekdays]]).toEqual([n, [...days].sort(), e, true, [n === simsbury.n ? 0 : 6]]);
   }
 });
 

@@ -7,6 +7,7 @@ const YEAR = 2027;
 const LINK = 'Pick up to four and friends vote on one link.';
 const DOT = String.fromCharCode(0xb7);
 const NBSP = String.fromCharCode(0xa0);
+const NB_HYPHEN = String.fromCharCode(0x2011);
 const MONTHS = ['January', 'February', 'March'];
 
 // What a list goes by among the others, what a plan of it is called, and its page's head.
@@ -19,6 +20,15 @@ const KINDS = {
     heading: `Christmas lights still on in January ${YEAR}`,
     title: `Christmas lights still on in January ${YEAR}: PA, NJ, NY, MD | Flock`,
     description: (n) => `${n} Christmas light shows and displays open after New Year's Day ${YEAR}, with last nights, hours and prices. ${LINK}`,
+  },
+  'ice-rinks': {
+    pic: 'rinks',
+    many: 'rinks',
+    name: 'Ice rinks',
+    plan: 'Ice skating',
+    heading: `Outdoor ice rinks open in winter ${YEAR}`,
+    title: `Outdoor ice rinks open in ${YEAR}: PA, NJ, NY, CT and MD | Flock`,
+    description: (n) => `${n} outdoor ice rinks open in January and February ${YEAR}, with last days, hours, ticket and skate prices. ${LINK}`,
   },
   'ice-festivals': {
     pic: 'ice',
@@ -144,8 +154,9 @@ const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowe
 const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${NBSP}${Number(date.slice(8))}`;
 
 /** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", each day of a show that comes back (x): "Jan 3, Feb 7", or
-    of one that opened before the winter (since) its last day: "until Jan 3". */
-export const daysText = ({ d, e, x, since }) => {
+    of one that opened before the winter (since) its last day: "until Jan 3", in its own words where it names none (til). */
+export const daysText = ({ d, e, x, since, til }) => {
+  if (til) return til.replace(/ /g, NBSP).replace('-', NB_HYPHEN);
   if (since) return `until${NBSP}${saidDay(e)}`;
   if (x) return x.map(saidDay).join(', ');
   if (d === e) return saidDay(d);
@@ -158,9 +169,9 @@ export const LISTS = DATA.lists.map(({ id, parts }) => ({
   id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id, page: place.s && `/winter/${place.in || id}/${place.s}` })) })),
 }));
 
-/** Everything on the lists, by the month it starts in. */
+/** Everything on the lists, by the month it starts in, but for the rinks, which are open all winter. */
 export const byMonth = () => {
-  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in);
+  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in && place.k !== 'ice-rinks');
   return MONTHS.map((title, i) => ({
     id: title.toLowerCase(),
     title,
@@ -176,8 +187,8 @@ export const stillAhead = (parts, date) => parts
 /** The lists as links, each with how many it holds. */
 export const listLinks = () => LISTS.map(({ id, pic, many, name, parts }) => {
   const places = parts.flatMap((part) => part.places);
-  // Most of the light shows are on already.
-  const days = id === 'christmas-lights' ? `until ${saidDay(places.map(({ e }) => e).sort().pop())}` : `from ${saidDay(places.map(({ d }) => d).sort()[0])}`;
+  // The rinks and most of the light shows are open already.
+  const days = ['christmas-lights', 'ice-rinks'].includes(id) ? `until ${saidDay(places.filter(({ til }) => !til).map(({ e }) => e).sort().pop())}` : `from ${saidDay(places.map(({ d }) => d).sort()[0])}`;
   return { id, name, pic: `/art/winter/${pic}.webp`, towns: `${countIn(parts)} ${many} ${days}` };
 });
 
@@ -202,7 +213,7 @@ export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
 
 // The day to plan for: a thing's last Saturday, or its last day when it has none ahead. Many
 // restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday. A
-// show that comes back gets its next day, and a light show the next of the days named for it (y).
+// show that comes back gets its next day, and a light show or a rink the next of the days named for it (y).
 const dayFor = ({ d, e, x, y, k }) => {
   if (x || y) return (x || Object.keys(y)).find((date) => date >= nightNow().date) || e;
   const day = new Date(`${e}T12:00:00Z`);
@@ -235,7 +246,8 @@ export const winterHref = (places) => {
   // y has the hour for each of its days, and m is the hour something of several days opens, when that is after the early afternoon.
   const at = first.y?.[dayFor(first)] || meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
-    plan: places.length === 1 ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
+    // A rink is a place, so a plan of one is named for what people do there.
+    plan: places.length === 1 && only !== 'ice-rinks' ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: nightFor(dayFor(first), at),
     at,
     // When a single plunge itself is: a plan made in its last half hour is for it, not for the hour after.

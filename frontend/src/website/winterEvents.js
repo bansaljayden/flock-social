@@ -21,7 +21,9 @@ export const datesText = ({ d, e, x, days, since }) => {
   if (x) return days.map(([date]) => monthDay(date)).join(', ').replace(/, ([^,]+)$/, ' and $1');
   return `${monthDay(d)} ${Date.parse(e) - Date.parse(d) === 864e5 ? 'and' : 'to'} ${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : monthDay(e)}`;
 };
-export const whenText = (page) => `${(page.since && `until ${longDay(page.e)}`) || (page.d === page.e ? longDay(page.d) : datesText(page))}, 2027`;
+const seasonText = ({ til }) => `${til}${til.includes('March') ? ' 2027' : ''}`;
+export const whenText = (page) => (page.til ? `open ${seasonText(page)}`
+  : `${(page.since && `until ${longDay(page.e)}`) || (page.d === page.e ? longDay(page.d) : datesText(page))}, 2027`);
 const inShort = (text) => text.replace(/\b(Jan|Feb|Mar)[a-z]+/g, '$1');
 
 /** The one moment of a plunge that names no closing hour, when everybody goes in. */
@@ -73,28 +75,45 @@ const partOf = ({ list, id }) => LISTS.find((one) => one.id === list).parts.find
 export const rowOf = (page) => partOf(page).places.find(({ s }) => s === page.id);
 
 const daysApart = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d));
-/** The others of its kind in its part of the map that are not over by a date, the five nearest to its own, soonest first. */
-export const othersOf = (page, date = '') => partOf(page).places
+/** The others of its kind in its part of the map that are not over by a date, the five nearest to its own, soonest first.
+    Of the rinks it is the five nearest on the map, in whichever state. */
+export const othersOf = (page, date = '') => (page.near ? page.near
+  .map((name) => LISTS.find(({ id }) => id === page.list).parts.flatMap(({ places }) => places).find(({ n }) => n === name))
+  .filter(({ e }) => e >= date)
+  .slice(0, 5) : partOf(page).places
   .filter(({ s, e }) => s !== page.id && e >= date)
   .sort((a, b) => daysApart(a, page) - daysApart(b, page) || a.n.localeCompare(b.n))
   .slice(0, 5)
-  .sort((a, b) => a.d.localeCompare(b.d) || a.n.localeCompare(b.n));
+  .sort((a, b) => a.d.localeCompare(b.d) || a.n.localeCompare(b.n)));
 
 const TITLE = 80;
+/** The lines of a rink's week that still say something on a date: those of a holiday go with it. */
+export const weekOf = ({ week = [] }, date) => week.filter(([, , last]) => !last || last >= date);
+/** A rink's page is named for what people look up about it: its hours and what it costs. */
+const rinkTitle = (page, name) => {
+  const { p, week = [], til } = page;
+  const has = [week.some(([, , last]) => !last) && 'hours', p && p !== 'Free' && 'prices'].filter(Boolean).join(' and ');
+  if (!has) return `${name}: ${p === 'Free' ? 'free ' : ''}ice skating ${til ? seasonText(page) : `${datesText(page)}, 2027`}`;
+  const long = `${name}: ice skating ${has} 2027`;
+  return long.length <= TITLE ? long : `${name}: ${has} 2027`;
+};
 /** The title and description of its page: the name, the town where the name has none, and the dates. */
 export const eventHead = (page) => {
-  const { n, t, spot, more, list, wide } = page;
+  const { n, t, p, spot, more, list, wide } = page;
   const town = t.slice(0, -', PA'.length);
   const where = wide || n.includes(town) ? '' : ` in ${t}`;
   const dates = page.x ? inShort(datesText(page)) : datesText(page);
+  const rink = list === 'ice-rinks';
   const long = page.since ? `${n}${where}: ${dates}, 2027` : `${n} 2027${where}: ${dates}`;
   const start = page.days[0][1];
   const moment = { 'polar-plunges': 'plunge', runs: 'start' }[list];
   const at = openText(page) && start ? `, ${moment ? `${moment} at ${saidHour(start)}` : openText(page)}` : '';
-  const facts = `${n}${where}: ${whenText(page)}${at}. ${spot}.`;
+  const facts = rink
+    ? `${n}${where}: ice skating ${page.til ? seasonText(page) : whenText(page)}${p ? `, ${p.replace(/^F/, 'f')}` : ''}. ${spot}.`
+    : `${n}${where}: ${whenText(page)}${at}. ${spot}.`;
   // As much of what to know as a search result has room for.
   const said = more.reduce((text, line) => (text.length + line.length + 2 <= 200 ? `${text} ${line}.` : text), facts);
-  return { title: `${long.length <= TITLE ? long : `${n}${where}, ${dates}`} | Flock`, description: said };
+  return { title: `${(rink && rinkTitle(page, n + where)) || (long.length <= TITLE ? long : `${n}${where}, ${dates}`)} | Flock`, description: said };
 };
 
 const stamp = (date, hour) => (hour ? `${date}T${hour}:00${date >= '2027-03-14' ? '-04:00' : '-05:00'}` : date);
