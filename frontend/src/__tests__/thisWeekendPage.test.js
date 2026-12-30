@@ -240,6 +240,8 @@ test('a plan is for the first of what was picked, and goes by the one, by the da
   expect(plan(trivia, { ...trivia, n: 'Owl', hour: '18:00' })).toEqual(['Trivia night', 'fri', '18:00', null]);
   expect(plan(show, all)).toEqual(['Saturday plans', '2027-01-30', '09:00', null]);
   expect(plan(all)).toEqual(['Auto Show', '2027-01-30', '13:00', null]);
+  // A light show open since the morning, or at an hour nobody names, is for the evening.
+  expect([plan({ ...show, hour: '', m: '17:00' }), plan({ ...all, m: '16:00' })]).toEqual([['Expo', '2027-01-30', '17:00', null], ['Auto Show', '2027-01-30', '16:00', null]]);
   expect(plan({ ...all, k: 'restaurant-weeks' })).toEqual(['Auto Show', '2027-01-29', '19:00', null]);
   at('2027-01-31T17:00:00Z');
   expect(plan(all)).toEqual(['Auto Show', '2027-01-31', '15:00', null]);

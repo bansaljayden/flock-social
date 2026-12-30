@@ -61,17 +61,17 @@ export const weekendWords = ({ t, w, what, till, last, e, r, o }) => (what ? `${
 const hourBefore = (at) => `${String(Number(at.slice(0, 2)) - 1).padStart(2, '0')}:${at.slice(3) < '30' ? '00' : '30'}`;
 
 // The day and hour to plan for. Something on all weekend is for Saturday, or for Sunday once that is
-// over, in the early afternoon. Many restaurants leave a set menu off on a Saturday, so a restaurant
+// over, in the early afternoon or at the hour named for it (m). Many restaurants leave a set menu off on a Saturday, so a restaurant
 // week is for dinner on the Friday. People meet for a plunge an hour before the water.
-const whenOf = ({ part, what, k, from, hour, days }) => {
+const whenOf = ({ part, what, k, from, hour, days, m }) => {
   if (what) return { part, on: part, at: hour };
   if (days) {
     const meals = k === 'restaurant-weeks';
     const today = nightNow().date;
     const [date, opens] = days.slice(meals ? 0 : 1).find(([day]) => day >= today && !(meals && partOf(day) === 'sat')) || days[2];
-    return { part: partOf(date), on: date, at: meals ? '19:00' : [opens, '13:00'].sort()[1] };
+    return { part: partOf(date), on: date, at: meals ? '19:00' : m || [opens, '13:00'].sort()[1] };
   }
-  return { part, on: from, at: k === 'polar-plunges' && hour ? hourBefore(hour) : hour || '13:00' };
+  return { part, on: from, at: k === 'polar-plunges' && hour ? hourBefore(hour) : m || hour || '13:00' };
 };
 
 // Friends meet for a show at its hall. In a vote between several places each says which show it is.
