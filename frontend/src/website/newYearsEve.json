@@ -614,7 +614,7 @@
    {"n": "Simple Motive Brewing", "t": "Yonkers", "u": "https://www.simplemotivebrew.com/events", "k": "family", "w": "A family bash at a brewery, by ticket", "at": "12:00", "to": "15:00", "e": "15:00"},
    {"n": "Cornwall-on-Hudson Junior Ball Drop", "t": "Cornwall-on-Hudson", "u": "https://cornwall-on-hudson.gov/Calendar-Notices/Village-Notices/mayors-message-happy-holidays-2026", "k": "family", "w": "Early ball drop for kids on the village square", "at": "18:00", "p": "Free", "to": "19:30", "e": "19:30", "s": "drops/cornwall-on-hudson-junior-ball-drop"}
   ]},
-  {"id": "connecticut", "name": "Connecticut", "state": "CT", "towns": "Hartford, Mystic and Old Saybrook", "near": ["hudson-valley", "queens", "manhattan", "brooklyn", "north-jersey"], "places": [
+  {"id": "connecticut", "name": "Connecticut", "state": "CT", "towns": "Hartford, New Haven and Mystic", "near": ["hudson-valley", "queens", "manhattan", "brooklyn", "north-jersey"], "places": [
    {"n": "First Night Hartford", "t": "Hartford", "u": "https://firstnighthartford.org/", "k": "drop", "w": "Fireworks at 6 and midnight, shows $5 to $15", "at": "14:00", "p": "Free", "falls": "18:00", "s": "fireworks/first-night-hartford"},
    {"n": "Waterbury fireworks", "t": "Waterbury", "u": "https://www.waterburyct.org/local-news/?FeedID=4061", "k": "drop", "w": "From the hill at Holy Land USA", "at": "18:30", "falls": "18:30", "e": "19:15", "s": "fireworks/waterbury-fireworks"},
    {"n": "Harrie's Jailhouse", "t": "Middletown", "u": "https://www.harriesjailhouse.com/events", "k": "party", "w": "Casino Royale party, blackjack and roulette", "at": "20:00", "o": 21, "to": "00:30"},
@@ -636,7 +636,6 @@
    {"n": "Twisted Vine Restaurant", "t": "Derby", "u": "https://twistedvinerestaurant.com/special-events.php", "k": "dinner", "w": "Dinner, dancing and two tribute singers", "at": "20:30"},
    {"n": "Seven Angels Theatre", "t": "Waterbury", "u": "https://www.sevenangelstheatre.org/event-details/stand-up-countdown-to-2027-2026-12-31-17-00", "k": "show", "w": "Two comedy shows, one at 5 and one at 8", "at": "17:00"},
    {"n": "Black Hog Brewing", "t": "Oxford", "u": "https://www.nextstopcomedy.com/events/black-hog-brewing-2026-12-31-5-30-pm", "k": "show", "w": "Stand-up at 5:30 and 8", "at": "17:30", "p": "From $37"},
-   {"n": "Katharine Hepburn Center", "t": "Old Saybrook", "u": "https://ctvisit.com/articles/new-years-eve-events-connecticut", "k": "show", "w": "Best of the Boston Comedy Festival", "at": "19:30"},
    {"n": "Chez Est", "t": "Hartford", "u": "https://chezest.com/online-tickets", "k": "show", "w": "Drag night with Crystal Methyd", "at": "20:00", "o": 21},
    {"n": "Spare Time", "t": "Windsor Locks", "u": "https://www.sparetimeentertainment.com/windsor-locks/new-years-eve/", "k": "games", "w": "Bowling, pizza and arcade cards, four slots", "at": "15:00", "p": "From $134.99 per lane"},
    {"n": "AMF East Hartford Lanes", "t": "East Hartford", "u": "https://www.amf.com/location/amf-east-hartford-lanes", "k": "games", "w": "Four hours of bowling, a menu and a toast", "at": "21:00"},
