@@ -107,7 +107,7 @@ export const thingsPage = (context, request, url) => writtenPage(context, reques
 // Winter's festivals and shows (website/Winter.js, website/WinterEvent.js), without the ones that are
 // over. An event with no page leads to its list.
 export async function winterPage(context, request, url, now = new Date()) {
-  if (!winterOn(now)) return leadTo('/things-to-do');
+  if (!winterOn(now)) return leadTo('/this-weekend');
   const [, , kind, one] = url.pathname.toLowerCase().split('/');
   const list = one && /^(ice-festivals|polar-plunges|shows-and-fairs|card-and-record-shows|model-train-shows|reptile-shows|bridal-shows|owl-prowls-and-moon-hikes|restaurant-weeks|groundhog-day|lunar-new-year|st-patricks-parades)$/.test(kind) ? `/winter/${kind}` : '/winter';
   return writtenPage(context, request, url, list, (html) => forWinter(html, now));

@@ -169,12 +169,12 @@ test('what is over leaves, in the page and in the file as it is served', () => {
   }
 });
 
-test('after March the address leads to the things to do', async () => {
+test('after March the address leads to the weekend', async () => {
   const url = new URL('https://www.flockcorp.com/winter/ice-festivals');
   const env = { ASSETS: { fetch: async () => new Response('<p>file</p>', { headers: { 'Content-Type': 'text/html' } }) } };
   const answer = async (iso) => { const res = await winterPage({ env }, new Request(url), url, new Date(iso)); return [res.status, res.headers.get('Location')]; };
   expect(await answer('2027-04-01T03:59:00Z')).toEqual([200, null]);
-  expect(await answer('2027-04-01T04:00:00Z')).toEqual([302, '/things-to-do']);
+  expect(await answer('2027-04-01T04:00:00Z')).toEqual([302, '/this-weekend']);
 });
 
 test('the other lists lead here', () => {
