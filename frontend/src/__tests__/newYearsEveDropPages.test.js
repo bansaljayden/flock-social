@@ -374,8 +374,18 @@ describe('the page', () => {
   test('leads to its area and to every list', () => {
     const { container } = open(withNear);
     const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(links).toEqual([...(withNear.area ? [`/new-years-eve/${withNear.area.id}`] : []), '/new-years-eve/drops', '/new-years-eve/fireworks', '/new-years-eve/kids', '/new-years-eve']);
+    expect(withNear.area).toBeTruthy();
+    expect(links).toEqual([`/new-years-eve/${withNear.area.id}`, '/new-years-eve/drops', '/new-years-eve/fireworks', `/new-years-eve/kids#${withNear.area.id}`, '/new-years-eve']);
     for (const { id, area } of PAGES) expect([id, !area || EVE.areas.some((a) => a.id === area.id)]).toEqual([id, true]);
+    // The list for kids has a part by the name of every area a page is in.
+    const parts = require('../website/newYearsEveKids.json').parts.map((part) => part.id);
+    for (const { id, area } of PAGES) expect([id, !area || parts.includes(area.id)]).toEqual([id, true]);
+  });
+
+  test('a page in no area leads to the top of the list for kids', () => {
+    const { container } = open(PAGES.find(({ area, list }) => !area && list === 'drops'));
+    const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/new-years-eve/drops', '/new-years-eve/fireworks', '/new-years-eve/kids', '/new-years-eve']);
   });
 });
 

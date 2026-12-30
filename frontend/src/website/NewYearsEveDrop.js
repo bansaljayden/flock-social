@@ -117,6 +117,8 @@ export default function NewYearsEveDrop() {
   const nearby = near.map(([id, miles]) => ({ miles, page: PAGES.find((other) => other.id === id) })).filter((row) => !isOver(row.page, now));
   const parties = also.filter((place) => !isOver(place, now));
   const event = eventOf(page, ORIGIN);
+  // The list for kids opens at this page's own area.
+  const lists = area ? [area, ...EVERYWHERE.map((one) => (one.id === 'kids' ? { ...one, href: `${BASE}/kids#${area.id}` } : one))] : EVERYWHERE;
   return (
     <NightsPage
       head={{ ...dropHead(page), heading: <Heading h={h} /> }}
@@ -196,7 +198,7 @@ export default function NewYearsEveDrop() {
           </ul>
         </section>
       )}
-      <AreaLinks id="tn-near" title="All of New Year's Eve" base={BASE} areas={area ? [area, ...EVERYWHERE] : EVERYWHERE} all="Parties, dinners and live music" />
+      <AreaLinks id="tn-near" title="All of New Year's Eve" base={BASE} areas={lists} all="Parties, dinners and live music" />
       {event && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(event).replace(/</g, '\\u003c') }} />}
     </NightsPage>
   );
