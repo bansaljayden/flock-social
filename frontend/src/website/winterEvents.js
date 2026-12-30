@@ -1,6 +1,6 @@
 // The words of the page of one thing on in winter (WinterEvent.js), from winterPages.json.
 import { hourText } from './tonightList';
-import { LISTS } from './winterList';
+import { LISTS, MANY } from './winterList';
 
 const MONTHS = ['January', 'February', 'March'];
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -18,7 +18,7 @@ export const longDay = (date) => `${WEEK[new Date(`${date}T12:00:00Z`).getUTCDay
 export const datesText = ({ d, e, x, days, since }) => {
   if (since) return `until ${monthDay(e)}`;
   if (d === e) return monthDay(d);
-  if (x) return days.map(([date]) => monthDay(date)).join(', ').replace(/, ([^,]+)$/, ' and $1');
+  if (x && days.length <= MANY && Date.parse(e) - Date.parse(d) > 864e5) return days.map(([date]) => monthDay(date)).join(', ').replace(/, ([^,]+)$/, ' and $1');
   return `${monthDay(d)} ${Date.parse(e) - Date.parse(d) === 864e5 ? 'and' : 'to'} ${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : monthDay(e)}`;
 };
 /** "this winter", "to mid-March 2027", "until April 4, 2027". */
@@ -105,7 +105,9 @@ export const eventHead = (page) => {
   const { n, t, p, spot, more, list, wide } = page;
   const town = t.slice(0, -', PA'.length);
   const where = wide || n.includes(town) ? '' : ` in ${t}`;
-  const dates = page.x ? inShort(datesText(page)) : datesText(page);
+  const all = page.x ? inShort(datesText(page)) : datesText(page);
+  // Five dates and a long name do not fit in a title: then it is the first and the last.
+  const dates = `${n}${where}, ${all}`.length <= TITLE + 2 ? all : inShort(datesText({ ...page, x: 0 }));
   const [does] = DOES[list] || [];
   const long = page.since ? `${n}${where}: ${dates}, 2027` : `${n} 2027${where}: ${dates}`;
   const start = page.days[0][1];

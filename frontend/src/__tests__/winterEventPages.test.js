@@ -91,7 +91,11 @@ test('titles and descriptions are their own, name the town and the dates, and ar
       expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), /: igloo dining ((hours|prices|hours and prices) 2027|this winter|through (February|April) 2027) \| Flock$/.test(title)]).toEqual([page.id, true, true, true, true]);
       continue;
     }
-    expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(page.x ? datesText(page).replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '') : datesText(page))]).toEqual([page.id, true, true, true, true]);
+    // Every date of a show that comes back, or its first and last where they would not all fit.
+    const short = (words) => words.replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '');
+    const dates = page.x ? [short(datesText(page)), short(datesText({ ...page, x: 0 }))] : [datesText(page)];
+    expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), dates.some((said) => title.includes(said))]).toEqual([page.id, true, true, true, true]);
+    if (page.x && !title.includes(dates[0])) expect([page.id, title.length - dates[1].length + dates[0].length > 90 - ' 2027'.length]).toEqual([page.id, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
   expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');

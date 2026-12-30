@@ -162,12 +162,15 @@ const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
 const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase()).replace(' ', NBSP);
 const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${NBSP}${Number(date.slice(8))}`;
 
+/** A show that comes back more often than this says its first and last date and leaves the rest to its page. */
+export const MANY = 6;
+
 /** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", each day of a show that comes back (x): "Jan 3, Feb 7", or
     of one that opened before the winter (since) its last day: "until Jan 3", in its own words where it names none (til). */
 export const daysText = ({ d, e, x, since, til }) => {
   if (til) return til.replace(/ /g, NBSP).replace('-', NB_HYPHEN);
   if (since) return `until${NBSP}${saidDay(e)}`;
-  if (x) return x.map(saidDay).join(', ');
+  if (x && x.length <= MANY) return x.map(saidDay).join(', ');
   if (d === e) return saidDay(d);
   return `${saidDay(d)} to${NBSP}${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : saidDay(e)}`;
 };

@@ -79,6 +79,9 @@ test('a row says its days, and the hour only when there is one', () => {
   // One that comes back names its days, and its hour holds on each.
   const again = { ...place, x: ['2027-01-29', '2027-02-07'] };
   expect([daysText(again), winterWords(again)].map(plain)).toEqual(['Jan 29, Feb 7', 'Media \u00b7 Carvers at work, from 4 PM']);
+  // One that comes back all winter leaves its dates to its page.
+  const often = { ...place, x: ['01-08', '01-15', '01-22', '01-29', '02-05', '02-12', '02-19'].map((day) => `2027-${day}`), d: '2027-01-08', e: '2027-02-19' };
+  expect([daysText(often), daysText({ ...often, x: often.x.slice(0, 6) })].map(plain)).toEqual(['Jan 8 to Feb 19', 'Jan 8, Jan 15, Jan 22, Jan 29, Feb 5, Feb 12']);
   // One that was on before the winter says its last day.
   expect(plain(daysText({ ...place, since: 1 }))).toBe('until Feb 7');
   expect(daysText({ ...place, since: 1, til: 'to mid-March' })).toBe('to\u00a0mid\u2011March');
