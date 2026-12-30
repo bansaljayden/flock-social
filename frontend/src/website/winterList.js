@@ -16,9 +16,9 @@ const KINDS = {
     many: 'festivals',
     name: 'Ice festivals',
     plan: 'Ice festival',
-    heading: `Ice festivals ${YEAR}`,
-    title: `Ice festivals ${YEAR} in PA, NJ, NY, MD, CT and DE | Flock`,
-    description: (n) => `${n} ice festivals and fire and ice nights from January to March ${YEAR}, with their dates and what gets carved. ${LINK}`,
+    heading: `Ice festivals and winterfests ${YEAR}`,
+    title: `Ice festivals & winterfests ${YEAR}: PA, NJ, NY, MD, CT, DE | Flock`,
+    description: (n) => `${n} ice festivals and winterfests from January to March ${YEAR}: ice carving, fire shows, skating and sledding. ${LINK}`,
   },
   'restaurant-weeks': {
     pic: 'dining',
