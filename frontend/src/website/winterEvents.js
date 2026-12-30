@@ -54,9 +54,6 @@ export const closesBy = (page, hour) => {
 /** A day's hours: "11 AM to 4 PM", "from 4 PM", "until 9 PM", or nothing. */
 export const hoursText = ([, from, to]) => (from && to && `${saidHour(from)} to ${saidHour(to)}`)
   || (from && `from ${saidHour(from)}`) || (to && `until ${saidHour(to)}`) || '';
-/** The hours of its one day, or of every day of a show that comes back, or was on before, when they are the same. */
-export const openText = (page) => ((page.days.length === 1 || ((page.x || page.since) && new Set(page.days.map(hoursText)).size === 1)) && hoursText(page.days[0])) || '';
-
 /** Its days, those in a row with the same hours together: a light show is open every evening for weeks. */
 export const inRows = ({ list, days, hours }) => days.reduce((rows, day) => {
   const row = rows[rows.length - 1];
@@ -67,6 +64,8 @@ export const inRows = ({ list, days, hours }) => days.reduce((rows, day) => {
   else rows.push([day]);
   return rows;
 }, []);
+/** The hours of its one day, or of all its evenings in a row, or of every day of a show that comes back, or was on before, when they are the same. */
+export const openText = (page) => ((inRows(page).length === 1 || ((page.x || page.since) && new Set(page.days.map(hoursText)).size === 1)) && hoursText(page.days[0])) || '';
 /** "Friday, January 1", "Friday, January 1 and Saturday, January 2", "Monday, January 4 to Sunday, January 10". */
 export const rowText = (row) => [longDay(row[0][0]), row.length > 1 && longDay(row[row.length - 1][0])].filter(Boolean).join(row.length > 2 ? ' to ' : ' and ');
 
@@ -128,7 +127,8 @@ export const eventOf = (page, origin) => {
     '@type': 'Event',
     name: n,
     description: eventHead(page).description,
-    startDate: page.since || stamp(first[0], first[1]),
+    // since is 1 when nobody names the day it opened.
+    startDate: (page.since !== 1 && page.since) || stamp(first[0], first[1]),
     ...((days.length > 1 || last[2]) && { endDate: stamp(last[0], last[2]) }),
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',

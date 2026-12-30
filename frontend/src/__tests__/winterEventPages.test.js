@@ -5,7 +5,7 @@ const React = require('react');
 const { cleanup, fireEvent, render, screen, within } = require('@testing-library/react');
 const PAGES = require('../website/winterPages.json');
 const { LISTS, winterHref } = require('../website/winterList');
-const { closesBy, datesText, eventHead, eventOf, hoursText, inRows, othersOf, passedBy, pathOf, rowOf, rowText } = require('../website/winterEvents');
+const { closesBy, datesText, eventHead, eventOf, hoursText, inRows, openText, othersOf, passedBy, pathOf, rowOf, rowText } = require('../website/winterEvents');
 const { hourText } = require('../website/tonightList');
 const { PAGE_CARDS } = require('../website/shareCard');
 const { forWinter, winterPage } = require('../../functions/_lib/tonight.js');
@@ -311,6 +311,16 @@ test('a light show that opened before New Year says until when, puts evenings al
   const { container: next } = open(pathOf(lanterns));
   expect(factsIn(next).Hours).toBe('5 PM to 10 PM');
   expect([...next.querySelectorAll('.ed-date')].map((h) => h.textContent)).toEqual(['Friday, January 1 to Sunday, January 35 PM to 10 PM', 'Thursday, January 7 to Sunday, January 105 PM to 10 PM']);
+  // One whose opening day nobody names is told to search from the first day we have.
+  cleanup();
+  const fairway = byId('fairway-of-lights-york');
+  const { container: third } = open(pathOf(fairway));
+  expect([third.querySelector('.ed-day').textContent, factsIn(third).Hours]).toEqual(['Until Sunday, January 3, 2027', '5 PM to 11 PM']);
+  expect(eventOf(fairway, '').startDate).toBe('2027-01-01T17:00:00-05:00');
+  // Every page with hours shows them, at the top or by the day.
+  const hourless = PAGES.filter((page) => !['restaurant-weeks', 'ice-rinks'].includes(page.list) && page.days.some(hoursText) && !openText(page) && inRows(page).length < 2);
+  expect(hourless.map(({ id }) => id)).toEqual([]);
+  expect(openText({ list: 'christmas-lights', hours: [], days: ['2027-01-15', '2027-01-16'].map((date) => [date, '17:00', '21:00']) })).toBe('5 PM to 9 PM');
 });
 
 test('a rink has its hours by the week, leaves a holiday out once it is past, and leads to the nearest others in any state', () => {
