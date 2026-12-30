@@ -90,7 +90,7 @@ const TITLE = 80;
 /** The lines of a week that still say something on a date: those of a holiday go with it. */
 export const weekOf = ({ week = [] }, date) => week.filter(([, , last]) => !last || last >= date);
 /** What people do at a place open by the week, and how much of that its page's title keeps when the name is long. */
-const DOES = { 'ice-rinks': ['ice skating', ''] };
+const DOES = { 'ice-rinks': ['ice skating', ''], 'igloo-dining': ['igloo dining', 'igloo '] };
 /** Its page is named for what people look up about it: its hours and what it costs. */
 const placeTitle = (page, name) => {
   const { p, week = [], til } = page;

@@ -30,6 +30,15 @@ const KINDS = {
     title: `Outdoor ice rinks open in ${YEAR}: PA, NJ, NY, CT and MD | Flock`,
     description: (n) => `${n} outdoor ice rinks open in January and February ${YEAR}, with last days, hours, ticket and skate prices. ${LINK}`,
   },
+  'igloo-dining': {
+    pic: 'igloos',
+    many: 'places',
+    name: 'Igloo dining',
+    plan: 'Igloo dining',
+    heading: `Igloo dining in winter ${YEAR}`,
+    title: `Igloo dining in ${YEAR}: PA, NJ, NY, CT and MD | Flock`,
+    description: (n) => `${n} restaurants, wineries and rooftops with igloos to book this winter, with prices, hours and how many fit in one. ${LINK}`,
+  },
   'ice-festivals': {
     pic: 'ice',
     many: 'festivals',
@@ -170,7 +179,7 @@ export const LISTS = DATA.lists.map(({ id, parts }) => ({
 }));
 
 /** The lists of places that are open for weeks, so they have their hours by the week and stand under no month. */
-export const BY_THE_WEEK = new Set(['ice-rinks']);
+export const BY_THE_WEEK = new Set(['ice-rinks', 'igloo-dining']);
 
 /** Everything else on the lists, by the month it starts in. */
 export const byMonth = () => {

@@ -87,6 +87,10 @@ test('titles and descriptions are their own, name the town and the dates, and ar
       expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), /: ((ice skating )?(hours|prices|hours and prices) 2027|(free )?ice skating until January \d+, 2027) \| Flock$/.test(title)]).toEqual([page.id, true, true, true, true]);
       continue;
     }
+    if (page.list === 'igloo-dining') {
+      expect([page.id, title.length <= 90, description.length <= 230, title.includes(page.t.slice(0, -4)), /: igloo dining ((hours|prices|hours and prices) 2027|this winter|through (February|April) 2027) \| Flock$/.test(title)]).toEqual([page.id, true, true, true, true]);
+      continue;
+    }
     expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), title.includes(page.x ? datesText(page).replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '') : datesText(page))]).toEqual([page.id, true, true, true, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
@@ -102,8 +106,8 @@ test('a plan of any of them is for an hour it is open', () => {
       expect([page.id, q.get('at'), q.get('on') >= page.d && q.get('on') <= page.e, new Date(`${q.get('on')}T12:00:00Z`).getUTCDay()]).toEqual([page.id, '19:00', true, 4]);
       continue;
     }
-    // A rink is open for weeks, and its row names the days to plan for.
-    if (page.list === 'ice-rinks') {
+    // A rink and an igloo are open for weeks, and the row names the days to plan for.
+    if (['ice-rinks', 'igloo-dining'].includes(page.list)) {
       expect([page.id, q.get('on') >= page.d, [q.get('on'), q.get('at')]]).toEqual([page.id, true, Object.entries(rowOf(page).y)[0]]);
       continue;
     }
@@ -318,7 +322,7 @@ test('a light show that opened before New Year says until when, puts evenings al
   expect([third.querySelector('.ed-day').textContent, factsIn(third).Hours]).toEqual(['Until Sunday, January 3, 2027', '5 PM to 11 PM']);
   expect(eventOf(fairway, '').startDate).toBe('2027-01-01T17:00:00-05:00');
   // Every page with hours shows them, at the top or by the day.
-  const hourless = PAGES.filter((page) => !['restaurant-weeks', 'ice-rinks'].includes(page.list) && page.days.some(hoursText) && !openText(page) && inRows(page).length < 2);
+  const hourless = PAGES.filter((page) => !['restaurant-weeks', 'ice-rinks', 'igloo-dining'].includes(page.list) && page.days.some(hoursText) && !openText(page) && inRows(page).length < 2);
   expect(hourless.map(({ id }) => id)).toEqual([]);
   expect(openText({ list: 'christmas-lights', hours: [], days: ['2027-01-15', '2027-01-16'].map((date) => [date, '17:00', '21:00']) })).toBe('5 PM to 9 PM');
 });
@@ -354,10 +358,28 @@ test('the page of a rink is headed by what it can answer, and one that names no 
   const day = (id) => { const { container } = open(pathOf(byId(id))); const text = container.querySelector('.ed-day').textContent; cleanup(); return text; };
   expect(['the-westfield-rink', 'schenley-park-skating-rink-pittsburgh', 'newport-skates-jersey-city'].map(day)).toEqual(['Open to early March 2027', 'Open through March 2027', 'Open this winter']);
   // Every line of a week has its hours, and a dated one the day it stops being true.
-  for (const { id, week, d, e } of PAGES.filter(({ list }) => list === 'ice-rinks')) {
+  for (const { id, week = [], d, e } of PAGES.filter(({ list }) => ['ice-rinks', 'igloo-dining'].includes(list))) {
     for (const [label, hours, last] of week) expect([id, label, hours.length > 3, last ? last >= '2026-12-31' && last <= e : !/\b(January|February|March|December)\b/.test(label)]).toEqual([id, label, true, true]);
     expect([id, new Set(week.map(([label]) => label)).size, d < e]).toEqual([id, week.length, true]);
   }
+});
+
+test('the page of an igloo has its hours by the week, what it costs, and the nearest others in any state', () => {
+  const page = byId('red-heifer-winery-smithsburg');
+  const { container } = open(pathOf(page), '2027-01-02T17:00:00Z');
+  expect([...container.querySelectorAll('.ed-date')].map((line) => line.textContent)).toEqual(['Thursday and Friday2 to 6 PM', 'Saturday and SundayNoon to 6 PM, igloos at noon and 3:30 PM']);
+  expect([container.querySelector('.ed-day').textContent, factsIn(container).Price]).toEqual(['Open this winter', '$35']);
+  expect(screen.queryByRole('heading', { name: 'Day by day' })).toBeNull();
+  expect([...document.querySelectorAll('script')].filter((s) => s.textContent.includes('"Event"'))).toEqual([]);
+  expect(within(screen.getByRole('region', { name: 'More igloo dining' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['Hip Flask Rooftop Bar', 'The Tunnel Hotel', 'The Exchange', 'Yough River Brewing', 'Yinzer Valley Farms']);
+  cleanup();
+  const said = (id) => { const { title, description } = eventHead(byId(id)); return [title.replace(' | Flock', ''), description.split('. ')[0]]; };
+  expect(said('gurneys-montauk')).toEqual(["Gurney's Montauk: igloo dining hours and prices 2027", "Gurney's Montauk: igloo dining until April 4, 2027, $50"]);
+  expect(said('230-fifth-rooftop-new-york')).toEqual(['230 Fifth Rooftop in New York, NY: igloo dining through April 2027', '230 Fifth Rooftop in New York, NY: igloo dining through April 2027']);
+  expect(said('renault-winery-egg-harbor-city')[1]).toBe('Renault Winery in Egg Harbor City, NJ: igloo dining until Monday, January 18, 2027, from $150');
+  // A name too long for all of it keeps the igloo.
+  const { title } = eventHead({ ...page, n: 'The Red Heifer Winery and Tasting Room' });
+  expect(title).toBe('The Red Heifer Winery and Tasting Room in Smithsburg, MD: igloo hours and prices 2027 | Flock');
 });
 
 test('no day is lost when days alike stand together, and only a light show has them so', () => {

@@ -62,7 +62,7 @@ test('each thing has a town, its days, a page that says so and a name the start 
     expect([n, day.test(d), day.test(e), d >= '2027-01-01' && d <= e && e <= WINTER_ENDS, !h || /^([01]\d|2[0-3]):[0-5]\d$/.test(h)]).toEqual([n, true, true, true, true]);
     expect([n, !p || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), r === undefined || r === 1, [undefined, 16, 18, 21].includes(o)]).toEqual([n, true, true, true]);
     const q = asked(winterHref([place]));
-    expect(q.get('plan')).toBe(k === 'ice-rinks' ? 'Ice skating' : n);
+    expect(q.get('plan')).toBe({ 'ice-rinks': 'Ice skating', 'igloo-dining': 'Igloo dining' }[k] || n);
     expect([n, q.get('where'), q.get('where').length <= 80, fallsOn(q) >= d && fallsOn(q) <= e]).toEqual([n, `${n}, ${t}`, true, true]);
   }
   expect(new Set(everyPlace.map(({ n, t }) => `${n}|${t}`)).size).toBe(eachOnce.length);
@@ -95,11 +95,11 @@ test('/winter leads to its lists and holds everything on them by month', () => {
     expect([src, fs.existsSync(path.join(FRONTEND, 'public', src))]).toEqual([src, true]);
     expect(plain(a.textContent)).toContain(`${placesOf(LISTS[i].parts).length} `);
   });
-  // The rinks' is the last day any of them names.
-  expect(links.slice(0, 3).map((a) => /(from|until) [A-Z][a-z]+ \d+$/.exec(plain(a.textContent))[0])).toEqual(['until Jan 31', 'until Mar 16', 'from Jan 8']);
+  // The rinks' and the igloos' is the last day any of them names.
+  expect(links.slice(0, 4).map((a) => /(from|until) [A-Z][a-z]+ \d+$/.exec(plain(a.textContent))[0])).toEqual(['until Jan 31', 'until Mar 16', 'until Mar 31', 'from Jan 8']);
   expect(namesOf(container)).toEqual(placesOf(byMonth()).map(({ n }) => n));
-  // The rinks are open all winter and stay on their own list.
-  expect(namesOf(container)).toHaveLength(eachOnce.filter(({ k }) => k !== 'ice-rinks').length);
+  // The rinks and the igloos are open all winter and stay on their own lists.
+  expect(namesOf(container)).toHaveLength(eachOnce.filter(({ k }) => !['ice-rinks', 'igloo-dining'].includes(k)).length);
 });
 
 test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and leads to the others', (id) => {
@@ -162,6 +162,26 @@ test('skating is planned for the next Saturday the rink is open, and goes by wha
     const days = Object.keys(y);
     const weekdays = new Set(days.slice(0, -1).map((day) => new Date(`${day}T12:00:00Z`).getUTCDay()));
     expect([n, days, days[days.length - 1], days[0] >= d, [...weekdays]]).toEqual([n, [...days].sort(), e, true, [n === simsbury.n ? 0 : 6]]);
+  }
+});
+
+test('an igloo is planned for the next Saturday, at an hour it can be had, until the place takes it down', () => {
+  jest.useFakeTimers('modern');
+  const igloos = placesOf(LISTS.find(({ id }) => id === 'igloo-dining').parts);
+  expect(igloos.length).toBeGreaterThan(25);
+  const [renault, heifer, gurneys] = ['Renault Winery', 'Red Heifer Winery', "Gurney's Montauk"].map((name) => igloos.find(({ n }) => n === name));
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  expect(on(BEFORE, renault)).toEqual(['Igloo dining', '2027-01-02', '17:00']);
+  // Its last day is a Monday.
+  expect(on('2027-01-17T17:00:00Z', renault)).toEqual(['Igloo dining', '2027-01-18', '15:00']);
+  expect(on(BEFORE, heifer)).toEqual(['Igloo dining', '2027-01-02', '15:30']);
+  expect(on('2027-01-10T17:00:00Z', heifer, gurneys)).toEqual(['Igloo dining', '2027-01-16', '15:30']);
+  expect(on(BEFORE, gurneys, placesOf(LISTS.find(({ id }) => id === 'ice-rinks').parts)[0])[0]).toBe('Winter day out');
+  expect([gurneys, renault].map((place) => plain(daysText(place)))).toEqual(['until April 4', 'until Jan 18']);
+  for (const { n, d, e, y } of igloos) {
+    const days = Object.keys(y);
+    expect([n, days, days[days.length - 1], days[0] >= d, days.slice(0, -1).filter((day) => new Date(`${day}T12:00:00Z`).getUTCDay() !== 6)]).toEqual([n, [...days].sort(), e, true, []]);
+    expect([n, Object.values(y).filter((hour) => hour < '12:00' || hour > '20:00')]).toEqual([n, []]);
   }
 });
 

@@ -138,5 +138,9 @@
   "/winter/ice-rinks": {
     "image": "https://www.flockcorp.com/cards/winter-rinks.png?v=2cc8f8f6",
     "alt": "Outdoor ice rinks open in winter 2027. A painting of a pair of white figure skates."
+  },
+  "/winter/igloo-dining": {
+    "image": "https://www.flockcorp.com/cards/winter-igloos.png?v=90f9e2fb",
+    "alt": "Igloo dining this winter. A painting of a clear dome with string lights, a wooden table and two chairs inside."
   }
 }
