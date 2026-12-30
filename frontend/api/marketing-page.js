@@ -719,6 +719,7 @@ const NAV_LINKS = [
   ['/', 'Home'],
   ['/start', 'Start a plan: one link for the group chat'],
   ['/tonight', 'Trivia nights and live music near you'],
+  ['/this-weekend', 'Things to do this weekend near you'],
   ['/things-to-do', 'Things to do with friends near you'],
   ['/new-years-eve', "New Year's Eve near you"],
   ['/new-years-day', "New Year's Day near you: hikes, plunges, dinners and runs"],

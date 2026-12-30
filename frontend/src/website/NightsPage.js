@@ -1,6 +1,6 @@
 // What the public lists share: the brand line, the plan somebody started here, the heading, the lists
 // of areas and the links at the foot (Tonight.js, NewYearsEve.js, NewYearsDay.js, Winter.js,
-// ThingsToDo.js).
+// ThisWeekend.js, ThingsToDo.js).
 import React, { useEffect } from 'react';
 import EVE_AREAS from './newYearsEveAreas.json';
 import START from './startPlanHead.json';
@@ -46,7 +46,7 @@ export const AreasByState = ({ base, areas }) => PARTS
   .map(({ id, title, here }) => <AreaLinks key={id} id={`tn-${id}`} title={title} base={base} areas={here} />);
 
 // Every area has a page of its trivia nights (tonight.json).
-const LISTS = [['/tonight', 'Trivia nights', '/trivia'], ['/things-to-do', 'Things to do with friends', '']];
+const LISTS = [['/this-weekend', 'This weekend', ''], ['/tonight', 'Trivia nights', '/trivia'], ['/things-to-do', 'Things to do with friends', '']];
 // The two dated ones lead to each other. functions/_lib/tonight.js takes the link out of the served
 // files once its day is over.
 const EVE = ['/new-years-eve', "New Year's Eve"];

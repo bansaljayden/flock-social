@@ -7,6 +7,7 @@ import NewYearsEveDrop from '../website/NewYearsEveDrop';
 import NewYearsEveDrops from '../website/NewYearsEveDrops';
 import NewYearsEveKids from '../website/NewYearsEveKids';
 import ThingsToDo from '../website/ThingsToDo';
+import ThisWeekend from '../website/ThisWeekend';
 import Tonight from '../website/Tonight';
 import Winter from '../website/Winter';
 import WinterEvent from '../website/WinterEvent';
@@ -21,6 +22,7 @@ test.each([
   [Tonight, '/tonight', ['Weekly nights']],
   [Tonight, '/tonight/pittsburgh', ['Weekly nights', 'Pittsburgh']],
   [Tonight, '/tonight/philadelphia/trivia', ['Weekly nights', 'Philadelphia', 'Trivia']],
+  [ThisWeekend, '/this-weekend/philadelphia', ['This weekend', 'Philadelphia']],
   [ThingsToDo, '/things-to-do/philadelphia', ['Things to do', 'Philadelphia']],
   [NewYearsEve, '/new-years-eve/philadelphia', ["New Year's Eve", 'Philadelphia']],
   [NewYearsEveDrops, '/new-years-eve/drops', ["New Year's Eve", 'Drops']],

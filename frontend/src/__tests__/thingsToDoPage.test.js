@@ -10,6 +10,7 @@ const { groupsOf, headOf, planHref, planNameOf } = require('../website/thingsToD
 const { forToday } = require('../../functions/_lib/tonight.js');
 const ThingsToDo = require('../website/ThingsToDo').default;
 const Tonight = require('../website/Tonight').default;
+const ThisWeekend = require('../website/ThisWeekend').default;
 const NewYearsEve = require('../website/NewYearsEve').default;
 const SiteFooter = require('../website/SiteFooter').default;
 
@@ -107,7 +108,7 @@ describe('/things-to-do', () => {
     const { container } = open('/things-to-do');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Things to do with friends near you');
     expect(within(container).getAllByRole('region').flatMap((r) => within(r).getAllByRole('link')).map((a) => a.getAttribute('href')).sort())
-      .toEqual([...DATA.areas.map((a) => `/things-to-do/${a.id}`), '/tonight', '/winter', '/new-years-day'].sort());
+      .toEqual([...DATA.areas.map((a) => `/things-to-do/${a.id}`), '/this-weekend', '/tonight', '/winter', '/new-years-day'].sort());
     expect(container.querySelector('.tn-row')).toBeNull();
     expect(container.querySelector('.tn-eve a').getAttribute('href')).toBe('/new-years-eve');
   });
@@ -227,20 +228,23 @@ describe('the lists lead to each other', () => {
     unmount();
     return links;
   };
+  const WEEKEND = (at) => [`/this-weekend${at}`, 'This weekend'];
   const TRIVIA = (at) => [`/tonight${at}${at && '/trivia'}`, 'Trivia nights'];
   const THINGS = (at) => [`/things-to-do${at}`, 'Things to do with friends'];
   const DAY = ['/new-years-day', "New Year's Day"];
   const WINTER = ['/winter', 'Winter festivals and shows'];
 
   test.each([['', ''], ['/poconos', '/poconos']])('under %s', (at) => {
-    expect(others(`/things-to-do${at}`, ThingsToDo)).toEqual([TRIVIA(at), WINTER, DAY]);
-    expect(others(`/tonight${at}`, Tonight)).toEqual([THINGS(at), WINTER, DAY]);
-    expect(others(`/new-years-eve${at}`, NewYearsEve)).toEqual([TRIVIA(at), THINGS(at), WINTER, DAY]);
+    expect(others(`/things-to-do${at}`, ThingsToDo)).toEqual([WEEKEND(at), TRIVIA(at), WINTER, DAY]);
+    expect(others(`/tonight${at}`, Tonight)).toEqual([WEEKEND(at), THINGS(at), WINTER, DAY]);
+    expect(others(`/this-weekend${at}`, ThisWeekend)).toEqual([TRIVIA(at), THINGS(at), WINTER, DAY]);
+    expect(others(`/new-years-eve${at}`, NewYearsEve)).toEqual([WEEKEND(at), TRIVIA(at), THINGS(at), WINTER, DAY]);
   });
 
   test('and the footer of the site leads here', () => {
     const { container } = render(React.createElement(SiteFooter, { variant: 'landing' }));
     expect(container.querySelector('a[href="/things-to-do"]').textContent).toBe('Things to do near you');
+    expect(container.querySelector('a[href="/this-weekend"]').textContent).toBe('This weekend near you');
   });
 });
 
