@@ -699,6 +699,8 @@ describe('a guest on a weekly plan the host moved', () => {
     mount({ '': () => reply(200, page({ when: to.toISOString(), weekly: everyWeek(to) })), '/me': () => reply(200, me(false, 'Riley')) });
     await loaded();
     const told = await screen.findByText(new RegExp(`^The time is now ${label(to)}`));
+    // A line that breaks does not open on the dot.
+    expect(told.textContent).toContain(`${label(to)}\u00a0\u00b7 8:00`);
     await waitFor(() => expect(calls.some((c) => c.route === '/me')).toBe(true));
     expect([...told.closest('.gi-notice').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['That works', "Can't make it"]);
     expect(screen.queryByText(/^Are you in for/)).toBeNull();

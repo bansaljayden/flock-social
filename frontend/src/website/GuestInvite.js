@@ -194,6 +194,8 @@ const whenLabel = (d) => {
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   return `${planDay(d)} ${DOT} ${time.replace(/^12:00\s[AP]M/, hourSaid(timeChoiceOf(d)))}`;
 };
+// On the page the dot stays on the line of the day before it.
+const dotHeld = (label) => label.replace(` ${DOT}`, `\u00a0${DOT}`);
 
 // A plan that is on every week, as the server sends it: { day: 0-6 from Sunday, time: 'HH:MM' }
 // on the plan's own clock.
@@ -1807,7 +1809,7 @@ export default function GuestInvite() {
 
         <div className="gi-facts">
           <Fact glyph="calendar" label="When">
-            <span>{when ? `${when}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}</span>
+            <span>{when ? `${dotHeld(when)}${weekly ? ', every\u00a0week' : ''}` : 'Not set yet'}</span>
             {(showCalendar || canChange) && (
               <span className="gi-fact-links">
                 {showCalendar && (
@@ -1953,7 +1955,7 @@ export default function GuestInvite() {
                 weekOff && weekOff > new Date() && weekOff < eventDate && `${planDay(weekOff)} is off.`,
                 `Are you in${eventDate ? ` for ${planDay(eventDate)}` : ''}?`,
               ] : [
-                timeMoved && (when ? `The time is now ${when}.` : 'This plan has no set time now.'),
+                timeMoved && (when ? `The time is now ${dotHeld(when)}.` : 'This plan has no set time now.'),
                 placeMoved && `It's at ${settledPlace} now.`,
               ]).filter(Boolean).join(' ')}
             </strong>

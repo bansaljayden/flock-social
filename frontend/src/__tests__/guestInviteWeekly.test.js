@@ -140,7 +140,7 @@ describe('the host says a plan is on every week', () => {
       '/weekly': () => { weekly = { day: end.getDay(), time: '00:00' }; return reply(200, { weekly }); },
     });
     await loaded();
-    expect(document.querySelector('.gi-facts').textContent).toContain(`${label(daysAway(SOON))} \u00b7 Midnight`);
+    expect(document.querySelector('.gi-facts').textContent).toContain(`${label(daysAway(SOON))}\u00a0\u00b7 Midnight`);
     expect(repeat()).toHaveAccessibleName(`Repeat every ${day}`);
     fireEvent.click(repeat());
     await screen.findByText(`This link is good for every ${day} now. Everybody answers again each week.`);

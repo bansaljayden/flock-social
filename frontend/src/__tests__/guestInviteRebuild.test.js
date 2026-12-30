@@ -407,9 +407,9 @@ describe('GuestInvite: the rebuilt screen', () => {
       unmount();
       return words;
     };
-    expect(await whenLine(new Date(year + 1, 0, 1, 0, 0))).toMatch(new RegExp(`^${lastDay} . Midnight `));
-    expect(await whenLine(new Date(year, 11, 31, 12, 0))).toMatch(new RegExp(`^${lastDay} . Noon `));
-    expect(await whenLine(new Date(year, 11, 31, 12, 30))).toMatch(new RegExp(`^${lastDay} . 12:30\\sPM `));
+    expect(await whenLine(new Date(year + 1, 0, 1, 0, 0))).toMatch(new RegExp(`^${lastDay}\u00a0. Midnight `));
+    expect(await whenLine(new Date(year, 11, 31, 12, 0))).toMatch(new RegExp(`^${lastDay}\u00a0. Noon `));
+    expect(await whenLine(new Date(year, 11, 31, 12, 30))).toMatch(new RegExp(`^${lastDay}\u00a0. 12:30\\sPM `));
   });
 
   test('the places up are named beside Where, the first few of a long list', async () => {
