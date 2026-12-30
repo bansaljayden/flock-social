@@ -32,6 +32,18 @@ export const passedBy = (page, hour) => {
   return page.days.length === 1 && Boolean(hour) && (moment ? moment <= hour : until > from && until <= hour);
 };
 
+/**
+ * The hour one day alone closes, once a plan from its page could only be for that: it has opened,
+ * it is still on, and the start form (website/StartPlan.js) sets a plan for the next hour, which
+ * leaves friends less than half an hour of it.
+ */
+export const closesBy = (page, hour) => {
+  const [, from, until] = page.days[0];
+  if (page.days.length !== 1 || !hour || from > hour || hour >= until) return '';
+  const left = Number(until.slice(0, 2)) * 60 + Number(until.slice(3)) - (Number(hour.slice(0, 2)) + 1) * 60;
+  return left < 30 ? until : '';
+};
+
 /** A day's hours: "11 AM to 4 PM", "from 4 PM", "until 9 PM", or nothing. */
 export const hoursText = ([, from, to]) => (from && to && `${saidHour(from)} to ${saidHour(to)}`)
   || (from && `from ${saidHour(from)}`) || (to && `until ${saidHour(to)}`) || '';

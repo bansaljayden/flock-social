@@ -8,7 +8,7 @@ import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
 import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
-import { eventOf, eventHead, hoursText, longDay, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
+import { closesBy, eventOf, eventHead, hoursText, longDay, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -70,6 +70,8 @@ export default function WinterEvent() {
   const open = days.length === 1 && hoursText(days[0]);
   const others = othersOf(page).filter((place) => place.e >= date);
   const dining = list === 'restaurant-weeks';
+  const over = e < date || passedBy(page, now);
+  const closes = closesBy(page, now);
   return (
     <NightsPage
       head={{ ...eventHead(page), heading: n }}
@@ -88,8 +90,8 @@ export default function WinterEvent() {
           <Fact name="Where">{`${spot}, ${t}`}<MapLinks find={dining ? `Restaurants in ${t}` : `${spot}, ${t}`} /></Fact>
           {(p || r) && <Fact name={p ? 'Price' : 'Entry'}>{capital([p, r && 'sign up first'].filter(Boolean).join(', '))}</Fact>}
         </dl>
-        {e < date || passedBy(page, now)
-          ? <p className="ed-over">{e >= date && plungeAt(page) ? `This one was at ${saidHour(plungeAt(page))}.` : 'This one is over for this winter.'}</p>
+        {over || closes
+          ? <p className="ed-over">{(closes && `This one ends at ${saidHour(closes)}.`) || (e >= date && plungeAt(page) && `This one was at ${saidHour(plungeAt(page))}.`) || 'This one is over for this winter.'}</p>
           : <a className="ed-btn ed-go" href={winterHref([rowOf(page)])}>Plan it with friends</a>}
       </div>
       <ShareButton title={n} path={path} />
