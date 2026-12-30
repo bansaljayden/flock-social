@@ -167,5 +167,7 @@ export const winterHref = (places) => {
     plan: (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: nightFor(dayFor(first), at),
     at,
+    // When a single plunge itself is: a plan made in its last half hour is for it, not for the hour after.
+    ...(places.length === 1 && first.k === 'polar-plunges' && meetAt(first) && { by: first.h }),
   });
 };

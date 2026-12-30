@@ -84,8 +84,9 @@ test('a plan of any of them is for an hour it is open', () => {
     const day = page.days.find(([date]) => date === on.toISOString().slice(0, 10));
     expect([page.id, Boolean(day)]).toEqual([page.id, true]);
     const [, from, to] = day;
-    if (page.list === 'polar-plunges') expect([page.id, !from || q.get('at') < from]).toEqual([page.id, true]);
-    else expect([page.id, !from || q.get('at') >= from, !to || to < from || q.get('at') < to]).toEqual([page.id, true, true]);
+    // People meet ahead of a plunge, and the link says when the plunge itself is.
+    if (page.list === 'polar-plunges') expect([page.id, !from || q.get('at') < from, q.get('by')]).toEqual([page.id, true, from || null]);
+    else expect([page.id, !from || q.get('at') >= from, !to || to < from || q.get('at') < to, q.get('by')]).toEqual([page.id, true, true, null]);
   }
 });
 
