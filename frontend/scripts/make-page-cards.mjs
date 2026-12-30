@@ -129,6 +129,19 @@ const CARDS = [
   },
   {
     // Its area pages share it too.
+    route: '/this-weekend',
+    name: 'this-weekend',
+    title: 'Things to do this weekend near&nbsp;you',
+    line: 'Festivals, shows and weekly nights, Friday to Sunday. Pick up to four and your friends vote.',
+    alt: 'Things to do this weekend near you. A list: karaoke on Friday, an ice festival and a record fair on Saturday, and a model train show on Sunday.',
+    panel: `<div class="panel navy nights">
+      <b>This weekend</b>
+      ${[['Friday', 'Karaoke'], ['Saturday', 'Ice festival'], ['Saturday', 'Record fair'], ['Sunday', 'Model trains']]
+    .map(([day, what]) => `<div class="night"><span>${day}</span>${what}</div>`).join('')}
+    </div>`,
+  },
+  {
+    // Its area pages share it too.
     route: '/things-to-do',
     name: 'things-to-do',
     title: 'Things to do with friends near&nbsp;you',

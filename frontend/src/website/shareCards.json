@@ -122,5 +122,9 @@
   "/winter/owl-prowls-and-moon-hikes": {
     "image": "https://www.flockcorp.com/cards/winter-owls.png?v=b51e4853",
     "alt": "Owl prowls and moon hikes 2027. A painting of a great horned owl on a bare branch."
+  },
+  "/this-weekend": {
+    "image": "https://www.flockcorp.com/cards/this-weekend.png?v=7b343a17",
+    "alt": "Things to do this weekend near you. A list: karaoke on Friday, an ice festival and a record fair on Saturday, and a model train show on Sunday."
   }
 }
