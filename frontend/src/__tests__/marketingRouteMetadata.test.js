@@ -286,6 +286,7 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/flux', file: 'FluxPage.js' },
     { route: '/ai', file: 'AiPage.js' },
     { route: '/tonight', file: 'Tonight.js' },
+    { route: '/this-weekend', file: 'ThisWeekend.js' },
     { route: '/things-to-do', file: 'ThingsToDo.js' },
     { route: '/new-years-eve', file: 'NewYearsEve.js' },
     { route: '/new-years-eve/drops', file: 'NewYearsEveDrops.js' },
@@ -297,10 +298,11 @@ describe('the prerendered pages carry their own link card', () => {
     ...require('../website/winter.json').lists.map(({ id }) => ({ route: `/winter/${id}`, file: 'Winter.js' })),
   ];
   // The area pages of the lists are the same components, with the same pictures
-  // (tonightPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js), and a drop's page has its
+  // (tonightPage.test.js, thisWeekendPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js), and a drop's page has its
   // own picture (newYearsEveDropPages.test.js).
   const AREA_PAGES = [
     ...require('../website/tonight.json').areas.flatMap((a) => [`/tonight/${a.id}`, ...a.pages.map((kind) => `/tonight/${a.id}/${kind}`)]),
+    ...require('../website/tonight.json').areas.map((a) => `/this-weekend/${a.id}`),
     ...require('../website/thingsToDo.json').areas.map((a) => `/things-to-do/${a.id}`),
     ...require('../website/newYearsEveAreas.json').map((id) => `/new-years-eve/${id}`),
     ...require('../website/newYearsEveDropPages.json').map(({ list, id }) => `/new-years-eve/${list}/${id}`),

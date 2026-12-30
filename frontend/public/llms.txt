@@ -18,13 +18,13 @@ www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
-/research, /papers/owl and the /tonight, /things-to-do, /new-years-eve,
+/research, /papers/owl and the /tonight, /this-weekend, /things-to-do, /new-years-eve,
 /new-years-day and /winter pages are served to everyone as an HTML snapshot of the
 rendered page.
 /start, /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
-Updated: December 25, 2026.
+Updated: December 30, 2026.
 
 ## What Flock does
 
@@ -42,6 +42,10 @@ Updated: December 25, 2026.
   Connecticut, by area and by day. Each night links the page that lists it and
   opens the planner with the place, the day and the hour filled in. Every area
   has a page of its trivia nights alone, at /tonight/<area>/trivia.
+- [Things to do this weekend near you](https://www.flockcorp.com/this-weekend):
+  What is on from Friday to Sunday in the same six states, by area: festivals, shows
+  and parades with their hours and prices, and the weekly trivia, karaoke and live
+  music of those nights. It turns to the next weekend on Monday.
 - [Things to do with friends near you](https://www.flockcorp.com/things-to-do):
   Bowling, skating, climbing, escape rooms, mini golf, pottery, board game cafes,
   movies and shows in the same six states, by area. Each links the place's own
