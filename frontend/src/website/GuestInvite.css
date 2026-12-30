@@ -1074,4 +1074,14 @@
 .gi-place-row .gi-input { flex: 1 1 0; min-width: 0; }
 .gi-place-row .gi-btn { flex: 0 0 auto; }
 
+/* On a phone the column is the measure: a box that stops short of the buttons under it looks cut off. */
+@media (max-width: 480px) {
+  .gi-input,
+  .gi-change-when,
+  .gi-select,
+  .gi-when,
+  .gi-start .gi-row .gi-btn-strong,
+  .gi-place-row { max-width: none; }
+}
+
 .gi-suggest { margin: 14px 0; }

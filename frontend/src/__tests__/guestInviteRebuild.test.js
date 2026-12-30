@@ -1668,3 +1668,14 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     expect(quiet.querySelector('.gi-who-still')).toBeNull();
   });
 });
+
+describe('GuestInvite: a phone wider than its boxes', () => {
+  test('whatever is held to the width of a box runs the width of a phone', () => {
+    const css = readSrc('GuestInvite.css').replace(/\/\*[^]*?\*\//g, '');
+    const selectors = (text) => text.split(',').map((selector) => selector.trim()).sort();
+    const held = [...css.matchAll(/([^{}]+)\{[^{}]*max-width: 22rem;[^{}]*\}/g)].flatMap(([, list]) => selectors(list));
+    const [, onPhone] = /@media \(max-width: 480px\) \{([^{}]+)\{\s*max-width: none;\s*\}\s*\}/.exec(css) || [];
+    expect(held.length).toBeGreaterThan(4);
+    expect(selectors(onPhone || '')).toEqual(held.sort());
+  });
+});
