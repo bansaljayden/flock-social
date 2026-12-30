@@ -694,6 +694,7 @@ export default function GuestInvite() {
 
   // What the lists say of the places up that are named their way.
   const [there, setThere] = useState({});
+  const [lookedUp, setLookedUp] = useState('');
   const inFull = venues.map((v) => v.venue_name).filter((name) => IN_FULL.test(name)).sort().join('\n');
   const startsAt = flock && flock.when;
   useEffect(() => {
@@ -702,7 +703,8 @@ export default function GuestInvite() {
     import('./whatsThere')
       .then(({ whatsThere }) => whatsThere(inFull.split('\n'), parseWhen(startsAt)))
       .then((found) => { if (!gone) setThere(found); })
-      .catch(() => { /* their names alone will do */ });
+      .catch(() => { /* their names alone will do */ })
+      .then(() => { if (!gone) setLookedUp(inFull); });
     return () => { gone = true; };
   }, [inFull, startsAt]);
 
@@ -1767,6 +1769,9 @@ export default function GuestInvite() {
     ...inTheLead.filter((v) => v.venue_name === myVote), ...inTheLead.filter((v) => v.venue_name !== myVote),
   ].slice(0, LOCKS_SHOWN);
   const thePick = flock.chosenVenue ? there[flock.chosenVenue] : null;
+  // Its line and link come a second after the page. Their room is there from the first, or the send
+  // buttons would move down under a thumb.
+  const pickIsComing = !thePick && lookedUp !== inFull && IN_FULL.test(flock.chosenVenue || '');
   const pickDeal = flock.chosenVenue && !closed ? dealOf(flock.deal) || (venues.find(isThePick) || {}).deal : null;
   const pickMaps = closed ? [] : mapsOf(flock.chosenVenue);
   // The same plan for its next such day, filled in on /start. New Year's Eve has no next week.
@@ -1841,7 +1846,7 @@ export default function GuestInvite() {
             {!flock.chosenVenue && !closed && venues.length > WHERE_SHOWN && (
               <span className="gi-fact-what">{`and ${venues.length - WHERE_SHOWN} more`}</span>
             )}
-            {thePick && <span className="gi-fact-what">{thePick.line}</span>}
+            {(thePick || pickIsComing) && <span className="gi-fact-what">{thePick ? thePick.line : '\u00a0'}</span>}
             {pickDeal && <span className="gi-fact-what"><Deal deal={pickDeal} /></span>}
             {(pickMaps.length > 0 || canChange) && (
               <span className="gi-fact-links">
@@ -1849,6 +1854,7 @@ export default function GuestInvite() {
                   <a key={app} className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={url}>{label}</a>
                 ))}
                 {thePick && <a className="gi-fact-link hit44" target="_blank" rel="noreferrer" href={thePick.href}>{thePick.site}</a>}
+                {pickIsComing && <span className="gi-fact-link gi-fact-coming" aria-hidden="true">Details</span>}
                 {changeButton('where', 'Change the place')}
               </span>
             )}

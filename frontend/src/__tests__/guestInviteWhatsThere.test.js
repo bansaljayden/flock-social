@@ -185,6 +185,26 @@ describe('the plan page', () => {
     expect(within(row(other.name)).getByText(other.place.w)).toBeInTheDocument();
   });
 
+  test.each([
+    ['its line and link take the room kept for them', listed.name, true],
+    ['the room goes when no list has the place', 'Our Kitchen, York, PA', false],
+  ])('nothing below the Where line waits for the lists: %s', async (_, name, found) => {
+    let answer;
+    owners = [];
+    open(planOf({ status: 'confirmed', chosenVenue: name }, [name]));
+    const { fetch } = global;
+    global.fetch = jest.fn((url, init) => (/public-nights$/.test(url) ? new Promise((done) => { answer = () => done(fetch(url, init)); }) : fetch(url, init)));
+    const where = (await screen.findByText(name, { selector: '.gi-fact-v > span' })).closest('.gi-fact');
+    const lines = () => [...where.querySelectorAll('.gi-fact-what')].map((line) => line.textContent);
+    const kept = () => where.querySelectorAll('.gi-fact-coming').length;
+    expect([lines(), kept()]).toEqual([['\u00a0'], 1]);
+    await waitFor(() => expect(answer).toBeDefined());
+    expect([lines(), kept()]).toEqual([['\u00a0'], 1]);
+    answer();
+    await waitFor(() => expect(kept()).toBe(0));
+    expect(lines()).toEqual(found ? [what] : []);
+  });
+
   test('what has a page here leads to that page, where the whole night is', async () => {
     const [picked, other2] = DROPS.parts.flatMap(({ places }) => places).filter((place) => place.s && place.falls === '00:00');
     const nameOf = (place) => `${place.n}, ${place.t}`;

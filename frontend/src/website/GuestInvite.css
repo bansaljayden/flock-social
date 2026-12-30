@@ -195,6 +195,7 @@
 }
 
 .gi-fact-link { font-size: 14.5px; }
+.gi-fact-coming { visibility: hidden; }
 
 /* What is on at the place, or what there is to do. */
 .gi-fact-what,
