@@ -6,6 +6,9 @@ const APPS = [
   [/musical_ly|BytedanceWebview|TikTok/i, 'TikTok'],
   [/MessengerForiOS|Orca-Android|MESSENGER/, 'Messenger'],
   [/FBAN\/|FBAV\//, 'Facebook'],
+  [/LinkedInApp/, 'LinkedIn'],
+  // Android marks the built-in browser of every app this way, and most do not add their name.
+  [/; wv\)/, "another app's browser"],
 ];
 
 export function inAppBrowser(ua = typeof navigator !== 'undefined' ? navigator.userAgent : '') {

@@ -38,6 +38,9 @@ test.each([
   ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 musical_ly_37.0 BytedanceWebview/d8a21c6', 'TikTok'],
   ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 [FBAN/MessengerForiOS;FBAV/480.0]', 'Messenger'],
   ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/480.0]', 'Facebook'],
+  ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.31', 'LinkedIn'],
+  ['Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/480.0;]', 'Facebook'],
+  ['Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36', "another app's browser"],
   [IPHONE, ''],
   ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36', ''],
   ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36', ''],
@@ -58,6 +61,11 @@ test.each(SCREENS)('%s, inside Snapchat: the first tap says why and names the wa
   fireEvent.click(screen.getByRole('button', { name: /Continue with Google/ }));
   expect(screen.getByText("Google doesn't allow sign-in inside Snapchat. Use your email here, or open this page in your browser.")).toBeTruthy();
   expect(mockWebStart).not.toHaveBeenCalled();
+});
+
+test('inside an app that does not give its name the words still read as a sentence', () => {
+  expect(googleBlockedInside(inAppBrowser('Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) Chrome/141.0 Mobile Safari/537.36')))
+    .toBe("Google doesn't allow sign-in inside another app's browser. Use your email here, or open this page in your browser.");
 });
 
 test('in an ordinary browser the tap opens Google', () => {
