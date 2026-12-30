@@ -183,7 +183,8 @@ export const showsHead = (groups) => ({
 /** The address of one drop's or show's own page (newYearsEveDropPages.json). */
 export const pageOf = ({ list, id }) => `/new-years-eve/${list}/${id}`;
 
-const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
+/** An hour as a sentence says it, with noon and midnight in small letters. */
+export const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase());
 
 /** What a drop's page calls the hour of the thing itself. */
 export const fallsWord = ({ list, a, up, say }) => {

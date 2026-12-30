@@ -284,6 +284,14 @@ describe('the page', () => {
     expect(screen.queryByRole('link', { name: 'Plan it with friends' })).toBeNull();
     expect(screen.getByText(`This one was at ${hourText(early.falls)}.`)).toBeInTheDocument();
     cleanup();
+    // Noon is written small inside the sentence.
+    const atNoon = PAGES.filter((page) => page.falls === '12:00' && page.e);
+    expect(atNoon.length).toBeGreaterThan(10);
+    for (const page of atNoon) {
+      const { container, unmount } = open(page, '2027-01-01T04:00:00Z');
+      expect([page.id, container.querySelector('.ed-over').textContent]).toEqual([page.id, 'This one was at noon.']);
+      unmount();
+    }
     open(withNear, '2027-01-01T01:00:00Z');
     expect(screen.getByRole('link', { name: 'Plan it with friends' })).toBeInTheDocument();
   });
