@@ -42,7 +42,7 @@ test('each leads to what is on nearby later in the winter, as its own page has i
   for (const { id, later } of led) {
     for (const [at, days, name, town] of later) {
       const page = WINTER.find((one) => `${one.list}/${one.id}` === at);
-      expect([id, at, page && loose(daysText(page)), page && page.n, page && page.t]).toEqual([id, at, days, name, town]);
+      expect([id, at, page && loose(daysText({ ...page, x: page.x && page.days.map(([day]) => day) })), page && page.n, page && page.t]).toEqual([id, at, days, name, town]);
     }
     expect([id, later.length <= 4]).toEqual([id, true]);
   }
