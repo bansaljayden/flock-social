@@ -384,15 +384,29 @@ describe('the page', () => {
     expect(withNear.area).toBeTruthy();
     expect(links).toEqual([`/new-years-eve/${withNear.area.id}`, '/new-years-eve/drops', '/new-years-eve/fireworks', `/new-years-eve/kids#${withNear.area.id}`, '/new-years-eve']);
     for (const { id, area } of PAGES) expect([id, !area || EVE.areas.some((a) => a.id === area.id)]).toEqual([id, true]);
-    // The list for kids has a part by the name of every area a page is in.
-    const parts = require('../website/newYearsEveKids.json').parts.map((part) => part.id);
-    for (const { id, area } of PAGES) expect([id, !area || parts.includes(area.id)]).toEqual([id, true]);
   });
 
-  test('a page in no area leads to the top of the list for kids', () => {
-    const { container } = open(PAGES.find(({ area, list }) => !area && list === 'drops'));
-    const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/new-years-eve/drops', '/new-years-eve/fireworks', '/new-years-eve/kids', '/new-years-eve']);
+  test('the list for kids opens at the part a page belongs to: its own row\'s, else its area\'s, else one that is near', () => {
+    const partOf = (page) => (KIDS.parts.find((part) => part.places.some((place) => place.s === `${page.list}/${page.id}`)) || {}).id;
+    for (const page of PAGES) {
+      const { id, area, kids } = page;
+      expect([id, !kids || KIDS.parts.some((part) => part.id === kids)]).toEqual([id, true]);
+      if (partOf(page) || area) expect([id, kids]).toEqual([id, partOf(page) || area.id]);
+    }
+    const linksOf = (page) => {
+      const { container, unmount } = open(page);
+      const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
+      unmount();
+      return links;
+    };
+    const lists = (kids) => ['/new-years-eve/drops', '/new-years-eve/fireworks', kids ? `/new-years-eve/kids#${kids}` : '/new-years-eve/kids', '/new-years-eve'];
+    const inNoArea = PAGES.filter(({ area }) => !area);
+    expect(inNoArea.some(({ kids }) => kids) && inNoArea.some(({ kids }) => !kids)).toBe(true);
+    for (const page of inNoArea) expect([page.id, linksOf(page)]).toEqual([page.id, lists(page.kids)]);
+    // A museum on Long Island that the page of Queens lists is with the children of Long Island.
+    const elsewhere = PAGES.filter(({ area, kids }) => area && kids !== area.id);
+    expect(elsewhere.length).toBeGreaterThan(0);
+    for (const page of elsewhere) expect([page.id, linksOf(page)]).toEqual([page.id, [`/new-years-eve/${page.area.id}`, ...lists(page.kids)]]);
   });
 });
 

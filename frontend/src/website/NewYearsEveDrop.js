@@ -112,13 +112,14 @@ export default function NewYearsEveDrop() {
     window.location.replace(`${BASE}/drops`);
     return null;
   }
-  const { h, a, list, t, hours, more, near, also, later = [], area, u, official, v } = page;
+  const { h, a, list, t, hours, more, near, also, later = [], area, kids, u, official, v } = page;
   const path = pageOf(page);
   const nearby = near.map(([id, miles]) => ({ miles, page: PAGES.find((other) => other.id === id) })).filter((row) => !isOver(row.page, now));
   const parties = also.filter((place) => !isOver(place, now));
   const event = eventOf(page, ORIGIN);
-  // The list for kids opens at this page's own area.
-  const lists = area ? [area, ...EVERYWHERE.map((one) => (one.id === 'kids' ? { ...one, href: `${BASE}/kids#${area.id}` } : one))] : EVERYWHERE;
+  // The list for kids opens at the part this page belongs to.
+  const everywhere = EVERYWHERE.map((one) => (one.id === 'kids' && kids ? { ...one, href: `${BASE}/kids#${kids}` } : one));
+  const lists = area ? [area, ...everywhere] : everywhere;
   return (
     <NightsPage
       head={{ ...dropHead(page), heading: <Heading h={h} /> }}
