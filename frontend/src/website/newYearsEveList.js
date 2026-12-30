@@ -235,8 +235,11 @@ const stamp = (at) => `${at < '06:00' ? MORNING_AFTER : NEW_YEARS_EVE}T${at}:00-
 
 /** One drop or show as schema.org's Event, or nothing where no street is known. */
 export const eventOf = (page, origin) => {
-  const { h, spot, t, p, u, by, official, list, id, v } = page;
+  const { h, falls, hours, spot, t, p, u, by, official, list, id, v } = page;
   if (!spot) return null;
+  const start = stamp(startOf(page));
+  // The last hour on its program: the end of the party, or the drop itself.
+  const end = [falls, ...hours.map(([hour]) => hour)].filter(Boolean).map(stamp).sort().pop();
   const full = isFull(page);
   const price = p && !full && (p === 'Free' ? 0 : Number((p.match(/\$(\d+(?:\.\d\d)?)/) || [])[1]));
   return {
@@ -244,7 +247,8 @@ export const eventOf = (page, origin) => {
     '@type': 'Event',
     name: h,
     description: dropHead(page).description,
-    startDate: stamp(startOf(page)),
+    startDate: start,
+    ...(end > start && { endDate: end }),
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     image: [`${origin}/cards/${list}/${id}.jpg?v=${v}`],

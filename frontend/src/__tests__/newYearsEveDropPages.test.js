@@ -641,6 +641,20 @@ describe('what a search engine is told', () => {
     }
   });
 
+  test('it ends at the last hour on its program, and one with a single hour names no end', () => {
+    const endOf = (id) => events.find(({ page }) => page.id === id).event.endDate;
+    expect(endOf('red-lion-lion-raise')).toBe('2027-01-01T00:00:00-05:00');
+    expect(endOf('hammonton-blueberry-drop')).toBe('2027-01-01T00:30:00-05:00');
+    expect(endOf('berlin-ball-drop')).toBe('2026-12-31T19:00:00-05:00');
+    expect(endOf('tropicana-balloon-drop-atlantic-city')).toBeUndefined();
+    const ending = events.filter(({ event }) => event.endDate);
+    expect(ending.length).toBeGreaterThan(110);
+    for (const { page, event } of ending) {
+      const hour = event.endDate.slice(11, 16);
+      expect([page.id, event.endDate > event.startDate, [page.falls, ...page.hours.map(([at]) => at)].includes(hour)]).toEqual([page.id, true, true]);
+    }
+  });
+
   test('the price is a number, and nothing is said of one nobody prints', () => {
     const priced = events.filter(({ page }) => page.p && !page.full);
     expect(priced.length).toBeGreaterThan(10);
