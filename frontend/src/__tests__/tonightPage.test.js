@@ -631,6 +631,17 @@ describe('the copy the app reads (backend/data/weeklyNights.json)', () => {
     });
   });
 
+  test('and each stands near the rest of its area', () => {
+    const middle = (places, i) => places.map((place) => place[i]).sort((a, b) => a - b)[Math.floor(places.length / 2)];
+    let done = 0;
+    DATA.areas.forEach((area) => {
+      const places = app.places.slice(done, done += area.places.length);
+      const [y, x] = [middle(places, 3), middle(places, 4)];
+      const miles = ([, , , lat, lng]) => Math.hypot(lat - y, (lng - x) * Math.cos((y * Math.PI) / 180)) * 69;
+      expect([area.id, places.filter((place) => miles(place) > 80).map(([, name, town]) => `${name}, ${town}`)]).toEqual([area.id, []]);
+    });
+  });
+
   test('its days off are the holidays the page has a line for', () => {
     const days = Array.from({ length: 366 }, (_, i) => new Date(Date.parse(app.read) + i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
     const holiday = (day) => { const now = nightNow(new Date(`${day}T17:00:00Z`)); return Boolean(now.notes[now.day]); };
