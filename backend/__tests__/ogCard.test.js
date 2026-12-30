@@ -28,7 +28,7 @@ const KANJI = { n: '東京の夜', w: BASIC.w, g: '3' };
 const HEART = String.fromCodePoint(0x2764, 0xfe0f);
 const RAINBOW_FLAG = String.fromCodePoint(0x1f3f3, 0xfe0f, 0x200d, 0x1f308);
 const SELECTORS = { n: `Movie night ${HEART} ${RAINBOW_FLAG}`, w: BASIC.w, g: '2' };
-const FIXED_COPY = ['FLOCK', "You're invited. Vote on where it lands.", 'No app needed'];
+const FIXED_COPY = ['FLOCK', "You're invited. Say if you're in.", 'No app needed'];
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const YEAR = 'public, max-age=31536000, immutable';
 const HOUR = 'public, max-age=3600';

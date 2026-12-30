@@ -98,7 +98,7 @@ function cardTree(params) {
               paddingTop: 34,
             },
             children: [
-              text("You're invited. Vote on where it lands.", {
+              text("You're invited. Say if you're in.", {
                 display: 'flex',
                 fontSize: 30,
                 fontWeight: 600,
