@@ -12,6 +12,7 @@ import './Tonight.css';
 const ORIGIN = 'https://www.flockcorp.com';
 const EMAIL = 'social@flockcorp.com';
 const DOT = String.fromCharCode(0xb7);
+const FOOT = [['flockcorp.com', '/'], ['About', '/about'], [EMAIL, `mailto:${EMAIL}`], ['Privacy', '/privacy'], ['Terms', '/terms']];
 
 const PARTS = [
   ['pa', 'Pennsylvania', ['PA']],
@@ -122,8 +123,15 @@ export default function NightsPage({ head: { title, description, heading }, path
           {owners && <a className="tn-btn" href="/#venues">Own one of these places?</a>}
         </div>
         <footer className="tn-footer">
-          Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/about">About</a> {DOT} <a href={`mailto:${EMAIL}`}>{EMAIL}</a> {DOT} <a href="/privacy">Privacy</a> {DOT} <a href="/terms">Terms</a>
-          {credit && <> {DOT} {credit}</>}
+          {/* A dot is held to what it follows, so no line starts with one. */}
+          <span className="tn-held">Flock {DOT}</span>
+          {FOOT.map(([text, href], i) => (
+            <React.Fragment key={href}>
+              {' '}
+              <span className="tn-held"><a href={href}>{text}</a>{(credit || i < FOOT.length - 1) && ` ${DOT}`}</span>
+            </React.Fragment>
+          ))}
+          {credit && <> {credit}</>}
         </footer>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(trailOf(path, trail)).replace(/</g, '\\u003c') }} />
       </div>

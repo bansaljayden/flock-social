@@ -646,6 +646,19 @@ describe('where the pages live', () => {
     expect(container.querySelector('.tn-footer a[href="mailto:social@flockcorp.com"]').textContent).toBe('social@flockcorp.com');
   });
 
+  test('a dot in the footer is held to what it follows, so no line starts with one', () => {
+    for (const address of ['/tonight', '/things-to-do']) {
+      const { container, unmount } = open(address);
+      const footer = container.querySelector('.tn-footer');
+      expect(footer.textContent.replace(/\s+/g, ' ')).toMatch(/^Flock \u00b7 flockcorp\.com \u00b7 About \u00b7 social@flockcorp\.com \u00b7 Privacy \u00b7 Terms( \u00b7 \S.*)?$/);
+      const held = [...footer.querySelectorAll('.tn-held')].map((part) => part.textContent);
+      expect(held.slice(0, 5)).toEqual(['Flock \u00b7', 'flockcorp.com \u00b7', 'About \u00b7', 'social@flockcorp.com \u00b7', 'Privacy \u00b7']);
+      expect([...footer.childNodes].filter((node) => node.nodeType === 3 && node.textContent.includes('\u00b7'))).toEqual([]);
+      unmount();
+    }
+    expect(read('src', 'website', 'Tonight.css')).toContain('.tn-held { display: inline-block; white-space: nowrap; }');
+  });
+
   test('on the website, never in the iPhone app', () => {
     expect(read('src', 'index.js').match(/id: 'tonight',\n\s*test: \(p\) => (?:p === '\/tonight'|p\.startsWith\('\/tonight\/'\)) && !isNativeShell,/g)).toHaveLength(2);
   });

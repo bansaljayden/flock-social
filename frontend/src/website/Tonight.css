@@ -220,6 +220,8 @@
 }
 .tn-footer { margin-top: 44px; font-size: 13px; color: var(--tn-ink-3); }
 .tn-footer a { color: var(--tn-ink-3); }
+/* A box of its own: Safari lets a dot that is only kept from wrapping stick out past the line. */
+.tn-held { display: inline-block; white-space: nowrap; }
 @media (pointer: coarse) { .tn-footer a { display: inline-flex; align-items: center; min-height: 44px; } }
 
 @media (hover: hover) {
