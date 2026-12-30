@@ -297,6 +297,27 @@ test('the lists lead to the pages, and sharing sends the page', async () => {
   expect(within(screen.getByRole('region', { name: 'Also this winter' })).getAllByRole('link').length).toBeGreaterThan(3);
 });
 
+test('the foot of a page leads to the lists of the area its town is in', () => {
+  const said = new Map(require('../website/tonight.json').areas.map((a) => [a.id, a.short || a.in || a.name]));
+  const towns = new Map();
+  for (const { id, t, area } of PAGES) {
+    expect([id, !area || said.get(area[0]) === area[1], towns.has(t) ? towns.get(t) : area]).toEqual([id, true, area]);
+    towns.set(t, area);
+  }
+  expect([towns.get('York, PA'), towns.get('Erie, PA')]).toEqual([['harrisburg', 'Harrisburg and York'], undefined]);
+  for (const [state, area] of [['CT', 'connecticut'], ['DE', 'delaware']]) expect([...towns].filter(([t, a]) => t.endsWith(`, ${state}`) && (!a || a[0] !== area))).toEqual([]);
+  // Connecticut is on the other side of the Sound.
+  expect(['Huntington, NY', 'Smithtown, NY', 'East Setauket, NY'].map((t) => towns.get(t))).toEqual([['queens', 'Queens'], undefined, undefined]);
+  const links = (page, name) => {
+    open(pathOf(page));
+    const found = within(screen.getByRole('region', { name })).getAllByRole('link').map((a) => a.getAttribute('href'));
+    cleanup();
+    return found;
+  };
+  expect(links(PAGES.find(({ t }) => t === 'York, PA'), 'More in Harrisburg and York')).toEqual(expect.arrayContaining(['/this-weekend/harrisburg', '/tonight/harrisburg/trivia', '/things-to-do/harrisburg']));
+  expect(links(PAGES.find(({ area }) => !area), 'More near you')).toEqual(expect.arrayContaining(['/this-weekend', '/tonight', '/things-to-do']));
+});
+
 test('each is on the website alone, in the sitemap and written as a file, and a wrong address leads to its list', async () => {
   expect(read('src', 'index.js')).toContain("id: 'winter-event',\n    test: (p) => /^\\/winter\\/[^/]+\\/./.test(p) && !isNativeShell,");
   const { PRERENDER } = require('../../scripts/build-cloudflare.js');

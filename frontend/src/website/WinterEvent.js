@@ -119,7 +119,7 @@ export default function WinterEvent() {
         </section>
       )}
       <AreaLinks id="tn-lists-winter" title="Also this winter" base={BASE} areas={listLinks()} all="Everything this winter" />
-      <OtherLists here={BASE} />
+      <OtherLists area={page.area && { id: page.area[0], name: page.area[1] }} here={BASE} />
       {!dining && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(eventOf(page, ORIGIN)).replace(/</g, '\\u003c') }} />}
     </NightsPage>
   );
