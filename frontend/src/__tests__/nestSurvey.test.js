@@ -80,14 +80,30 @@ test('the preview link shows the survey to anyone and saves nothing', async () =
   expect(api.answerOutingSurvey).not.toHaveBeenCalled();
 });
 
-test('the answer link opens the questions, or says why not', async () => {
+test('the answer link opens the questions', async () => {
   await draw({ link: 'true' });
   expect(screen.getByLabelText(SURVEY_BEFORE)).toBeTruthy();
-  cleanup();
-  forgetSurveyReads();
+});
+
+test('where the account has an answer the link offers to change it, and nothing else does', async () => {
   api.getOutingSurvey.mockResolvedValue({ state: 'answered', ask: false });
   await draw({ link: 'true' });
-  expect(screen.getByRole('status').textContent).toBe('You already answered this one. Thank you.');
+  expect(screen.getByText('Your account already has an answer to this survey.')).toBeTruthy();
+  await press('Change it');
+  type(SURVEY_BEFORE, '2');
+  type(SURVEY_LAST_MONTH, '3');
+  await press('Send');
+  expect(api.answerOutingSurvey).toHaveBeenCalledWith({ before: 2, lastMonth: 3, again: true });
+  expect(screen.getByRole('status').textContent).toBe('Thank you. That helps.');
+  cleanup();
+  forgetSurveyReads();
+  const kept = await draw({ link: 'true' });
+  await press('Close');
+  expect(kept.container.firstChild).toBeNull();
+  expect(api.putOffOutingSurvey).not.toHaveBeenCalled();
+  cleanup();
+  forgetSurveyReads();
+  expect((await draw()).container.firstChild).toBeNull();
 });
 
 test('only the two known links count', () => {

@@ -1,4 +1,4 @@
-// The two-question survey: who is asked, one answer each, putting it off, and the console's counts.
+// The two-question survey: who is asked, one answer each, changing it, putting it off, and the console's counts.
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -48,7 +48,7 @@ async function call(method, path, who, body) {
   return { status: res.status, body: await res.json().catch(() => null) };
 }
 const read = async (who) => (await call('GET', '/api/survey', who)).body;
-const answer = (who, before, last) => call('POST', '/api/survey', who, { before, last_month: last });
+const answer = (who, before, last, more) => call('POST', '/api/survey', who, { before, last_month: last, ...more });
 const results = () => require('../services/outingSurvey').surveyResults();
 
 test('everybody is asked, new accounts too, and only while it is on', async () => {
@@ -72,6 +72,21 @@ test('one answer each, and the first one stands', async () => {
   assert.strictEqual((await answer(a, 9, 9)).status, 409);
   assert.deepStrictEqual(await read(a), { state: 'answered', ask: false });
   assert.deepStrictEqual((await results()).pairs, [{ before: 0, last_month: 5, people: 1 }]);
+});
+
+test('an answer is changed only by its own account, only when that is asked for, and stays one answer', async () => {
+  const a = await user(40);
+  const b = await user(40);
+  const owner = await user(90, { role: 'venue_owner' });
+  await answer(a, 0, 5);
+  await answer(b, 1, 1);
+  for (const again of [false, 'true', 1, null]) assert.strictEqual((await answer(a, 9, 9, { again })).status, 409, String(again));
+  assert.strictEqual((await answer(a, 2, 3, { again: true })).status, 201);
+  assert.strictEqual((await answer(owner, 2, 3, { again: true })).status, 409);
+  assert.strictEqual((await answer(a, -1, 3, { again: true })).status, 400);
+  assert.deepStrictEqual((await results()).pairs, [{ before: 1, last_month: 1, people: 1 }, { before: 2, last_month: 3, people: 1 }]);
+  process.env.FLOCK_SURVEY = 'off';
+  assert.strictEqual((await answer(a, 4, 4, { again: true })).status, 409);
 });
 
 test('a number that is not a count is refused', async () => {

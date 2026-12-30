@@ -5,12 +5,8 @@ import { BAND_GAP } from './nestBand';
 export const SURVEY_BEFORE = 'In the month before you got Flock, how many times did your friend group go out?';
 export const SURVEY_LAST_MONTH = 'In the last month, how many times did your friend group go out?';
 
-const NOT_OPEN = {
-  answered: 'You already answered this one. Thank you.',
-};
-
 // ?survey=preview shows the survey and saves nothing. ?survey=true opens it for someone who may
-// answer it.
+// answer it, and offers to change an answer their account already has.
 export function surveyLinkMode(search) {
   const v = new URLSearchParams(search || '').get('survey');
   return v === 'preview' || v === 'true' ? v : null;
@@ -47,6 +43,7 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
   const linkRef = useRef(link);
   const preview = linkRef.current === 'preview';
   const [view, setView] = useState(preview ? 'form' : 'none');
+  const [again, setAgain] = useState(false);
   const [note, setNote] = useState('');
   const [before, setBefore] = useState('');
   const [lastMonth, setLastMonth] = useState('');
@@ -61,7 +58,7 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
       if (!here || !r) return;
       if (linkRef.current === 'true') {
         if (r.state === 'open') setView('form');
-        else if (NOT_OPEN[r.state]) { setNote(NOT_OPEN[r.state]); setView('note'); }
+        else if (r.state === 'answered') { setAgain(true); setView('banner'); }
       } else if (r.ask) setView('banner');
     });
     return () => { here = false; };
@@ -73,7 +70,7 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
   const close = () => setView('none');
   const later = () => {
     close();
-    if (preview) return;
+    if (preview || again) return;
     done.add(userId);
     putOffOutingSurvey().catch(() => {});
   };
@@ -85,7 +82,7 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
     if (!preview) {
       setSending(true);
       try {
-        await answerOutingSurvey({ before: Number(before), lastMonth: Number(lastMonth) });
+        await answerOutingSurvey({ before: Number(before), lastMonth: Number(lastMonth), ...(again ? { again } : {}) });
         done.add(userId);
       } catch (err) {
         setSending(false);
@@ -109,10 +106,10 @@ export default function NestSurvey({ userId, link = null, onLinkUsed }) {
   if (view === 'banner') {
     return (
       <section data-nest-band="survey" aria-label="Survey" style={CARD}>
-        <p style={TITLE}>Two quick questions about your friend group</p>
+        <p style={TITLE}>{again ? 'Your account already has an answer to this survey.' : 'Two quick questions about your friend group'}</p>
         <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-          <button type="button" onClick={() => setView('form')} style={MAIN}>Answer</button>
-          <button type="button" onClick={later} style={QUIET}>Not now</button>
+          <button type="button" onClick={() => setView('form')} style={MAIN}>{again ? 'Change it' : 'Answer'}</button>
+          <button type="button" onClick={later} style={QUIET}>{again ? 'Close' : 'Not now'}</button>
         </div>
       </section>
     );

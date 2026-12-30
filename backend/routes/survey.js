@@ -19,12 +19,12 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { before, last_month: lastMonth } = req.body || {};
+  const { before, last_month: lastMonth, again } = req.body || {};
   if (!isCount(before) || !isCount(lastMonth)) {
     return res.status(400).json({ error: `Type a number from 0 to ${survey.MAX_COUNT} for both.` });
   }
   try {
-    const saved = await survey.saveAnswer(req.user.id, before, lastMonth);
+    const saved = await survey.saveAnswer(req.user.id, before, lastMonth, again);
     if (!saved) return res.status(409).json({ error: 'This survey is not open to you, or you already answered it.' });
     res.status(201).json({ success: true });
   } catch (err) {

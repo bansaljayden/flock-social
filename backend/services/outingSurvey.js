@@ -32,8 +32,8 @@ async function surveyState(userId, db = pool) {
   return { state: 'open', ask: row.due === true };
 }
 
-// False when the account may not answer or already has.
-async function saveAnswer(userId, before, lastMonth, db = pool) {
+// False when the account may not answer, or already has and this is not said to be a change.
+async function saveAnswer(userId, before, lastMonth, again = false, db = pool) {
   if (!surveyOn()) return false;
   const r = await db.query(
     `INSERT INTO outing_survey (user_id, before_count, last_month_count, answered_at)
@@ -42,9 +42,9 @@ async function saveAnswer(userId, before, lastMonth, db = pool) {
         SET before_count = EXCLUDED.before_count,
             last_month_count = EXCLUDED.last_month_count,
             answered_at = EXCLUDED.answered_at
-      WHERE outing_survey.answered_at IS NULL
+      WHERE outing_survey.answered_at IS NULL OR $4::boolean
      RETURNING user_id`,
-    [userId, before, lastMonth]
+    [userId, before, lastMonth, again === true]
   );
   return r.rows.length === 1;
 }

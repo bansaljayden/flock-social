@@ -2378,8 +2378,9 @@ export async function getOutingSurvey() {
   return request('/api/survey');
 }
 
-export async function answerOutingSurvey({ before, lastMonth }) {
-  return request('/api/survey', { method: 'POST', body: JSON.stringify({ before, last_month: lastMonth }) });
+// `again`: in place of the answer the account already has.
+export async function answerOutingSurvey({ before, lastMonth, again }) {
+  return request('/api/survey', { method: 'POST', body: JSON.stringify({ before, last_month: lastMonth, again }) });
 }
 
 export async function putOffOutingSurvey() {
