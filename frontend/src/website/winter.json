@@ -108,7 +108,6 @@
   ]},
   {"id": "shows-and-fairs", "parts": [
     {"id": "philadelphia", "title": "Around Philadelphia", "chip": "Philadelphia", "places": [
-      {"n": "Greater Philadelphia Home Show", "t": "King of Prussia, PA", "u": "https://greaterphillyhomeshows-vf.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-08", "e": "2027-01-10", "h": "11:00", "p": "Free", "r": 1},
       {"n": "Philadelphia Fishing Show", "t": "Oaks, PA", "u": "https://www.phillyfishingshow.com/", "w": "Tackle dealers, charters and seminars", "d": "2027-01-08", "e": "2027-01-10", "h": "12:00", "p": "$12"},
       {"n": "Philadelphia Tattoo Arts Festival", "t": "Philadelphia, PA", "u": "https://villainarts.com/tattoo-art-festivals/philadelphia-pa", "w": "Tattoo artists at work and stage acts", "d": "2027-01-08", "e": "2027-01-10", "h": "14:00", "p": "$25"},
       {"n": "Greenberg's Train and Toy Show", "t": "Oaks, PA", "u": "https://phillyexpocenter.com/events/greenbergs-great-train-and-toy-show-267-876-256-465/", "w": "Model railroads running and for sale", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "From $11", "s": "greenbergs-great-train-and-toy-show-oaks"},
@@ -122,7 +121,6 @@
       {"n": "Zolocon", "t": "King of Prussia, PA", "u": "https://zolocon.com/pages/event-page", "w": "Collectible toys, comics and gaming", "d": "2027-02-27", "e": "2027-02-28", "h": "12:00", "p": "From $15", "s": "zolocon-king-of-prussia"},
       {"n": "Greater Philadelphia Pet Expo", "t": "Oaks, PA", "u": "https://www.familypetshows.com/greater-philadelphia-pet-expo", "w": "Pet shows and shopping, leashed pets welcome", "d": "2027-03-05", "e": "2027-03-07", "h": "15:00", "p": "From $15", "s": "greater-philadelphia-pet-expo-oaks"},
       {"n": "Greater Philadelphia Boat Show", "t": "Oaks, PA", "u": "https://www.phillyboatshow.com", "w": "New boats from area dealers", "d": "2027-03-12", "e": "2027-03-14", "h": "12:00", "p": "$12"},
-      {"n": "Bucks & Montgomery County Home Show", "t": "Newtown, PA", "u": "https://bucksmontcohomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-03-13", "e": "2027-03-14", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Philadelphia Flower Show", "t": "Philadelphia, PA", "u": "https://phsonline.org/the-flower-show", "w": "Large garden displays and plant shopping", "d": "2027-03-13", "e": "2027-03-21", "h": "10:00", "s": "philadelphia-flower-show"},
       {"n": "Philadelphia RV Show", "t": "Oaks, PA", "u": "https://rvsupershows.com/events/philadelphia-rv-show-attendee-tickets", "w": "Campers and motor homes to walk through", "d": "2027-03-18", "e": "2027-03-21", "h": "10:00", "p": "$15", "r": 1}
     ]},
@@ -134,7 +132,6 @@
       {"n": "Allentown Toy Show, March", "t": "Schnecksville, PA", "u": "https://allentowntoyshow.com/", "w": "Vintage and new toys, comics and cards", "d": "2027-03-21", "e": "2027-03-21", "h": "09:00", "p": "$5"}
     ]},
     {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
-      {"n": "Suburban Pennsylvania Home Show", "t": "Lancaster, PA", "u": "https://lancasterhomeshow.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Cabin Fever Expo", "t": "Lebanon, PA", "u": "https://www.cabinfeverexpo.com/", "w": "Model engines and hobby machining", "d": "2027-01-15", "e": "2027-01-16", "h": "09:00", "p": "$20", "s": "cabin-fever-model-engineering-expo-lebanon"},
       {"n": "Leesport Market Toy Show", "t": "Leesport, PA", "u": "https://www.leesportmarket.com/", "w": "Toy sellers fill the market's banquet hall", "d": "2027-02-14", "e": "2027-02-14", "h": "07:00", "p": "Free", "s": "leesport-market-toy-show"},
       {"n": "Pennsylvania Fly Fishing Show", "t": "Lancaster, PA", "u": "https://flyfishingshow.com/pennsylvania/", "w": "Casting lessons, fly tying and gear", "d": "2027-03-13", "e": "2027-03-14", "h": "09:00", "p": "From $22.50"},
@@ -169,15 +166,12 @@
       {"n": "Super Pet Expo", "t": "Edison, NJ", "u": "https://superpetexpo.com/edison/", "w": "Animal shows and shopping, pets welcome", "d": "2027-01-08", "e": "2027-01-10", "h": "15:00", "p": "From $17", "s": "super-pet-expo-edison"},
       {"n": "Wildwood Fishing & Boating Expo", "t": "Wildwood, NJ", "u": "https://www.fishingexpowildwood.com/", "w": "Tackle sellers, captains and seminars", "d": "2027-01-08", "e": "2027-01-10", "h": "13:00", "p": "$12"},
       {"n": "Wild Con", "t": "Wildwood, NJ", "u": "https://wildwoodsnj.com/?post_type=event&p=1907881", "w": "Comic books, toys, cards and cosplay", "d": "2027-01-16", "e": "2027-01-16", "h": "10:00", "p": "$15", "s": "wild-con-wildwood"},
-      {"n": "Jersey Shore Home Show", "t": "Lincroft, NJ", "u": "https://njhomeshow-br.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-16", "e": "2027-01-17", "h": "10:00", "p": "Free", "r": 1},
       {"n": "The Chocolate Expo", "t": "East Rutherford, NJ", "u": "https://thechocolateexpo.com/tickets-american-dream", "w": "Tastings and sweets from many makers", "d": "2027-01-17", "e": "2027-01-17", "h": "10:00", "p": "$20", "s": "the-chocolate-expo-east-rutherford"},
       {"n": "New Jersey Fly Fishing Show", "t": "Edison, NJ", "u": "https://flyfishingshow.com/new-jersey/", "w": "Casting lessons, fly tying and gear", "d": "2027-01-22", "e": "2027-01-24", "h": "09:00", "p": "From $22.50"},
-      {"n": "Garden State Home Show", "t": "Secaucus, NJ", "u": "https://njhomeshow-me.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Garden State Winter Fest", "t": "Augusta, NJ", "u": "https://www.gardenstatecomicfest.com/about/", "w": "The winter show of Garden State Comic Fest", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "s": "garden-state-winter-fest-augusta"},
       {"n": "New Jersey Boat Sale and Expo", "t": "Edison, NJ", "u": "https://www.jerseyboatexpo.com/new-jersey-boat-sale-and-expo/", "w": "Hundreds of new boats on sale", "d": "2027-02-04", "e": "2027-02-07", "h": "12:00", "p": "$15"},
       {"n": "New Jersey Home & Garden Show", "t": "Edison, NJ", "u": "https://www.njhomeandgardenshow.com/", "w": "Remodelers, garden ideas and laundry camp", "d": "2027-02-19", "e": "2027-02-21", "h": "15:00", "p": "From $10"},
       {"n": "Atlantic City Boat Show", "t": "Atlantic City, NJ", "u": "https://www.acboatshow.com/", "w": "Yachts and small boats to climb aboard", "d": "2027-02-24", "e": "2027-02-28", "h": "12:00"},
-      {"n": "South Jersey Home Show", "t": "Voorhees, NJ", "u": "https://njhomeshow-vc.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Monster-Mania Con", "t": "Cherry Hill, NJ", "u": "https://www.monstermania.net", "w": "Horror film stars, autographs and vendors", "d": "2027-03-05", "e": "2027-03-07", "p": "From $40", "s": "monster-mania-con-cherry-hill"},
       {"n": "The Chocolate Expo", "t": "Edison, NJ", "u": "https://thechocolateexpo.com/tickets-nj-expo-center", "w": "Tastings and sweets from many makers", "d": "2027-03-06", "e": "2027-03-07", "h": "10:00", "p": "$20", "s": "the-chocolate-expo-edison"},
       {"n": "The Nostalgia Con", "t": "Secaucus, NJ", "u": "https://thenostalgiacon.com/new-jersey", "w": "Cartoon voice actors and an artist alley", "d": "2027-03-13", "e": "2027-03-14", "p": "From $32", "s": "the-nostalgia-con-new-jersey-secaucus"},
@@ -188,15 +182,12 @@
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
       {"n": "Jurassic Quest", "t": "Timonium, MD", "u": "https://www.jurassicquest.com/events/GVBC0M", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-01-15", "e": "2027-01-18", "h": "13:00", "p": "$26", "s": "jurassic-quest-timonium"},
-      {"n": "Suburban Maryland Home Show", "t": "Upper Marlboro, MD", "u": "https://mdhomeshows-sp.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-16", "e": "2027-01-17", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Chesapeake Bay Boat Show", "t": "Timonium, MD", "u": "https://thechesapeakebayboatshow.com/", "w": "Hundreds of boats under one roof", "d": "2027-01-22", "e": "2027-01-24", "h": "10:00"},
-      {"n": "Baltimore Home Show", "t": "Baltimore, MD", "u": "https://mdhomeshows-bc.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "Free", "r": 1},
       {"n": "World of Pets Expo", "t": "Timonium, MD", "u": "https://www.worldofpets.org/maryland-world-of-pets-tickets.php", "w": "Animal shows, demos and shopping", "d": "2027-01-29", "e": "2027-01-31", "h": "14:00", "p": "$15", "s": "world-of-pets-expo-timonium"},
       {"n": "Farpoint", "t": "Towson, MD", "u": "https://farpointcon.com/", "w": "Science fiction guests, panels and art", "d": "2027-02-05", "e": "2027-02-07", "h": "13:00", "p": "From $25", "s": "farpoint-towson"},
       {"n": "Katsucon", "t": "National Harbor, MD", "u": "https://www.katsucon.org/katsucon-2027-registration/", "w": "Anime and cosplay, $95 all weekend at door", "d": "2027-02-12", "e": "2027-02-14", "p": "From $60", "s": "katsucon-national-harbor"},
       {"n": "Seaside Boat Show", "t": "Ocean City, MD", "u": "https://ocberlinoptimistclub.org/seaside-boat-show/", "w": "Boat dealers and a pontoon boat giveaway", "d": "2027-02-12", "e": "2027-02-14"},
       {"n": "American Craft Made Baltimore", "t": "Baltimore, MD", "u": "https://www.craftcouncil.org/baltimore", "w": "Handmade work sold by its makers", "d": "2027-02-19", "e": "2027-02-21", "h": "10:00", "p": "From $11.83", "s": "american-craft-made-baltimore"},
-      {"n": "Suburban Maryland Home Show", "t": "Boyds, MD", "u": "https://mdhomeshows-ds.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-27", "e": "2027-02-28", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Maryland Home + Garden Show", "t": "Timonium, MD", "u": "https://mdhomeandgarden.com/attendee-info/show-info", "w": "Gardens and remodelers, closed March 8 to 11", "d": "2027-03-06", "e": "2027-03-14", "h": "10:00", "p": "From $10"},
       {"n": "Maryland Fly Fishing Show", "t": "Towson, MD", "u": "https://marylandflyfishingshow.com/", "w": "Fly tiers, casting help and gear", "d": "2027-03-20", "e": "2027-03-20", "h": "09:00"},
       {"n": "Gem, Mineral and Fossil Show", "t": "Gaithersburg, MD", "u": "https://www.glmsmc.com/show.shtml", "w": "Stones and crystals, with panning for kids", "d": "2027-03-20", "e": "2027-03-21", "h": "10:00", "p": "$7", "s": "gem-mineral-and-fossil-show-gaithersburg"}
@@ -207,7 +198,6 @@
       {"n": "New York Travel & Adventure Show", "t": "New York, NY", "u": "https://travelshows.com/shows/new-york/event-info/", "w": "Trip planners, talks and food demos", "d": "2027-01-23", "e": "2027-01-24", "h": "10:00", "p": "From $19"},
       {"n": "Westminster Kennel Club Dog Show", "t": "New York, NY", "u": "https://www.westminsterkennelclub.org/tickets/purchase/", "w": "Agility Saturday, breeds and Best Mon and Tue", "d": "2027-01-30", "e": "2027-02-02", "h": "07:00", "r": 1, "s": "westminster-kennel-club-dog-show-new-york"},
       {"n": "New York Metro ReptileExpo", "t": "White Plains, NY", "u": "https://reptileexpo.com/new-york-metro-reptileexpo/", "w": "Snakes, lizards and frogs from breeders", "d": "2027-01-31", "e": "2027-01-31", "h": "09:00", "p": "$12", "s": "new-york-metro-reptileexpo-white-plains"},
-      {"n": "Long Island Home Show", "t": "Brentwood, NY", "u": "https://lihomeshows-sc.com/", "w": "Remodeling and landscaping companies", "d": "2027-02-20", "e": "2027-02-21", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Ward Melville Saltwater Fishing Expo", "t": "East Setauket, NY", "u": "https://wardmelvillefishingclub.com/2027expo/", "w": "Tackle tables across a whole school", "d": "2027-03-06", "e": "2027-03-07", "h": "09:00", "p": "Free"},
       {"n": "Long Island Pet Expo", "t": "Brentwood, NY", "u": "https://www.familypetshows.com/long-island-pet-expo-suffolk", "w": "Animal shows and shops, leashed pets welcome", "d": "2027-03-13", "e": "2027-03-14", "h": "10:00", "p": "From $15", "s": "long-island-pet-expo-brentwood"},
       {"n": "Westchester Spring Home Show", "t": "White Plains, NY", "u": "https://jenksproductions.com/event/westchester-spring-home-show/", "w": "Builders, remodelers and garden firms", "d": "2027-03-13", "e": "2027-03-14", "h": "11:00", "p": "$10"},
@@ -216,7 +206,6 @@
       {"n": "Jurassic Quest", "t": "Uniondale, NY", "u": "https://www.jurassicquest.com/events/NVFDZM", "w": "Moving dinosaurs and fossil digs for kids", "d": "2027-03-19", "e": "2027-03-21", "h": "13:00", "p": "$26", "s": "jurassic-quest-uniondale"}
     ]},
     {"id": "connecticut", "title": "Connecticut", "places": [
-      {"n": "Hartford Home Show", "t": "Middletown, CT", "u": "https://homeshowhartford.com/", "w": "Remodeling and landscaping companies", "d": "2027-01-09", "e": "2027-01-10", "h": "10:00", "p": "Free", "r": 1},
       {"n": "Hartford Boat Show", "t": "Uncasville, CT", "u": "https://hartfordboatshow.com/", "w": "New boats, $15 ahead or $17 at the door", "d": "2027-01-28", "e": "2027-01-31", "h": "12:00"},
       {"n": "Northeast RV & Camping Show", "t": "Hartford, CT", "u": "https://www.ctconventions.com/event/41st-northeast-rv-camping-show-2/", "w": "Campers, trailers and campground booths", "d": "2027-01-29", "e": "2027-01-31", "h": "12:00", "p": "$15"},
       {"n": "Connecticut Flower & Garden Show", "t": "Hartford, CT", "u": "https://www.ctflowershow.com/", "w": "Landscaped displays and garden talks", "d": "2027-02-18", "e": "2027-02-21", "h": "10:00", "p": "From $17", "s": "connecticut-flower-and-garden-show-hartford"},
