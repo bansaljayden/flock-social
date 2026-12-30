@@ -65,6 +65,15 @@ const KINDS = {
     title: `Reptile shows and expos ${YEAR}: PA, NJ, NY and MD | Flock`,
     description: (n) => `${n} reptile shows and expos from January to March ${YEAR}, with their hours and what it costs to get in. ${LINK}`,
   },
+  'bridal-shows': {
+    pic: 'bridal',
+    many: 'shows',
+    name: 'Bridal shows',
+    plan: 'Bridal show',
+    heading: `Bridal shows and wedding expos ${YEAR}`,
+    title: `Bridal shows & wedding expos ${YEAR}: PA, NJ, NY, MD, CT | Flock`,
+    description: (n) => `${n} bridal shows and wedding expos from January to March ${YEAR}, most of them free, with hours and places. ${LINK}`,
+  },
   'owl-prowls-and-moon-hikes': {
     pic: 'owls',
     many: 'evenings',

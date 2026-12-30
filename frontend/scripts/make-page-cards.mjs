@@ -39,6 +39,7 @@ const img = {
   cards: uri('scripts/card-art/winter-cards.webp', 'image/webp'),
   engine: uri('scripts/card-art/winter-trains.webp', 'image/webp'),
   chameleon: uri('scripts/card-art/winter-reptiles.webp', 'image/webp'),
+  bouquet: uri('scripts/card-art/winter-bridal.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -279,6 +280,14 @@ const CARDS = [
     line: 'Expos near you for snakes, lizards and frogs, with dates, hours and prices.',
     alt: 'Reptile shows, winter 2027. A painting of a green chameleon on a branch.',
     panel: `<div class="panel one"><img src="${img.chameleon}" alt=""></div>`,
+  },
+  {
+    route: '/winter/bridal-shows',
+    name: 'winter-bridal',
+    title: 'Bridal shows and wedding&nbsp;expos&nbsp;2027',
+    line: 'Most are free to get into. The dates, the hours and the places.',
+    alt: 'Bridal shows and wedding expos 2027. A painting of a bouquet of blush and ivory roses with a navy ribbon.',
+    panel: `<div class="panel one"><img src="${img.bouquet}" alt=""></div>`,
   },
   {
     route: '/winter/owl-prowls-and-moon-hikes',
