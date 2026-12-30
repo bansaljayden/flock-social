@@ -220,6 +220,29 @@ describe('a good submit', () => {
     expect(assign.mock.calls.map(([to]) => to)).toEqual([`/w/${LINK}`]);
   });
 
+  test('hands the guest page the place too, so it asks the server who this is once', async () => {
+    const plan = { name: 'Dinner Friday', when: tomorrowAtEight(), chosenVenue: 'Kome', status: 'planning' };
+    serve([() => reply(201, { ...made(), flock: plan })]);
+    const { unmount } = render(React.createElement(StartPlan));
+    fill({ where: 'Kome' });
+    send();
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    unmount();
+    const asked = [];
+    const people = [{ name: 'Sam', rsvp: 'in', kind: 'guest' }];
+    global.fetch = jest.fn((url) => {
+      if (!String(url).endsWith('/me')) return reply(200, { ...made(), flock: plan, people, going: 1, venues: [{ venue_name: 'Kome', votes: 1 }], budget: null, reconfirm: null });
+      asked.push(url);
+      return new Promise((done) => { setTimeout(() => done(reply(200, { name: 'Sam', status: 'in', isHost: true, vote: 'Kome' })), 20); });
+    });
+    window.location.pathname = `/w/${LINK}`;
+    render(React.createElement(require('../website/GuestInvite').default));
+    await screen.findByRole('heading', { level: 1, name: 'Dinner Friday' });
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    await act(async () => { await new Promise((done) => { setTimeout(done, 50); }); });
+    expect(asked).toHaveLength(1);
+  });
+
   test('is then over the heading here, and what was picked on the lists for it is let go', async () => {
     keepPicks('eve', [{ n: 'A pub', t: 'Easton, PA', at: '20:00' }]);
     serve([() => reply(201, made())]);
