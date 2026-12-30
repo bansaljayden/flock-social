@@ -100,6 +100,20 @@ describe('what the pages say', () => {
     expect(said.filter(({ p }) => p !== 'Free').map(({ id }) => id)).toEqual([]);
   });
 
+  test('the weather comes first, for the hour of the event itself, and names who says so', () => {
+    const hourOf = ({ falls, at }) => {
+      const hour = falls || at;
+      if (hour >= '23:45' || hour < '01:00') return 'midnight';
+      return hour === '11:59' ? 'noon' : loose(hourText(hour)).replace('Noon', 'noon');
+    };
+    const told = PAGES.filter(({ more }) => more.some((line) => /degrees|Weather Service/.test(line)));
+    expect(told.length).toBeGreaterThan(90);
+    for (const page of told) {
+      const [, degrees, hour] = /^[A-Z][a-z ]+,? (?:and )?about (\d+) degrees(?: and a \d+ mph wind)? at (.+), says the National Weather Service$/.exec(page.more[0]) || [];
+      expect([page.id, Number(degrees) > 0 && Number(degrees) < 70, hour, page.more.slice(1).filter((line) => /Weather Service/.test(line))]).toEqual([page.id, true, hourOf(page), []]);
+    }
+  });
+
   test('what is near is a page too, never itself, the nearest first', () => {
     for (const { id, near, also } of PAGES) {
       expect([id, near.every(([other, miles]) => other !== id && PAGES.some((page) => page.id === other) && miles >= 0 && miles <= 75)]).toEqual([id, true]);
