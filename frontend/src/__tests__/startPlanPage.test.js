@@ -1083,6 +1083,32 @@ describe('a link that fills the form in', () => {
     }
   });
 
+  test('the hours it names stay in the row whatever is picked: when it starts, and when the thing falls', () => {
+    const row = () => [...document.querySelectorAll('.gi-chips-hours button')].map((chip) => chip.textContent);
+    const evening = ['7 PM', '8 PM', '9 PM', '10 PM', '11 PM'];
+    at(2026, 11, 26);
+    open(`${EVE}&at=17:00&by=18:00&where=Haddonfield`);
+    expect(row()).toEqual(['5 PM', '6 PM', ...evening]);
+    expect(pressed('5 PM')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '9 PM' }));
+    expect(row()).toEqual(['5 PM', '6 PM', ...evening]);
+    fireEvent.click(screen.getByRole('button', { name: '6 PM' }));
+    expect([pressed('6 PM'), pressed('9 PM')]).toEqual(['true', 'false']);
+    expect(readout()).toBe(readoutOf(new Date(2026, 11, 31, 18, 0)));
+    cleanup();
+    // One at a quarter to: the moment is in the row as it is.
+    open(`${EVE}&at=15:00&by=17:35&where=SteelStacks`);
+    fireEvent.click(screen.getByRole('button', { name: '8 PM' }));
+    expect(row()).toEqual(['3 PM', '5:35 PM', ...evening]);
+    cleanup();
+    // A form no link filled in has the evening alone, and an hour of the evening is there once.
+    open('');
+    expect(row()).toEqual(evening);
+    cleanup();
+    open(`${EVE}&at=23:00`);
+    expect(row()).toEqual(evening);
+  });
+
   test('an hour that goes by while the form is open leaves the plan on December 31', async () => {
     at(2026, 11, 31, 22, 55);
     open(`${EVE}&at=23:00&where=Dillsburg`);

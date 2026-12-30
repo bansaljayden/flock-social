@@ -103,7 +103,7 @@ const whenOf = (picked, title, place, now) => {
 // earlier hours than a night out.
 // A day a plan cannot be on any more fills in nothing, so an old link opens the empty form.
 const OPEN = new Map([['day', DAYTIME_HOURS], ['afternoon', AFTERNOON_HOURS]]);
-const NOTHING_FILLED = { title: '', day: '', hour: '', hours: EVENING_HOURS, places: [] };
+const NOTHING_FILLED = { title: '', day: '', hour: '', given: [], hours: EVENING_HOURS, places: [] };
 const filledIn = (now) => {
   try {
     const q = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`);
@@ -112,6 +112,8 @@ const filledIn = (now) => {
       title: (q.get('plan') || '').trim().slice(0, TITLE_MAX),
       day: '',
       hour: choiceOfClock(q.get('at')) || '',
+      // The hours the link names, when it starts and when the thing falls: they stay in the row whatever is picked.
+      given: [q.get('at'), q.get('by')].map(choiceOfClock).filter(Boolean),
       hours: OPEN.get(q.get('open')) || EVENING_HOURS,
       places,
     };
@@ -198,6 +200,7 @@ const formAsLeft = (now) => {
     title: own.title ? draft.title : link.title,
     day: own.when ? draft.day : link.day,
     hour: own.when ? draft.hour : link.hour,
+    given: link.given,
     hours: link.hours,
     places: own.places ? draft.places : link.places,
   };
@@ -669,7 +672,7 @@ export default function StartPlan() {
               </div>
               <p className="gi-msg gi-msg-bad" aria-live="polite">{dayProblem}</p>
               <div className="gi-chips gi-chips-hours">
-                {hourChoicesWith(hours, hour).map((t) => (
+                {[...filled.given, hour].reduce((row, one) => hourChoicesWith(row, one), hours).map((t) => (
                   <ChoiceChip key={t} selected={hour === t} disabled={day === 'Tonight' && hourGone(t)} onClick={() => pickHour(t)} style={{ flex: '1 1 auto', padding: '9px 10px' }}>{hourSaid(t)}</ChoiceChip>
                 ))}
                 <AnotherTime value={hour} onPick={pickHour} style={{ flex: '1 1 auto', fontSize: 'var(--t-label)' }} />
