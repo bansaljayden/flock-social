@@ -109,6 +109,13 @@ test('every area has a page, and something with a date on it on nearly every wee
   }
 });
 
+test('one run held in many towns is named three times in an area at most', () => {
+  for (const [id, list] of Object.entries(WEEKEND.areas)) {
+    const names = list.map((i) => WEEKEND.events[i]).filter(({ k }) => k === 'runs').map(({ n }) => n);
+    expect([id, names.filter((n) => names.filter((other) => other === n).length > 3)]).toEqual([id, []]);
+  }
+});
+
 test('nothing across open water is on a list, and Connecticut has all of its own', () => {
   const towns = (id) => WEEKEND.areas[id].map((i) => WEEKEND.events[i].t);
   const has = (id, wanted) => wanted.filter((t) => towns(id).includes(t));
