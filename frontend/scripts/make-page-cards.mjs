@@ -36,6 +36,7 @@ const img = {
   swan: uri('scripts/card-art/winter-ice.webp', 'image/webp'),
   soup: uri('scripts/card-art/winter-dining.webp', 'image/webp'),
   cow: uri('scripts/card-art/winter-fairs.webp', 'image/webp'),
+  cards: uri('scripts/card-art/winter-cards.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
   drum: uri('scripts/card-art/winter-parades.webp', 'image/webp'),
@@ -251,6 +252,14 @@ const CARDS = [
     line: 'The Farm Show, flowers, cars, trains, boats and comics, with ticket prices.',
     alt: 'Shows and fairs, winter 2027. A painting of a brown and white cow with a blue prize ribbon.',
     panel: `<div class="panel one"><img src="${img.cow}" alt=""></div>`,
+  },
+  {
+    route: '/winter/card-and-record-shows',
+    name: 'winter-cards',
+    title: 'Card and record shows, winter&nbsp;2027',
+    line: 'Trading cards and vinyl near you, with dates, hours and entry prices.',
+    alt: 'Card and record shows, winter 2027. A painting of five collecting cards in a fan, a songbird on each.',
+    panel: `<div class="panel one"><img src="${img.cards}" alt=""></div>`,
   },
   {
     route: '/winter/polar-plunges',

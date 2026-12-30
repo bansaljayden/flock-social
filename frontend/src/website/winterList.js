@@ -38,6 +38,15 @@ const KINDS = {
     title: `Winter shows ${YEAR}: Farm Show, flowers, cars, comics | Flock`,
     description: (n) => `${n} farm, flower, auto, train, boat and comic shows from January to March ${YEAR}, with dates and ticket prices. ${LINK}`,
   },
+  'card-and-record-shows': {
+    pic: 'cards',
+    many: 'shows',
+    name: 'Card and record shows',
+    plan: 'Card or record show',
+    heading: `Card and record shows, winter ${YEAR}`,
+    title: `Card shows and record shows ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
+    description: (n) => `${n} trading card shows and vinyl record shows from January to March ${YEAR}, with their hours and entry prices. ${LINK}`,
+  },
   'polar-plunges': {
     pic: 'plunges',
     many: 'plunges',

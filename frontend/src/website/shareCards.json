@@ -102,5 +102,9 @@
   "/winter/st-patricks-parades": {
     "image": "https://www.flockcorp.com/cards/winter-parades.png?v=2acb1bac",
     "alt": "St. Patrick’s Day parades 2027. A painting of a green marching drum with two sticks."
+  },
+  "/winter/card-and-record-shows": {
+    "image": "https://www.flockcorp.com/cards/winter-cards.png?v=621f036c",
+    "alt": "Card and record shows, winter 2027. A painting of five collecting cards in a fan, a songbird on each."
   }
 }

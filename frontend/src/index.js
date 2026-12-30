@@ -899,6 +899,12 @@ const PAGES = [
   },
   {
     id: 'winter-event',
+    test: (p) => p.startsWith('/winter/card-and-record-shows/') && !isNativeShell,
+    load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
+    Loading: PaperLoading,
+  },
+  {
+    id: 'winter-event',
     test: (p) => p.startsWith('/winter/restaurant-weeks/') && !isNativeShell,
     load: () => import(/* webpackChunkName: "winterevent" */ './website/WinterEvent'),
     Loading: PaperLoading,
