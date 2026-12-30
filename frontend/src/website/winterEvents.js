@@ -76,9 +76,9 @@ export const rowOf = (page) => partOf(page).places.find(({ s }) => s === page.id
 
 const daysApart = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d));
 /** The others of its kind in its part of the map that are not over by a date, the five nearest to its own, soonest first.
-    Of the places open by the week it is the five nearest on the map, in whichever state. */
+    Of the places open by the week and of the dinner shows it is the five nearest on the map, in whichever state. */
 export const othersOf = (page, date = '') => (page.near ? page.near
-  .map((name) => LISTS.find(({ id }) => id === page.list).parts.flatMap(({ places }) => places).find(({ n }) => n === name))
+  .map((name) => LISTS.find(({ id }) => id === page.list).parts.flatMap(({ places }) => places).find(({ n, t }) => n === name || `${n}, ${t}` === name))
   .filter(({ e }) => e >= date)
   .slice(0, 5) : partOf(page).places
   .filter(({ s, e }) => s !== page.id && e >= date)

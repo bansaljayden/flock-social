@@ -188,6 +188,29 @@ test('an igloo is planned for the next Saturday, at an hour it can be had, until
   }
 });
 
+test('a dinner show is planned for its next evening, at the hour of that evening', () => {
+  jest.useFakeTimers('modern');
+  const shows = placesOf(LISTS.find(({ id }) => id === 'murder-mystery-dinners').parts);
+  expect(shows.length).toBeGreaterThan(25);
+  const show = (name, town = '') => shows.find(({ n, t }) => n.includes(name) && t.startsWith(town));
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  const carmines = show("Carmine's");
+  expect(on(BEFORE, carmines)).toEqual(["Murder Mystery Dinner at Carmine's", '2027-01-01', '18:30']);
+  // Two shows that Saturday, and the plan is for the evening one.
+  expect(on('2027-01-16T15:00:00Z', carmines).slice(1)).toEqual(['2027-01-16', '19:30']);
+  expect(on('2027-01-25T15:00:00Z', carmines).slice(1)).toEqual(['2027-01-29', '18:30']);
+  expect(on('2027-02-05T15:00:00Z', show("Casey's")).slice(1)).toEqual(['2027-02-12', '19:30']);
+  expect(on(BEFORE, show('Golden Girls', 'West Chester')).slice(1)).toEqual(['2027-01-09', '19:00']);
+  // A weekend at a hotel is one thing, and people go there on the Friday.
+  expect(on(BEFORE, show('Mohonk')).slice(1)).toEqual(['2027-03-05', '21:00']);
+  expect(on(BEFORE, carmines, show('M8 Beer'))[0]).toBe('Murder mystery dinner');
+  for (const { n, d, e, x, y } of shows) {
+    const days = Object.keys(y || {});
+    if (x) expect([n, days, x.length > 1, days[0], days[days.length - 1]]).toEqual([n, x, true, d, e]);
+    expect([n, days.every((day) => day >= d && day <= e), Object.values(y || {}).filter((hour) => hour < '15:00' || hour > '21:00')]).toEqual([n, true, []]);
+  }
+});
+
 test('something before dawn is planned as the end of the night before, so it falls on its own morning', () => {
   jest.useFakeTimers('modern');
   const knob = everyPlace.find(({ n }) => n === "Groundhog Day at Gobbler's Knob");

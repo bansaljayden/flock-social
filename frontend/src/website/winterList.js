@@ -57,6 +57,15 @@ const KINDS = {
     title: `Winter restaurant weeks ${YEAR}: PA, NJ, NY, MD and CT | Flock`,
     description: (n) => `${n} restaurant weeks from January to March ${YEAR}, from Philadelphia to Pittsburgh, with dates and menu prices. ${LINK}`,
   },
+  'murder-mystery-dinners': {
+    pic: 'mystery',
+    many: 'shows',
+    name: 'Murder mystery dinners',
+    plan: 'Murder mystery dinner',
+    heading: `Murder mystery dinners and shows ${YEAR}`,
+    title: `Murder mystery dinners ${YEAR}: PA, NJ, NY, MD, CT and DE | Flock`,
+    description: (n) => `${n} murder mystery dinners and shows from January to March ${YEAR}, with dates, hours, prices and what you get. ${LINK}`,
+  },
   'shows-and-fairs': {
     pic: 'fairs',
     many: 'shows',

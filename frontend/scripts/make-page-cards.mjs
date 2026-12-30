@@ -44,6 +44,7 @@ const img = {
   redcar: uri('scripts/card-art/winter-lights.webp', 'image/webp'),
   whiteskates: uri('scripts/card-art/winter-rinks.webp', 'image/webp'),
   igloo: uri('scripts/card-art/winter-igloos.webp', 'image/webp'),
+  magnifier: uri('scripts/card-art/winter-mystery.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -345,6 +346,14 @@ const CARDS = [
     line: 'Restaurants and wineries with igloos to book, with prices and how many fit in one.',
     alt: 'Igloo dining this winter. A painting of a clear dome with string lights, a wooden table and two chairs inside.',
     panel: `<div class="panel one"><img src="${img.igloo}" alt=""></div>`,
+  },
+  {
+    route: '/winter/murder-mystery-dinners',
+    name: 'winter-mystery',
+    title: 'Murder mystery dinners&nbsp;2027',
+    line: 'Dinner shows from New York to Pittsburgh, with dates, hours and prices.',
+    alt: 'Murder mystery dinners 2027. A painting of a magnifying glass with a brass rim and a wooden handle.',
+    panel: `<div class="panel one"><img src="${img.magnifier}" alt=""></div>`,
   },
   {
     route: '/winter/runs',

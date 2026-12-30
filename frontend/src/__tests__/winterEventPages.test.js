@@ -299,6 +299,38 @@ test('a show that comes back on single days names each of them, and a plan is fo
   expect(PAGES.filter(({ list, x }) => x && list === 'restaurant-weeks')).toEqual([]);
 });
 
+test('a dinner show of many evenings says its first and last date, has every evening on its page, and is an event for each', () => {
+  const page = byId('murder-mystery-dinner-at-carmines-new-york');
+  const { container } = open(pathOf(page), '2026-12-31T17:00:00Z');
+  expect(container.querySelector('.ed-day').textContent).toBe('January 1 to 31, 2027');
+  const days = [...container.querySelectorAll('.ed-date')].map((h) => h.textContent);
+  expect([days.length, days[0], days[5]]).toEqual([12, 'Friday, January 1From 6:30 PM', 'Saturday, January 16From 3:30 PM']);
+  expect([...container.querySelectorAll('.ed-hour')].map((line) => line.textContent).slice(0, 2)).toEqual(['3:30 PMDoors open for the afternoon show', '7:30 PMDoors open for the evening show']);
+  expect(factsIn(container)).toMatchObject({ Price: '$129' });
+  expect(factsIn(container)).not.toHaveProperty('Hours');
+  expect([...container.querySelectorAll('h2')].map((h) => h.textContent)).toContain('More murder mystery dinners');
+  expect(eventHead(page).title).toBe("Murder Mystery Dinner at Carmine's 2027 in New York, NY: Jan 1 to 31 | Flock");
+  const events = eventOf(page, '');
+  expect(events).toHaveLength(12);
+  expect([events[0], events[11]].map(({ startDate, endDate, offers }) => [startDate, endDate, offers.price])).toEqual([['2027-01-01T18:30:00-05:00', undefined, 129], ['2027-01-31T16:30:00-05:00', undefined, 129]]);
+  cleanup();
+  // Five dates are on its page, and its title keeps the first and the last.
+  const five = byId('murder-mystery-dinner-at-m8-beer-baltimore');
+  expect(open(pathOf(five)).container.querySelector('.ed-day').textContent).toBe('January 15, January 29, February 12, February 26 and March 19, 2027');
+  expect(eventHead(five).title).toBe('Murder Mystery Dinner at M8 Beer 2027 in Baltimore, MD: Jan 15 to Mar 19 | Flock');
+  // Two evenings in a row are said as a pair, and stay an event each.
+  const pair = byId('murder-mystery-dinner-st-george-theatre-staten-island');
+  expect([datesText(pair), eventOf(pair, '').length]).toEqual(['January 29 and 30', 2]);
+});
+
+test('the other dinner shows are the nearest ones, and one that plays in several towns leads to the right town', () => {
+  const near = (id, date) => othersOf(byId(id), date).map(({ n, t }) => `${n}, ${t}`);
+  expect(near('murder-mystery-dinner-at-caseys-drexel-hill').slice(0, 4)).toEqual(['Murder Mystery Dinner at Folsom Firehouse, Folsom, PA', 'Golden Girls Murder Mystery, West Chester, PA', 'Murder Mystery Dinner at Hartefeld, Avondale, PA', 'Golden Girls Murder Mystery, Birdsboro, PA']);
+  // West Chester's is over by then.
+  expect(near('murder-mystery-dinner-at-caseys-drexel-hill', '2027-01-10').slice(0, 3)).toEqual(['Murder Mystery Dinner at Folsom Firehouse, Folsom, PA', 'Murder Mystery Dinner at Hartefeld, Avondale, PA', 'Golden Girls Murder Mystery, Birdsboro, PA']);
+  for (const page of PAGES.filter(({ list }) => list === 'murder-mystery-dinners')) expect([page.id, page.near.length, othersOf(page).length]).toEqual([page.id, 8, 5]);
+});
+
 test('a light show that opened before New Year says until when, puts evenings alike together, and is planned for the next one', () => {
   const page = byId('shady-brook-farm-holiday-light-show-yardley');
   const { container } = open(pathOf(page), '2027-01-04T17:00:00Z');

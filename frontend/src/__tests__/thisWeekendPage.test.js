@@ -70,7 +70,9 @@ test('everything with a date is on the lists it was made from, with the same wor
     expect([n, on.every(([date]) => date >= from.d && date <= from.e && (!from.x || from.x.includes(date))), last]).toEqual([n, true, from.d === from.e || from.x ? undefined : from.e]);
     if (!s || k === 'polar-plunges' || k === 'restaurant-weeks') continue;
     const hours = new Map(pages.get(`${k}/${s}`).days.map(([date, opens, shuts]) => [date, [opens || '', shuts || '']]));
-    if (hours.size > 0) expect([n, on.map(([date, ...rest]) => [date, rest])]).toEqual([n, [...hours].filter(([date]) => ['fri', 'sat', 'sun'].includes(wordOf(date)))]);
+    const open = [...hours].filter(([date]) => ['fri', 'sat', 'sun'].includes(wordOf(date)));
+    // A mystery weekend at a hotel stands on its Friday.
+    if (hours.size > 0) expect([n, on.map(([date, ...rest]) => [date, rest])]).toEqual([n, k === 'murder-mystery-dinners' && last ? open.slice(0, 1) : open]);
   }
 });
 
@@ -215,6 +217,18 @@ test('the light shows still on stand once on the first weekend, with New Year\'s
   expect([q.get('on'), q.get('at')]).toEqual(['2027-01-02', '16:00']);
   // On New Year's Day's list one has the name of the evening's program.
   expect(WEEKEND.events.filter(({ t }) => t === 'Ocean City, MD').map(({ n }) => n)).not.toContain('Fire & Ice Night, Winterfest of Lights');
+});
+
+test('a mystery weekend at a hotel stands on its Friday, and a plan of it is for that evening', () => {
+  const seen = (path, now, name) => {
+    const { container, unmount } = open(path, now);
+    const rows = partsIn(container).flatMap((part) => [...part.querySelectorAll('.tn-row')].filter((row) => row.querySelector('.tn-place').textContent === name).map((row) => [part, row]));
+    const [part, row] = rows[0]; const q = asked(row.querySelector('.tn-go').getAttribute('href'));
+    const said = [rows.length, part.querySelector('h2').textContent, row.querySelector('.tn-hour').textContent, row.querySelector('.tn-what').textContent, q.get('on'), q.get('at')];
+    unmount(); return said;
+  };
+  expect(seen('/this-weekend/hudson-valley', '2027-03-03T17:00:00Z', 'Mystery Weekend at Mohonk Mountain House')).toEqual([1, 'Friday, March 5', '9 PMPrice?', 'New Paltz \u00b7 A witch trial mystery for overnight guests, until Mar 7', '2027-03-05', '21:00']);
+  expect(seen('/this-weekend/poconos', '2027-03-17T17:00:00Z', 'Murder Mystery Weekend at The French Manor')).toEqual([1, 'Friday, March 19', 'Price?', 'Newfoundland \u00b7 Two nights at an inn, and you play a part, until Mar 21', '2027-03-19', '18:00']);
 });
 
 test('each plan fits the start form and falls on a day the thing is on', () => {
