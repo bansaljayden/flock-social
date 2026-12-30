@@ -1299,6 +1299,8 @@ export default function GuestInvite() {
 
     claim();
     if (Array.isArray(body.venues)) {
+      // Their own vote moves no row from under the finger either.
+      setHoldOrder(true);
       setData((d) => ({ ...d, venues: body.venues }));
     }
     trackGuest((api) => api.trackGuestVenueVote());
@@ -1309,7 +1311,7 @@ export default function GuestInvite() {
     writeStore(storageKey, next);
     if (isNew) setPlaceText('');
     say('vote', `Counted. You picked ${String(picked).replace(/\.+$/, '')}.`);
-    load({ quiet: true });
+    load({ quiet: true, still: true });
   };
 
   const suggestPlace = (e) => {

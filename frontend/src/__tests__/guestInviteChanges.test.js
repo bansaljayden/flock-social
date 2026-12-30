@@ -849,6 +849,35 @@ describe('the change form while the plan changes under it', () => {
   });
 });
 
+describe('the order of the places up for a vote', () => {
+  test('their own vote moves no row from under the finger, and the next visit has the leader first', async () => {
+    const names = () => [...document.querySelectorAll('.gi-venues .gi-venue-name')].map((el) => el.textContent);
+    const even = THREE.map((v) => ({ ...v, votes: 1 }));
+    let venues = even;
+    asRiley();
+    const first = mount({
+      '': () => reply(200, page({}, { venues })),
+      '/me': () => reply(200, me(false, 'Riley')),
+      '/vote': () => {
+        venues = even.map((v) => (v.venue_name === 'Tulum' ? { ...v, votes: 2 } : v));
+        return reply(201, { venues, venueName: 'Tulum' });
+      },
+    });
+    await loaded();
+    expect(names()).toEqual(['Bolete', 'Kome', 'Tulum']);
+    fireEvent.click(screen.getByRole('button', { name: /^Tulum/ }));
+    await screen.findByText('Counted. You picked Tulum.');
+    // The plan is read again after a vote, and that answer moves nothing either.
+    await waitFor(() => expect(calls.filter((c) => c.route === '').length).toBeGreaterThan(1));
+    await act(async () => {});
+    expect(names()).toEqual(['Bolete', 'Kome', 'Tulum']);
+    first.unmount();
+    mount({ '': () => reply(200, page({}, { venues })), '/me': () => reply(200, { ...me(false, 'Riley'), vote: 'Tulum' }) });
+    await loaded();
+    expect(names()).toEqual(['Tulum', 'Bolete', 'Kome']);
+  });
+});
+
 describe('a vote this browser does not know of', () => {
   test('is the one the server holds', async () => {
     asRiley({ vote: 'Bolete' });
