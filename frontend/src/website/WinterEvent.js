@@ -7,7 +7,7 @@ import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts';
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
-import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
+import { BY_THE_WEEK, daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
 import { closesBy, eventOf, eventHead, hoursText, inRows, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, rowText, saidHour, weekOf, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
@@ -73,7 +73,7 @@ export default function WinterEvent() {
   const others = othersOf(page, date);
   const dining = list === 'restaurant-weeks';
   // Neither has one event a day: a restaurant week is each kitchen's own hours, and a rink has its hours by the week.
-  const daily = !dining && list !== 'ice-rinks';
+  const daily = !dining && !BY_THE_WEEK.has(list);
   const week = weekOf(page, date);
   const over = e < date || passedBy(page, now);
   const closes = closesBy(page, now);

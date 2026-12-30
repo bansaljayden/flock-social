@@ -169,9 +169,12 @@ export const LISTS = DATA.lists.map(({ id, parts }) => ({
   id, ...KINDS[id], parts: parts.map((part) => ({ ...part, places: part.places.map((place) => ({ ...place, k: id, page: place.s && `/winter/${place.in || id}/${place.s}` })) })),
 }));
 
-/** Everything on the lists, by the month it starts in, but for the rinks, which are open all winter. */
+/** The lists of places that are open for weeks, so they have their hours by the week and stand under no month. */
+export const BY_THE_WEEK = new Set(['ice-rinks']);
+
+/** Everything else on the lists, by the month it starts in. */
 export const byMonth = () => {
-  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in && place.k !== 'ice-rinks');
+  const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in && !BY_THE_WEEK.has(place.k));
   return MONTHS.map((title, i) => ({
     id: title.toLowerCase(),
     title,
@@ -187,8 +190,8 @@ export const stillAhead = (parts, date) => parts
 /** The lists as links, each with how many it holds. */
 export const listLinks = () => LISTS.map(({ id, pic, many, name, parts }) => {
   const places = parts.flatMap((part) => part.places);
-  // The rinks and most of the light shows are open already.
-  const days = ['christmas-lights', 'ice-rinks'].includes(id) ? `until ${saidDay(places.filter(({ til }) => !til).map(({ e }) => e).sort().pop())}` : `from ${saidDay(places.map(({ d }) => d).sort()[0])}`;
+  // These and most of the light shows are open already.
+  const days = id === 'christmas-lights' || BY_THE_WEEK.has(id) ? `until ${saidDay(places.filter(({ til }) => !til).map(({ e }) => e).sort().pop())}` : `from ${saidDay(places.map(({ d }) => d).sort()[0])}`;
   return { id, name, pic: `/art/winter/${pic}.webp`, towns: `${countIn(parts)} ${many} ${days}` };
 });
 
@@ -213,7 +216,7 @@ export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
 
 // The day to plan for: a thing's last Saturday, or its last day when it has none ahead. Many
 // restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday. A
-// show that comes back gets its next day, and a light show or a rink the next of the days named for it (y).
+// show that comes back gets its next day, and what is open for weeks the next of the days named for it (y).
 const dayFor = ({ d, e, x, y, k }) => {
   if (x || y) return (x || Object.keys(y)).find((date) => date >= nightNow().date) || e;
   const day = new Date(`${e}T12:00:00Z`);
@@ -246,8 +249,8 @@ export const winterHref = (places) => {
   // y has the hour for each of its days, and m is the hour something of several days opens, when that is after the early afternoon.
   const at = first.y?.[dayFor(first)] || meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
-    // A rink is a place, so a plan of one is named for what people do there.
-    plan: places.length === 1 && only !== 'ice-rinks' ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
+    // A plan at a place is named for what people do there.
+    plan: places.length === 1 && !BY_THE_WEEK.has(only) ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: nightFor(dayFor(first), at),
     at,
     // When a single plunge itself is: a plan made in its last half hour is for it, not for the hour after.
