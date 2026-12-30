@@ -11,6 +11,15 @@ const MONTHS = ['January', 'February', 'March'];
 
 // What a list goes by among the others, what a plan of it is called, and its page's head.
 const KINDS = {
+  'christmas-lights': {
+    pic: 'lights',
+    many: 'shows',
+    name: 'Christmas lights',
+    plan: 'Christmas lights',
+    heading: `Christmas lights still on in January ${YEAR}`,
+    title: `Christmas lights still on in January ${YEAR}: PA, NJ, NY, MD | Flock`,
+    description: (n) => `${n} Christmas light shows and displays open after New Year's Day ${YEAR}, with last nights, hours and prices. ${LINK}`,
+  },
   'ice-festivals': {
     pic: 'ice',
     many: 'festivals',
@@ -134,8 +143,10 @@ const countIn = (parts) => parts.reduce((n, part) => n + part.places.length, 0);
 const saidHour = (at) => hourText(at).replace(/^[NM]/, (letter) => letter.toLowerCase()).replace(' ', NBSP);
 const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${NBSP}${Number(date.slice(8))}`;
 
-/** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", or each day of a show that comes back (x): "Jan 3, Feb 7". */
-export const daysText = ({ d, e, x }) => {
+/** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", each day of a show that comes back (x): "Jan 3, Feb 7", or
+    of one that opened before the winter (since) its last day: "until Jan 3". */
+export const daysText = ({ d, e, x, since }) => {
+  if (since) return `until${NBSP}${saidDay(e)}`;
   if (x) return x.map(saidDay).join(', ');
   if (d === e) return saidDay(d);
   return `${saidDay(d)} to${NBSP}${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : saidDay(e)}`;
@@ -164,8 +175,10 @@ export const stillAhead = (parts, date) => parts
 
 /** The lists as links, each with how many it holds. */
 export const listLinks = () => LISTS.map(({ id, pic, many, name, parts }) => {
-  const first = parts.flatMap(({ places }) => places.map(({ d }) => d)).sort()[0];
-  return { id, name, pic: `/art/winter/${pic}.webp`, towns: `${countIn(parts)} ${many} from ${saidDay(first)}` };
+  const places = parts.flatMap((part) => part.places);
+  // Most of the light shows are on already.
+  const days = id === 'christmas-lights' ? `until ${saidDay(places.map(({ e }) => e).sort().pop())}` : `from ${saidDay(places.map(({ d }) => d).sort()[0])}`;
+  return { id, name, pic: `/art/winter/${pic}.webp`, towns: `${countIn(parts)} ${many} ${days}` };
 });
 
 /** The title, description and heading of a list's page, or of the page of all of them. */
@@ -189,9 +202,9 @@ export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
 
 // The day to plan for: a thing's last Saturday, or its last day when it has none ahead. Many
 // restaurants leave the set menu off on a Saturday, so a restaurant week gets its last Thursday. A
-// show that comes back gets its next day.
-const dayFor = ({ d, e, x, k }) => {
-  if (x) return x.find((date) => date >= nightNow().date) || e;
+// show that comes back gets its next day, and a light show the next of the days named for it (y).
+const dayFor = ({ d, e, x, y, k }) => {
+  if (x || y) return (x || Object.keys(y)).find((date) => date >= nightNow().date) || e;
   const day = new Date(`${e}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + (k === 'restaurant-weeks' ? 3 : 1)) % 7));
   const date = day.toISOString().slice(0, 10);
@@ -219,8 +232,8 @@ export const winterHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
   const [first] = [...places].sort((a, b) => dayFor(a).localeCompare(dayFor(b)));
-  // m is the hour something of several days opens, when that is after the early afternoon.
-  const at = meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
+  // y has the hour for each of its days, and m is the hour something of several days opens, when that is after the early afternoon.
+  const at = first.y?.[dayFor(first)] || meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
     plan: places.length === 1 ? first.n : (kinds.size === 1 && KINDS[only]?.plan) || 'Winter day out',
     on: nightFor(dayFor(first), at),

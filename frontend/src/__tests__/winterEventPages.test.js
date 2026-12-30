@@ -5,7 +5,7 @@ const React = require('react');
 const { cleanup, fireEvent, render, screen, within } = require('@testing-library/react');
 const PAGES = require('../website/winterPages.json');
 const { LISTS, winterHref } = require('../website/winterList');
-const { closesBy, datesText, eventHead, eventOf, hoursText, othersOf, passedBy, pathOf, rowOf } = require('../website/winterEvents');
+const { closesBy, datesText, eventHead, eventOf, hoursText, inRows, othersOf, passedBy, pathOf, rowOf, rowText } = require('../website/winterEvents');
 const { hourText } = require('../website/tonightList');
 const { PAGE_CARDS } = require('../website/shareCard');
 const { forWinter, winterPage } = require('../../functions/_lib/tonight.js');
@@ -279,6 +279,44 @@ test('a show that comes back on single days names each of them, and a plan is fo
     ['2027-01-03T09:00:00-05:00', '2027-01-03T15:00:00-05:00'], ['2027-02-07T09:00:00-05:00', '2027-02-07T15:00:00-05:00'], ['2027-03-07T09:00:00-05:00', '2027-03-07T15:00:00-05:00']]);
   // A restaurant week has only its first and last day, and is one thing.
   expect(PAGES.filter(({ list, x }) => x && list === 'restaurant-weeks')).toEqual([]);
+});
+
+test('a light show that opened before New Year says until when, puts evenings alike together, and is planned for the next one', () => {
+  const page = byId('shady-brook-farm-holiday-light-show-yardley');
+  const { container } = open(pathOf(page), '2027-01-04T17:00:00Z');
+  expect(container.querySelector('.ed-day').textContent).toBe('Until Friday, January 29, 2027');
+  expect([...container.querySelectorAll('.ed-date')].map((h) => h.textContent).slice(0, 3)).toEqual([
+    'Friday, January 1 and Saturday, January 25 PM to 11 PM', 'Sunday, January 35 PM to 10 PM', 'Friday, January 85 PM to 11 PM']);
+  const q = new URLSearchParams(screen.getByRole('link', { name: 'Plan it with friends' }).getAttribute('href').split('#')[1]);
+  expect([q.get('on'), q.get('at')]).toEqual(['2027-01-08', '17:00']);
+  // The others are ones still on, though four of its neighbors closed the day before.
+  const others = [...container.querySelectorAll('.tn-row .tn-place')].map((a) => a.textContent);
+  expect(others).toHaveLength(5);
+  expect(others).not.toContain('Holidays in Franklin Square');
+  expect(eventHead(page)).toMatchObject({ title: 'Shady Brook Farm Holiday Light Show in Yardley, PA: until January 29, 2027 | Flock' });
+  expect(eventOf(page, '')).toMatchObject({ startDate: '2026-11-21', endDate: '2027-01-29T23:00:00-05:00' });
+  // One whose hours never change has them once, and says them at the top.
+  cleanup();
+  const lanterns = byId('winter-lantern-festival-at-snug-harbor-staten-island');
+  const { container: next } = open(pathOf(lanterns));
+  expect(factsIn(next).Hours).toBe('5 PM to 10 PM');
+  expect([...next.querySelectorAll('.ed-date')].map((h) => h.textContent)).toEqual(['Friday, January 1 to Sunday, January 35 PM to 10 PM', 'Thursday, January 7 to Sunday, January 105 PM to 10 PM']);
+});
+
+test('no day is lost when days alike stand together, and only a light show has them so', () => {
+  for (const page of PAGES) {
+    const rows = inRows(page);
+    expect([page.id, rows.flat()]).toEqual([page.id, page.days]);
+    if (page.list !== 'christmas-lights') expect([page.id, rows.length]).toEqual([page.id, page.days.length]);
+    for (const row of rows) expect([page.id, new Set(row.map(hoursText)).size, (Date.parse(row[row.length - 1][0]) - Date.parse(row[0][0])) / 864e5]).toEqual([page.id, 1, row.length - 1]);
+  }
+  // A day with a program of its own stands alone.
+  const parkway = byId('lights-in-the-parkway-allentown');
+  expect(inRows(parkway).map(rowText)).toEqual(['Saturday, January 2 and Sunday, January 3', 'Monday, January 4', 'Tuesday, January 5 and Wednesday, January 6']);
+  const evenings = ['2027-01-01', '2027-01-02', '2027-01-03'].map((date) => [date, '17:00', '21:00']);
+  const shown = (hours) => inRows({ list: 'christmas-lights', days: evenings, hours }).map(rowText);
+  expect(shown([])).toEqual(['Friday, January 1 to Sunday, January 3']);
+  expect(shown([['2027-01-02', '18:00', 'Fire show']])).toEqual(['Friday, January 1', 'Saturday, January 2', 'Sunday, January 3']);
 });
 
 test("search is told of the event's days, place and price", () => {

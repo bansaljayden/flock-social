@@ -41,6 +41,7 @@ const img = {
   chameleon: uri('scripts/card-art/winter-reptiles.webp', 'image/webp'),
   bouquet: uri('scripts/card-art/winter-bridal.webp', 'image/webp'),
   sneaker: uri('scripts/card-art/winter-runs.webp', 'image/webp'),
+  redcar: uri('scripts/card-art/winter-lights.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -318,6 +319,14 @@ const CARDS = [
     line: 'Who jumps in after January 1, where, and what it costs.',
     alt: 'Polar bear plunges, winter 2027. A painting of a polar bear in a wool hat, up to its waist in water.',
     panel: `<div class="panel one"><img src="${img.plunges}" alt=""></div>`,
+  },
+  {
+    route: '/winter/christmas-lights',
+    name: 'winter-lights',
+    title: 'Christmas lights still on in&nbsp;January',
+    line: 'Light shows open after New Year\'s Day, with last nights, hours and prices.',
+    alt: 'Christmas lights still on in January 2027. A painting of a small red car with a wreath on the back under an arch of colored lights.',
+    panel: `<div class="panel one"><img src="${img.redcar}" alt=""></div>`,
   },
   {
     route: '/winter/runs',

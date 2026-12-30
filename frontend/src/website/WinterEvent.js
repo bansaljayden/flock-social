@@ -8,7 +8,7 @@ import { MapLinks, ORIGIN, ShareButton, siteOf, useQuietTop } from './EventParts
 import { hourText } from './tonightList';
 import { nightNow } from './tonightNow';
 import { daysText, listLinks, LISTS, winterHref, winterWords } from './winterList';
-import { closesBy, eventOf, eventHead, hoursText, longDay, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, saidHour, whenText } from './winterEvents';
+import { closesBy, eventOf, eventHead, hoursText, inRows, openText, othersOf, passedBy, pathOf, picOf, plungeAt, rowOf, rowText, saidHour, whenText } from './winterEvents';
 import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
@@ -16,7 +16,7 @@ const BASE = '/winter';
 // A plunge and a run have one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
 const MOMENT = { [PLUNGE]: 'Plunge', runs: 'Start' };
-const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
+const MORE = { 'christmas-lights': 'More Christmas lights', 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (
@@ -36,11 +36,12 @@ const Hours = ({ rows }) => rows.map(([, hour, what]) => (
 const Days = ({ days, hours }) => (days.length > 1 ? (
   <section className="tn-day" aria-labelledby="ed-hours">
     <h2 id="ed-hours">Day by day</h2>
-    {days.map((day) => {
+    {days.map((row) => {
+      const [day] = row;
       const rows = hours.filter(([date]) => date === day[0]);
       return (
         <React.Fragment key={day[0]}>
-          <h3 className="ed-date">{longDay(day[0])}{hoursText(day) && <span>{capital(hoursText(day))}</span>}</h3>
+          <h3 className="ed-date">{rowText(row)}{hoursText(day) && <span>{capital(hoursText(day))}</span>}</h3>
           {rows.length > 0 && <ul><Hours rows={rows} /></ul>}
         </React.Fragment>
       );
@@ -69,7 +70,7 @@ export default function WinterEvent() {
   const { name } = LISTS.find(({ id }) => id === list);
   const { date } = nightNow();
   const open = openText(page);
-  const others = othersOf(page).filter((place) => place.e >= date);
+  const others = othersOf(page, date);
   const dining = list === 'restaurant-weeks';
   const over = e < date || passedBy(page, now);
   const closes = closesBy(page, now);
@@ -84,7 +85,7 @@ export default function WinterEvent() {
       className="pk ed"
     >
       <div ref={top}>
-        <p className="ed-day">{whenText(page)}</p>
+        <p className="ed-day">{capital(whenText(page))}</p>
         <div className="ed-plate"><img src={picOf(page)} alt="" width="240" height="240" decoding="async" /></div>
         <dl className="ed-facts">
           {open && <Fact name={MOMENT[list] || 'Hours'}>{capital(MOMENT[list] ? hourText(days[0][1]) : open)}</Fact>}
@@ -97,7 +98,7 @@ export default function WinterEvent() {
       </div>
       <ShareButton title={n} path={path} />
       {/* A restaurant week is every day of it, at each kitchen's own hours. */}
-      {!dining && <Days days={days} hours={hours} />}
+      {!dining && <Days days={inRows(page)} hours={hours} />}
       <section className="tn-day" aria-labelledby="ed-more">
         <h2 id="ed-more">Good to know</h2>
         <ul>{more.map((line) => <li key={line} className="ed-line">{line}</li>)}</ul>

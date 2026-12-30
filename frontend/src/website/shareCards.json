@@ -130,5 +130,9 @@
   "/winter/runs": {
     "image": "https://www.flockcorp.com/cards/winter-runs.png?v=b33dbb8f",
     "alt": "Runs and 5Ks, winter 2027. A painting of a blue and cream running shoe with its laces undone."
+  },
+  "/winter/christmas-lights": {
+    "image": "https://www.flockcorp.com/cards/winter-lights.png?v=0e5a4091",
+    "alt": "Christmas lights still on in January 2027. A painting of a small red car with a wreath on the back under an arch of colored lights."
   }
 }

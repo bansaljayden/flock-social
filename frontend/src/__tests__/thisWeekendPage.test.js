@@ -205,6 +205,18 @@ test('a row says its hour, its price, its town and when it ends', () => {
   expect(row.querySelector('.tn-place').getAttribute('href')).toBe('/winter/reptile-shows/reptiles-at-the-york-expo');
 });
 
+test('the light shows still on stand once on the first weekend, with New Year\'s Day\'s own list beside them', () => {
+  const { container } = open('/this-weekend/main-line');
+  const [whole, ...days] = partsIn(container).map(namesIn);
+  expect(whole.filter((name) => name === 'A Longwood Christmas')).toHaveLength(1);
+  expect(days.flat()).not.toContain('A Longwood Christmas');
+  const row = [...container.querySelectorAll('.tn-row')].find((one) => one.querySelector('.tn-place').textContent === 'A Longwood Christmas');
+  const q = asked(row.querySelector('.tn-go').getAttribute('href'));
+  expect([q.get('on'), q.get('at')]).toEqual(['2027-01-02', '16:00']);
+  // On New Year's Day's list one has the name of the evening's program.
+  expect(WEEKEND.events.filter(({ t }) => t === 'Ocean City, MD').map(({ n }) => n)).not.toContain('Fire & Ice Night, Winterfest of Lights');
+});
+
 test('each plan fits the start form and falls on a day the thing is on', () => {
   for (const now of TIMES) {
     for (const { id } of AREAS) {

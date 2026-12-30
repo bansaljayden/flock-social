@@ -12,14 +12,16 @@ export const picOf = ({ list, pic }) => `/art/winter/big/${pic || LISTS.find(({ 
 export const pathOf = ({ list, id }) => `/winter/${list}/${id}`;
 export const longDay = (date) => `${WEEK[new Date(`${date}T12:00:00Z`).getUTCDay()]}, ${monthDay(date)}`;
 
-/** "February 12 to 21", "February 19 and 20", "January 29 to February 7", "February 6", and of a show that
-    comes back on single days, weeks apart (x): "January 3, February 7 and March 7". */
-export const datesText = ({ d, e, x, days }) => {
+/** "February 12 to 21", "February 19 and 20", "January 29 to February 7", "February 6", of a show that
+    comes back on single days, weeks apart (x): "January 3, February 7 and March 7", and of one that opened
+    before the winter (since) its last day: "until January 3". */
+export const datesText = ({ d, e, x, days, since }) => {
+  if (since) return `until ${monthDay(e)}`;
   if (d === e) return monthDay(d);
   if (x) return days.map(([date]) => monthDay(date)).join(', ').replace(/, ([^,]+)$/, ' and $1');
   return `${monthDay(d)} ${Date.parse(e) - Date.parse(d) === 864e5 ? 'and' : 'to'} ${d.slice(0, 7) === e.slice(0, 7) ? Number(e.slice(8)) : monthDay(e)}`;
 };
-export const whenText = (page) => `${page.d === page.e ? longDay(page.d) : datesText(page)}, 2027`;
+export const whenText = (page) => `${(page.since && `until ${longDay(page.e)}`) || (page.d === page.e ? longDay(page.d) : datesText(page))}, 2027`;
 const inShort = (text) => text.replace(/\b(Jan|Feb|Mar)[a-z]+/g, '$1');
 
 /** The one moment of a plunge that names no closing hour, when everybody goes in. */
@@ -50,17 +52,30 @@ export const closesBy = (page, hour) => {
 /** A day's hours: "11 AM to 4 PM", "from 4 PM", "until 9 PM", or nothing. */
 export const hoursText = ([, from, to]) => (from && to && `${saidHour(from)} to ${saidHour(to)}`)
   || (from && `from ${saidHour(from)}`) || (to && `until ${saidHour(to)}`) || '';
-/** The hours of its one day, or of every day of a show that comes back when they are the same. */
-export const openText = (page) => ((page.days.length === 1 || (page.x && new Set(page.days.map(hoursText)).size === 1)) && hoursText(page.days[0])) || '';
+/** The hours of its one day, or of every day of a show that comes back, or was on before, when they are the same. */
+export const openText = (page) => ((page.days.length === 1 || ((page.x || page.since) && new Set(page.days.map(hoursText)).size === 1)) && hoursText(page.days[0])) || '';
+
+/** Its days, those in a row with the same hours together: a light show is open every evening for weeks. */
+export const inRows = ({ list, days, hours }) => days.reduce((rows, day) => {
+  const row = rows[rows.length - 1];
+  const before = row && row[row.length - 1];
+  const alike = before && list === 'christmas-lights' && Date.parse(day[0]) - Date.parse(before[0]) === 864e5
+    && hoursText(before) === hoursText(day) && !hours.some(([date]) => date === before[0] || date === day[0]);
+  if (alike) row.push(day);
+  else rows.push([day]);
+  return rows;
+}, []);
+/** "Friday, January 1", "Friday, January 1 and Saturday, January 2", "Monday, January 4 to Sunday, January 10". */
+export const rowText = (row) => [longDay(row[0][0]), row.length > 1 && longDay(row[row.length - 1][0])].filter(Boolean).join(row.length > 2 ? ' to ' : ' and ');
 
 const partOf = ({ list, id }) => LISTS.find((one) => one.id === list).parts.find(({ places }) => places.some(({ s }) => s === id));
 /** Its row on its list. */
 export const rowOf = (page) => partOf(page).places.find(({ s }) => s === page.id);
 
 const daysApart = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d));
-/** The others of its kind in its part of the map, the five nearest to its date, soonest first. */
-export const othersOf = (page) => partOf(page).places
-  .filter(({ s }) => s !== page.id)
+/** The others of its kind in its part of the map that are not over by a date, the five nearest to its own, soonest first. */
+export const othersOf = (page, date = '') => partOf(page).places
+  .filter(({ s, e }) => s !== page.id && e >= date)
   .sort((a, b) => daysApart(a, page) - daysApart(b, page) || a.n.localeCompare(b.n))
   .slice(0, 5)
   .sort((a, b) => a.d.localeCompare(b.d) || a.n.localeCompare(b.n));
@@ -72,7 +87,7 @@ export const eventHead = (page) => {
   const town = t.slice(0, -', PA'.length);
   const where = wide || n.includes(town) ? '' : ` in ${t}`;
   const dates = page.x ? inShort(datesText(page)) : datesText(page);
-  const long = `${n} 2027${where}: ${dates}`;
+  const long = page.since ? `${n}${where}: ${dates}, 2027` : `${n} 2027${where}: ${dates}`;
   const start = page.days[0][1];
   const moment = { 'polar-plunges': 'plunge', runs: 'start' }[list];
   const at = openText(page) && start ? `, ${moment ? `${moment} at ${saidHour(start)}` : openText(page)}` : '';
@@ -94,7 +109,7 @@ export const eventOf = (page, origin) => {
     '@type': 'Event',
     name: n,
     description: eventHead(page).description,
-    startDate: stamp(first[0], first[1]),
+    startDate: page.since || stamp(first[0], first[1]),
     ...((days.length > 1 || last[2]) && { endDate: stamp(last[0], last[2]) }),
     eventStatus: 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',

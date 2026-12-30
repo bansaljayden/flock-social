@@ -79,6 +79,8 @@ test('a row says its days, and the hour only when there is one', () => {
   // One that comes back names its days, and its hour holds on each.
   const again = { ...place, x: ['2027-01-29', '2027-02-07'] };
   expect([daysText(again), winterWords(again)].map(plain)).toEqual(['Jan 29, Feb 7', 'Media \u00b7 Carvers at work, from 4 PM']);
+  // One that was on before the winter says its last day.
+  expect(plain(daysText({ ...place, since: 1 }))).toBe('until Feb 7');
   expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }, { ...one, k: 'runs' }].map((p) => plain(winterWords(p)))).toEqual([
     'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over', 'Media \u00b7 Carvers at work, at 4 PM']);
 });
@@ -92,6 +94,7 @@ test('/winter leads to its lists and holds everything on them by month', () => {
     expect([src, fs.existsSync(path.join(FRONTEND, 'public', src))]).toEqual([src, true]);
     expect(plain(a.textContent)).toContain(`${placesOf(LISTS[i].parts).length} `);
   });
+  expect([links[0], links[1]].map((a) => /(from|until) [A-Z][a-z]+ \d+$/.exec(plain(a.textContent))[0])).toEqual(['until Jan 31', 'from Jan 8']);
   expect(namesOf(container)).toEqual(placesOf(byMonth()).map(({ n }) => n));
   expect(namesOf(container)).toHaveLength(eachOnce.length);
 });
@@ -100,7 +103,9 @@ test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and
   const { container } = open(`/winter/${id}`);
   const { parts } = LISTS.find((list) => list.id === id);
   expect(namesOf(container)).toEqual(placesOf(parts).map(({ n }) => n));
-  for (const part of parts) expect(part.places.map(({ d }) => d)).toEqual(part.places.map(({ d }) => d).sort());
+  // What is on already comes first, by its last day.
+  const soonest = ({ d, e, since }) => (since ? `on already until ${e}` : `starts ${d}`);
+  for (const part of parts) expect(part.places.map(soonest)).toEqual(part.places.map(soonest).sort());
   expect([...container.querySelectorAll('.tn-kind')].map((a) => a.textContent).filter((text) => text.length > 16)).toEqual([]);
   expect(within(screen.getByRole('region', { name: 'Also this winter' })).getAllByRole('link').map((a) => a.getAttribute('href')))
     .toEqual([...IDS.filter((other) => other !== id).map((other) => `/winter/${other}`), '/winter']);
@@ -117,6 +122,24 @@ test('a plan of one thing goes by its name and of several by their kind, on the 
   expect(on(BEFORE, place, { ...place, n: 'Dip', d: '2027-02-06', e: '2027-02-06', h: '11:00', k: 'polar-plunges' })).toEqual(['Winter day out', '2027-02-06', '10:00']);
   const plunge = (h) => on(BEFORE, { ...place, d: '2027-02-06', e: '2027-02-06', h, k: 'polar-plunges' })[2];
   expect([plunge('12:30'), plunge('10:15'), plunge(undefined)]).toEqual(['11:30', '09:00', '13:00']);
+});
+
+test('a light show is planned for the next of the evenings named for it, at the hour of that evening', () => {
+  jest.useFakeTimers('modern');
+  const show = { n: 'Farm Lights', t: 'Media, PA', d: '2027-01-01', e: '2027-01-10', since: 1, k: 'christmas-lights', y: { '2027-01-02': '17:00', '2027-01-09': '18:00', '2027-01-10': '17:30' } };
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  expect(on(BEFORE, show)).toEqual(['Farm Lights', '2027-01-02', '17:00']);
+  expect(on('2027-01-02T17:00:00Z', show)).toEqual(['Farm Lights', '2027-01-02', '17:00']);
+  expect(on('2027-01-03T17:00:00Z', show)).toEqual(['Farm Lights', '2027-01-09', '18:00']);
+  expect(on('2027-01-10T17:00:00Z', show)).toEqual(['Farm Lights', '2027-01-10', '17:30']);
+  expect(on(BEFORE, show, { ...show, n: 'Zoo Lights' })).toEqual(['Christmas lights', '2027-01-02', '17:00']);
+  // Every one has its evenings: its last night among them, and none in the morning.
+  const shows = placesOf(LISTS.find(({ id }) => id === 'christmas-lights').parts);
+  expect(shows.length).toBeGreaterThan(40);
+  for (const { n, d, e, y } of shows) {
+    const days = Object.keys(y);
+    expect([n, days, days[days.length - 1], days.every((day) => day >= d), Object.values(y).filter((hour) => hour < '13:00')]).toEqual([n, [...days].sort(), e, true, []]);
+  }
 });
 
 test('something before dawn is planned as the end of the night before, so it falls on its own morning', () => {

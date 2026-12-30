@@ -75,7 +75,8 @@ Updated: December 30, 2026.
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
 - [Winter 2027 festivals and shows](https://www.flockcorp.com/winter): What is on
   from January 1 to March 31, 2027, in the same six states, by month, with dates
-  and the page that announces each. It has thirteen lists by state:
+  and the page that announces each. It has fourteen lists by state:
+  [Christmas lights still on in January](https://www.flockcorp.com/winter/christmas-lights),
   [ice festivals](https://www.flockcorp.com/winter/ice-festivals),
   [restaurant weeks](https://www.flockcorp.com/winter/restaurant-weeks),
   [shows and fairs](https://www.flockcorp.com/winter/shows-and-fairs),
