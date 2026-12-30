@@ -378,6 +378,17 @@ describe('the page', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
+  test('one named for midnight that drops hours before it says so beside the hour', () => {
+    const ahead = PAGES.filter(({ h, falls }) => /midnight/i.test(h) && falls >= '06:00' && falls < '23:00');
+    expect(ahead.length).toBeGreaterThan(0);
+    for (const page of ahead) {
+      const { container, unmount } = open(page);
+      expect([page.id, fact(container, 'Drops early'), fact(container, 'Drops')]).toEqual([page.id, hourText(page.falls), undefined]);
+      expect(dropHead(page).description).toContain(`drops early at ${hourText(page.falls)}`);
+      unmount();
+    }
+  });
+
   test('leads to its area and to every list', () => {
     const { container } = open(withNear);
     const links = within(container.querySelector('[aria-labelledby="tn-near"]')).getAllByRole('link').map((a) => a.getAttribute('href'));
