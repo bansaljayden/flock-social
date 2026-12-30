@@ -79,9 +79,10 @@ export const startWith = (wheres, filled) => {
 
 // "Trivia" as the name of a plan.
 const PLAN_NAMES = { Trivia: 'Trivia night', Karaoke: 'Karaoke night', Bingo: 'Bingo night', 'Open mic': 'Open mic night' };
+export const planOf = (what) => PLAN_NAMES[what] || what;
 
 /** The start form filled in with one night. */
-export const startHref = (area, place, [day, at, what]) => startWith([whereOf(area, place)], { plan: PLAN_NAMES[what] || what, on: day, at });
+export const startHref = (area, place, [day, at, what]) => startWith([whereOf(area, place)], { plan: planOf(what), on: day, at });
 
 /** An area with the nights that owners have changed since the site was built (ownersNights.js). */
 export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {
@@ -95,7 +96,7 @@ export const asOwnersSay = (area, owners) => (owners.size === 0 ? area : {
 });
 
 // Midnight and after end the night, so they come after 11 PM.
-const afterMidnight = (at) => Number(at < '04:00');
+export const afterMidnight = (at) => Number(at < '04:00');
 
 /** An area's nights, one list a day, in the order of the night. */
 export const nightsByDay = (area) => DAYS.map(([id, name]) => ({
@@ -111,8 +112,9 @@ const SEND = 'Pick a night and send your friends one link to plan it.';
 // A search engine shows about 60 characters of a title.
 // People look for these by the city's name.
 const BOROUGHS = new Set(['manhattan', 'brooklyn', 'queens']);
+export const searchName = (area) => `${area.short || area.in || area.name}${BOROUGHS.has(area.id) ? ', NYC' : ''}`;
 const titleOf = (lead, area) => {
-  const title = `${lead} in ${area.short || area.in || area.name}${BOROUGHS.has(area.id) ? ', NYC' : ''}`;
+  const title = `${lead} in ${searchName(area)}`;
   return title.length > 52 ? title : `${title} | Flock`;
 };
 
