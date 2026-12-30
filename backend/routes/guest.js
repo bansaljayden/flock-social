@@ -568,15 +568,13 @@ const WEB_PLAN_BUDGET_SQL = `SELECT
 
 // Nine digits that are not a phone number.
 const ZIP_PLUS_FOUR = /\b([A-Z]{2}) (\d{5})-\d{4}\b/g;
-// Real places with a listed word in their name: a part of Manhattan, a mountain with a ski resort, and Phil's stage.
-const REAL_PLACES = /\b(?:hell['\u2019]?s kitchen|blue knob|gobbler['\u2019]?s knob)\b/gi;
 const NAME_CONTACT_MSG = 'A name cannot have a link, a handle or a phone number in it';
 
 // The page shows a place to anybody with the link, and the place id beside it is whatever the caller
 // sent, so it takes the full word list and the contact check. The refusal, or null.
 function placeProblem(text) {
   if (!text || isListedPlace(text)) return null;
-  const words = moderateVenueText(text.replace(REAL_PLACES, 'Place'));
+  const words = moderateVenueText(text);
   if (!words.allowed) return { error: VENUE_REJECTED_MESSAGE, moderation: words.reason };
   return readsLikeContact(text.replace(ZIP_PLUS_FOUR, '$1 $2'))
     ? { error: 'A place cannot have a link, a handle or a phone number in it' } : null;
