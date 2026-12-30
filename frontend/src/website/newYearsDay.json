@@ -190,7 +190,6 @@
       {"n": "Giant Ledge and Panther Mountain", "t": "Big Indian, NY", "u": "https://dec.ny.gov/things-to-do/hiking/first-day-hikes", "w": "7 strenuous miles, for the experienced", "at": "09:00", "p": "Free", "r": 1, "o": 18, "e": "09:00"},
       {"n": "Kaaterskill Rail Trail", "t": "Haines Falls, NY", "u": "https://mths.org/event/january-1-first-day-hike-2027-kaaterskill-rail-trail-hike-with-the-mountain-top-historical-society-and-camp-catskill/", "w": "3.5 miles, mostly easy, sign up by Dec. 30", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Mount Holly Preserve", "t": "Katonah, NY", "u": "https://lewisborolandtrust.org/events/l808rzrvsr0w4oue5rspc18nr9drl5", "w": "An hour, moderate, with hot chocolate", "at": "10:00", "e": "10:00"},
-      {"n": "North-South Lake", "t": "Haines Falls, NY", "u": "https://dec.ny.gov/things-to-do/hiking/first-day-hikes", "w": "3 easy miles, sign up by Dec. 29", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Olana State Historic Site, with dogs", "t": "Hudson, NY", "u": "https://olana.org/program-events/first-day-hike-with-the-dogs-of-olana/", "w": "About a mile, one climb, dogs on a leash", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Staatsburgh State Historic Site", "t": "Staatsburg, NY", "u": "https://destinationdutchess.com/first-day-hikes-to-start-the-new-year-right", "w": "1.2 miles to a small cemetery, then cocoa", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Sterling Forest State Park", "t": "Tuxedo, NY", "u": "https://travelhudsonvalley.com/event/first-day-hike-at-sterling-forest-lake-at-sterling-forest-state-park/", "w": "4 miles round the lake, old iron works", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
@@ -260,7 +259,6 @@
   ]},
   {"id": "pork-and-sauerkraut", "parts": [
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
-      {"n": "Trinity Lutheran Church", "t": "Lehighton, PA", "u": "https://www.tlclehighton.com/index.php", "w": "Pork and sauerkraut, reserve by Dec. 29", "at": "12:00", "p": "Free", "r": 1, "e": "15:00"},
       {"n": "Zion Evangelical Lutheran Church", "t": "Tamaqua, PA", "u": "https://www.ziontamaqua.com/culinary-event/", "w": "Pork and sauerkraut, eat in or take out", "at": "12:00", "to": "14:00", "p": "Free", "e": "14:00"}
     ]},
     {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
@@ -342,7 +340,6 @@
       {"n": "New Years 3 and 6 Mile Run and Pup Strut", "t": "Hamilton Township, NJ", "u": "https://runsignup.com/Race/NJ/HamiltonTownship/MegaBiteEventsNewYearsHangover5k1MileKWalk", "w": "3 or 6 miles, or a mile with your dog for $35", "at": "11:00", "p": "$55", "r": 1, "e": "11:00"},
       {"n": "Resolution Run and Walk 5K", "t": "Hillsborough, NJ", "u": "https://runsignup.com/Race/NJ/Hillsborough/TheResolutionRun5K", "w": "5K, run it or walk it", "at": "11:00", "p": "$40", "e": "11:00"},
       {"n": "St Mark's New Year's Day 5K", "t": "Long Valley, NJ", "u": "https://newyearsday5k.wixsite.com/race", "w": "5K run or walk from the church", "at": "11:45", "p": "$40", "e": "11:45"},
-      {"n": "Hangover 5K", "t": "Westfield, NJ", "u": "https://runsignup.com/Race/NJ/Westfield/Hangover5K", "w": "5K round the park, sign up by December 29", "at": "12:00", "p": "$45", "e": "12:00"},
       {"n": "Hangover Run 5K", "t": "Williamstown, NJ", "u": "https://runsignup.com/Race/NJ/Williamstown/HangoverRunWilliamstown", "w": "5K run or walk, free up to age 14", "at": "12:00", "p": "$25", "e": "12:00"},
       {"n": "OCNJ First Day 5K", "t": "Ocean City, NJ", "u": "https://runsignup.com/Race/NJ/OceanCity/OCNJFirstDay5KRunWalk", "w": "5K on the Boardwalk, then the plunge at 2:00", "at": "13:00", "p": "$40", "e": "13:00"}
     ]},
