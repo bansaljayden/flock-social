@@ -1,5 +1,6 @@
 // The words and links of /this-weekend (ThisWeekend.js). What has a date comes from thisWeekend.json,
-// which is made from the lists of winter and New Year's Day, and the weekly nights from tonight.json.
+// which is made from the lists of winter and New Year's Day and from the calendars of theaters and
+// arenas (`v` is the hall a show is in), and the weekly nights from tonight.json.
 import WEEKEND from './thisWeekend.json';
 import { afterMidnight, hourText, inTown, kindsOf, planOf, searchName, startWith, whereOf } from './tonightList';
 import { daysAfter, isOn, nightNow, shortDay } from './tonightNow';
@@ -12,7 +13,8 @@ const NAMES = { fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 const sinceFriday = (date) => (new Date(`${date}T12:00:00Z`).getUTCDay() + 2) % 7;
 const partOf = (date) => PARTS[(sinceFriday(date) + 1) % 3];
 
-// One row for each day something is on, or one for a weekend it is on from Friday to Sunday.
+// One row for each day something is on, or one for a weekend it is on from Friday to Sunday. A play
+// starts at its own hour on each of the three.
 const datedRows = ({ s, u, on, ...thing }) => {
   const weekends = new Map();
   for (const day of on) {
@@ -20,7 +22,7 @@ const datedRows = ({ s, u, on, ...thing }) => {
     weekends.set(friday, [...(weekends.get(friday) || []), day]);
   }
   const row = { ...thing, u: s ? `/winter/${thing.k}/${s}` : u };
-  return [...weekends].flatMap(([friday, days]) => (days.length === 3
+  return [...weekends].flatMap(([friday, days]) => (days.length === 3 && !thing.v
     ? [{ ...row, part: 'weekend', at: friday, from: friday, e: days[2][0], days }]
     : days.map(([date, hour, till]) => ({ ...row, part: partOf(date), at: `${date} ${hour}`, from: date, e: date, hour, till }))));
 };
@@ -72,13 +74,16 @@ const whenOf = ({ part, what, k, from, hour, days }) => {
   return { part, on: from, at: k === 'polar-plunges' && hour ? hourBefore(hour) : hour || '13:00' };
 };
 
+// Friends meet for a show at its hall. In a vote between several places each says which show it is.
+const spotOf = (place, alone) => whereOf(null, place.v ? { ...place, n: alone ? place.v : `${place.n}, ${place.v}` } : place);
+
 /** The start form with these places filled in, for the first of them. */
 export const weekendHref = (places) => {
   const plans = places.map((place) => ({ ...whenOf(place), name: place.what ? planOf(place.what) : place.n, by: place.k === 'polar-plunges' && place.hour }))
     .sort((a, b) => a.part.localeCompare(b.part) || a.at.localeCompare(b.at));
   const [{ part, on, at, name, by }] = plans;
   const same = (key, value) => plans.every((plan) => plan[key] === value);
-  return startWith(places.map((place) => whereOf(null, place)), {
+  return startWith(places.map((place) => spotOf(place, places.length === 1)), {
     plan: same('name', name) ? name : `${same('part', part) ? NAMES[part] : 'Weekend'} plans`,
     on,
     at,

@@ -61,7 +61,7 @@ test('everything with a date is on the lists it was made from, with the same wor
   const winter = new Map(WINTER.lists.flatMap(({ id, parts }) => parts.flatMap(({ places }) => places.map((place) => [`${id}|${place.n}|${place.t}`, place]))));
   const day = new Map([...DAY.lists, { id: 'more', parts: DAY.more }].flatMap(({ id, parts }) => parts.flatMap(({ places }) => places.map((place) => [`day-${id}|${place.n}|${place.t}|${place.at}`, place]))));
   expect(WEEKEND.events.length).toBeGreaterThan(400);
-  for (const { n, t, w, k, p, s, u, r, o, last, on } of WEEKEND.events) {
+  for (const { n, t, w, k, p, s, u, r, o, last, on } of WEEKEND.events.filter((event) => event.k !== 'stage')) {
     const from = day.get(`${k}|${n}|${t}|${on[0][1]}`) || winter.get(`${k}|${n}|${t}`);
     expect([n, Boolean(from)]).toEqual([n, true]);
     expect([n, w.endsWith(from.w), p, r, o, s || u]).toEqual([n, true, from.p, from.r, from.o, k.startsWith('day-') ? from.u : from.s || from.u]);
@@ -71,6 +71,23 @@ test('everything with a date is on the lists it was made from, with the same wor
     if (!s || k === 'polar-plunges' || k === 'restaurant-weeks') continue;
     const hours = new Map(pages.get(`${k}/${s}`).days.map(([date, opens, shuts]) => [date, [opens || '', shuts || '']]));
     if (hours.size > 0) expect([n, on.map(([date, ...rest]) => [date, rest])]).toEqual([n, [...hours].filter(([date]) => ['fri', 'sat', 'sun'].includes(wordOf(date)))]);
+  }
+});
+
+test('a show has its hall, the hour of each day and a page of the hall\'s own', () => {
+  const shows = WEEKEND.events.filter(({ k }) => k === 'stage');
+  expect(shows.length).toBeGreaterThan(400);
+  const seen = new Set();
+  for (const { n, t, v, w, p, u, o, on } of shows) {
+    expect([n, n.length <= 44, w.length <= 66, `${n}, ${v}, ${t}`.length <= 80, / at .{3,}/.test(w), /[!<>|\u2013\u2014]/.test(n + w)]).toEqual([n, true, true, true, true, false]);
+    expect([n, p === undefined || /^(Free|(From )?\$\d+(\.\d\d)?)$/.test(p), [undefined, 18, 21].includes(o)]).toEqual([n, true, true]);
+    expect([n, new URL(u).protocol, /ticketmaster|etix|eventbrite|axs\.com|feverup|showclix|ovationtix|thundertix/.test(u)]).toEqual([n, 'https:', false]);
+    for (const [date, from, till] of on) {
+      expect([n, date >= '2027-01-02' && date <= '2027-03-31', wordOf(date)]).toEqual([n, true, expect.stringMatching(/^(fri|sat|sun)$/)]);
+      expect([n, from, till]).toEqual([n, expect.stringMatching(/^(0[89]|1\d|2[0-3]):[0-5]\d$/), expect.stringMatching(/^(\d\d:[0-5]\d)?$/)]);
+      expect([n, date, seen.has(`${n}|${v}|${date}|${from}`)]).toEqual([n, date, false]);
+      seen.add(`${n}|${v}|${date}|${from}`);
+    }
   }
 });
 
@@ -201,6 +218,9 @@ test('a plan is for the first of what was picked, and goes by the one, by the da
   const plan = (...places) => { const q = asked(weekendHref(places)); return [q.get('plan'), q.get('on'), q.get('at'), q.get('by')]; };
   expect(plan(show)).toEqual(['Expo', '2027-01-30', '09:00', null]);
   expect(plan(trivia)).toEqual(['Trivia night', 'fri', '19:00', null]);
+  const play = { n: 'Othello', v: 'Appell Center', t: 'York, PA', w: 'Shakespeare at the Appell Center', k: 'stage', part: 'sat', from: '2027-01-30', e: '2027-01-30', hour: '19:00' };
+  const where = (...places) => asked(weekendHref(places)).getAll('where');
+  expect([plan(play), where(play), where(play, show)]).toEqual([['Othello', '2027-01-30', '19:00', null], ['Appell Center, York, PA'], ['Othello, Appell Center, York, PA', 'Expo, York, PA']]);
   expect(plan({ ...show, n: 'Dip', k: 'polar-plunges', hour: '12:30' })).toEqual(['Dip', '2027-01-30', '11:30', '12:30']);
   expect(plan(show, trivia)).toEqual(['Weekend plans', 'fri', '19:00', null]);
   expect(plan(trivia, { ...trivia, n: 'Owl', hour: '18:00' })).toEqual(['Trivia night', 'fri', '18:00', null]);
