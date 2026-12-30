@@ -79,8 +79,8 @@ test('a row says its days, and the hour only when there is one', () => {
   // One that comes back names its days, and its hour holds on each.
   const again = { ...place, x: ['2027-01-29', '2027-02-07'] };
   expect([daysText(again), winterWords(again)].map(plain)).toEqual(['Jan 29, Feb 7', 'Media \u00b7 Carvers at work, from 4 PM']);
-  expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }].map((p) => plain(winterWords(p)))).toEqual([
-    'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over']);
+  expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }, { ...one, k: 'runs' }].map((p) => plain(winterWords(p)))).toEqual([
+    'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over', 'Media \u00b7 Carvers at work, at 4 PM']);
 });
 
 test('/winter leads to its lists and holds everything on them by month', () => {

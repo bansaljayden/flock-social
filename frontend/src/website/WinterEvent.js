@@ -13,9 +13,10 @@ import './PlanPicks.css';
 import './NewYearsEveDrop.css';
 
 const BASE = '/winter';
-// A plunge has one moment that matters, a festival is open from one hour to another.
+// A plunge and a run have one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
-const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
+const MOMENT = { [PLUNGE]: 'Plunge', runs: 'Start' };
+const MORE = { 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (
@@ -86,7 +87,7 @@ export default function WinterEvent() {
         <p className="ed-day">{whenText(page)}</p>
         <div className="ed-plate"><img src={picOf(page)} alt="" width="240" height="240" decoding="async" /></div>
         <dl className="ed-facts">
-          {open && <Fact name={list === PLUNGE ? 'Plunge' : 'Hours'}>{capital(list === PLUNGE ? hourText(days[0][1]) : open)}</Fact>}
+          {open && <Fact name={MOMENT[list] || 'Hours'}>{capital(MOMENT[list] ? hourText(days[0][1]) : open)}</Fact>}
           <Fact name="Where">{`${spot}, ${t}`}<MapLinks find={dining ? `Restaurants in ${t}` : `${spot}, ${t}`} /></Fact>
           {(p || r) && <Fact name={p ? 'Price' : 'Entry'}>{capital([p, r && 'sign up first'].filter(Boolean).join(', '))}</Fact>}
         </dl>

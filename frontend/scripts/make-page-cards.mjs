@@ -40,6 +40,7 @@ const img = {
   engine: uri('scripts/card-art/winter-trains.webp', 'image/webp'),
   chameleon: uri('scripts/card-art/winter-reptiles.webp', 'image/webp'),
   bouquet: uri('scripts/card-art/winter-bridal.webp', 'image/webp'),
+  sneaker: uri('scripts/card-art/winter-runs.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -317,6 +318,14 @@ const CARDS = [
     line: 'Who jumps in after January 1, where, and what it costs.',
     alt: 'Polar bear plunges, winter 2027. A painting of a polar bear in a wool hat, up to its waist in water.',
     panel: `<div class="panel one"><img src="${img.plunges}" alt=""></div>`,
+  },
+  {
+    route: '/winter/runs',
+    name: 'winter-runs',
+    title: 'Runs and 5Ks, winter&nbsp;2027',
+    line: 'Fun runs near you from January to March, with start times and prices.',
+    alt: 'Runs and 5Ks, winter 2027. A painting of a blue and cream running shoe with its laces undone.',
+    panel: `<div class="panel one"><img src="${img.sneaker}" alt=""></div>`,
   },
   {
     route: '/winter/groundhog-day',

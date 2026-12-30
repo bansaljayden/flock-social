@@ -74,7 +74,8 @@ export const eventHead = (page) => {
   const dates = page.x ? inShort(datesText(page)) : datesText(page);
   const long = `${n} 2027${where}: ${dates}`;
   const start = page.days[0][1];
-  const at = openText(page) && start ? `, ${list === 'polar-plunges' ? `plunge at ${saidHour(start)}` : openText(page)}` : '';
+  const moment = { 'polar-plunges': 'plunge', runs: 'start' }[list];
+  const at = openText(page) && start ? `, ${moment ? `${moment} at ${saidHour(start)}` : openText(page)}` : '';
   const facts = `${n}${where}: ${whenText(page)}${at}. ${spot}.`;
   // As much of what to know as a search result has room for.
   const said = more.reduce((text, line) => (text.length + line.length + 2 <= 200 ? `${text} ${line}.` : text), facts);

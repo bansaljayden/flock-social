@@ -126,5 +126,9 @@
   "/this-weekend": {
     "image": "https://www.flockcorp.com/cards/this-weekend.png?v=7b343a17",
     "alt": "Things to do this weekend near you. A list: karaoke on Friday, an ice festival and a record fair on Saturday, and a model train show on Sunday."
+  },
+  "/winter/runs": {
+    "image": "https://www.flockcorp.com/cards/winter-runs.png?v=b33dbb8f",
+    "alt": "Runs and 5Ks, winter 2027. A painting of a blue and cream running shoe with its laces undone."
   }
 }

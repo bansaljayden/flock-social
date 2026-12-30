@@ -92,6 +92,15 @@ const KINDS = {
     title: `Polar bear plunges ${YEAR}: PA, NJ, NY, CT, MD and DE | Flock`,
     description: (n) => `${n} polar bear plunges from New Year's Day to March ${YEAR}, with dates and what it costs to jump. ${LINK}`,
   },
+  runs: {
+    pic: 'runs',
+    many: 'runs',
+    name: 'Runs and 5Ks',
+    plan: 'Winter run',
+    heading: `Runs and 5Ks, winter ${YEAR}`,
+    title: `Winter 5Ks and fun runs ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
+    description: (n) => `${n} 5Ks and fun runs from January to March ${YEAR}, Valentine's and St. Patrick's ones too, with hours and prices. ${LINK}`,
+  },
   'groundhog-day': {
     pic: 'groundhogs',
     many: 'events',
@@ -173,7 +182,7 @@ export const winterHead = (list) => {
 export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
   `${t.slice(0, -', PA'.length)} ${DOT} ${w}`,
   // Something of several days keeps other hours on the others.
-  h && (x || d === e) && `${k === 'polar-plunges' ? 'in at' : 'from'} ${saidHour(h)}`,
+  h && (x || d === e) && `${{ 'polar-plunges': 'in at', runs: 'at' }[k] || 'from'} ${saidHour(h)}`,
   r && 'sign up first',
   o && `${o} and over`,
 ].filter(Boolean).join(', ');

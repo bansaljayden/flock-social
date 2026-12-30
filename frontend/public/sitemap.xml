@@ -159,6 +159,7 @@
   <url><loc>https://www.flockcorp.com/winter/bridal-shows</loc></url>
   <url><loc>https://www.flockcorp.com/winter/owl-prowls-and-moon-hikes</loc></url>
   <url><loc>https://www.flockcorp.com/winter/polar-plunges</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs</loc></url>
   <url><loc>https://www.flockcorp.com/winter/groundhog-day</loc></url>
   <url><loc>https://www.flockcorp.com/winter/lunar-new-year</loc></url>
   <url><loc>https://www.flockcorp.com/winter/st-patricks-parades</loc></url>
@@ -260,6 +261,7 @@
   <url><loc>https://www.flockcorp.com/winter/polar-plunges/penguin-swim-ocean-city</loc></url>
   <url><loc>https://www.flockcorp.com/winter/polar-plunges/north-beach-polar-bear-plunge</loc></url>
   <url><loc>https://www.flockcorp.com/winter/polar-plunges/freezin-for-a-reason-brunswick</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/polar-plunges/leprechaun-leap-milford</loc></url>
   <url><loc>https://www.flockcorp.com/winter/restaurant-weeks/berlin-restaurant-week</loc></url>
   <url><loc>https://www.flockcorp.com/winter/restaurant-weeks/center-city-restaurant-week-philadelphia</loc></url>
   <url><loc>https://www.flockcorp.com/winter/restaurant-weeks/erie-restaurant-week</loc></url>
@@ -433,6 +435,168 @@
   <url><loc>https://www.flockcorp.com/winter/owl-prowls-and-moon-hikes/wolf-moon-hike-at-johnson-farm-ivoryton</loc></url>
   <url><loc>https://www.flockcorp.com/winter/owl-prowls-and-moon-hikes/owl-prowl-night-hike-at-black-hill-boyds</loc></url>
   <url><loc>https://www.flockcorp.com/winter/owl-prowls-and-moon-hikes/soup-er-full-moon-hike-at-white-memorial-litchfield</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/ice-scraper-5k-allentown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shiver-by-the-river-scranton</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/kelleys-pace-frostbite-5-miler-mystic</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frigid-5-miler-allison-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frozen-penguin-5k-new-york</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/american-dream-new-years-run-east-rutherford</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/i-hate-to-run-memorial-5k-wilmington</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/east-hartford-snow-dash-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/move-with-madd-5k-fairfield</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/orange-runners-winter-5k-middletown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/van-cortlandt-park-winter-5k-series-bronx</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/fire-and-ice-festival-5k-somerset</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-snowflake-shuffle-union-city</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frozen-pigeon-5k-brooklyn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/mlk-unity-run-montclair</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frozen-looper-pawling</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/run-free-winter-race-series-danville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/martin-luther-king-memorial-5k-jersey-city</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/howl-at-the-moon-night-run-poughkeepsie</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cocoa-and-cupcakes-5k-newark</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/icebreaker-5k-half-and-marathon-east-meadow</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-chili-run-pitman</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/yeti-or-not-snowshoe-invasion-vernon</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/penguin-pace-5k-wayne</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/groundhog-jog-punxsutawney</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/winter-wonderland-5-miler-milford</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupid-made-me-do-it-1-miler-willimantic</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-4-mile-pancake-run-sayville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/groundhog-almost-half-marathon-gettysburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/groundhog-day-prediction-race-zelienople</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/freezer-5k-yorktown-heights</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-crush-5-miler-baltimore</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/mardi-gras-fun-run-baltimore</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cold-hearts-5k-philadelphia</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/souper-bowl-5k-philadelphia</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/mikes-seafood-5k-for-autism-sea-isle-city</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/miles-for-miracles-5k-phillipsburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/valentines-day-5k-millersville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/valentines-5k-and-10k-bay-ridge-brooklyn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/4ever-yours-4-miler-allison-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/sweetheart-run-and-walk-litchfield</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/superbowl-tailgate-trot-10k-allentown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-great-cupid-run-doylestown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/american-dream-cupid-run-east-rutherford</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/jc-valentines-5k-10k-and-half-jersey-city</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/squatchy-onesiefest-mahwah</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/touchdown-5k-newark</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/iris-run-for-refugees-5k-new-haven</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/love-on-the-run-5k-queens</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/presidents-day-5k-montclair</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/feel-the-love-5k-and-10k-wayne</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/tailgater-races-brooklyn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/hot-for-chocolate-5k-saint-leonard</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/manasquan-beach-run-and-walk</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frostbite-5-miler-ambler</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/maryland-indoor-5k-hanover</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/winter-fun-run-fairview</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/snowfest-trail-race-mifflinburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/caf-and-croissant-5k-wall</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/pantry-run-5k-red-lion</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/run-for-the-cookies-berwick</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/run-for-the-zebra-5k-new-hope</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/chilly-triangle-5k-collingswood</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/kelleys-pace-hare-hop-5k-mystic</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-spring-thaw-allison-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/lake-waramaug-polar-bear-run-warren</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/winter-thaw-out-5ks-monroeville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/jig-jog-5k-carlisle</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-shake-5k-johnstown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-n-run-5k-sharon</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/sacred-heart-shamrock-shuffle-havertown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-lucky-run-pitman</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-run-north-park-allison-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-run-south-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/looney-leprechaun-trail-races-newtown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/attack-addiction-5k-new-castle</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-ten-valley-cottage</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/frozen-bonsai-5k-brooklyn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/elizabeth-pba-leprechaun-5k-roselle</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/march-fourth-5k-and-dog-walk-millburn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/international-womens-day-5k-ridgefield-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-hollys-hustle-5k-smyrna</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-and-roll-5k-new-haven</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrocks-and-shenanigans-5k-queens</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-5k-nazareth</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/run4luck-lancaster</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/kiski-area-shamrock-run-5k-apollo</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-patricks-day-distance-festival-erie</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/newtown-shamrock-shuffle-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-paddys-day-5k-morristown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/leprechaun-chase-5k-and-10k-lake-hopatcong</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-n-roll-5k-asbury-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-pats-boardwalk-10-miler-and-5k-atlantic-city</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/run-o-the-mill-5k-clinton</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/chimney-rock-5-ish-miles-martinsville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/catch-the-leprechaun-5k-newark</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-patricks-day-run-fest-hagerstown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/catch-a-leprechaun-5k-essex</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/eagle-eye-after-dark-10k-nottingham</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/philly-shamrock-run-5k-philadelphia</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shake-your-shamrock-8k-and-5k-new-hope</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-patricks-revenge-5k-wilmington</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-patricks-5k-dover-plains</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/pot-of-gold-5k-beaver</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-5k-bel-alton</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/baltimore-shamrock-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/the-leprechaun-made-me-do-it-glastonbury</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/phillies-charities-5k-philadelphia</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/daisy-dash-5k-westbrook</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/lucky-charm-race-harrisburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-shuffle-harmony</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-pattys-5k-and-fitness-mile-uniontown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/thaw-5k-university-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-shuffle-bernardsville</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/bar-a-kilt-run-and-walk-lake-como</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/haddonfield-adrenaline-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/princeton-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/st-paddys-5-mile-race-freehold</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/shamrock-run-and-walk-bristol</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/hebron-maple-festival-sap-run-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/bordentown-st-patricks-day-5k</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/west-end-st-patricks-5k-allentown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/empanada-trail-run-morris-plains</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cookie-chase-5k-and-garden-state-10-miler-somerset</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/johnnys-jog-for-charity-5k-west-hartford</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/sussex-superhero-5k-lewes</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/miles-in-the-meadow-5k-winterthur</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/easter-color-run-and-egg-hunt-harmony</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/chocolate-bunny-5k-newark</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/bunny-run-5k-aberdeen</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/bradley-road-race-windsor-locks</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/andrews-top-gun-run-calverton</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/hose-and-sole-5k-and-fun-walk-allentown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/hoos-fooling-who-2-miler-south-windham</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/lakeside-donut-chase-5k-and-10k-lake-hopatcong</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/just-a-short-run-allison-park</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-annapolis</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-baltimore</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-silver-spring</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-bridgewater</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-galloway</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-lake-como</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-morristown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-pennsauken</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-princeton</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-rutherford</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-seaside-heights</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-westfield</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-brooklyn</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-queens</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-new-york</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-bethlehem</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-butler</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-greensburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-harrisburg</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-havertown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-norristown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-newtown</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-philadelphia</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-pittsburgh</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/cupids-chase-5k-york</loc></url>
+  <url><loc>https://www.flockcorp.com/winter/runs/york-winter-race-series</loc></url>
   <url><loc>https://www.flockcorp.com/winter/groundhog-day/groundhog-day-at-gobblers-knob-punxsutawney</loc></url>
   <url><loc>https://www.flockcorp.com/winter/groundhog-day/groundhog-days-in-the-park-punxsutawney</loc></url>
   <url><loc>https://www.flockcorp.com/winter/groundhog-day/spring-into-winter-party-punxsutawney</loc></url>

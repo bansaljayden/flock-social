@@ -130,6 +130,13 @@ test('a plunge says when people go in, what it costs, and that they sign up firs
   expect(factsIn(open(pathOf(byId('philadelphia-polar-plunge'))).container).Entry).toBe('Sign up first');
 });
 
+test('a run says when it starts', () => {
+  const run = byId('cupids-chase-5k-bethlehem');
+  const facts = factsIn(open(pathOf(run)).container);
+  expect([facts.Start, facts.Hours, facts.Price]).toEqual(['10 AM', undefined, '$45, sign up first']);
+  expect(eventHead(run).description).toContain('Saturday, February 13, 2027, start at 10 AM. ');
+});
+
 test('a restaurant week has no opening hours, looks for its restaurants on the map, and is no event to search', () => {
   const { container } = open('/winter/restaurant-weeks/nyc-restaurant-week-new-york');
   expect(screen.queryByRole('heading', { name: 'Day by day' })).toBeNull();
