@@ -7,6 +7,7 @@
 // weekend there is something for, and are served with the one it is.
 import { dayAhead, eveAhead, hourOfEve, hourOn, isOn, NEW_YEARS_DAY, nightNow, weekendNow, winterOn } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
+import PAGES from '../../src/website/eventPages.json';
 
 const LIST = /(<div class="tn-list" data-day=")[a-z]*(" data-show=")[a-z-]*"/;
 const NOTE = /(<p class="tn-note" data-for="([a-z]+)">)[^<]*/g;
@@ -104,22 +105,30 @@ export async function tonightPage(context, request, url) {
 export const weekendPage = (context, request, url, now = new Date()) => writtenPage(context, request, url, '/this-weekend', (html) => forWeekend(html, now));
 export const thingsPage = (context, request, url) => writtenPage(context, request, url, '/things-to-do', (html) => forToday(html));
 
+// An event's page and the list it is on. The host goes on serving a file of an earlier release for
+// some days, so a page taken off the site is known by its name (website/eventPages.json).
+function eventAt(base, pathname) {
+  const [, , kind, one] = pathname.toLowerCase().replace(/\.html$/, '').split('/');
+  const ids = one && PAGES[base][kind];
+  return Array.isArray(ids) ? { list: `/${base}/${kind}`, gone: !ids.includes(one) } : { list: `/${base}`, gone: false };
+}
+
 // Winter's festivals and shows (website/Winter.js, website/WinterEvent.js), without the ones that are
 // over. An event with no page leads to its list.
 export async function winterPage(context, request, url, now = new Date()) {
   if (!winterOn(now)) return leadTo('/this-weekend');
-  const [, , kind, one] = url.pathname.toLowerCase().split('/');
-  const list = one && /^(ice-festivals|polar-plunges|shows-and-fairs|card-and-record-shows|model-train-shows|reptile-shows|bridal-shows|owl-prowls-and-moon-hikes|restaurant-weeks|groundhog-day|lunar-new-year|st-patricks-parades)$/.test(kind) ? `/winter/${kind}` : '/winter';
-  return writtenPage(context, request, url, list, (html) => forWinter(html, now));
+  const { list, gone } = eventAt('winter', url.pathname);
+  return gone ? leadTo(list) : writtenPage(context, request, url, list, (html) => forWinter(html, now));
 }
 
 export async function newYearsEvePage(context, request, url, now = new Date()) {
   // A drop or a show has its page under its list's (website/NewYearsEveDrop.js).
-  const [, , area, one] = url.pathname.toLowerCase().split('/');
-  const list = one && /^(drops|fireworks)$/.test(area) ? `/new-years-eve/${area}` : '/new-years-eve';
+  const { list, gone } = eventAt('new-years-eve', url.pathname);
+  if (gone && eveAhead(now)) return leadTo(list);
   if (!hourOfEve(now)) return areaFile(context, request, url, list);
   if (eveAhead(now)) return writtenPage(context, request, url, list, (html) => forEve(html, now));
   // After the night, an area's address goes to its weekend.
+  const area = url.pathname.toLowerCase().split('/')[2];
   return leadTo(EVE_AREAS.includes(area) ? `/this-weekend/${area}` : '/this-weekend');
 }
 

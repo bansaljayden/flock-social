@@ -729,6 +729,18 @@ describe("New Year's Eve's pages (functions/_lib/tonight.js)", () => {
     expect(await to('/new-years-eve/fireworks/atlantis')).toEqual([302, '/new-years-eve/fireworks']);
   });
 
+  test('a page taken off the site leads to its list, though the host still has its file', async () => {
+    const kept = async () => new Response('page', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    const at = async (address, now) => { const res = await asked(address, now, kept); return [res.status, res.headers.get('Location')]; };
+    for (const now of [BEFORE, new Date('2027-01-01T00:30:00Z')]) {
+      expect(await at('/new-years-eve/drops/mystic-fish-camp', now)).toEqual([302, '/new-years-eve/drops']);
+      expect(await at('/new-years-eve/drops/Mystic-Fish-Camp/', now)).toEqual([302, '/new-years-eve/drops']);
+      expect(await at('/new-years-eve/drops/dillsburg-pickle-drop', now)).toEqual([200, null]);
+      expect(await at('/new-years-eve/constructor/name', now)).toEqual([200, null]);
+    }
+    expect(await at('/new-years-eve/drops/mystic-fish-camp', new Date('2027-01-01T12:00:00Z'))).toEqual([302, '/this-weekend']);
+  });
+
   test('on the day it is written without what is over by then', async () => {
     const row = (until) => `<li class="tn-row"${until ? ` data-until="${until}"` : ''}>${until || 'late'}</li>`;
     const part = (id, ...rows) => `<section class="tn-day" id="${id}" aria-labelledby="pk-${id}"><h2 id="pk-${id}">${id}</h2><ul>${rows.join('')}</ul></section>`;

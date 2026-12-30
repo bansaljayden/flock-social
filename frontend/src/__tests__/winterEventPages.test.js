@@ -328,4 +328,9 @@ test('each is on the website alone, in the sitemap and written as a file, and a 
   const env = { ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
   const lead = async (at) => { const url = new URL(at, 'https://www.flockcorp.com'); return (await winterPage({ env }, new Request(url), url, new Date(BEFORE))).headers.get('Location'); };
   expect([await lead('/winter/ice-festivals/nothing'), await lead('/winter/restaurant-weeks/nothing'), await lead('/winter/nothing')]).toEqual(['/winter/ice-festivals', '/winter/restaurant-weeks', '/winter']);
+  // The host still has the file of a page that was taken off.
+  env.ASSETS.fetch = async () => new Response('<p>file</p>', { headers: { 'Content-Type': 'text/html' } });
+  expect([await lead('/winter/ice-festivals/nothing'), await lead(pathOf(lititz)), await lead('/winter/ice-festivals')]).toEqual(['/winter/ice-festivals', null, null]);
+  const lists = (pages) => pages.reduce((all, { list, id }) => ({ ...all, [list]: [...(all[list] || []), id].sort() }), {});
+  expect(require('../website/eventPages.json')).toEqual({ 'new-years-eve': lists(require('../website/newYearsEveDropPages.json')), winter: lists(PAGES) });
 });
