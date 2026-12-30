@@ -522,7 +522,7 @@ describe('the lists of every area', () => {
     const toPick = places.filter(({ p }) => p !== 'Sold out');
     expect(screen.getAllByRole('button', { name: /^Add to vote/ })).toHaveLength(toPick.length);
     add(0);
-    expect(within(bar()).getByRole('status').textContent).toBe(`${toPick[0].d || toPick[0].n}1 picked, up to 4`);
+    expect(within(bar()).getByRole('status').textContent).toBe(`${nameFor(toPick[0])}1 picked, up to 4`);
     expect(within(bar()).getByRole('link').getAttribute('href')).toBe(planHref([toPick[0]]));
     for (const place of places) {
       const q = asked(planHref([place]));

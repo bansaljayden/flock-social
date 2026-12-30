@@ -117,7 +117,8 @@ export default function PlanPicks({ kinds, many = false, shelf, area = null, gro
         <div className="pk-bar" role="region" aria-label="Your plan">
           <div className="pk-bar-line">
             <p className="pk-bar-picks" role="status">
-              <span className="pk-bar-names">{picks.map((p) => p.d || p.n).join(', ')}</span>
+              {/* A pick goes by the name its row has on this list. */}
+              <span className="pk-bar-names">{picks.map((p) => nameOf(p) || p.d || p.n).join(', ')}</span>
               <span className="pk-bar-count">{picks.length < PICKS_MAX ? `${picks.length} picked, up to ${PICKS_MAX}` : `${picks.length} picked`}</span>
             </p>
             <button type="button" className="pk-bar-clear hit44" onClick={() => setPicks([])}>Clear</button>
