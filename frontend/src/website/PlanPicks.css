@@ -1,7 +1,6 @@
 /* Lists of places to add to a plan (PlanPicks.js), on Tonight.css. */
 .pk .tn-row { padding: 4px 0; }
 /* A small painting over the hour, on its own paper in the dark. */
-.tn-hour:has(.pk-pic) { padding: 10px 0; }
 .pk-pic { display: block; width: 56px; height: 56px; margin-bottom: 6px; }
 /* Or beside the name of a whole list (NewYearsDay.js), which stands before the places. */
 .tn-more + .tn-day, .tn-more + .tn-kinds { margin-top: 28px; }

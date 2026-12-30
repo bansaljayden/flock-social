@@ -43,7 +43,6 @@
 .ed-hour .tn-hour { line-height: 1.5; }
 /* An hour, with its price under it, stands beside the name. */
 .ed .tn-row:not(:has(.pk-pic)) { align-items: flex-start; }
-.ed .tn-row:not(:has(.pk-pic)) .tn-hour { padding: 10px 0; }
 /* A tap on a painting opens the drop it shows. */
 .ed .tn-row:has(.pk-pic) { position: relative; }
 .ed .tn-row:has(.pk-pic) .tn-place::after { content: ''; position: absolute; inset: 0; }
