@@ -114,5 +114,9 @@
   "/winter/reptile-shows": {
     "image": "https://www.flockcorp.com/cards/winter-reptiles.png?v=04407d1e",
     "alt": "Reptile shows, winter 2027. A painting of a green chameleon on a branch."
+  },
+  "/winter/owl-prowls-and-moon-hikes": {
+    "image": "https://www.flockcorp.com/cards/winter-owls.png?v=b51e4853",
+    "alt": "Owl prowls and moon hikes 2027. A painting of a great horned owl on a bare branch."
   }
 }

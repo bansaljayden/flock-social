@@ -39,6 +39,7 @@ const img = {
   cards: uri('scripts/card-art/winter-cards.webp', 'image/webp'),
   engine: uri('scripts/card-art/winter-trains.webp', 'image/webp'),
   chameleon: uri('scripts/card-art/winter-reptiles.webp', 'image/webp'),
+  owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
   drum: uri('scripts/card-art/winter-parades.webp', 'image/webp'),
@@ -278,6 +279,14 @@ const CARDS = [
     line: 'Expos near you for snakes, lizards and frogs, with dates, hours and prices.',
     alt: 'Reptile shows, winter 2027. A painting of a green chameleon on a branch.',
     panel: `<div class="panel one"><img src="${img.chameleon}" alt=""></div>`,
+  },
+  {
+    route: '/winter/owl-prowls-and-moon-hikes',
+    name: 'winter-owls',
+    title: 'Owl prowls and moon&nbsp;hikes&nbsp;2027',
+    line: 'Night walks and stargazing near you, with dates, hours and prices.',
+    alt: 'Owl prowls and moon hikes 2027. A painting of a great horned owl on a bare branch.',
+    panel: `<div class="panel one"><img src="${img.owls}" alt=""></div>`,
   },
   {
     route: '/winter/polar-plunges',

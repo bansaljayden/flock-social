@@ -93,7 +93,7 @@ export const thingsPage = (context, request, url) => writtenPage(context, reques
 export async function winterPage(context, request, url, now = new Date()) {
   if (!winterOn(now)) return leadTo('/things-to-do');
   const [, , kind, one] = url.pathname.toLowerCase().split('/');
-  const list = one && /^(ice-festivals|polar-plunges|shows-and-fairs|card-and-record-shows|model-train-shows|reptile-shows|restaurant-weeks|groundhog-day|lunar-new-year|st-patricks-parades)$/.test(kind) ? `/winter/${kind}` : '/winter';
+  const list = one && /^(ice-festivals|polar-plunges|shows-and-fairs|card-and-record-shows|model-train-shows|reptile-shows|owl-prowls-and-moon-hikes|restaurant-weeks|groundhog-day|lunar-new-year|st-patricks-parades)$/.test(kind) ? `/winter/${kind}` : '/winter';
   return writtenPage(context, request, url, list, (html) => forWinter(html, now));
 }
 
