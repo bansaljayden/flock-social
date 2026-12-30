@@ -79,6 +79,7 @@ const DAY = `${Object.keys(DAY_WORDS).join('|')}|${WEEKDAYS.join('|')}`;
 // Not "Fridays" or "Friday's", and "next Friday" is two days to different people.
 const DAY_SAID = new RegExp(`\\b(next |last |ruby )?(${DAY})\\b(?!['\u2019]s)`, 'i');
 const EVE_SAID = /\b(?:nye|new year(?:['\u2019]?s(?! day)| eve))\b/i;
+const FIRST_DAY_SAID = /\bnew year['\u2019]?s day\b/i;
 const HOUR_SAID = /\b(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
 // "9-2am" and "7 to 9pm" say when it starts first. "Party of 8 - 9pm" and "Dec 5 - 9pm" do not.
 const RANGE_SAID = /(?:^|([a-z]+)\.? |[^\w/:])(1[0-2]|[1-9])(?::([0-5]\d))? ?(?:[-\u2013\u2014]|to|until|'?till?) ?(1[0-2]|[1-9])(?::([0-5]\d))? ?([ap])\.?m\b/i;
@@ -117,7 +118,9 @@ export const whenSaidIn = (name, now) => {
   const [, before, word = ''] = DAY_SAID.exec(name) || [];
   const said = before ? '' : word.toLowerCase();
   if (said) return { day: DAY_WORDS[said] || nextWeekday(WEEKDAYS.indexOf(said), hour, now), hour };
-  if (!before && now.getMonth() === 11 && EVE_SAID.test(name)) return { day: `${now.getFullYear()}-12-31`, hour };
+  const ahead = now.getMonth() === 11;
+  if (!before && ahead && EVE_SAID.test(name)) return { day: `${now.getFullYear()}-12-31`, hour };
+  if (!before && (ahead || dateKeyOf(now).endsWith('-01-01')) && FIRST_DAY_SAID.test(name)) return { day: `${now.getFullYear() + (ahead ? 1 : 0)}-01-01`, hour };
   return { day: !before && hour && hourGoneAt(hour, now) ? 'Tomorrow' : '', hour };
 };
 

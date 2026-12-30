@@ -129,6 +129,9 @@ describe("the day and hour a plan's name says", () => {
     ['NYE 9pm-2am', '2026-12-31', '9 PM'],
     ["New Year's Eve party till 2am", '2026-12-31', ''],
     ["New Year's Eve party 'til 2am", '2026-12-31', ''],
+    ["New Year's Day hike", '2027-01-01', ''],
+    ['New Year\u2019s Day brunch at 11', '2027-01-01', '11 AM'],
+    ['new years day bowling', '2027-01-01', ''],
     ['Party at 9 until 2am', '', '9 PM'],
     ['Party at 9:30 (till 1am)', '', '9:30 PM'],
     ['Bowling 7to9pm', '', '7 PM'],
@@ -143,12 +146,17 @@ describe("the day and hour a plan's name says", () => {
     expect(whenSaidIn(name, now)).toEqual({ day, hour });
   });
 
-  test.each(['', 'Bowling', 'TGI Fridays', "TGI Friday's", 'Ruby Tuesday', 'Dinner next Friday', 'Burgers at 5 Guys', 'Party at 12', 'Maya turns 17', "New Year's Day hike"])('%s says neither', (name) => {
+  test.each(['', 'Bowling', 'TGI Fridays', "TGI Friday's", 'Ruby Tuesday', 'Dinner next Friday', 'Burgers at 5 Guys', 'Party at 12', 'Maya turns 17'])('%s says neither', (name) => {
     expect(whenSaidIn(name, now)).toEqual({ day: '', hour: '' });
   });
 
-  test("New Year's Eve is a day only in December", () => {
-    expect(whenSaidIn('New Years party', new Date(2026, 6, 1, 12, 0))).toEqual({ day: '', hour: '' });
+  test("New Year's Eve is a day only in December, and New Year's Day then and on the day itself", () => {
+    const on = (name, ...at) => whenSaidIn(name, new Date(...at));
+    expect(on('New Years party', 2026, 6, 1, 12, 0)).toEqual({ day: '', hour: '' });
+    expect(on("New Year's Day hike", 2026, 6, 1, 12, 0)).toEqual({ day: '', hour: '' });
+    expect(on("New Year's Day hike", 2026, 11, 31, 23, 50).day).toBe('2027-01-01');
+    expect(on("New Year's Day hike", 2027, 0, 1, 0, 20).day).toBe('2027-01-01');
+    expect(on("New Year's Day hike", 2027, 0, 2, 9, 0).day).toBe('');
   });
 });
 
