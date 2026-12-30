@@ -479,7 +479,7 @@ const authLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => authRoutes.isSignedInRoute(req),
-  message: { error: 'Too many login attempts, please try again later' },
+  message: { error: 'Too many tries from this network. Wait a minute and try again.' },
 });
 
 // aiLimiter is below, because it keys on the account through billedImageKey.

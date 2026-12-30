@@ -30,7 +30,7 @@ const LIMITERS = [
     ],
   },
   // The only bound on the bcrypt compare, which spends the one thread.
-  { name: 'authLimiter', windowMs: MINUTE, max: 10, keyKind: 'ip', message: 'Too many login attempts, please try again later', mounts: ['/api/auth'] },
+  { name: 'authLimiter', windowMs: MINUTE, max: 10, keyKind: 'ip', message: 'Too many tries from this network. Wait a minute and try again.', mounts: ['/api/auth'] },
   { name: 'venueSearchLimiter', windowMs: MINUTE, max: 120, keyKind: 'ip', message: 'Too many venue searches, please try again later', mounts: ['/api/venues'] },
   { name: 'venueNameLimiter', windowMs: MINUTE, max: 60, keyKind: 'ip', message: 'Too many requests, please try again later', mounts: ['/api/venues/public-name'] },
   { name: 'imageSpendLimiter', windowMs: MINUTE, max: 10, keyKind: 'account', message: 'Slow down a moment.', mounts: [APP_WIDE] },
