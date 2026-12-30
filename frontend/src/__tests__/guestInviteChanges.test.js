@@ -854,11 +854,16 @@ describe('the order of the places up for a vote', () => {
     const names = () => [...document.querySelectorAll('.gi-venues .gi-venue-name')].map((el) => el.textContent);
     const even = THREE.map((v) => ({ ...v, votes: 1 }));
     let venues = even;
+    // The plan is read again after a vote. That answer is on its way while the vote's own is shown.
+    let arrive;
+    const onItsWay = new Promise((resolve) => { arrive = resolve; });
+    let voted = false;
     asRiley();
     const first = mount({
-      '': () => reply(200, page({}, { venues })),
+      '': () => (voted ? onItsWay : Promise.resolve()).then(() => reply(200, page({}, { venues }))),
       '/me': () => reply(200, me(false, 'Riley')),
       '/vote': () => {
+        voted = true;
         venues = even.map((v) => (v.venue_name === 'Tulum' ? { ...v, votes: 2 } : v));
         return reply(201, { venues, venueName: 'Tulum' });
       },
@@ -867,8 +872,10 @@ describe('the order of the places up for a vote', () => {
     expect(names()).toEqual(['Bolete', 'Kome', 'Tulum']);
     fireEvent.click(screen.getByRole('button', { name: /^Tulum/ }));
     await screen.findByText('Counted. You picked Tulum.');
-    // The plan is read again after a vote, and that answer moves nothing either.
-    await waitFor(() => expect(calls.filter((c) => c.route === '').length).toBeGreaterThan(1));
+    expect(names()).toEqual(['Bolete', 'Kome', 'Tulum']);
+    const reads = calls.filter((c) => c.route === '').length;
+    expect(reads).toBeGreaterThan(1);
+    await act(async () => { arrive(); await onItsWay; });
     await act(async () => {});
     expect(names()).toEqual(['Bolete', 'Kome', 'Tulum']);
     first.unmount();
