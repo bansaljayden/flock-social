@@ -203,6 +203,11 @@ test('a day outside the ones a plan can be on is said, not dropped, until a day 
   expect(screen.queryByText(/^Pick a day by/)).toBeNull();
 });
 
+test('what the footer leads to opens beside the form', () => {
+  render(React.createElement(StartPlan));
+  for (const name of ['Privacy', 'Terms']) expect(screen.getByRole('link', { name })).toHaveAttribute('target', '_blank');
+});
+
 describe('a good submit', () => {
   test('posts the plan, keeps the identity under the guest key, and opens the guest page', async () => {
     serve([() => reply(201, made())]);

@@ -767,8 +767,8 @@ export default function StartPlan() {
 
         <footer className="gi-footer">
           <p>
-            Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy">Privacy</a>{' '}
-            {DOT} <a href="/terms">Terms</a>
+            Flock {DOT} <a href="/">flockcorp.com</a> {DOT} <a href="/privacy" target="_blank" rel="noopener">Privacy</a>{' '}
+            {DOT} <a href="/terms" target="_blank" rel="noopener">Terms</a>
           </p>
         </footer>
       </div>
