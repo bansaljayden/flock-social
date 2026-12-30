@@ -93,6 +93,13 @@ describe('what the pages say', () => {
     }
   });
 
+  test('one that calls itself free lower down gives Free as its price', () => {
+    const FREE = /^(Free(,| and | to (get in|watch)|$)|It(['\u2019]s| is) free|Admission is free|The fireworks( and the activities)? are free)/;
+    const said = PAGES.filter(({ more }) => more.some((line) => FREE.test(line)));
+    expect(said.length).toBeGreaterThan(20);
+    expect(said.filter(({ p }) => p !== 'Free').map(({ id }) => id)).toEqual([]);
+  });
+
   test('what is near is a page too, never itself, the nearest first', () => {
     for (const { id, near, also } of PAGES) {
       expect([id, near.every(([other, miles]) => other !== id && PAGES.some((page) => page.id === other) && miles >= 0 && miles <= 75)]).toEqual([id, true]);
