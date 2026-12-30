@@ -28,7 +28,7 @@ const CHIPS = {
 const POSTERS = [
   { id: 'pennsylvania.jpg', name: 'Pennsylvania', towns: 'From the pickle in Dillsburg to the Peep in Bethlehem' },
   { id: 'new-jersey-delaware.jpg', name: 'New Jersey and Delaware', towns: 'From a giant blueberry to a giant orange crush' },
-  { id: 'new-york-connecticut.jpg', name: 'New York and Connecticut', towns: 'From the ball in Times Square to one in Mystic' },
+  { id: 'new-york.jpg', name: 'New York', towns: 'From the ball in Times Square to the slime in SoHo' },
   { id: 'maryland.jpg', name: 'Maryland', towns: 'From a rockfish to a giant donut' },
 ];
 
