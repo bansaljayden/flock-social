@@ -91,6 +91,13 @@ test('a show has its hall, the hour of each day and a page of the hall\'s own', 
   }
 });
 
+test('a play on all three days stands under each with the hour of that day', () => {
+  const { container } = open('/this-weekend/south-jersey', '2027-02-24T17:00:00Z');
+  const hours = partsIn(container).flatMap((part) => [...part.querySelectorAll('.tn-place')].filter((a) => a.textContent === 'A Chorus Line')
+    .map((a) => [part.querySelector('h2').textContent, a.closest('li').textContent.match(/^\d+(:\d\d)? [AP]M/)[0]]));
+  expect(hours).toEqual([['Friday, February 26', '7 PM'], ['Saturday, February 27', '2 PM'], ['Sunday, February 28', '3 PM']]);
+});
+
 test('every area has a page, and something with a date on it on nearly every weekend of the winter', () => {
   expect(Object.keys(WEEKEND.areas)).toEqual(AREAS.map(({ id }) => id));
   const fridays = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + 7 * i)).toISOString().slice(0, 10));
