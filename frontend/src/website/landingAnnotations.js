@@ -116,18 +116,18 @@ export const ANNOTATIONS = {
         dot: [80, 28.35], avoid: [[42.04, 27.13, 64.62, 29.5]],
       },
       {
-        side: 'right', text: 'Flocks with you in their vote', kind: 'text', box: [11.41, 34.89, 51.67, 35.96], y: 39,
+        side: 'right', text: 'Flocks with you in their vote', kind: 'text', box: [11.41, 34.89, 51.67, 35.96], y: 34,
         dot: [56.8, 35.1], avoid: [[6.15, 37.03, 88.19, 38.92], [11.28, 34.42, 51.73, 36.32], [11.41, 34.89, 51.67, 35.96]],
       },
       // The two status chips, Confirmed and Considering you, boxed together.
       {
-        side: 'right', text: 'Confirmed, or still deciding', kind: 'box', box: [64.8, 44.46, 91.28, 55.78],
-        dot: [59.6, 50.12], avoid: [[66.85, 53.29, 89.23, 55.18]],
+        side: 'right', text: 'Confirmed, or still deciding', kind: 'box', box: [64.8, 39.65, 91.28, 51.07],
+        dot: [59.6, 45.36], avoid: [[66.85, 48.7, 89.23, 50.4]],
       },
       // The pencil and the bin on the first event.
       {
-        side: 'right', text: 'Edit or remove an event', kind: 'box', box: [78.33, 73.58, 89.49, 74.94],
-        dot: [73.2, 74.26], avoid: [[6.15, 67.95, 86.57, 69.85]],
+        side: 'right', text: 'Edit or remove an event', kind: 'box', box: [78.33, 63.98, 89.49, 65.46],
+        dot: [73.2, 64.72], avoid: [[8.5, 62.9, 26.5, 64.9]],
       },
     ],
   },
