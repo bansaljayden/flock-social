@@ -883,10 +883,10 @@ describe('the age check the pages describe is the one the server runs', () => {
 describe('invite links and guest answers are described as the guest routes behave', () => {
   const guest = read('backend', 'routes', 'guest.js');
 
-  test('a link shows the plan and its roster; the chat and live location need a verified account that joins', () => {
-    // The one authenticated route in guest.js is the join, and it wants a
-    // confirmed email. No guest route reads a message or a position.
-    expect(guest).toMatch(/router\.post\('\/:token\/join',\s*authenticate,\s*requireVerified,/);
+  test('a link shows the plan and its roster; the chat and live location need an account that joins', () => {
+    // The one authenticated route in guest.js is the join. No guest route
+    // reads a message or a position.
+    expect(guest).toMatch(/router\.post\('\/:token\/join',\s*authenticate,/);
     expect(withoutComments(guest)).not.toMatch(/\bFROM messages\b|\blatitude\b|\blongitude\b/i);
     // Live location is relayed only to a socket whose account is a member.
     const handlers = read('backend', 'sockets', 'handlers.js');
@@ -897,7 +897,7 @@ describe('invite links and guest answers are described as the guest routes behav
 
     const p = flat(privacy);
     expect(p).toMatch(/anyone holding it can see the plan and who is on it, by first name, and can answer, vote and share a budget amount as a guest/);
-    expect(p).toMatch(/Reading the flock's chat or seeing live location takes joining, which needs a signed-in Flock account with a confirmed email/);
+    expect(p).toMatch(/Reading the flock's chat or seeing live location takes joining, which needs a signed-in Flock account\./);
     expect(p).not.toMatch(/anyone holding it can join the flock, read its chat and see live location/);
   });
 
