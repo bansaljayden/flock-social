@@ -427,7 +427,9 @@ const USES = {
     'src/components/nest/NestRows.js': 1, // the invite's disc
     'src/screens/ChatListScreen.js': 1, // Locked in on the Messages list
     'src/screens/FlockDetail.js': 1, // the plan screen's badge
+    'src/screens/VenueDashboard.js': 1, // a group's badge on the venue's list
     'src/website/GuestInvite.css': 1, // Locked in on the guest page
+    'src/website/VenuesPage.css': 1, // the same badge on the page about it
     'src/website/LandingPage.css': 2, // Now on the App Store, the yes in "Still in?"
   },
   onAccent: {
@@ -437,7 +439,9 @@ const USES = {
     'src/components/nest/NestRows.js': 1, // the envelope
     'src/screens/ChatListScreen.js': 1,
     'src/screens/FlockDetail.js': 1,
+    'src/screens/VenueDashboard.js': 2, // the badge's words and check
     'src/website/GuestInvite.css': 1,
+    'src/website/VenuesPage.css': 1,
     'src/website/LandingPage.css': 2,
   },
 };
