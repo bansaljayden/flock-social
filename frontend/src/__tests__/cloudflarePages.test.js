@@ -351,7 +351,7 @@ describe('finishing an output directory', () => {
     // The four marketing routes are written as real HTML; index.html stays
     // the shell, so "/" is landing.html and nothing claims index.html.
     expect(build.PRERENDER.map((p) => p.file)).toEqual([
-      'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html',
+      'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html', 'venues.html',
       'tonight.html', ...require('../website/tonight.json').areas.flatMap((a) => [`tonight/${a.id}.html`, ...a.pages.map((kind) => `tonight/${a.id}/${kind}.html`)]),
       'this-weekend.html', ...require('../website/tonight.json').areas.map((a) => `this-weekend/${a.id}.html`),
       'things-to-do.html', ...require('../website/thingsToDo.json').areas.map((a) => `things-to-do/${a.id}.html`),
@@ -571,6 +571,7 @@ describe('finishing an output directory', () => {
       howitworks: './website/HowItWorksPage',
       flux: './website/FluxPage',
       aipage: './website/AiPage',
+      venuespage: './website/VenuesPage',
       planlink: './website/PlanLink',
       startplan: './website/StartPlan',
       guestinvite: './website/GuestInvite',

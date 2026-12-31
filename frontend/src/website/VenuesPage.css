@@ -1,0 +1,7 @@
+.vn h1 + .lp-lead,
+.vn h2 + .lp-lead { margin-top: 16px; }
+.vn .lp-lead a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.vn-free { display: grid; gap: 32px clamp(40px, 8vw, 120px); align-items: center; }
+@media (min-width: 860px) {
+  .vn-free { grid-template-columns: auto auto; justify-content: start; }
+}

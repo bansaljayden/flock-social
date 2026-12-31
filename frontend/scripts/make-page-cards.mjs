@@ -55,6 +55,8 @@ const img = {
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
   jayden: uri('public/people/jayden-bansal-520.webp', 'image/webp'),
   chat: uri('public/screenshots/chat-dark-v4@2x.webp', 'image/webp'),
+  owner: uri('public/screenshots/owner-dashboard-dark-v4@2x.webp', 'image/webp'),
+  card: uri('public/screenshots/venue-card-events-dark-v4@2x.webp', 'image/webp'),
   nest: uri('public/screenshots/vote-dark-v4@2x.webp', 'image/webp'),
 };
 const display = uri('src/fonts/Fraunces-var.woff2', 'font/woff2');
@@ -89,6 +91,17 @@ const CARDS = [
     line: 'Starling forecasts crowds, Owl counts people, and Birdie and Roost give advice.',
     alt: 'How the AI in Flock works. A diagram of its four models: Starling, Owl, Birdie and Roost.',
     panel: `<div class="panel plain"><img class="figure" src="${img.four}" alt=""></div>`,
+  },
+  {
+    route: '/venues',
+    name: 'venues',
+    title: 'Be the place the group picks',
+    line: 'A free account for restaurants, bars and venues: see who has you in their vote.',
+    alt: 'Flock for venues. Be the place the group picks. Two screens of the app: a venue dashboard and a venue card with its events.',
+    panel: `<div class="panel navy">
+      <div class="shot a"><img src="${img.owner}" alt=""></div>
+      <div class="shot b"><img src="${img.card}" alt=""></div>
+    </div>`,
   },
   {
     route: '/flux',

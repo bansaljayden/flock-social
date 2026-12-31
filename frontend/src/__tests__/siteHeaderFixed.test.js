@@ -38,6 +38,7 @@ const PAGES = [
   ['/', '../website/LandingPage'],
   ['/about', '../website/AboutPage'],
   ['/ai', '../website/AiPage'],
+  ['/venues', '../website/VenuesPage'],
   ['/flux', '../website/FluxPage'],
   ['/how-it-works', '../website/HowItWorksPage'],
   ['/research', '../website/ResearchPage'],

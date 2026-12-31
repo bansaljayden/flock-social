@@ -974,7 +974,7 @@ describe('every route the app answers is a 200, and any other path a 404', () =>
     }
     // What the table reads today, so a reader can see the check has teeth.
     expect(samples).toEqual(expect.arrayContaining([
-      '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/support', '/privacy',
+      '/', '/landing', '/index.html', '/about', '/research', '/how-it-works', '/flux', '/ai', '/venues', '/support', '/privacy',
       '/terms', '/guidelines', '/delete-account', '/pro', '/tap', '/admin/moderation', '/reset-password', '/verify-email',
       '/i', '/i/' + GOOD_TOKEN, '/tonight', '/tonight/' + GOOD_TOKEN, '/this-weekend', '/this-weekend/' + GOOD_TOKEN, '/things-to-do', '/things-to-do/' + GOOD_TOKEN, '/new-years-eve', '/new-years-eve/' + GOOD_TOKEN, '/new-years-day', '/new-years-day/' + GOOD_TOKEN, '/winter', '/winter/' + GOOD_TOKEN, '/winter/ice-festivals/' + GOOD_TOKEN, '/signup', '/app', '/app/anything', '/checkin/ChIJabc-123_x', '/f/12', '/flock/12', '/dm/9',
     ]));

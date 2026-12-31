@@ -91,6 +91,7 @@ const ROUTE_CHUNKS = [
   { route: '/how-it-works', chunk: 'howitworks' },
   { route: '/flux', chunk: 'flux' },
   { route: '/ai', chunk: 'aipage' },
+  { route: '/venues', chunk: 'venuespage' },
 ];
 
 // The routes with a copy of the shell to themselves (APP_ROUTES) whose first chunk is named in
@@ -184,6 +185,7 @@ const PRERENDER = [
   { route: '/papers/owl', file: 'papers/owl.html' },
   { route: '/flux', file: 'flux.html' },
   { route: '/ai', file: 'ai.html' },
+  { route: '/venues', file: 'venues.html' },
   { route: '/tonight', file: 'tonight.html' },
   ...require('../src/website/tonight.json').areas.flatMap(({ id, pages }) => [id, ...pages.map((kind) => id + '/' + kind)]).map((page) => ({ route: '/tonight/' + page, file: 'tonight/' + page + '.html' })),
   { route: '/this-weekend', file: 'this-weekend.html' },

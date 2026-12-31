@@ -114,6 +114,7 @@ describe('before the app has loaded, every way into it is a plain link', () => {
     '/research': () => require('../website/ResearchPage').default,
     '/flux': () => require('../website/FluxPage').default,
     '/ai': () => require('../website/AiPage').default,
+    '/venues': () => require('../website/VenuesPage').default,
   };
   const ENTRY = /^(open flock|start a plan|create your account|sign in)$/i;
 

@@ -150,6 +150,10 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/ai>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/venues
+  Link: <https://www.flockcorp.com/venues>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 /support
   Link: <https://www.flockcorp.com/support>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate

@@ -149,6 +149,13 @@
       ]
     },
     {
+      "source": "/venues",
+      "headers": [
+        { "key": "Link", "value": "<https://www.flockcorp.com/venues>; rel=\"canonical\"" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
       "source": "/support",
       "headers": [
         { "key": "Link", "value": "<https://www.flockcorp.com/support>; rel=\"canonical\"" },

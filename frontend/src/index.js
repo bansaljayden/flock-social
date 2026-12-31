@@ -722,6 +722,11 @@ const PAGES = [
     test: (p) => p === '/ai' && !isNativeShell,
     load: () => import(/* webpackChunkName: "aipage" */ './website/AiPage'),
     Loading: PaperLoading,
+  }, {
+    id: 'venues',
+    test: (p) => p === '/venues' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "venuespage" */ './website/VenuesPage'),
+    Loading: PaperLoading,
   }]),
   // Web only: the native shell falls through to the app.
   ...((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? [] : [{

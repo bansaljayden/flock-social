@@ -150,5 +150,9 @@
   "/winter/laser-shows-and-stargazing": {
     "image": "https://www.flockcorp.com/cards/winter-stars.png?v=4bb5f36b",
     "alt": "Laser shows and stargazing 2027. A painting of a small white observatory with a telescope looking out of its open dome."
+  },
+  "/venues": {
+    "image": "https://www.flockcorp.com/cards/venues.png?v=99e34880",
+    "alt": "Flock for venues. Be the place the group picks. Two screens of the app: a venue dashboard and a venue card with its events."
   }
 }

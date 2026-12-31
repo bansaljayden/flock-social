@@ -285,6 +285,7 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/papers/owl', file: 'OwlPaperPage.js' },
     { route: '/flux', file: 'FluxPage.js' },
     { route: '/ai', file: 'AiPage.js' },
+    { route: '/venues', file: 'VenuesPage.js' },
     { route: '/tonight', file: 'Tonight.js' },
     { route: '/this-weekend', file: 'ThisWeekend.js' },
     { route: '/things-to-do', file: 'ThingsToDo.js' },

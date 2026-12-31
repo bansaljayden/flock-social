@@ -17,7 +17,7 @@ Flock is built to charge.
 www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
-the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
+the home page, /about, /support, /privacy and /terms. /how-it-works, /venues, /ai, /flux,
 /research, /papers/owl and the /tonight, /this-weekend, /things-to-do, /new-years-eve,
 /new-years-day and /winter pages are served to everyone as an HTML snapshot of the
 rendered page.
@@ -36,6 +36,9 @@ Updated: December 30, 2026.
   places, and it gives one link for the group chat, iPhone or Android, where
   friends vote on the place and say if they are in. The plan can repeat every
   week on the same link, and it goes in a phone's calendar.
+- [For restaurants, bars and venues](https://www.flockcorp.com/venues): What a free
+  venue account does: see the groups with the place in their vote this week, post
+  deals and events, reply to reviews, and how a venue gets verified.
 - [Trivia nights and live music near you](https://www.flockcorp.com/tonight):
   Weekly trivia, karaoke, open mics, bingo and live music at bars and
   restaurants in Pennsylvania, New York, New Jersey, Maryland, Delaware and
