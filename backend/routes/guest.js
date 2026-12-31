@@ -20,7 +20,7 @@ const { scalarOnly, freeText, rejectInvalid } = require('../validators/shape');
 const { broadcastGuestRsvp, emitToFlockExcludingBlocked, emitToFlockMembers } = require('../sockets/handlers');
 // The ONE authenticated route in this file (POST /:token/join).
 const {
-  authenticate, requireVerified, TOKEN_ALGORITHMS, issuedTokenVersion, currentTokenVersion,
+  authenticate, TOKEN_ALGORITHMS, issuedTokenVersion, currentTokenVersion,
 } = require('../middleware/auth');
 const {
   getInvisibleUserIds, isBlockedBetween, ROSTER_BLOCK_SQL, ROSTER_BLOCK_REFUSAL,
@@ -1807,7 +1807,6 @@ const joinLog = joinCounter.entries;
 
 router.post('/:token/join',
   authenticate,
-  requireVerified,
   param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
   async (req, res) => {
     try {
@@ -1975,11 +1974,9 @@ router.post('/:token/join',
         }
 
         if (claiming && !planOver && !refused && !overCap) {
-          // The member insert's own gate, on the write that hands the plan over.
           const kept = await client.query(
             `UPDATE flocks SET creator_id = $2, web_ip_hash = $3, web_weekly_zone = NULL, updated_at = NOW()
-              WHERE id = $1 AND creator_id IS NULL
-                AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.email_verified IS NOT FALSE)`,
+              WHERE id = $1 AND creator_id IS NULL`,
             [link.flock_id, req.user.id, KEPT_WEB_PLAN]
           );
           if (kept.rowCount === 0) {
@@ -1990,11 +1987,9 @@ router.post('/:token/join',
         }
 
         if (!planOver && !unclaimed && !refused && !overCap) {
-          // The unverified-account gate again, at the write. IS NOT FALSE, so NULL is not gated.
           const ins = await client.query(
             `INSERT INTO flock_members (flock_id, user_id, status, joined_at)
-             SELECT $1::int, $2::int, 'accepted', NOW()
-             WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $2::int AND u.email_verified IS NOT FALSE)
+             VALUES ($1::int, $2::int, 'accepted', NOW())
              ON CONFLICT (flock_id, user_id)
              DO UPDATE SET status = 'accepted', joined_at = NOW()
              WHERE flock_members.status <> 'accepted'

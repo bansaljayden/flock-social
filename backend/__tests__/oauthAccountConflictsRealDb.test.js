@@ -157,8 +157,8 @@ async function befriend(a, b, status = 'accepted') {
   await pool.query('INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, $3)', [a.id, b.id, status]);
 }
 
-const UNCONFIRMED_GOOGLE = 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Google instead, tap Continue with Google again.';
-const UNCONFIRMED_APPLE = 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.';
+const UNCONFIRMED_GOOGLE = 'This email already has a Flock account with a password. To keep its friends and plans, sign in with its email and password. To start a new account with Google instead, tap Continue with Google again.';
+const UNCONFIRMED_APPLE = 'This email already has a Flock account with a password. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.';
 
 // ── A. Which way in ──────────────────────────────────────────────────────────
 
@@ -255,8 +255,6 @@ test('B: Google on an unconfirmed account with a friend: warned once, nothing wr
 
 test('B: each kind of activity counts, money included; a declined friendship and a NULL is_premium do not', async () => {
   const cases = [
-    // Money is the one thing most unconfirmed rows can hold: UNVERIFIED_DENY keeps them
-    // out of friends and flocks, and web checkout is not gated.
     ['Flock Pro', async (u) => {
       await pool.query('UPDATE users SET is_premium = TRUE WHERE id = $1', [u.id]);
     }],

@@ -7,7 +7,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').repla
 
 test('join refuses a finished or cancelled plan with 409, after the membership check', () => {
   const src = read('routes/flocks.js');
-  const join = src.indexOf("router.post('/:id/join', requireVerified,");
+  const join = src.indexOf("router.post('/:id/join',");
   const member404 = src.indexOf("return res.status(404).json({ error: 'Flock not found' });", join);
   const guard = src.indexOf("return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });", join);
   assert.ok(join > -1 && member404 > -1 && guard > -1);

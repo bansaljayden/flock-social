@@ -78,22 +78,9 @@ function revokeUserSessions(io, userId) {
   }
 }
 
-// What somebody could gain by registering another person's address. A second gate behind
-// requireVerified on the routes. Matched against Express's own path, never the query string.
+// Only a venue confirms its address, because a claim on a place is judged by it. A second gate behind
+// requireVerified on both routes. Matched against Express's own path, never the query string.
 const UNVERIFIED_DENY = [
-  // 1. Payment handles — routes/users.js
-  { method: 'PUT', pattern: /^\/api\/users\/payment-methods$/ },
-  // `request` too: the victim accepting it is the attack working.
-  { method: 'POST', pattern: /^\/api\/friends\/(request|accept|add-by-code)$/ },
-  // Contact discovery resolves an address book to names and faces.
-  { method: 'POST', pattern: /^\/api\/friends\/find-by-phone$/ },
-  // Creating a flock makes you its first member.
-  { method: 'POST', pattern: /^\/api\/flocks$/ },
-  // `rerun` makes a new flock with the caller in it.
-  { method: 'POST', pattern: /^\/api\/flocks\/[^/]+\/(join|invite|invite-link|rerun)$/ },
-  // The other way in (routes/guest.js).
-  { method: 'POST', pattern: /^\/api\/guest\/[^/]+\/join$/ },
-  // The venue side. routes/venueProfile.js mounts requireVerified on both; this is the second gate.
   { method: 'POST', pattern: /^\/api\/venue-profile$/ },
   { method: 'POST', pattern: /^\/api\/venue-profile\/request-verification$/ },
 ];
@@ -122,6 +109,13 @@ function gateCandidates(req) {
 // The column is NOT NULL.
 function isUnverified(row) {
   return row?.email_verified === false;
+}
+
+// Every client asks for a confirmation on a literal false, so only a venue is sent one.
+function withoutConfirmAsk(user) {
+  if (!isUnverified(user) || user.role === 'venue_owner') return user;
+  const { email_verified: _unconfirmed, ...rest } = user;
+  return rest;
 }
 
 function unverifiedBlocked(req) {
@@ -274,6 +268,7 @@ module.exports = {
   revokeUserSessions,
   requireVerified,
   isUnverified,
+  withoutConfirmAsk,
   TOKEN_ALGORITHMS,
   UNVERIFIED_MESSAGE,
   SOCKET_RETRYABLE_MESSAGE,

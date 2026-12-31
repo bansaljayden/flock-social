@@ -6,7 +6,7 @@ const { body, param, validationResult } = require('express-validator');
 const { INT4_MAX, rejectInvalid } = require('../validators/shape');
 const pool = require('../config/database');
 const { prepared } = require('../db/prepared');
-const { authenticate, requireVerified, UNVERIFIED_MESSAGE } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 const { stripHtml } = require('../utils/sanitize');
 const { rejectIfProfane, rejectIfProfaneVenue } = require('../utils/moderation');
 const { safeVenuePhotoUrl } = require('../utils/venuePayload');
@@ -219,9 +219,6 @@ const LINK_EXPIRES_AT_SQL = `GREATEST(
                   NOW() + INTERVAL '14 days',
                   COALESCE(f.event_time AT TIME ZONE 'UTC', NOW()) + INTERVAL '7 days'
                 )`;
-
-// The deny list in middleware/auth.js matches paths, so a renamed route would fail open.
-// requireVerified travels with the route.
 
 router.use(authenticate);
 
@@ -514,9 +511,6 @@ async function planJustMade(client, asked) {
 }
 
 router.post('/',
-  // Creating a flock makes you an accepted member, which is what an unverified account may not
-  // become.
-  requireVerified,
   [
     // Two sentences for two mistakes.
     freeText(body('name'), 'flock name').isLength({ min: 1 }).withMessage('Flock name is required')
@@ -1375,7 +1369,7 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
 
 // Any accepted member can share it. One active link per flock; { regenerate: true } revokes the old
 // one and is for the creator only.
-router.post('/:id/invite-link', requireVerified, param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
+router.post('/:id/invite-link', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
     const flockId = req.params.id;
@@ -1525,7 +1519,7 @@ function carriedGuestTokens(body) {
   return out;
 }
 
-router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
+router.post('/:id/join', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'), async (req, res) => {
   try {
     if (rejectInvalid(req, res)) return;
     const flockId = req.params.id;
@@ -1578,7 +1572,6 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       result = await joinClient.query(
         `UPDATE flock_members SET status = 'accepted', joined_at = NOW()
          WHERE flock_id = $1 AND user_id = $2 AND status <> 'accepted'
-           AND EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.email_verified IS NOT FALSE)
          RETURNING *`,
         [flockId, req.user.id]
       );
@@ -1613,9 +1606,6 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       member = current.rows[0];
       if (!member) {
         return res.status(404).json({ error: 'Flock not found' });
-      }
-      if (member.status !== 'accepted') {
-        return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
       }
     }
 
@@ -1949,10 +1939,7 @@ async function pushInvitesToOffline({ io, inviter, flockId, flockName, invited }
   }
 }
 
-// An unverified account may be invited; everything else in the plan needs an accepted row.
 router.post('/:id/invite',
-  // Inviting needs a verified account, as joining and creating do.
-  requireVerified,
   [
     param('id').isInt({ min: 1, max: INT4_MAX }),
     body('user_ids').isArray({ min: 1, max: 25 }).withMessage('user_ids must be a non-empty array'),
@@ -2046,7 +2033,6 @@ router.post('/:id/invite',
 
 // POST /api/flocks/:id/rerun - "Do it again": clone a finished flock
 router.post('/:id/rerun',
-  requireVerified,
   [
     param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('Invalid flock ID'),
     eventTimeField(body('event_time').optional()),

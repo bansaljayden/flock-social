@@ -314,16 +314,15 @@ test('a look at a code answers from the caller\'s side, and sends nothing', asyn
   assert.deepStrictEqual(pushes, [], 'a look pushed to somebody');
 });
 
-test('an unconfirmed account sees whose link it opened, and is asked to confirm at the add', async () => {
+test('an account that never confirmed an address adds a friend like any other', async () => {
   const ada = await user('Ada');
   const fresh = await user('Fresh', { verified: false });
   const look = await preview(fresh, await codeOf(ada));
   assert.strictEqual(look.status, 200, look.text);
   assert.strictEqual(look.body.status, 'none');
   const add = await call('POST', '/api/friends/add-by-code', fresh, { code: await codeOf(ada) });
-  assert.strictEqual(add.status, 403, add.text);
-  assert.strictEqual(add.body.emailVerificationRequired, true);
-  assert.deepStrictEqual(await pairRows(ada, fresh), []);
+  assert.ok(add.status === 200 || add.status === 201, add.text);
+  assert.strictEqual((await pairRows(ada, fresh)).length, 1);
 });
 
 test('a look caps the photo the way every list does', async () => {

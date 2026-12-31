@@ -21,7 +21,7 @@ function linkWaitlistConversion(email, userId) {
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const {
   authenticate, authenticateAllowExpired, revokeUserSessions,
-  TOKEN_ALGORITHMS, UNVERIFIED_MESSAGE, issuedTokenVersion, currentTokenVersion,
+  TOKEN_ALGORITHMS, UNVERIFIED_MESSAGE, withoutConfirmAsk, issuedTokenVersion, currentTokenVersion,
 } = require('../middleware/auth');
 const { issueSession, exchangeRefreshToken, revokeRefreshFamily } = require('../services/refreshTokens');
 const {
@@ -114,8 +114,6 @@ async function findUserByEmail(email) {
   return result.rows[0] || null;
 }
 
-// Otherwise somebody could register another person's address, add payment handles, and wait for the
-// owner to sign in with Google or Apple.
 const VERIFICATION_TTL_HOURS = 24;
 
 const RESEND_MIN_GAP_MS = 60 * 1000;
@@ -706,7 +704,7 @@ async function unconfirmedRowHoldsActivity(userId) {
   return rows[0]?.holds === true;
 }
 
-const unconfirmedAccountMessage = (providerLabel) => 'This email already has a Flock account that was never confirmed. '
+const unconfirmedAccountMessage = (providerLabel) => 'This email already has a Flock account with a password. '
   + 'To keep its friends and plans, sign in with its email and password. '
   + `To start a new account with ${providerLabel} instead, tap Continue with ${providerLabel} again.`;
 
@@ -1392,9 +1390,15 @@ router.post('/signup', signupValidation, async (req, res) => {
       });
     }
 
-    if (req.body.venue === true && req.body.venue_claim) await keepClaimForLater(user.id, req.body.venue_claim);
+    // Only a venue is mailed a link: UNVERIFIED_DENY in middleware/auth.js holds until it is opened.
+    if (req.body.venue !== true) {
+      return res.status(201).json({
+        ...(await issueSession(user)), user: withoutConfirmAsk(user), emailVerificationRequired: false,
+      });
+    }
 
-    // It can sign in, but UNVERIFIED_DENY in middleware/auth.js holds until the link is opened.
+    if (req.body.venue_claim) await keepClaimForLater(user.id, req.body.venue_claim);
+
     let verificationSent = false;
     let mailRefused = false;
     try {
@@ -1402,7 +1406,7 @@ router.post('/signup', signupValidation, async (req, res) => {
       if (budget.ipHour >= RESEND_MAX_PER_HOUR_IP) {
         console.warn(`[auth] verification mail budget exhausted for ip ${req.ip} — skipping send for user ${user.id}`);
       } else {
-        const sendResult = await sendVerification(user, req.ip, { venue: req.body.venue === true });
+        const sendResult = await sendVerification(user, req.ip, { venue: true });
         verificationSent = sendResult.sent === true;
         mailRefused = sendResult.suppressed === true;
       }
@@ -1690,7 +1694,7 @@ router.post('/login', loginValidation, async (req, res) => {
     const { password: _, apple_refresh_token: _art, token_version: _tv, ...safeUser } = user;
     // How this account signs in, derived the way GET /me derives it.
     safeUser.sign_in_method = user.oauth_provider || 'password';
-    res.json({ ...session, user: safeUser });
+    res.json({ ...session, user: withoutConfirmAsk(safeUser) });
   } catch (err) {
     // Our failure, not a wrong password: the reserved attempt is handed back.
     if (throttleKey !== null && loginSlot) releaseLoginAttempt(throttleKey, loginSlot);
@@ -1765,7 +1769,7 @@ router.get('/me', authenticate, async (req, res) => {
     const { oauth_provider: provider, ...user } = result.rows[0];
     user.sign_in_method = provider || 'password';
     user.demo_account = demoUserIds().includes(Number(user.id));
-    res.json({ user });
+    res.json({ user: withoutConfirmAsk(user) });
   } catch (err) {
     console.error('Get current user error:', err);
     res.status(500).json({ error: 'Failed to get user' });

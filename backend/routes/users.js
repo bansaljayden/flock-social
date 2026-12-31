@@ -19,7 +19,7 @@ const {
   signedInAt,
   currentTokenVersion,
   TOKEN_ALGORITHMS,
-  UNVERIFIED_MESSAGE,
+  withoutConfirmAsk,
 } = require('../middleware/auth');
 const { issueSession } = require('../services/refreshTokens');
 const { sanitizeArray } = require('../utils/sanitize');
@@ -683,11 +683,6 @@ router.put('/profile',
       const clearPhone = req.body.phone === null && Boolean(user.phone);
       const changingPhone = Boolean(phone) && canonicalPhone(phone) !== canonicalPhone(user.phone);
       if (changingPhone) {
-        // Contact search would otherwise lead to whoever typed the number first.
-        if (user.email_verified === false || req.user.email_verified === false) {
-          return res.status(403).json({ error: UNVERIFIED_MESSAGE, emailVerificationRequired: true });
-        }
-
         if (!user.password && !hasFreshSession(req)) {
           return res.status(401).json({
             error: 'For your security, sign in again before changing your phone number.',
@@ -815,10 +810,10 @@ router.put('/profile',
       const replacement = hashedPassword ? await issueSession(result.rows[0]) : null;
       const { token_version: _tv, ...safeUser } = result.rows[0];
       res.json({
-        user: safeUser,
+        user: withoutConfirmAsk(safeUser),
         ...(replacement || {}),
-        // Unverified again, so say so before the next call is an unexplained 403.
-        ...(changingEmail ? { emailVerificationRequired: true } : {}),
+        // A venue's address is unverified again, so say so before the next call is an unexplained 403.
+        ...(changingEmail && safeUser.role === 'venue_owner' ? { emailVerificationRequired: true } : {}),
       });
     } catch (err) {
       console.error('Update profile error:', err);

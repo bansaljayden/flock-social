@@ -810,8 +810,8 @@ test('changing the email un-verifies the row and forgets what it had proved', as
   assert.strictEqual(userById(7).email, 'victim@gmail.com');
   assert.strictEqual(userById(7).email_verified, false, 'the row proved the OLD address, not this one');
   assert.strictEqual(userById(7).verified_email, null);
-  assert.strictEqual(body.emailVerificationRequired, true, 'the client has to be told, or the next 403 is a mystery');
-  assert.strictEqual(body.user.email_verified, false);
+  assert.strictEqual(body.emailVerificationRequired, undefined, 'only a venue is asked');
+  assert.ok(!('email_verified' in body.user));
   assert.strictEqual(db.graceSpent.length, 1);
   assert.match(db.graceSpent[0].email_hash, /^[0-9a-f]{64}$/);
 });
@@ -864,24 +864,19 @@ test('the address\'s real owner can now take it back instead of being 409ed for 
   assert.strictEqual(userById(7).venmo_username, null);
 });
 
-test('an un-verified row is back inside the accumulation gate', async () => {
+test('a venue that moves its address is told to confirm the new one', async () => {
   reset();
   const row = addUser({
-    id: 7, email: 'attacker@example.com', name: 'A', password: PASSWORD_HASH,
-    email_verified: true, verified_email: 'attacker@example.com', date_of_birth: '2000-01-01',
+    id: 7, email: 'owner@example.com', name: 'A', password: PASSWORD_HASH, role: 'venue_owner',
+    email_verified: true, verified_email: 'owner@example.com', date_of_birth: '2000-01-01',
   });
-  const token = signUserToken(row);
-  // Verified: payment handles are allowed.
-  assert.strictEqual((await call('PUT', '/api/users/payment-methods', { venmo_username: 'ok' }, token)).status, 200);
-
-  assert.strictEqual((await call('PUT', '/api/users/profile', {
-    email: 'victim@gmail.com', current_password: PASSWORD,
-  }, token)).status, 200);
-
-  // Moved, therefore unproven, therefore gated again — with the same token.
-  const blocked = await call('PUT', '/api/users/payment-methods', { venmo_username: 'attacker-venmo' }, token);
-  assert.strictEqual(blocked.status, 403);
-  assert.strictEqual((await blocked.json()).emailVerificationRequired, true);
+  const res = await call('PUT', '/api/users/profile', {
+    email: 'new-owner@example.com', current_password: PASSWORD,
+  }, signUserToken(row));
+  const body = await res.json();
+  assert.strictEqual(res.status, 200, JSON.stringify(body));
+  assert.strictEqual(body.emailVerificationRequired, true);
+  assert.strictEqual(body.user.email_verified, false);
 });
 
 test('the un-verify assertion is load-bearing on the CASE clause', async () => {

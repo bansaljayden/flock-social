@@ -21,7 +21,6 @@ const {
   BANNED_IDENTITY_MESSAGE,
 } = usersRouter.__testing;
 const { isIdentityBanned } = usersRouter;
-const { UNVERIFIED_MESSAGE } = require('../middleware/auth');
 
 // ── Fixture ──────────────────────────────────────────────────────────────────
 const PASSWORD = 'CorrectHorse1';
@@ -61,8 +60,7 @@ function reset() {
       banned_at: new Date('2026-08-04T00:00:00Z'), token_version: 0, password: PASSWORD_HASH,
       phone: null, oauth_provider: null, oauth_id: null, apple_refresh_token: null, interests: [],
     },
-    // UNVERIFIED, NOT banned password account. Used to prove the phone gate
-    // and that name edits stay open to unverified accounts.
+    // UNVERIFIED, NOT banned password account. Profile edits stay open to it.
     13: {
       id: 13, email: 'unverified@example.com', name: 'Unverified', role: 'user',
       email_verified: false, verified_email: null, is_banned: false,
@@ -308,24 +306,16 @@ test('a deletion with no ban in sight still records nothing', async () => {
   assertModelled();
 });
 
-test('an unverified account cannot claim a phone number', async () => {
-  // The number is free (nobody holds it), so the uniqueness check would have waved it
-  // through.
+test('an unverified account can set a phone number', async () => {
   const res = await call('PUT', '/api/users/profile', tokenFor(13), {
     phone: '+12025550150', current_password: PASSWORD,
   });
-  assert.strictEqual(res.status, 403, res.text);
-  assert.strictEqual(res.body.error, UNVERIFIED_MESSAGE);
-  assert.strictEqual(res.body.emailVerificationRequired, true);
-  assert.strictEqual(USERS[13].phone, null, 'the number must not be written');
-  assert.ok(!ranSql('UPDATE users'), 'nothing may be persisted');
-  assert.ok(!ranSql('RIGHT(REGEXP_REPLACE(phone'), 'must reject before the uniqueness probe even runs');
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(USERS[13].phone, '+12025550150');
   assertModelled();
 });
 
 test('an unverified account can still edit its display name', async () => {
-  // The gate is scoped to phone. Locking an unverified account out of renaming
-  // itself would be a usability regression and is not what the finding asks for.
   const res = await call('PUT', '/api/users/profile', tokenFor(13), {
     name: 'Renamed', current_password: PASSWORD,
   });
@@ -386,7 +376,7 @@ test('an un-tombstoned address is still accepted at the profile route', async ()
   });
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(USERS[14].email, 'somewhere-fresh@example.com');
-  assert.strictEqual(res.body.emailVerificationRequired, true, 'the moved row is unverified again');
+  assert.strictEqual(res.body.emailVerificationRequired, undefined, 'only a venue is asked to confirm it');
   assertModelled();
 });
 

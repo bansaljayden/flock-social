@@ -24,8 +24,3 @@ test('a request that accepted itself pushes like an explicit accept', () => {
   const n = (src.match(/\{ type: 'friend_accepted', fromUserId: String\(req\.user\.id\) \}/g) || []).length;
   assert.strictEqual(n, 5, `explicit accept plus four auto-accept sites, found ${n}`);
 });
-
-test('an unverified account cannot resolve an address book', () => {
-  const src = read('middleware/auth.js');
-  assert.match(src, /\{ method: 'POST', pattern: \/\^\\\/api\\\/friends\\\/find-by-phone\$\/ \},/);
-});

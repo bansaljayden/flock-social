@@ -8,7 +8,7 @@ process.env.JWT_SECRET = 'test-secret-for-flock-sanitize-tests';
 delete process.env.FIREBASE_SERVICE_ACCOUNT; // keep push a no-op
 
 const pool = require('../config/database');
-const { signUserToken, UNVERIFIED_MESSAGE, __testing } = require('../middleware/auth');
+const { signUserToken } = require('../middleware/auth');
 
 const FLOCK_ID = 10;
 
@@ -185,8 +185,7 @@ pool.query = async (text, params = []) => {
   if (has('SELECT id FROM flocks WHERE id = $1 FOR UPDATE')) return { rows: [{ id: params[0] }], rowCount: 1 };
   if (has("UPDATE flock_members SET status = 'accepted', joined_at = NOW()")) {
     const m = memberOf(params[1]);
-    const verified = users[params[1]]?.email_verified !== false;
-    if (promotionRefused || !m || m.status === 'accepted' || !verified) return { rows: [], rowCount: 0 };
+    if (promotionRefused || !m || m.status === 'accepted') return { rows: [], rowCount: 0 };
     m.status = 'accepted';
     return { rows: [{ flock_id: FLOCK_ID, user_id: m.user_id, status: 'accepted' }], rowCount: 1 };
   }
@@ -430,37 +429,15 @@ test('the update fan-out carries the sanitized name, so no client re-renders the
   assert.strictEqual(evt.payload.name, 'Rooftop');
 });
 
-const refusesUnverified = async (res) => {
-  assert.strictEqual(res.status, 403);
-  const body = await res.json();
-  assert.strictEqual(body.emailVerificationRequired, true);
-  assert.strictEqual(body.error, UNVERIFIED_MESSAGE);
-};
-
-test('an unverified account cannot create, join, invite, or make a share link', async () => {
+test('an account that never confirmed its email makes a plan, takes an invite and shares a link', async () => {
   members.push({ user_id: 3, status: 'invited' });
-
-  await refusesUnverified(await call('POST', '/api/flocks', 3, { name: 'Mine' }));
-  await refusesUnverified(await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3));
-  await refusesUnverified(await call('POST', `/api/flocks/${FLOCK_ID}/invite`, 3, { user_ids: [2] }));
-  await refusesUnverified(await call('POST', `/api/flocks/${FLOCK_ID}/invite-link`, 3));
-
-  assert.deepStrictEqual(writes, [], 'a refused request writes nothing at all');
-  assert.strictEqual(memberOf(3).status, 'invited', 'the invite is still just an invite');
-});
-
-test('the gate travels with the route, not with the URL the deny list matches', async () => {
-  // Proof the two layers are independent: under /internal the middleware deny
-  // list does not fire, and the refusal still happens.
-  const req = (method, baseUrl, path) => ({ method, baseUrl, path, originalUrl: baseUrl + path });
-  assert.strictEqual(__testing.unverifiedBlocked(req('POST', '/internal/flocks', '/')), false);
-  assert.strictEqual(__testing.unverifiedBlocked(req('POST', '/internal/flocks', '/10/join')), false);
-
-  members.push({ user_id: 3, status: 'invited' });
-  await refusesUnverified(await call('POST', '/internal/flocks', 3, { name: 'Mine' }));
-  await refusesUnverified(await call('POST', `/internal/flocks/${FLOCK_ID}/join`, 3));
-  await refusesUnverified(await call('POST', `/internal/flocks/${FLOCK_ID}/invite`, 3, { user_ids: [2] }));
-  assert.deepStrictEqual(writes, []);
+  assert.strictEqual((await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3)).status, 200);
+  assert.strictEqual(memberOf(3).status, 'accepted');
+  assert.strictEqual((await call('POST', '/api/flocks', 3, { name: 'Mine' })).status, 201);
+  for (const [path, body] of [['invite', { user_ids: [2] }], ['invite-link', {}]]) {
+    const res = await call('POST', `/api/flocks/${FLOCK_ID}/${path}`, 3, body);
+    assert.ok(!('emailVerificationRequired' in await res.json()), path);
+  }
 });
 
 test('a verified user CAN invite an account that has not confirmed its email', async () => {
@@ -476,55 +453,6 @@ test('a verified user CAN invite an account that has not confirmed its email', a
   assert.ok(w, 'the row is written');
   assert.strictEqual(w.sql.includes("'invited'"), true, "and it is written as 'invited'");
   assert.strictEqual(memberOf(3).status, 'invited');
-});
-
-test('the invite it creates stays inert until the target verifies', async () => {
-  await call('POST', `/api/flocks/${FLOCK_ID}/invite`, 1, { user_ids: [3] });
-  assert.strictEqual(memberOf(3).status, 'invited');
-
-  // The whole point: holding the row is not being a member.
-  await refusesUnverified(await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3));
-  await refusesUnverified(await call('POST', `/internal/flocks/${FLOCK_ID}/join`, 3));
-  assert.strictEqual(memberOf(3).status, 'invited', 'still not accepted');
-  assert.strictEqual(lastWrite("UPDATE flock_members SET status = 'accepted'"), undefined);
-
-  // ...and the moment they click the link, the invite they were already holding
-  // works. Nothing has to be re-sent.
-  users[3].email_verified = true;
-  const res = await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3);
-  assert.strictEqual(res.status, 200);
-  assert.strictEqual((await res.json()).member.status, 'accepted');
-  assert.strictEqual(memberOf(3).status, 'accepted');
-  assertQueriesUnderstood();
-});
-
-test('the promotion statement carries the verification check in its own WHERE clause', async () => {
-  users[3].email_verified = true;
-  members.push({ user_id: 3, status: 'invited' });
-  await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3);
-
-  const w = lastWrite("UPDATE flock_members SET status = 'accepted'");
-  assert.ok(w);
-  // Defence in depth, and the reason the fixture above honours it: this is the
-  // only statement in the backend that promotes anybody to accepted membership.
-  assert.match(w.sql, /EXISTS \(SELECT 1 FROM users u WHERE u\.id = \$2 AND u\.email_verified IS NOT FALSE\)/);
-  // IS NOT FALSE, never = TRUE: a row read without the column must not lock the
-  // whole user base out of joining flocks.
-  assert.ok(!/email_verified = TRUE/.test(w.sql));
-});
-
-test('a refused promotion answers 403, never a 200 that claims you joined', async () => {
-  // What the route does when the statement's own guard fires — the only way to
-  // reach this branch if both middlewares were somehow removed.
-  members.push({ user_id: 3, status: 'invited' });
-  users[3].email_verified = true;
-  promotionRefused = true;
-
-  const res = await call('POST', `/api/flocks/${FLOCK_ID}/join`, 3);
-  assert.strictEqual(res.status, 403);
-  assert.strictEqual((await res.json()).emailVerificationRequired, true);
-  assert.strictEqual(memberOf(3).status, 'invited');
-  assertQueriesUnderstood();
 });
 
 test('joining twice is still a quiet 200, and a vanished row is still a 404', async () => {

@@ -154,24 +154,10 @@ test('a banned account cannot join through a link', async () => {
   assert.strictEqual(emits.length, 0, 'and no member screen hears about it');
 });
 
-test('an unverified account cannot join, and the refusal is written three times over', async () => {
+test('an account that never confirmed its email is not asked to', async () => {
   scriptViewer({ email_verified: false });
-  on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
-
   const res = await join(VIEWER);
-  assert.strictEqual(res.status, 403);
-  assert.strictEqual(res.body.emailVerificationRequired, true);
-  assert.strictEqual(ran(/INSERT INTO flock_members/).length, 0);
-
-  // Layer 1: the route mounts requireVerified.
-  assert.match(guestSrc, /router\.post\('\/:token\/join',\s*\n\s*authenticate,\s*\n\s*requireVerified,/,
-    'the route opts in explicitly');
-  // Layer 2: the middleware deny list, which survives the route being renamed.
-  assert.match(authSrc, /\{ method: 'POST', pattern: \/\^\\\/api\\\/guest\\\/\[\^\/\]\+\\\/join\$\/ \}/,
-    'the URL backstop lists the new join path');
-  // Layer 3: the write itself, which survives both middlewares being dropped.
-  assert.match(guestSrc, /INSERT INTO flock_members[\s\S]*?WHERE EXISTS \(SELECT 1 FROM users u WHERE u\.id = \$2::int AND u\.email_verified IS NOT FALSE\)/,
-    'the promotion itself refuses an unverified account');
+  assert.strictEqual(res.status, 404, 'past the account gates, to a link that is not there');
 });
 
 test('there is still no unauthenticated write to chat anywhere on this surface', () => {
