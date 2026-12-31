@@ -30,7 +30,6 @@
   ]},
   {"id": "main-line", "title": "Main Line and Chester County", "state": "PA", "chip": "Main Line", "places": [
     {"n": "Treehouse World", "t": "West Chester, PA", "u": "https://www.treehouseworld.com/pages/events", "w": "Kids' activities and the Twiggy Drop at noon", "at": "10:00", "to": "13:00", "e": "13:00"},
-    {"n": "Urban Air", "t": "Downingtown, PA", "u": "https://www.urbanair.com/pennsylvania-downingtown/", "w": "A balloon drop at the trampoline park", "at": "10:00", "to": "12:00", "e": "12:00"},
     {"n": "Netflix House", "t": "King of Prussia, PA", "u": "https://metrophiladelphia.com/stories/kpop-demon-hunters-countdown-to-noon,166801", "w": "KPop Demon Hunters party, balloons at noon", "at": "10:30", "p": "Free", "e": "12:00"},
     {"n": "Ardmore Music Hall", "t": "Ardmore, PA", "u": "https://ardmoremusichall.com/all-events/", "w": "Family jam with Alex & The Kaleidoscope", "at": "11:00", "e": "14:00"},
     {"n": "Flight on Ice", "t": "Newtown Square, PA", "u": "https://phillyvoice.com/flight-on-ice-newtown-square-holiday-skating-2026/", "w": "Daytime skating at an outdoor rink", "at": "11:00", "p": "$13", "to": "13:00", "e": "13:00"},

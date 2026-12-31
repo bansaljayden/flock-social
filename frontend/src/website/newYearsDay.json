@@ -352,7 +352,7 @@
     {"id": "connecticut", "title": "Connecticut", "places": [
       {"n": "Colchester Resolution Run 5K", "t": "Colchester, CT", "u": "https://raceroster.com/events/2027/166831/colchester-youth-services-resolution-run-5k", "w": "5K from Town Hall", "at": "10:00", "p": "$35", "e": "10:00"},
       {"n": "Chilly Chili Run", "t": "Orange, CT", "u": "https://runsignup.com/Race/CT/Orange/ChillyChiliRun", "w": "5K at 10:30, two mile walk at 10:15 for $22.20", "at": "10:30", "p": "$38.10", "e": "10:30"},
-      {"n": "Brookfield Lions Run for Sight 4-Miler", "t": "Brookfield, CT", "u": "https://runsignup.com/Race/CT/Brookfield/BrookfieldLionsRunforSight4Miler", "w": "Four flat and fast miles", "at": "11:00", "p": "$32.80", "e": "11:00"},
+      {"n": "Brookfield Lions Run for Sight 4-Miler", "t": "Brookfield, CT", "u": "https://runsignup.com/Race/CT/Brookfield/BrookfieldLionsRunforSight4Miler", "w": "Four flat miles, sign up there from 9:30", "at": "11:00", "e": "11:00"},
       {"n": "Frosty 5K", "t": "Guilford, CT", "u": "https://runsignup.com/Race/CT/Guilford/GuilfordFrosty5K", "w": "5K or a two mile walk, clam chowder after", "at": "11:00", "p": "$40", "r": 1, "e": "11:00"}
     ]}
   ]}
