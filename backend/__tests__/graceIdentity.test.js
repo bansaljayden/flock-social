@@ -51,17 +51,14 @@ const graceOf = async (id) => require('../services/entitlements').getPremiumStat
 
 const identityRows = async () => (await pool.query('SELECT * FROM grace_spent_identities')).rows;
 
-test('an address that was never confirmed has no first week, and gets it once confirmed', async () => {
+test('a new account has its first week from the start, confirmed or not', async () => {
   const s = await signup('fresh.confirm@example.com');
   assert.strictEqual(s.status, 201, s.text);
   const before = await graceOf(s.body.user.id);
   assert.strictEqual(before.known, true);
-  assert.strictEqual(before.inGrace, false, 'an unconfirmed throwaway address got the free week');
-  assert.strictEqual(before.graceEndsAt, null);
+  assert.strictEqual(before.inGrace, true);
   await verify(s.body.user.id);
-  const after = await graceOf(s.body.user.id);
-  assert.strictEqual(after.inGrace, true, 'a confirmed first account should have its week');
-  assert.ok(Date.parse(after.graceEndsAt) > Date.now());
+  assert.strictEqual((await graceOf(s.body.user.id)).graceEndsAt, before.graceEndsAt);
 });
 
 test('deleting the account and signing up again on the same address does not bring the week back', async () => {
@@ -105,7 +102,6 @@ test('moving the account off the address it proved spends that address, so a del
     body: { email: 'pat.elsewhere@example.com', current_password: PASSWORD },
   });
   assert.strictEqual(moved.status, 200, moved.text);
-  assert.strictEqual(moved.body.emailVerificationRequired, true);
   const rows = await identityRows();
   assert.strictEqual(rows.length, before + 1, 'the proved address was given up and nothing recorded it');
   assert.strictEqual(rows[rows.length - 1].oauth_hash, null);

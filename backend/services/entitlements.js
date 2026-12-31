@@ -8,10 +8,9 @@ const accountId = require('../utils/accountId');
 // The first week is not metered: an account younger than this gets Pro's forecast allowance and
 // Birdie cap, and nothing else of Pro's. is_premium is never written, and crowd alerts stay Pro
 // only.
-// Only for a verified email (Google and Apple accounts are verified at creation), and once per
-// identity: a returning address or Apple/Google identity is created with users.grace_forfeited set
-// (migration 076, routes/users.js forfeitGraceIfReturning), so deleting the account does not bring
-// the week back.
+// Once per identity: a returning address or Apple/Google identity is created with
+// users.grace_forfeited set (migration 076, routes/users.js forfeitGraceIfReturning), so deleting the
+// account does not bring the week back.
 const NEW_ACCOUNT_GRACE_DAYS = 7;
 
 // A grace end from the database is only a grace end if it is a real date in the future.
@@ -75,7 +74,7 @@ async function getPremiumState(userId) {
   try {
     const r = await pool.query(
       `SELECT is_premium,
-              CASE WHEN email_verified IS TRUE AND grace_forfeited IS NOT TRUE
+              CASE WHEN grace_forfeited IS NOT TRUE
                    THEN created_at::timestamptz + make_interval(hours => $2::int * 24)
               END AS grace_ends_at
          FROM users WHERE id = $1`,
