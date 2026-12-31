@@ -75,7 +75,7 @@ describe('the hero screenshot preload lives on / only', () => {
      reel's AVIF and the PNG fallback the PWA lists. */
   captureTest('the shipped captures stay inside their weight: each @2x, each 480px cut, the PNG and the set', () => {
     const dir = path.join(FRONTEND, 'public', 'screenshots');
-    const files = fs.readdirSync(dir).filter((f) => /-v4[@.-]/.test(f));
+    const files = fs.readdirSync(dir).filter((f) => /-v[45][@.-]/.test(f));
     // 36 captures, and the home page's budget and bill plates cut down to
     // their sheets (an @2x and a 480px cut each).
     expect(files.length).toBe(40);

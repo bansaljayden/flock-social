@@ -56,7 +56,7 @@ const img = {
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
   jayden: uri('public/people/jayden-bansal-520.webp', 'image/webp'),
   chat: uri('public/screenshots/chat-dark-v4@2x.webp', 'image/webp'),
-  owner: uri('public/screenshots/owner-dashboard-dark-v4@2x.webp', 'image/webp'),
+  owner: uri('public/screenshots/owner-dashboard-dark-v5@2x.webp', 'image/webp'),
   card: uri('public/screenshots/venue-card-events-dark-v4@2x.webp', 'image/webp'),
   nest: uri('public/screenshots/vote-dark-v4@2x.webp', 'image/webp'),
 };

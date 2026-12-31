@@ -106,8 +106,8 @@ export const ANNOTATIONS = {
   venue: {
     layout: 'right',
     shot: {
-      src: '/screenshots/owner-dashboard-dark-v4@2x.webp',
-      srcSet: '/screenshots/owner-dashboard-dark-v4-480w.webp 480w, /screenshots/owner-dashboard-dark-v4@2x.webp 780w',
+      src: '/screenshots/owner-dashboard-dark-v5@2x.webp',
+      srcSet: '/screenshots/owner-dashboard-dark-v5-480w.webp 480w, /screenshots/owner-dashboard-dark-v5@2x.webp 780w',
       alt: 'The Copper Finch’s venue dashboard: the flocks with it in their vote, and the events showing on its verified card.',
     },
     notes: [
@@ -116,18 +116,18 @@ export const ANNOTATIONS = {
         dot: [80, 28.35], avoid: [[42.04, 27.13, 64.62, 29.5]],
       },
       {
-        side: 'right', text: 'Flocks with you in their vote', kind: 'text', box: [11.41, 34.89, 51.67, 35.96], y: 34,
-        dot: [56.8, 35.1], avoid: [[6.15, 37.03, 88.19, 38.92], [11.28, 34.42, 51.73, 36.32], [11.41, 34.89, 51.67, 35.96]],
+        side: 'right', text: 'Flocks with you in their vote', kind: 'text', box: [11.41, 34.89, 50, 36.2], y: 34,
+        dot: [56.8, 35.1], avoid: [[11.28, 34.42, 50.06, 36.32], [11.41, 34.89, 50, 36.2]],
       },
       // The two status chips, Confirmed and Considering you, boxed together.
       {
-        side: 'right', text: 'Confirmed, or still deciding', kind: 'box', box: [64.8, 39.65, 91.28, 51.07],
-        dot: [59.6, 45.36], avoid: [[66.85, 48.7, 89.23, 50.4]],
+        side: 'right', text: 'Confirmed, or still deciding', kind: 'box', box: [61.59, 39.96, 90.26, 51.75],
+        dot: [56.4, 45.86], avoid: [[64.67, 49.26, 87.18, 51.16]],
       },
       // The pencil and the bin on the first event.
       {
-        side: 'right', text: 'Edit or remove an event', kind: 'box', box: [78.33, 63.98, 89.49, 65.46],
-        dot: [73.2, 64.72], avoid: [[8.5, 62.9, 26.5, 64.9]],
+        side: 'right', text: 'Edit or remove an event', kind: 'box', box: [74.23, 65.28, 88.46, 66.65],
+        dot: [69.1, 65.96], avoid: [[8.5, 64.1, 27.5, 66.2]],
       },
     ],
   },

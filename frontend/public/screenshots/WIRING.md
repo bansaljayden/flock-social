@@ -66,7 +66,7 @@ same-named file for a day.
   `crop` on each shot and the rig's `sheetRow` for each frame), by
   `frontend/scripts/cut_sheet_captures.py`. Run it again after the rig
   retakes either capture.
-- Safety: `sos-dark-v4`. Venues: `owner-dashboard-dark-v4`.
+- Safety: `sos-dark-v4`. Venues: `owner-dashboard-dark-v5`.
 - Their callout boxes were measured as the frames were taken (the rig's
   anchors-v4.json), on the whole capture; a cut plate maps them into its cut.
 
