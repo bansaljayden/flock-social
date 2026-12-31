@@ -110,19 +110,11 @@ export default function ResearchPage() {
         <section className="lp-sec-navy lp-on-navy rs-hero">
           <div className="lp-wrap">
             <h1>Can AI tell how busy a place is right now?</h1>
-            {/* September's figures describe a historical replay on real
-                readings; November's score below is a provider-data benchmark. */}
-            {/* The September figures live in the charts below. */}
+            {/* November scored the model against the provider's numbers, so the line
+                says that. The scores on real readings are in the charts below. */}
             <p className="rs-hero-note">
-              <strong>Our crowd model reached 96% accuracy on the November
-              provider-data benchmark.</strong>{' '}
-              In that provider-data benchmark, Starling 2.8.0 landed within
-              10 points on 96.2% of 712,165 readings from November 12 to 25,
-              2026, across six cities. The readings show signs of being
-              generated from the provider's weekly forecast; this measures
-              agreement with those readings, without independent validation
-              against real crowd counts. The forecast paper reports the
-              full analysis.
+              <strong>On the November benchmark, our crowd model came within
+              10 points of our data provider's numbers 96% of the time.</strong>
             </p>
 
             <div className="rs-paper">

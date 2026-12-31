@@ -330,8 +330,8 @@ nearby groups. Neither exists.
 - [Flux](https://www.flockcorp.com/flux): The people counter Flock is building
   for venues, and its case in 3D.
 - [Research](https://www.flockcorp.com/research): How the crowd forecast and the
-  people counter were built and tested, what the November provider-data
-  benchmark measures, with both papers and thanks to every dataset and source used.
+  people counter were built and tested, with both papers and thanks to every
+  dataset and source used.
 - [Owl paper](https://www.flockcorp.com/papers/owl): The abstract of the research
   paper on Owl, the thermal vision model that counts people for Flux, and the
   paper itself.

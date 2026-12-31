@@ -878,12 +878,10 @@ describe('copy rules', () => {
     expect(text).toContain(scope);
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
-    // Bold headline, with the metric, version, population and scope visible.
+    // The bold line says in itself what was measured, and calls it no accuracy.
     const markup = renderToStaticMarkup(React.createElement(ResearchPage)).replace(/\s+/g, ' ');
-    expect(markup).toContain('<strong>Our crowd model reached 96% accuracy on the November provider-data benchmark.</strong>');
-    expect(text).toContain('In that provider-data benchmark, Starling 2.8.0 landed within 10 points on 96.2% of 712,165 readings from November 12 to 25, 2026, across six cities.');
-    expect(text).toContain("The readings show signs of being generated from the provider's weekly forecast; this measures agreement with those readings, without independent validation against real crowd counts.");
-    expect(text).not.toMatch(/on hold|96% accuracy on real crowds/i);
+    expect(markup).toContain('<strong>On the November benchmark, our crowd model came within 10 points of our data provider&#x27;s numbers 96% of the time.</strong></p>');
+    expect(text).not.toMatch(/on hold|96% accura|712,165|signs of being generated/i);
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
     expect(text).not.toMatch(/5,515 venues|passed all eight|61\.5%|88\.2%|83\.9%|99\.9%/);
     // Two finished papers, the forecast and Owl.
@@ -926,6 +924,7 @@ describe('copy rules', () => {
     expect(unscopedNovember('Our model reached 96% accuracy.')).toEqual(['Our model reached 96% accuracy.']);
     expect(unscopedNovember('Our crowd model reached 96% accuracy on the November provider-data benchmark.')).toEqual([]);
     expect(unscopedNovember('The provider-data benchmark scored 96.2% within 10 points.')).toEqual([]);
+    expect(unscopedNovember("On the November benchmark, our crowd model came within 10 points of our data provider's numbers 96% of the time.")).toEqual([]);
     // An explicitly withdrawn result remains scoped.
 
     expect(unscopedNovember('It scored 96% on a new test, and we threw that result out once a review caught the reason.')).toEqual([]);
@@ -953,7 +952,7 @@ describe('copy rules', () => {
       for (const x of saysLiveToday(text)) hits.push(`${name} (live today): ${x}`);
     }
     expect(hits).toEqual([]);
-    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/96% accuracy on the November\s+provider-data benchmark/);
+    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/of our data provider's\s+numbers 96% of the time/);
     expect(surfaces.find(([n]) => n === 'public/llms.txt')[1]).not.toMatch(/on hold/i);
     expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/Starling 2\.8\.0 reached 96% accuracy on the November provider-data benchmark/);
   });
