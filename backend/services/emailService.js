@@ -609,7 +609,7 @@ async function sendVerificationEmail({ to, name, link, hours }) {
       '',
       `This link works once and expires in ${safeHours} hours.`,
       '',
-      'If you did not sign up, ignore this. Without a confirmation the account cannot add friends, join plans, or store payment handles, and it will stay that way.',
+      'If you did not sign up, ignore this. Without a confirmation the account cannot claim a venue, and it will stay that way.',
       '',
       'The Flock Team',
     ].join('\n'),
@@ -617,7 +617,7 @@ async function sendVerificationEmail({ to, name, link, hours }) {
       paragraph(`Hi ${safeName}, someone created a Flock account with this address. Confirm it and the account is yours.`),
       button(safeLink, 'Confirm my email'),
       linkNote(safeLink, `${safeHours} hours`),
-      paragraph('If you did not sign up, ignore this. Without a confirmation the account cannot add friends, join plans, or store payment handles, and it will stay that way.', 14),
+      paragraph('If you did not sign up, ignore this. Without a confirmation the account cannot claim a venue, and it will stay that way.', 14),
       SIGN_OFF),
   });
 }
