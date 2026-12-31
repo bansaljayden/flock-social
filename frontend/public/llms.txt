@@ -78,7 +78,7 @@ Updated: December 30, 2026.
   and [runs and 5Ks](https://www.flockcorp.com/new-years-day/runs).
 - [Winter 2027 festivals and shows](https://www.flockcorp.com/winter): What is on
   from January 1 to March 31, 2027, in the same six states, by month, with dates
-  and the page that announces each. It has eighteen lists by state:
+  and the page that announces each. It has nineteen lists by state:
   [Christmas lights still on in January](https://www.flockcorp.com/winter/christmas-lights),
   [outdoor ice rinks](https://www.flockcorp.com/winter/ice-rinks),
   [igloo dining](https://www.flockcorp.com/winter/igloo-dining),
@@ -94,6 +94,7 @@ Updated: December 30, 2026.
   [owl prowls and moon hikes](https://www.flockcorp.com/winter/owl-prowls-and-moon-hikes),
   [polar bear plunges](https://www.flockcorp.com/winter/polar-plunges),
   [runs and 5Ks](https://www.flockcorp.com/winter/runs),
+  [Martin Luther King Jr. Day](https://www.flockcorp.com/winter/mlk-day),
   [Groundhog Day](https://www.flockcorp.com/winter/groundhog-day),
   [Lunar New Year](https://www.flockcorp.com/winter/lunar-new-year)
   and [St. Patrick's Day parades](https://www.flockcorp.com/winter/st-patricks-parades).

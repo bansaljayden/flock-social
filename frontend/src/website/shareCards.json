@@ -154,5 +154,9 @@
   "/venues": {
     "image": "https://www.flockcorp.com/cards/venues.png?v=99e34880",
     "alt": "Flock for venues. Be the place the group picks. Two screens of the app: a venue dashboard and a venue card with its events."
+  },
+  "/winter/mlk-day": {
+    "image": "https://www.flockcorp.com/cards/winter-mlk.png?v=52e8d250",
+    "alt": "MLK Day 2027. A painting of a bronze church bell hanging from a wooden beam."
   }
 }

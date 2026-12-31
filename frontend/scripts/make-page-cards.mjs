@@ -47,6 +47,7 @@ const img = {
   magnifier: uri('scripts/card-art/winter-mystery.webp', 'image/webp'),
   observatory: uri('scripts/card-art/winter-stars.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
+  churchbell: uri('scripts/card-art/winter-mlk.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
   drum: uri('scripts/card-art/winter-parades.webp', 'image/webp'),
@@ -384,6 +385,14 @@ const CARDS = [
     line: 'Fun runs near you from January to March, with start times and prices.',
     alt: 'Runs and 5Ks, winter 2027. A painting of a blue and cream running shoe with its laces undone.',
     panel: `<div class="panel one"><img src="${img.sneaker}" alt=""></div>`,
+  },
+  {
+    route: '/winter/mlk-day',
+    name: 'winter-mlk',
+    title: 'MLK Day 2027',
+    line: 'Concerts, celebrations and days of service around January 18, with hours and prices.',
+    alt: 'MLK Day 2027. A painting of a bronze church bell hanging from a wooden beam.',
+    panel: `<div class="panel one"><img src="${img.churchbell}" alt=""></div>`,
   },
   {
     route: '/winter/groundhog-day',

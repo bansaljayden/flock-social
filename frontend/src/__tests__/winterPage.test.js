@@ -235,6 +235,20 @@ test('a star night is planned for its next evening, at an hour it is on', () => 
   expect(nights.filter(({ page }) => !page).map(({ n }) => n)).toEqual([]);
 });
 
+test('an MLK Day event is planned for its own day, the breakfast in the morning and the concert at night', () => {
+  jest.useFakeTimers('modern');
+  const events = placesOf(LISTS.find(({ id }) => id === 'mlk-day').parts);
+  const event = (name) => events.find(({ n }) => n.includes(name));
+  const on = (now, place) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref([place])); return [q.get('on'), q.get('at')]; };
+  expect(['Ta-Nehisi Coates', 'Constitution Center', 'Let Freedom Sing', 'Hartford', 'Fierce Urgency'].filter(event).map((name) => on(BEFORE, event(name)))).toEqual([['2027-01-18', '07:45'], ['2027-01-18', '10:00'], ['2027-01-18', '19:30'], ['2027-01-21', '19:00']]);
+  // The music at the old prison is on the Monday, at noon.
+  expect(['2027-01-16T15:00:00Z', '2027-01-18T14:00:00Z'].map((now) => on(now, event('Eastern State')))).toEqual([['2027-01-16', '11:00'], ['2027-01-18', '12:00']]);
+  // The two runs of the day lead to the pages they have on the list of runs, every other one has its own.
+  expect(events.filter((place) => place.in).map(({ page }) => page.split('/')[2])).toEqual(['runs', 'runs']);
+  expect(events.filter(({ page }) => !page)).toEqual([]);
+  expect(events.every(({ d, e }) => d >= '2027-01-13' && e <= '2027-01-23')).toBe(true);
+});
+
 test('something before dawn is planned as the end of the night before, so it falls on its own morning', () => {
   jest.useFakeTimers('modern');
   const knob = everyPlace.find(({ n }) => n === "Groundhog Day at Gobbler's Knob");

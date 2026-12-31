@@ -147,6 +147,15 @@ const KINDS = {
     title: `Winter 5Ks and fun runs ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
     description: (n) => `${n} 5Ks and fun runs from January to March ${YEAR}, Valentine's and St. Patrick's ones too, with hours and prices. ${LINK}`,
   },
+  'mlk-day': {
+    pic: 'mlk',
+    many: 'events',
+    name: 'MLK Day',
+    plan: 'MLK Day',
+    heading: `Martin Luther King Jr. Day ${YEAR}`,
+    title: `MLK Day ${YEAR} events: PA, NJ, NY, MD, CT and DE | Flock`,
+    description: (n) => `${n} concerts, celebrations and days of service for MLK Day, January 18, ${YEAR}, with hours and prices. ${LINK}`,
+  },
   'groundhog-day': {
     pic: 'groundhogs',
     many: 'events',
