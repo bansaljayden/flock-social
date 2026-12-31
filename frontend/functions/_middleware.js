@@ -17,7 +17,7 @@ const AI_CRAWLER_UA = new RegExp('(?:' + USER_AGENTS.aiCrawlers + ')');
 const GET = /^\/get\/?$/i;
 const APP_STORE = 'https://apps.apple.com/app/id6781442127';
 function getFlock(url, ua) {
-  let to = new URL('/app', url).href;
+  let to = new URL('/signup', url).href;
   if (wantsPreview(ua) || AI_CRAWLER_UA.test(ua)) to = new URL('/', url).href;
   else if (/iPhone|iPad|iPod/.test(ua)) to = APP_STORE;
   return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
