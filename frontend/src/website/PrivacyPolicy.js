@@ -4,7 +4,7 @@ import SiteFooter from './SiteFooter';
 import { askAgain } from '../services/analyticsConsent';
 import { isNativeShell } from '../lib/nativeShell';
 
-const EFFECTIVE_DATE = 'December 26, 2026';
+const EFFECTIVE_DATE = 'December 31, 2026';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
 const OPERATOR = 'Flock Social LLC';
