@@ -1,7 +1,7 @@
 // Reports calibrate the live score and become training data, so a made-up one does real damage.
 const express = require('express');
 const { body } = require('express-validator');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, isUnverified } = require('../middleware/auth');
 const pool = require('../config/database');
 const { isPlaceIdShaped } = require('../utils/places');
 const { validTimeZone } = require('../utils/venueZone');
@@ -271,7 +271,8 @@ router.post('/',
         const verifiedCheck = await client.query(VERIFIED_PRESENCE_SQL, [req.user.id, venue_place_id]);
         // planHour is set only for a report inside the window.
         const planCounts = planHour != null;
-        const verified = verifiedCheck.rows[0]?.verified === true || planCounts;
+        // Accounts are free to make, so one whose address nobody confirmed proves nothing.
+        const verified = !isUnverified(req.user) && (verifiedCheck.rows[0]?.verified === true || planCounts);
 
         // `flock_id = NULL` matches no row.
         const replacesPlanReports = planCounts ? flockId : null;
