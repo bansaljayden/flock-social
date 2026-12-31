@@ -246,7 +246,7 @@ export function SavingCheckbox({ checked, onSave, ...rest }) {
 }
 
 // The shape of the rows to come, with no words in it.
-const ROW_SKELETON_BOX = { padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' };
+const ROW_SKELETON_BOX = { padding: '12px 14px', backgroundColor: 'var(--bg-inset)', borderRadius: 'var(--r-md)', marginBottom: '8px' };
 const skeletonBar = (width, height, extra = {}) => (
   <div aria-hidden="true" className="skeleton" style={{ width, height, borderRadius: '4px', ...extra }} />
 );
@@ -264,7 +264,7 @@ export function OwnerListSkeleton({ kind, label }) {
                 {kind === 'event' && skeletonBar('60%', '12px', { marginTop: '6px' })}
               </div>
               {kind === 'flock'
-                ? skeletonBar('84px', '24px', { borderRadius: 'var(--r-md)', flexShrink: 0 })
+                ? skeletonBar('100px', '26px', { borderRadius: 'var(--r-pill)', flexShrink: 0 })
                 : (
                   <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                     {skeletonBar('26px', '26px', { borderRadius: 'var(--r-xs)' })}
@@ -1444,7 +1444,7 @@ export default function VenueDashboard({
                 ) : promotions.map(promo => {
                   const hidden = isModerationHidden(promo);
                   return (
-                  <div key={promo.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
+                  <div key={promo.id} style={{ padding: '12px 14px', backgroundColor: 'var(--bg-inset)', borderRadius: 'var(--r-md)', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ flex: 1 }}>
                         <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{promo.title}</h4>
@@ -1522,7 +1522,7 @@ export default function VenueDashboard({
                   </div>
                 )}
                 {incomingFlocks.length > 0 ? incomingFlocks.map(flock => (
-                  <div key={flock.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
+                  <div key={flock.id} style={{ padding: '12px 14px', backgroundColor: 'var(--bg-inset)', borderRadius: 'var(--r-md)', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>{flock.title || flock.name}</h4>
@@ -1530,7 +1530,8 @@ export default function VenueDashboard({
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0' }}>{incomingWhen(flock.event_time) || memberCountLabel(flock)}</p>
                       </div>
                       {/* The feed sends a confirmed plan only to the venue it is locked in at. */}
-                      <span style={{ padding: '4px 8px', borderRadius: 'var(--r-md)', backgroundColor: flock.status === 'confirmed' ? 'var(--accent-purple-bg)' : 'var(--accent-amber-bg)', color: flock.status === 'confirmed' ? 'var(--accent-purple-text)' : 'var(--accent-amber-text)', fontSize: 'var(--t-meta)', fontWeight: '500', flexShrink: 0 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: flock.status === 'confirmed' ? '4px 12px 4px 9px' : '4px 12px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--accent-blush)', color: 'var(--on-accent-blush)', fontSize: 'var(--t-meta)', fontWeight: '600', flexShrink: 0 }}>
+                        {flock.status === 'confirmed' && Icons.check('var(--on-accent-blush)', 13)}
                         {flock.status === 'confirmed' ? 'Confirmed' : 'Considering you'}
                       </span>
                     </div>
@@ -1584,7 +1585,7 @@ export default function VenueDashboard({
                   const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);
                   const when = event.weekly ? weeklyWhenLine(event.date, event.time) : eventWhenLine(event.date, event.time, undefined, words);
                   return (
-                  <div key={event.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
+                  <div key={event.id} style={{ padding: '12px 14px', backgroundColor: 'var(--bg-inset)', borderRadius: 'var(--r-md)', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0, overflowWrap: 'anywhere' }}>{event.title}</h4>
@@ -1685,7 +1686,7 @@ export default function VenueDashboard({
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Recent reviews</h3>
                   {reviews.map(review => (
-                    <div key={review.id} style={{ padding: '10px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)', marginBottom: '8px' }}>
+                    <div key={review.id} style={{ padding: '12px 14px', backgroundColor: 'var(--bg-inset)', borderRadius: 'var(--r-md)', marginBottom: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 'var(--t-meta)', fontWeight: '500' }}>
