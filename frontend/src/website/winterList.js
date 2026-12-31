@@ -280,7 +280,7 @@ export const winterHref = (places) => {
   const kinds = new Set(places.map(({ k }) => k));
   const [only] = kinds;
   const [first] = [...places].sort((a, b) => dayFor(a).localeCompare(dayFor(b)));
-  // y has the hour for each of its days, and m is the hour something of several days opens, when that is after the early afternoon.
+  // y has the hour for each of its days, and m the hour to meet for something of several days, or with no hour posted yet.
   const at = first.y?.[dayFor(first)] || meetAt(first) || first.m || (first.k === 'restaurant-weeks' ? '19:00' : '13:00');
   return startWith(places.map((place) => whereOf(null, place)), {
     // A plan at a place is named for what people do there.

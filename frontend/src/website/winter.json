@@ -644,7 +644,7 @@
     ]},
     {"id": "new-jersey", "title": "New Jersey", "places": [
       {"n": "Friday Sky Nights at Sperry Observatory", "t": "Cranford, NJ", "u": "https://asterism.org/fridays-sperry/", "w": "A 24 inch telescope and a short talk", "d": "2027-01-08", "e": "2027-03-12", "h": "19:30", "r": 1, "every": "Most Fri to Mar 12", "p": "Free", "s": "friday-sky-nights-at-sperry-observatory-cranford", "x": ["2027-01-08", "2027-01-22", "2027-01-29", "2027-02-05", "2027-02-12", "2027-02-26", "2027-03-05", "2027-03-12"]},
-      {"n": "Adults Only Owl Prowl at Cedar Run", "t": "Medford, NJ", "u": "https://cedarrun.org/events/month/2027-01/", "w": "Winter is owl season in the forest", "d": "2027-01-09", "e": "2027-01-09", "h": "17:00", "r": 1, "o": 18},
+      {"n": "Adults Only Owl Prowl at Cedar Run", "t": "Medford, NJ", "u": "https://cedarrun.org/events/month/2027-01/", "w": "An evening owl walk for adults", "d": "2027-01-09", "e": "2027-01-09", "h": "17:00", "r": 1, "o": 18},
       {"n": "Junior Owl Prowl at Cedar Run", "t": "Medford, NJ", "u": "https://cedarrun.org/events/month/2027-01/", "w": "Owl walk for children 4 to 7 and their adults", "d": "2027-01-22", "e": "2027-01-22", "h": "17:00", "r": 1},
       {"n": "Northern Harriers and Short-eared Owls Walk", "t": "Hillsborough, NJ", "u": "https://www.dukefarms.org/event/northern-harriers-and-short-eared-owls-walk-3/", "w": "A guided walk at Duke Farms to look for owls", "d": "2027-01-23", "e": "2027-01-23", "h": "15:00", "r": 1, "p": "$40", "s": "northern-harriers-and-short-eared-owls-walk-hillsborough"},
       {"n": "Nightfall at Jake's Landing", "t": "Woodbine, NJ", "u": "https://njaudubon.org/event/nightfall-at-jakes-landing-4/2027-02-21/", "w": "Watch for owls and harriers over a salt marsh", "d": "2027-02-21", "e": "2027-03-14", "h": "16:30", "r": 1, "p": "$12", "s": "nightfall-at-jakes-landing-woodbine", "x": ["2027-02-21", "2027-02-28", "2027-03-07", "2027-03-14"]},
@@ -962,15 +962,15 @@
   ]},
   {"id": "groundhog-day", "parts": [
     {"id": "lehigh-valley", "title": "Lehigh Valley and the Poconos", "chip": "Lehigh Valley", "places": [
-      {"n": "Grover the Groundhog at Sweet Arrow Lake", "t": "Pine Grove, PA", "u": "https://www.skooknews.com/2026/01/grover-groundhog-to-make-weather.html", "w": "A forecast, a warm breakfast and live songs", "d": "2027-02-02", "e": "2027-02-02", "s": "grover-the-groundhog-at-sweet-arrow-lake-pine-grove"},
-      {"n": "Schnogadahl Sammi's Forecast", "t": "Kresgeville, PA", "u": "https://www.tnonline.com/20260202/sammi-6-more-weeks-of-winter-2/", "w": "A sunrise forecast, then breakfast at a diner", "d": "2027-02-02", "e": "2027-02-02", "s": "schnogadahl-sammis-forecast-kresgeville"},
+      {"n": "Grover the Groundhog at Sweet Arrow Lake", "t": "Pine Grove, PA", "u": "https://www.skooknews.com/2026/01/grover-groundhog-to-make-weather.html", "w": "A forecast, a warm breakfast and live songs", "d": "2027-02-02", "e": "2027-02-02", "s": "grover-the-groundhog-at-sweet-arrow-lake-pine-grove", "m": "09:00"},
+      {"n": "Schnogadahl Sammi's Forecast", "t": "Kresgeville, PA", "u": "https://www.tnonline.com/20260202/sammi-6-more-weeks-of-winter-2/", "w": "A sunrise forecast, then breakfast at a diner", "d": "2027-02-02", "e": "2027-02-02", "s": "schnogadahl-sammis-forecast-kresgeville", "m": "06:45"},
       {"n": "Yahdee's Arrival at Wehr's Dam", "t": "Orefield, PA", "u": "https://groundhoglodge.org/schedule/groundhog-lodge-number-16/", "w": "Songs, and a groundhog comes down the creek", "d": "2027-02-02", "e": "2027-02-02", "h": "07:00", "s": "yahdees-arrival-at-wehrs-dam-orefield"}
     ]},
     {"id": "lancaster", "title": "Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
       {"n": "Manheim Township Groundhog Day Celebration", "t": "Lancaster, PA", "u": "https://www.manheimtownship.org/Calendar.aspx?EID=4559&month=2&year=2027&day=2&calType=0", "w": "MT Parker's forecast, crafts and music", "d": "2027-02-02", "e": "2027-02-02", "h": "07:00", "p": "Free", "s": "manheim-township-groundhog-day-celebration-lancaster"},
       {"n": "Mount Joy Minnie's Groundhog Day Event", "t": "Mount Joy, PA", "u": "https://mountjoychamber.com/event/mount-joy-minnies-groundhog-day-event/", "w": "A puppet's forecast, hot chocolate and donuts", "d": "2027-02-02", "e": "2027-02-02", "h": "07:00", "s": "mount-joy-minnies-groundhog-day-event"},
-      {"n": "Octoraro Orphie's Groundhog Day", "t": "Quarryville, PA", "u": "https://townlively.com/lodge-is-ready-for-its-118th-groundhog-day-party/", "w": "A lodge parade, a skit, bonfires and forecast", "d": "2027-02-02", "e": "2027-02-02", "s": "octoraro-orphies-groundhog-day-quarryville"},
-      {"n": "Patty Pagoda Groundhog Day", "t": "Reading, PA", "u": "https://berksweekly.com/news/patty-pagoda-to-make-groundhog-day-prediction-feb-2-at-reading-pagoda/", "w": "A groundhog mascot's forecast at sunrise", "d": "2027-02-02", "e": "2027-02-02", "s": "patty-pagoda-groundhog-day-reading"},
+      {"n": "Octoraro Orphie's Groundhog Day", "t": "Quarryville, PA", "u": "https://townlively.com/lodge-is-ready-for-its-118th-groundhog-day-party/", "w": "A lodge parade, a skit, bonfires and forecast", "d": "2027-02-02", "e": "2027-02-02", "s": "octoraro-orphies-groundhog-day-quarryville", "m": "07:00"},
+      {"n": "Patty Pagoda Groundhog Day", "t": "Reading, PA", "u": "https://berksweekly.com/news/patty-pagoda-to-make-groundhog-day-prediction-feb-2-at-reading-pagoda/", "w": "A groundhog mascot's forecast at sunrise", "d": "2027-02-02", "e": "2027-02-02", "s": "patty-pagoda-groundhog-day-reading", "m": "07:00"},
       {"n": "Uni's Ride Down the Tulpehocken Creek", "t": "Myerstown, PA", "u": "https://www.myerstownpa.org/community/annual_events.php", "w": "A stuffed groundhog's raft ride and forecast", "d": "2027-02-02", "e": "2027-02-02", "s": "unis-ride-down-the-tulpehocken-creek-myerstown"}
     ]},
     {"id": "harrisburg", "title": "Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
@@ -1056,7 +1056,7 @@
     ]},
     {"id": "connecticut", "title": "Connecticut", "places": [
       {"n": "Stamford Chinese New Year Celebration", "t": "Stamford, CT", "u": "https://chineselanguageschool.org/chinese-new-year-celebration-2027-2/", "w": "Lion dance, paper and flour sculpture, food", "d": "2027-01-31", "e": "2027-01-31", "h": "11:30", "r": 1, "s": "stamford-chinese-new-year-celebration"},
-      {"n": "Lunarfest", "t": "New Haven, CT", "u": "https://www.yalechina.org/lunarfest", "w": "Lion dance troupe, performances, workshops", "d": "2027-02-20", "e": "2027-02-20", "p": "Free", "s": "lunarfest-new-haven"},
+      {"n": "Lunarfest", "t": "New Haven, CT", "u": "https://www.yalechina.org/lunarfest", "w": "Lion dance troupe, performances, workshops", "d": "2027-02-20", "e": "2027-02-20", "p": "Free", "s": "lunarfest-new-haven", "m": "10:00"},
       {"n": "Connecticut Museum Lunar New Year", "t": "Manchester, CT", "u": "https://www.connecticutmuseum.org/lunarnewyear/", "w": "Food, crafts, live performances, workshops", "d": "2027-02-27", "e": "2027-02-27", "h": "10:00", "r": 1, "p": "Free", "s": "connecticut-museum-lunar-new-year-manchester"}
     ]}
   ]},
