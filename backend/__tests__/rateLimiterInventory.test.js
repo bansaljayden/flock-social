@@ -42,6 +42,7 @@ const LIMITERS = [
   { name: 'venueProfileLimiter', windowMs: MINUTE, max: 30, keyKind: 'account', message: 'Too many profile requests, please slow down', mounts: ['/api/venue-profile'] },
   { name: 'tablesPublicLimiter', windowMs: MINUTE, max: 120, keyKind: 'account', message: 'Too many table lookups, please slow down', mounts: ['/api/sensors/tables/summaries', '/api/sensors/:placeId/tables/summary'] },
   { name: 'digestOptOutLimiter', windowMs: MINUTE, max: 20, keyKind: 'ip', message: 'Too many requests, please try again later', mounts: ['/api/venue-digest', '/api/unsubscribe', '/api/key-approval'] },
+  { name: 'contactLookupLimiter', windowMs: 60 * MINUTE, max: 100, keyKind: 'ip', message: 'That is a lot of contact checks from this network. Try again in an hour.', mounts: ['/api/friends/find-by-phone'] },
   { name: 'clientCrashLimiter', windowMs: 60 * MINUTE, max: 10, keyKind: 'ip', message: 'That is a lot of crash reports from here in one hour. Try again later.', mounts: ['/api/client-crash'] },
 ];
 

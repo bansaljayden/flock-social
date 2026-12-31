@@ -640,6 +640,16 @@ const clientCrashLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   message: { error: 'That is a lot of crash reports from here in one hour. Try again later.' },
 });
 
+// Each account has its own allowance of contact look-ups (routes/friends.js), and accounts are free
+// to make.
+const contactLookupLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'That is a lot of contact checks from this network. Try again in an hour.' },
+});
+
 // Both: signed-in routes here skip authLimiter and still need a ceiling.
 app.use('/api/auth', authLimiter, apiLimiter, authRoutes);
 app.use('/api/venues/public-name', venueNameLimiter);
@@ -678,6 +688,7 @@ app.use('/api', apiLimiter, moderationRoutes);  // /api/reports, /api/blocks/* â
 app.use('/api', apiLimiter, messageRoutes);     // Handles /api/flocks/:id/messages, /api/messages/:id/react, /api/dm/*
 app.use('/api/flocks', apiLimiter, venueRoutes); // Handles /api/flocks/:id/vote, /api/flocks/:id/votes
 app.use('/api/stories', apiLimiter, storyRoutes);     // Handles /api/stories
+app.use('/api/friends/find-by-phone', contactLookupLimiter);
 app.use('/api/friends', apiLimiter, friendRoutes);    // Handles /api/friends, /api/friends/request, etc.
 app.use('/api/crowd', apiLimiter, crowdRoutes);       // Handles /api/crowd/:placeId, /api/crowd/batch, /api/crowd/:placeId/alternatives
 app.use('/api/feedback', apiLimiter, feedbackRoutes); // Handles /api/feedback
