@@ -139,7 +139,7 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
           <p className="auth-sub" style={{ maxWidth: 'none' }}>
             {linkSent
               ? `We sent a link to ${email}. ${goal ? `Open it${goal}.` : 'Open it and you are in.'}`
-              : `The link to ${email} did not go out. Ask for it below${goal}.`}
+              : `The link to ${email} did not go out. Ask for it below${goal}, or tap Sign in and use Google or Apple, which needs no link.`}
           </p>
         </>
       )}

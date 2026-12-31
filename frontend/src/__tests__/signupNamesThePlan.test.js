@@ -111,21 +111,21 @@ it('a link that did not go out is still the first thing said, and the plan it is
   keep();
   let utils = await toConfirmUnsent();
   expect(utils.container.querySelector('.auth-sub').textContent)
-    .toBe('The link to sam@example.com did not go out. Ask for it below to join Friday dinner.');
+    .toBe('The link to sam@example.com did not go out. Ask for it below to join Friday dinner, or tap Sign in and use Google or Apple, which needs no link.');
   utils.unmount();
 
   window.sessionStorage.clear();
   window.localStorage.clear();
   utils = await toConfirmUnsent();
   expect(utils.container.querySelector('.auth-sub').textContent)
-    .toBe('The link to sam@example.com did not go out. Ask for it below.');
+    .toBe('The link to sam@example.com did not go out. Ask for it below, or tap Sign in and use Google or Apple, which needs no link.');
 });
 
 it('a link that did not go out says keep to the plan\'s starter too', async () => {
   keep({ keep: true });
   const utils = await toConfirmUnsent();
   expect(utils.container.querySelector('.auth-sub').textContent)
-    .toBe('The link to sam@example.com did not go out. Ask for it below to keep Friday dinner.');
+    .toBe('The link to sam@example.com did not go out. Ask for it below to keep Friday dinner, or tap Sign in and use Google or Apple, which needs no link.');
 });
 
 it('the sign-up form itself names no plan, for a guest or for a starter', () => {
