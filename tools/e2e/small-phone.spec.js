@@ -108,7 +108,7 @@ for (const [title, tail] of Object.entries(TAILS)) {
     const errors = [];
     failOnPageErrors(page, errors);
     const { email } = await signUp(page, 'small', `Ada ${randomTag(4)}`);
-    await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 25_000 });
     await seed(email, tail);
     await page.goto('/app');
 

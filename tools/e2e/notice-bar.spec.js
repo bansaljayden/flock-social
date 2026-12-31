@@ -25,7 +25,7 @@ async function topOf(page, selector) {
   }, selector);
 }
 
-/** A new account, through the signup screen, into the app without confirming. */
+/** A new account, through the signup screen, into the app. */
 async function newUnconfirmedAccount(page, tag) {
   await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
   await page.goto('/app');
@@ -35,8 +35,6 @@ async function newUnconfirmedAccount(page, tag) {
   await page.getByLabel('Year of birth', { exact: true }).fill(adultDob().slice(0, 4));
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: /^create account$/i }).click();
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: /continue for now/i }).click();
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
 }
 

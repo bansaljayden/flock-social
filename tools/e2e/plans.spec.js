@@ -10,7 +10,6 @@ async function land(page, tag) {
   const errors = [];
   failOnPageErrors(page, errors);
   await signUp(page, tag);
-  await page.getByRole('button', { name: /confirm later/i }).click({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Plans', exact: true })).toBeVisible({ timeout: 30_000 });
   return errors;
 }

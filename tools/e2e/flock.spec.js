@@ -655,7 +655,7 @@ test('a stranger who is not signed in can open the share link and answer', async
   await host.context.close();
 });
 
-test('a stranger who joins from the link and confirms later lands in the flock on "I\'ve confirmed"', async ({ browser }) => {
+test('a stranger who signs up from the link lands in the flock', async ({ browser }) => {
   test.slow();
   const host = await newPerson(browser, 'link-late-host', 'Ada');
   const name = `Later ${host.surname}`;
@@ -670,7 +670,7 @@ test('a stranger who joins from the link and confirms later lands in the flock o
   await page.goto(url);
   await page.getByRole('button', { name: new RegExp(`join "${name}"|join this flock`, 'i') }).click();
 
-  // The sign-up the Join button leads to, with an address nobody has confirmed.
+  // The sign-up the Join button leads to.
   const email = newEmail('link-late');
   const create = page.getByRole('button', { name: /create an account/i });
   await expect(create.or(page.getByRole('textbox', { name: /^name$/i })).first()).toBeVisible({ timeout: 30_000 });
@@ -681,16 +681,6 @@ test('a stranger who joins from the link and confirms later lands in the flock o
   const dob = page.getByRole('textbox', { name: /birth|date/i }).first();
   if (await dob.count()) await dob.fill(adultDob());
   await page.getByRole('button', { name: /^create account$/i }).click();
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 30_000 });
-  await page.getByText(/Continue for now, confirm later/i).first().click();
-
-  // The join is refused for the unconfirmed address, and the sheet says so.
-  await expect(page.getByText(new RegExp(`Open it and you can join ${name} right away`))).toBeVisible({ timeout: 30_000 });
-
-  // The link in the mail, opened somewhere else; then the sheet's own button.
-  // No reload: the plan has to open from this tap.
-  await confirmEmail(email);
-  await page.getByRole('dialog').getByRole('button', { name: "I've confirmed" }).click();
   await expectInFlockChat(page, name, 30_000);
 
   expect(errors).toEqual([]);

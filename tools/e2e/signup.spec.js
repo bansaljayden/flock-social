@@ -24,16 +24,10 @@ async function submitSignup(page, { name = 'Ada Tester', email, dob = adultDob()
 }
 
 /** The real path a new account takes into the app. */
-async function signUpAndSignIn(page, tag, name = 'Ada Tester') {
+async function signUpToHome(page, tag, name = 'Ada Tester') {
   const email = newEmail(tag);
   await openSignupForm(page);
   await submitSignup(page, { email, name });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
   return email;
 }
@@ -44,7 +38,7 @@ const normalise = (s) => s.replace(/\s+/g, ' ').trim();
 // character it is here to keep out of the product.
 const EM_DASH = '\u2014';
 
-test('a good signup lands somewhere that names the address and says what to do next', async ({ page }) => {
+test('a good signup goes straight into the app, with nothing to confirm', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
   const offences = pinToLocalApi(page);
@@ -53,13 +47,8 @@ test('a good signup lands somewhere that names the address and says what to do n
   await openSignupForm(page);
   await submitSignup(page, { email });
 
-  // The person has to be able to tell WHICH mailbox this account is waiting on, otherwise
-  // a typo in the address is unrecoverable and invisible.
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(email, { exact: false })).toBeVisible();
-  // And a way onward, not a cul de sac.
-  await expect(page.getByRole('button', { name: /send the link( again)?/i })).toBeEnabled();
-  await expect(page.getByRole('button', { name: /^sign in$/i })).toBeEnabled();
+  await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/confirm your email/i)).toHaveCount(0);
 
   expect(errors).toEqual([]);
   expect(offences).toEqual([]);
@@ -96,7 +85,7 @@ test('the password rules printed on the screen are the rules the server enforces
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByRole('button', { name: /^create account$/i }).click();
 
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });
 
@@ -107,7 +96,7 @@ test('an address that already has an account is refused in words that say so', a
   const email = newEmail('taken');
   await openSignupForm(page);
   await submitSignup(page, { email });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 20_000 });
 
   // Signup stores a token, so /app would now open the product. Come back the way
   // somebody on a second device does: with nothing remembered.
@@ -186,13 +175,13 @@ test('typing an older date straight after being refused does not get in', async 
   await page.getByLabel('Year of birth', { exact: true }).fill(adultDob().slice(0, 4));
   await page.getByRole('button', { name: /^create account$/i }).click();
   await expect(page.getByText(/can't create a flock account for you/i)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toHaveCount(0);
+  await expect(page.getByText(/no flocks yet/i)).toHaveCount(0);
 
   // A fresh mailbox from the same device does not get around it either.
   await page.getByLabel('Email', { exact: true }).fill(newEmail('backbutton2'));
   await page.getByRole('button', { name: /^create account$/i }).click();
   await expect(page.getByText(/can't create a flock account for you/i)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toHaveCount(0);
+  await expect(page.getByText(/no flocks yet/i)).toHaveCount(0);
 
   // A different person on a different connection is not swept up in it.
   await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
@@ -200,32 +189,7 @@ test('typing an older date straight after being refused does not get in', async 
   await page.goto('/app');
   await page.getByRole('button', { name: /create an account/i }).click();
   await submitSignup(page, { email: newEmail('bystander') });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-
-  expect(errors).toEqual([]);
-});
-
-test('the confirm screen claim about the email matches what the server actually did', async ({ page }) => {
-  const errors = [];
-  failOnPageErrors(page, errors);
-
-  // Whatever that answer is, the screen has to agree with it.
-  let signupBody = null;
-  page.on('response', async (res) => {
-    if (res.url().includes('/api/auth/signup') && res.request().method() === 'POST') {
-      signupBody = await res.json().catch(() => null);
-    }
-  });
-
-  await openSignupForm(page);
-  await submitSignup(page, { email: newEmail('claim') });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-
-  expect(signupBody, 'the signup response was not readable').not.toBeNull();
-  const serverSentIt = signupBody.verificationSent === true;
-  const screenSaysSent = (await page.getByText(/we sent a link/i).count()) > 0;
-  expect(screenSaysSent, `screen claims a link was sent: ${screenSaysSent}; server reported verificationSent: ${signupBody.verificationSent}`)
-    .toBe(serverSentIt);
+  await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 20_000 });
 
   expect(errors).toEqual([]);
 });
@@ -249,12 +213,6 @@ test('nothing on the way in spins forever or flashes an error before the data la
   const email = newEmail('firstpaint');
   await page.getByRole('button', { name: /create an account/i }).click();
   await submitSignup(page, { email });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
   // Give every first-screen fetch time to finish, then insist nothing is still pretending
   // to load.
@@ -268,7 +226,7 @@ test('nothing on the way in spins forever or flashes an error before the data la
 test('every empty panel a brand new account meets explains itself', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
-  await signUpAndSignIn(page, 'empty');
+  await signUpToHome(page, 'empty');
 
   // Home. Zero flocks, zero friends.
   await expect(page.getByText(/no flocks yet/i)).toBeVisible();
@@ -315,54 +273,23 @@ test('the first screens carry no em dashes', async ({ page }) => {
   await page.getByRole('button', { name: /create an account/i }).click();
   const email = newEmail('emdash');
   await submitSignup(page, { email });
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-  expect(await page.locator('body').innerText()).not.toContain(EM_DASH);
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 25_000 });
   expect(await page.locator('body').innerText()).not.toContain(EM_DASH);
 
   expect(errors).toEqual([]);
 });
 
-test('the two things the first screen offers cannot be done yet, and the app says so', async ({ page }) => {
-  // A brand new account is unverified, and both buttons on its empty home screen are on
-  // the UNVERIFIED_DENY list in backend/middleware/auth.js.
+test('the first thing the first screen offers can be done at once', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
-  await signUpAndSignIn(page, 'gated');
+  await signUpToHome(page, 'atonce');
 
   await page.getByRole('button', { name: /start a flock/i }).first().click();
   await page.locator('#flock-name-input').fill('Taco night');
-  // The pause is not padding.
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: /^create flock$/i }).click();
-
-  await expect(page.getByRole('heading', { name: /confirm your email first/i })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/you can start a flock right away/i)).toBeVisible();
-  // The sheet said "We sent a link to <address> when you signed up" with "Send the link
-  // again" anyway; it says where the link goes now, and asks for it.
-  const sheet = page.getByRole('heading', { name: /confirm your email first/i }).locator('..');
-  await expect(sheet).toContainText(/the link goes to/i);
-  await expect(sheet).not.toContainText(/we sent|when you signed up/i);
-  await expect(sheet.getByRole('button', { name: /^send the link$/i })).toBeEnabled();
-  await page.getByRole('button', { name: /not now/i }).click();
-
-  // Still on the create screen after the sheet closes, so leave it the way the
-  // arrow in its header does.
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: /add friends/i }).first().click();
-  await page.getByRole('textbox', { name: 'Search by name' }).fill('Ada');
-  const addButton = page.getByRole('button', { name: /^add ada/i }).first();
-  await expect(addButton).toBeVisible({ timeout: 20_000 });
-  await addButton.click();
-
-  await expect(page.getByRole('heading', { name: /confirm your email first/i })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/you can add friends right away/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Taco night' }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/confirm your email/i)).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });
@@ -376,7 +303,7 @@ async function openEditProfile(page) {
 test('saving the first profile edit tells the person whether it saved', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
-  await signUpAndSignIn(page, 'savefeedback');
+  await signUpToHome(page, 'savefeedback');
 
   let putStatus = null;
   page.on('response', (res) => {
@@ -399,7 +326,7 @@ test('saving the first profile edit tells the person whether it saved', async ({
 test('the profile has no Username field, because there is no column behind one', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
-  await signUpAndSignIn(page, 'username');
+  await signUpToHome(page, 'username');
 
   await openEditProfile(page);
   await expect(page.getByLabel(/username/i)).toHaveCount(0);
@@ -413,7 +340,7 @@ test('the profile has no Username field, because there is no column behind one',
 test('Try again on the Discover banner answers the tap', async ({ page }) => {
   const errors = [];
   failOnPageErrors(page, errors);
-  await signUpAndSignIn(page, 'retry');
+  await signUpToHome(page, 'retry');
 
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(page.getByText(/location is off/i).first()).toBeVisible({ timeout: 20_000 });

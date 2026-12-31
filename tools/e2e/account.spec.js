@@ -21,8 +21,6 @@ async function enterApp(page, name) {
   const errors = [];
   failOnPageErrors(page, errors);
   const acct = await signUp(page, 'account', name);
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 20_000 });
-  await page.reload();
   await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 20_000 });
   return { ...acct, errors };
 }

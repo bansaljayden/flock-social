@@ -85,7 +85,7 @@ async function withDb(work) {
   }
 }
 
-/** The one UPDATE that clicking a verification link performs. Creating or joining a flock needs it. */
+/** The one UPDATE that clicking a verification link performs. A venue claim and a review need it. */
 async function confirmEmail(email) {
   const r = await withDb((c) => c.query(
     'UPDATE users SET email_verified = TRUE, verified_email = email WHERE LOWER(email) = LOWER($1) RETURNING id',
@@ -98,18 +98,11 @@ async function confirmEmail(email) {
 /** A phone context matching the project config, for a second person. */
 const phoneContext = (browser) => browser.newContext({ ...devices['iPhone 13'], baseURL: WEB, permissions: [] });
 
-/** Sign up, confirm the address, and come back through the sign-in screen to Nest. */
+/** Sign up, land on Nest, and confirm the address. */
 async function signUpConfirmed(page, tag, name) {
   const { email, offences } = await signUp(page, tag, name);
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 30_000 });
-  const id = await confirmEmail(email);
-
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('heading', { name: /welcome back|plan the night/i })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('textbox', { name: /email/i }).fill(email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page.getByRole('button', { name: /^start a flock$/i }).first()).toBeVisible({ timeout: 40_000 });
+  const id = await confirmEmail(email);
   return { email, id, name, offences };
 }
 
@@ -127,11 +120,11 @@ async function newPerson(browser, tag, firstName = 'Ada') {
   return { context, page, firstName, surname, errors, ...account };
 }
 
-/** Past the confirm-your-email screen a brand new account lands on, to the tab bar. */
+/** Past whatever a brand new account is shown first, to the tab bar. */
 async function intoTheApp(page) {
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (let i = 0; i < 6 && !(await nav.isVisible().catch(() => false)); i += 1) {
-    const out = page.getByRole('button', { name: /^(not now|skip|continue for now, confirm later)$/i }).first();
+    const out = page.getByRole('button', { name: /^(not now|skip)$/i }).first();
     if (await out.count()) await out.click().catch(() => {});
     await page.waitForTimeout(1500);
   }

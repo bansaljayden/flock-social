@@ -45,10 +45,6 @@ test('closing a venue sheet opened from the results list does not crash Discover
 
   await signUp(page, 'discover');
 
-  // No mail leaves the local stack, so the confirmation screen offers a way on.
-  const later = page.getByText(/Continue for now, confirm later/i).first();
-  try { await later.click({ timeout: 15_000 }); } catch { /* not shown */ }
-
   // The mode chooser, if it is shown: the consumer side.
   const going = page.getByText(/I'm Going Out/i).first();
   try { await going.click({ timeout: 10_000 }); } catch { /* not shown */ }
@@ -104,7 +100,6 @@ test('tapping a map pin opens the card with the dial and closing it does not cra
   const off = searchIsOff(page);
   await page.goto('/app');
   await signUp(page, 'pin');
-  try { await page.getByText(/Continue for now, confirm later/i).first().click({ timeout: 15_000 }); } catch { /* not shown */ }
   try { await page.getByText(/I'm Going Out/i).first().click({ timeout: 10_000 }); } catch { /* not shown */ }
   await page.getByRole('button', { name: /^discover$/i }).first().click({ timeout: 30_000 });
   await resultsOrSkip(page, off);

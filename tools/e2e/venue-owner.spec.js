@@ -56,8 +56,6 @@ test('the venue link opens onboarding for somebody already signed in to an ordin
   await page.setExtraHTTPHeaders({ 'X-Forwarded-For': clientIp() });
 
   const { offences } = await signUp(page, 'venue-door');
-  // The ordinary sign-up stops on its own confirm screen; this is its way on.
-  await page.getByRole('button', { name: /continue for now, confirm later/i }).click({ timeout: 20_000 });
   await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 20_000 });
 
   await page.goto('/app?venue=true');

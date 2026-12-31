@@ -76,7 +76,7 @@ async function newPerson(browser, name, errors, { live: needsLive = true } = {})
   failOnPageErrors(page, errors);
   const live = trackLiveConnection(page);
   const { email, offences } = await signUp(page, 'chat', name);
-  await expect(page.getByRole('heading', { name: /confirm your email/i })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 25_000 });
   await confirmEmail(email);
   await page.goto('/app');
   await expect(page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 25_000 });
