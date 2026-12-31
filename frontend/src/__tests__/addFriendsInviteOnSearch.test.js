@@ -8,7 +8,6 @@ const noop = () => {};
 
 function renderAddFriends(overrides) {
   const props = {
-    EmailConfirmLine: () => null,
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
     addFriendsError: '',
     addFriendsResults: [],
@@ -26,7 +25,6 @@ function renderAddFriends(overrides) {
     contactsUnavailable: false,
     contactsUsers: [],
     decliningRequests: [],
-    emailUnconfirmed: false,
     focusCodeFieldRequest: 0,
     friendCodeInput: '',
     friendCodeLoading: false,

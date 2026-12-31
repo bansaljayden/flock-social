@@ -1,82 +1,13 @@
-/** Signup offers "Continue for now, confirm later". */
+/** Where an address still has to be confirmed: the sheet, its resend and its re-check. */
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent } = require('@testing-library/react');
 
-const EmailConfirmLine = require('../components/EmailConfirmLine').default;
 const VerifyEmailSheet = require('../components/VerifyEmailSheet').default;
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const APP = read('App.js');
-const CREATE = read('screens', 'CreateScreen.js');
-
-
-const lineProps = (over = {}) => ({
-  email: 'maya@example.com',
-  onResend: jest.fn(),
-  onCheck: jest.fn(),
-  cooldown: 0,
-  refused: false,
-  checking: false,
-  note: '',
-  ...over,
-});
-
-describe('the confirm line', () => {
-  test('says what is waiting on the link and where the link goes', () => {
-    render(React.createElement(EmailConfirmLine, lineProps()));
-    const line = screen.getByTestId('email-confirm-line');
-    expect(line.textContent).toContain('Confirm your email to start a flock or add friends. The link goes to maya@example.com.');
-    // Where it goes, never that it was sent: whether the signup mail left is
-    // known only to the signup screen.
-    expect(line.textContent).not.toMatch(/we sent|in your inbox/i);
-    expect(line.textContent).not.toContain('—');
-  });
-
-  test('without an address on the session it still says what is waiting', () => {
-    render(React.createElement(EmailConfirmLine, lineProps({ email: '' })));
-    const line = screen.getByTestId('email-confirm-line');
-    expect(line.textContent).toContain('Confirm your email to start a flock or add friends.');
-    expect(line.textContent).not.toContain('The link goes to');
-  });
-
-  test('Send the link and I\'ve confirmed each do their one thing', () => {
-    const p = lineProps();
-    render(React.createElement(EmailConfirmLine, p));
-    fireEvent.click(screen.getByRole('button', { name: 'Send the link' }));
-    expect(p.onResend).toHaveBeenCalledTimes(1);
-    expect(p.onCheck).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: "I've confirmed" }));
-    expect(p.onCheck).toHaveBeenCalledTimes(1);
-  });
-
-  test('a link asked for a moment ago counts down, and cannot be asked for again yet', () => {
-    const p = lineProps({ cooldown: 42 });
-    render(React.createElement(EmailConfirmLine, p));
-    const resend = screen.getByRole('button', { name: 'Send it again in 42s' });
-    expect(resend).toBeDisabled();
-    fireEvent.click(resend);
-    expect(p.onResend).not.toHaveBeenCalled();
-  });
-
-  test('an address mail cannot reach is said, and the button stops offering', () => {
-    const p = lineProps({ refused: true, note: 'We cannot mail this address.' });
-    render(React.createElement(EmailConfirmLine, p));
-    expect(screen.getByRole('button', { name: 'We cannot mail that address' })).toBeDisabled();
-    expect(screen.getByRole('status').textContent).toBe('We cannot mail this address.');
-  });
-
-  test('a check in flight says so and cannot be stacked', () => {
-    const p = lineProps({ checking: true });
-    render(React.createElement(EmailConfirmLine, p));
-    const check = screen.getByRole('button', { name: 'Checking' });
-    expect(check).toBeDisabled();
-    fireEvent.click(check);
-    expect(p.onCheck).not.toHaveBeenCalled();
-  });
-});
-
 
 const sheetProps = (over = {}) => ({
   DialogBehavior: () => null,
@@ -225,7 +156,6 @@ describe('the flag behind "again" is set by a real send only', () => {
     expect(props).toMatch(/\n\s*verifyLinkSent,\n/);
   });
 });
-
 
 /* Both anchors are exact, so an edit that changes a handler's inputs breaks
    the lift loudly instead of testing a stale copy. */
@@ -492,40 +422,18 @@ describe('coming back to the app re-reads an unconfirmed account', () => {
   });
 });
 
-
-describe('the line is drawn on the Nest and above the create form', () => {
-  test('App.js builds it only for an account the server calls unconfirmed', () => {
+describe('what App.js hands the sheet', () => {
+  test('unconfirmed is the literal false the server sends', () => {
     expect(APP).toContain('const emailUnconfirmed = authUser?.email_verified === false;');
-    expect(APP).toMatch(/const emailConfirmLine = emailUnconfirmed \? \(\n\s*<EmailConfirmLine\n/);
-    // The sheet shows the note when it is open, so the line does not repeat
-    // it underneath.
-    expect(APP).toContain("note={verifyPrompt ? '' : verifyNote}");
-    expect(APP).toContain('onResend={resendVerification}');
-    expect(APP).toContain('onCheck={checkEmailConfirmedNow}');
-  });
-
-  test('the Nest draws it at the top of its feed, above the empty state', () => {
-    const home = APP.slice(APP.indexOf('const HomeScreen = () => {'));
-    const feed = home.indexOf('<div ref={feedScroll.home.ref}');
-    const line = home.indexOf('{emailConfirmLine && <div');
-    const empty = home.indexOf("'No flocks yet'");
-    expect(feed).toBeGreaterThan(-1);
-    expect(line).toBeGreaterThan(feed);
-    expect(empty).toBeGreaterThan(line);
-  });
-
-  test('the create screen is handed the same element and draws it before the form', () => {
-    const props = APP.slice(APP.indexOf('const createScreenProps = {'), APP.indexOf('};', APP.indexOf('const createScreenProps = {')));
-    expect(props).toMatch(/\n\s*emailConfirmLine,\n/);
-    const line = CREATE.indexOf('{emailConfirmLine && <div');
-    const firstField = CREATE.indexOf('htmlFor="flock-name-input"');
-    expect(line).toBeGreaterThan(-1);
-    expect(firstField).toBeGreaterThan(line);
   });
 
   test('the sheet is handed the re-check', () => {
     const props = APP.slice(APP.indexOf('const verifyEmailSheetProps = {'), APP.indexOf('};', APP.indexOf('const verifyEmailSheetProps = {')));
     expect(props).toMatch(/\n\s*checkEmailConfirmedNow,\n/);
     expect(props).toMatch(/\n\s*verifyChecking,\n/);
+  });
+
+  test('the app draws no confirm line of its own', () => {
+    for (const src of [APP, read('screens', 'CreateScreen.js'), read('screens', 'AddFriends.js')]) expect(src).not.toMatch(/emailConfirmLine/i);
   });
 });

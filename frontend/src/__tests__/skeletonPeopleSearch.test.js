@@ -10,7 +10,6 @@ const noop = () => {};
 /** Every prop Add Friends takes, as addFriendsErrors.test.js supplies them. */
 function addFriendsProps(overrides) {
   return {
-    EmailConfirmLine: () => null,
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
     addFriendsError: '',
     addFriendsResults: [],
@@ -27,7 +26,6 @@ function addFriendsProps(overrides) {
     contactsUnavailable: false,
     contactsUsers: [],
     decliningRequests: [],
-    emailUnconfirmed: false,
     focusCodeFieldRequest: 0,
     friendCodeInput: '',
     friendCodeLoading: false,

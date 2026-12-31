@@ -108,7 +108,6 @@ const BADGE = {
 const isReturn = (e) => e.key === 'Enter' && !(e.nativeEvent && e.nativeEvent.isComposing);
 
 export default function AddFriends({
-  EmailConfirmLine,
   SearchInputLocal,
   addFriendsError,
   addFriendsResults,
@@ -126,7 +125,6 @@ export default function AddFriends({
   contactsUsers,
   decliningRequests,
   dismissNotifAsk,
-  emailUnconfirmed,
   focusCodeFieldRequest,
   friendCodeInput,
   friendCodeLoading,
@@ -388,10 +386,6 @@ export default function AddFriends({
       }
     };
 
-    const emailLine = emailUnconfirmed && EmailConfirmLine
-      ? (React.isValidElement(EmailConfirmLine) ? EmailConfirmLine : <EmailConfirmLine />)
-      : null;
-
     // Read again here so a code on screen always has a QR that scans back to it.
     const qrValue = friendQrText(myFriendCode, myFriendCodeQr);
     const query = addFriendsSearch.trim();
@@ -467,7 +461,6 @@ export default function AddFriends({
           data-kb-scroll=""
           style={{ flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', padding: '0 var(--nest-gutter) calc(24px + var(--safe-bottom))' }}
         >
-          {emailLine && <div style={{ paddingTop: '12px' }}>{emailLine}</div>}
 
           {activeTab === 'username' && (
             <div>
@@ -670,7 +663,7 @@ export default function AddFriends({
               ? `You can check again after ${localeTime(retryAtMs, 'en-US', { hour: 'numeric', minute: '2-digit' })}.`
               : result && result.throttled && !result.retryAt ? "Flock can't check more numbers just now. Try again later." : '';
             const checkLabel = notReached > 0 ? `Check the next ${count(Math.min(CHECK_RUN, notReached))}` : 'Check again';
-            const canCheck = !contactsLoading && !waitingForRetry && !emailUnconfirmed;
+            const canCheck = !contactsLoading && !waitingForRetry;
             const settingsButton = inApp
               ? <button type="button" className="hit44 glass-btn glass-secondary" onClick={() => handleOpenAppSettings()} style={SECONDARY}>Open Settings</button>
               : null;
@@ -741,17 +734,11 @@ export default function AddFriends({
                   <div style={card}>
                     <h2 style={CARD_TITLE}>Find friends from your contacts</h2>
                     <p style={CARD_BODY}>Flock sends only phone numbers, checks them against people who chose to be findable, and keeps nothing. Names and everything else stay on your phone.</p>
-                    {emailUnconfirmed ? (
-                      <p style={{ ...NOTE, margin: 0 }}>Once your email is confirmed, you can check your contacts here.</p>
-                    ) : (
-                      <>
-                        <button type="button" className="hit44 glass-btn glass-primary" onClick={() => handleSyncContacts()} disabled={contactsLoading || waitingForRetry} style={PRIMARY}>
-                          Continue
-                        </button>
-                        {/* Refused before anything was checked, so only when to try again. */}
-                        {retryLine && <p role="status" style={{ ...NOTE, margin: '10px 0 0', textAlign: 'center' }}>{retryLine}</p>}
-                      </>
-                    )}
+                    <button type="button" className="hit44 glass-btn glass-primary" onClick={() => handleSyncContacts()} disabled={contactsLoading || waitingForRetry} style={PRIMARY}>
+                      Continue
+                    </button>
+                    {/* Refused before anything was checked, so only when to try again. */}
+                    {retryLine && <p role="status" style={{ ...NOTE, margin: '10px 0 0', textAlign: 'center' }}>{retryLine}</p>}
                   </div>
                 )}
 

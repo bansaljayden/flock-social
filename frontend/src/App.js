@@ -113,7 +113,6 @@ import { heroAction, heroFaces, heroNames, heroStatus, placeLine, planChip } fro
 
 import NewDmModal from './components/NewDmModal';
 import VerifyEmailSheet from './components/VerifyEmailSheet';
-import EmailConfirmLineView from './components/EmailConfirmLine';
 import NoticeBar from './components/NoticeBar';
 import { withSupportAddress } from './components/ui/SupportAddress';
 import NewerBuildNote from './components/ui/NewerBuildNote';
@@ -2903,14 +2902,6 @@ const ToastRegion = React.memo(function ToastRegion({ colors, apiRef, earlyRef }
   );
 });
 
-// For a screen that places the confirm line itself. Props the screen passes win over the
-// provider's.
-const EmailConfirmContext = React.createContext(null);
-const EmailConfirmLine = (props) => {
-  const bound = React.useContext(EmailConfirmContext);
-  return <EmailConfirmLineView {...bound} {...props} />;
-};
-
 const QrScannerUnavailable = ({ DialogBehavior, onClose, onTypeCode, chunkError }) => {
   const close = () => { rearmQrScanner(); onClose(); };
   const typeInstead = () => { rearmQrScanner(); onTypeCode('asked'); };
@@ -3535,27 +3526,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       window.removeEventListener('focus', onForeground);
     };
   }, [emailUnconfirmed, checkEmailConfirmed]);
-
-  const emailConfirmLine = emailUnconfirmed ? (
-    <EmailConfirmLine
-      email={authUser?.email || ''}
-      onResend={resendVerification}
-      onCheck={checkEmailConfirmedNow}
-      cooldown={verifyCooldown}
-      refused={verifyRefused}
-      checking={verifyChecking}
-      note={verifyPrompt ? '' : verifyNote}
-    />
-  ) : null;
-  const emailConfirmBound = useMemo(() => ({
-    email: authUser?.email || '',
-    onResend: resendVerification,
-    onCheck: checkEmailConfirmedNow,
-    cooldown: verifyCooldown,
-    refused: verifyRefused,
-    checking: verifyChecking,
-    note: verifyPrompt ? '' : verifyNote,
-  }), [authUser?.email, resendVerification, checkEmailConfirmedNow, verifyCooldown, verifyRefused, verifyChecking, verifyPrompt, verifyNote]);
 
   const fetchResearchLive = useCallback((quiet = false) => {
     setResearchLoading(true);
@@ -4435,7 +4405,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => () => { contactsAccountRef.current = null; }, []);
   const handleSyncContacts = useCallback(async () => {
     if (contactsRunRef.current) return;
-    if (emailUnconfirmed) { setVerifyNote(''); setVerifyPrompt('add friends'); return; }
     contactsRunRef.current = true;
     setContactsLoading(true);
     setContactsDenied(false);
@@ -4523,7 +4492,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       contactsRunRef.current = false;
       setContactsLoading(false);
     }
-  }, [authUser?.id, emailUnconfirmed, showToast, needsEmailVerification]);
+  }, [authUser?.id, showToast, needsEmailVerification]);
 
   // Metered on the server as the friend probe, not as a contact sync.
   const phoneLookupSeqRef = useRef(0);
@@ -4532,8 +4501,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const handleLookupByNumber = useCallback(async (typed) => {
     const value = (typeof typed === 'string' ? typed : phoneLookupInput).trim();
     if (!value) return;
-    // The server would refuse it.
-    if (emailUnconfirmed) { setVerifyNote(''); setVerifyPrompt('add friends'); return; }
     const mine = ++phoneLookupSeqRef.current;
     const stillAsked = () => mine === phoneLookupSeqRef.current && phoneLookupInputRef.current.trim() === value;
     setPhoneLookupLoading(true);
@@ -4556,7 +4523,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } finally {
       if (mine === phoneLookupSeqRef.current) setPhoneLookupLoading(false);
     }
-  }, [phoneLookupInput, emailUnconfirmed, needsEmailVerification]);
+  }, [phoneLookupInput, needsEmailVerification]);
 
   const handleInviteFriend = useCallback(async () => {
     await shareFriendCode({ code: myFriendCode, url: myFriendCodeUrl, showToast, copiedNote: 'Invite copied. Paste it into a text.' });
@@ -12786,8 +12753,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           </div>
         </header>
 
-        {emailConfirmLine && <div style={{ marginBottom: '8px' }}>{emailConfirmLine}</div>}
-
         <NestSurvey key={authUser?.id} userId={authUser?.id} link={surveyLink} onLinkUsed={surveyLinkUsed} />
 
         {/* The title is the read's own sentence, and the body is the one fact a person fears. */}
@@ -12835,10 +12800,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-display)', fontWeight: '600', color: 'var(--text-primary)', margin: '14px 0 0', letterSpacing: '-0.01em', lineHeight: 1.15 }}>{flocks.length > 0 ? 'Nothing coming up' : 'No flocks yet'}</h2>
             {/* Balanced, so the centred lines do not end on an orphan. */}
             <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '6px 0 20px', maxWidth: '310px', lineHeight: 1.45, textWrap: 'balance' }}>{flocks.length > 0 ? 'Finished flocks are under Past flocks. Start the next one and drop the invite link in the group chat.' : 'A flock is a plan with your friends. Start one and drop the invite link in the group chat. Nobody needs the app to see the plan and vote.'}</p>
-            {/* Quiet while the address is unconfirmed. It still opens the create screen; the
-                gate is at Create. */}
-            <button data-nest-keep="" className="hit44" onClick={() => setCurrentScreen('create')} style={{ width: '100%', height: '48px', borderRadius: 'var(--r-md)', border: 'none', background: emailUnconfirmed ? 'var(--bg-card-solid)' : 'var(--btn-primary-bg)', color: emailUnconfirmed ? 'var(--text-primary)' : 'var(--btn-primary-fg)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-              {Icons.startFlock(emailUnconfirmed ? 'var(--text-primary)' : 'var(--btn-primary-fg)', 20)} Start a flock
+            <button data-nest-keep="" className="hit44" onClick={() => setCurrentScreen('create')} style={{ width: '100%', height: '48px', borderRadius: 'var(--r-md)', border: 'none', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-fg)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+              {Icons.startFlock('var(--btn-primary-fg)', 20)} Start a flock
             </button>
             <button className="hit44" onClick={openAddFriendsFromNest} style={{ width: '100%', height: '48px', marginTop: '8px', borderRadius: 'var(--r-md)', border: 'none', background: 'var(--bg-card-solid)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
               {Icons.userPlus('var(--text-primary)', 16)} Add friends
@@ -14267,7 +14230,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'nfcCheckin') return NfcCheckinScreen();
     if (currentScreen === 'addFriends') {
       const addFriendsProps = {
-        EmailConfirmLine,
         SearchInputLocal,
         addFriendsError,
         addFriendsResults,
@@ -14285,7 +14247,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         contactsUsers,
         decliningRequests,
         dismissNotifAsk,
-        emailUnconfirmed,
         focusCodeFieldRequest,
         friendCodeInput,
         friendCodeLoading,
@@ -14342,10 +14303,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       };
       return (
         <React.Suspense fallback={<ScreenChunkFallback />}>
-          {/* For the EmailConfirmLine the screen is handed. */}
-          <EmailConfirmContext.Provider value={emailConfirmBound}>
-            <AddFriends {...addFriendsProps} />
-          </EmailConfirmContext.Provider>
+          <AddFriends {...addFriendsProps} />
         </React.Suspense>
       );
     }
@@ -14363,7 +14321,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         Toggle,
         authUser,
         colors,
-        emailConfirmLine,
         flockBudgetContext,
         flockCashPool,
         flockDate,
@@ -15969,6 +15926,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             venueDetailModal={venueDetailModal}
             setVenueDetailModal={closeVenueDetailSheet}
             reopenSearchList={reopenSearchList}
+            needsEmailVerification={needsEmailVerification}
             retryVenueDetail={retryVenueDetail}
             venueDetailPhotoIdx={venueDetailPhotoIdx}
             setVenueDetailPhotoIdx={setVenueDetailPhotoIdx}

@@ -281,7 +281,6 @@ describe('the things people copy carry the mark', () => {
     const sites = [
       ['components/auth/useConfirmEmail.js', '{withSupportAddress(said)}'],
       ['components/EditProfileForm.js', '{withSupportAddress(editSuccess)}'],
-      ['components/EmailConfirmLine.js', '{withSupportAddress(note)}'],
       ['components/VerifyEmailSheet.js', '{withSupportAddress(verifyNote)}'],
       ['screens/VenueOnboarding.js', '{withSupportAddress(venueSearchError)}'],
       ['screens/VenueDashboard.js', "{withSupportAddress(venueMapState.reason === 'no_listing'"],

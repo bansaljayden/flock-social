@@ -55,13 +55,6 @@ describe('the permission prompt fires only after the screen that explains it', (
     const handler = app.slice(app.indexOf('const handleSyncContacts'));
     const body = handler.slice(0, handler.indexOf('\n  const handleLookupByNumber'));
     expect(body).toMatch(/await Promise\.all\(\[syncContacts\(findFriendsByPhone, \{ cursor \}\), blocksRead\]\)/);
-    // An unconfirmed address is told before the prompt, not after the book
-    // was read and the server refused it.
-    expect(body.indexOf("if (emailUnconfirmed) { setVerifyNote(''); setVerifyPrompt('add friends'); return; }"))
-      .toBeLessThan(body.indexOf('syncContacts(findFriendsByPhone'));
-    expect(body.indexOf("if (emailUnconfirmed) { setVerifyNote(''); setVerifyPrompt('add friends'); return; }"))
-      .toBeLessThan(body.indexOf('getBlockedUsers()'));
-    expect(body.indexOf("if (emailUnconfirmed) {")).toBeGreaterThan(-1);
     // Both of these are the shapes a prompt-on-mount would take.
     expect(both).not.toMatch(/useEffect\([^)]*handleSyncContacts/);
     expect(both).not.toMatch(/readContactPhoneNumbers/);

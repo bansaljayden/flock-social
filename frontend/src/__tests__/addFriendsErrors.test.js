@@ -63,7 +63,6 @@ const noop = () => {};
 
 function renderQrTab(overrides) {
   const props = {
-    EmailConfirmLine: () => null,
     // The real box keeps its own state and commits on a pause; the tab only
     // needs an input to be there.
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
@@ -82,7 +81,6 @@ function renderQrTab(overrides) {
     contactsUnavailable: false,
     contactsUsers: [],
     decliningRequests: [],
-    emailUnconfirmed: false,
     focusCodeFieldRequest: 0,
     friendCodeInput: '',
     friendCodeLoading: false,

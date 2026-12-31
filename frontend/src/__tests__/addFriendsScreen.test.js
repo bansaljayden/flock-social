@@ -29,7 +29,6 @@ const DARK = { navy: '#f1ede0', navyBg: '#1e3a5c', navyMidBg: '#2d5a87', cream: 
 
 function props(over = {}) {
   return {
-    EmailConfirmLine: () => null,
     // The real box keeps its own state and publishes on a pause; these tests
     // need an input that takes the ref and shows what was typed.
     SearchInputLocal: ({ initialValue, onCommit, transform, inputRef, ...rest }) => React.createElement('input', { ...rest, ref: inputRef, defaultValue: initialValue }),
@@ -49,7 +48,6 @@ function props(over = {}) {
     contactsUsers: [],
     decliningRequests: [],
     dismissNotifAsk: jest.fn(),
-    emailUnconfirmed: false,
     focusCodeFieldRequest: 0,
     friendCodeInput: '',
     friendCodeLoading: false,
@@ -190,23 +188,6 @@ describe('the chrome', () => {
     const waiting = draw({ addFriendsTab: 'qr', myFriendCode: '', myFriendCodeQr: '' });
     expect(screen.getByRole('button', { name: 'Invite a friend' })).toBeDisabled();
     expect(waiting.p.handleInviteFriend).not.toHaveBeenCalled();
-  });
-
-  test('an unconfirmed email is said once, at the top of whichever tab is open', () => {
-    const Line = () => React.createElement('p', null, 'Confirm your email to start a flock or add friends.');
-    ['username', 'requests', 'contacts', 'qr'].forEach((tab) => {
-      const { unmount } = draw({ addFriendsTab: tab, emailUnconfirmed: true, EmailConfirmLine: Line });
-      expect(screen.getAllByText('Confirm your email to start a flock or add friends.')).toHaveLength(1);
-      expect(panel().firstElementChild.textContent).toBe('Confirm your email to start a flock or add friends.');
-      unmount();
-    });
-    draw({ emailUnconfirmed: false, EmailConfirmLine: Line });
-    expect(screen.queryByText('Confirm your email to start a flock or add friends.')).toBeNull();
-  });
-
-  test('a line handed over as an element is drawn as it came', () => {
-    draw({ emailUnconfirmed: true, EmailConfirmLine: React.createElement('p', null, 'Bound to this session') });
-    expect(screen.getByText('Bound to this session')).toBeInTheDocument();
   });
 });
 
@@ -646,12 +627,6 @@ describe('Contacts', () => {
   test('a time that has passed holds nothing back', () => {
     contacts({ contactsRetryAt: new Date(Date.now() - 1000).toISOString() });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-  });
-
-  test('an unconfirmed email is asked to confirm first, and the system prompt is not offered', () => {
-    contacts({ emailUnconfirmed: true });
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
-    expect(screen.getByText('Once your email is confirmed, you can check your contacts here.')).toBeInTheDocument();
   });
 
   test('refused, in the app: where the switch is, Open Settings, and Try again', () => {

@@ -56,7 +56,6 @@ function Host() {
     authUser: { id: 1, name: 'Ren' },
     colors: {},
     styles: {},
-    emailConfirmLine: null,
     flockBudgetContext: 'dinner',
     flockCashPool: false,
     flockGhostMode: true,

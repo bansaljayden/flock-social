@@ -42,8 +42,7 @@ const EditProfileForm = ({
                 }, [editError, editSuccess]);
                 const [editLoading, setEditLoading] = React.useState(false);
                 const passwordAccount = !authUser?.sign_in_method || authUser.sign_in_method === 'password';
-                // Until the new address is confirmed, plans, friend requests and payment handles
-                // answer 403.
+                // Only a venue is asked to confirm a new address.
                 const [verifyPending, setVerifyPending] = React.useState(false);
                 const [verifyLinkSent, setVerifyLinkSent] = React.useState(false);
                 const [verifyRefused, setVerifyRefused] = React.useState(false);
@@ -71,7 +70,7 @@ const EditProfileForm = ({
                   setEditSuccess(data?.mailRefused
                     ? 'Saved. We cannot mail your new address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.'
                     : sent
-                      ? 'Saved. We sent a link to your new address; confirm it to keep making plans.'
+                      ? 'Saved. We sent a link to your new address. Open it to confirm that it is yours.'
                       : 'Saved, but the confirmation link did not go out. Nothing is wrong with your account, and the link is still worth asking for.');
                 };
 

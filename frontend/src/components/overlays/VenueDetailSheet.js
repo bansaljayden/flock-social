@@ -67,6 +67,7 @@ const VenueDetailSheet = ({
   colors,
   venueDetailModal,
   setVenueDetailModal,
+  needsEmailVerification,
   retryVenueDetail,
   venueDetailPhotoIdx,
   setVenueDetailPhotoIdx,
@@ -492,7 +493,9 @@ const VenueDetailSheet = ({
                         setShowReviewForm((open) => (open === placeId ? false : open));
                         loadVenueDetailReviews(placeId);
                       } catch (e) {
-                        showToast(userMessage(e, "That review didn't post. Try again."), 'error');
+                        // The confirm sheet opens under this one.
+                        if (needsEmailVerification(e, 'post a review')) setVenueDetailModal(null);
+                        else showToast(userMessage(e, "That review didn't post. Try again."), 'error');
                       }
                       setReviewSubmitting(false);
                     }} style={{ flex: 1, padding: '8px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: reviewRating ? colors.navy : colors.disabled, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: reviewRating ? 'pointer' : 'not-allowed' }}>

@@ -21,7 +21,7 @@ test('an email change mails the new address and says what happened', () => {
   expect(form).not.toMatch(/resendVerificationEmail\(\)\.catch\(\(\) => \{\}\)/);
   // A 200 is not a send. The route reports verificationSent separately.
   expect(form).toMatch(/const sent = data\?\.verificationSent !== false;/);
-  expect(form).toMatch(/Saved\. We sent a link to your new address; confirm it to keep making plans\./);
+  expect(form).toMatch(/Saved\. We sent a link to your new address\. Open it to confirm that it is yours\./);
   expect(form).toMatch(/Saved, but the confirmation link did not go out\./);
   expect(form).toMatch(/Saved\. We cannot mail your new address: mail to it bounced or was reported as spam before\./);
   expect(form).toMatch(/else if \(profilePhone\) payload\.phone = null;/);

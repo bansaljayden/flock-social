@@ -61,7 +61,6 @@ export default function CreateScreen({
   authUser,
   colors,
   // Null for a confirmed account.
-  emailConfirmLine,
   flockBudgetContext,
   flockCashPool,
   flockDate,
@@ -526,8 +525,6 @@ export default function CreateScreen({
         </div>
 
         <div ref={formRef} data-kb-scroll="" style={{ flex: 1, padding: '16px 16px 8px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
-
-          {emailConfirmLine && <div style={{ marginBottom: '16px' }}>{emailConfirmLine}</div>}
 
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', padding: '0 2px 20px' }}>
             <BirdieStill bird={WARM_BIRD} size={92} eager style={{ flexShrink: 0 }} />

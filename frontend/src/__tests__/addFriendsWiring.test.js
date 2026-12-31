@@ -609,7 +609,7 @@ describe('5. contacts', () => {
 
   // `serverBlocks` is the account's block list as the server has it, when a
   // block was made elsewhere; by default the list this device already holds.
-  function sync({ runs, unconfirmed = false, cursor = null, users = [], result = null, serverBlocks = null }) {
+  function sync({ runs, cursor = null, users = [], result = null, serverBlocks = null }) {
     const state = { users, result, loading: [], denied: [], unavailable: [], permission: null, retryAt: null };
     const calls = { syncs: [], verifyPrompt: [], toasts: [] };
     let run = 0;
@@ -618,7 +618,6 @@ describe('5. contacts', () => {
       useRef: (v) => ({ current: v }),
       contactsUsers: state.users,
       contactsResult: state.result,
-      emailUnconfirmed: unconfirmed,
       setVerifyNote: () => {},
       setVerifyPrompt: (v) => calls.verifyPrompt.push(v),
       setContactsLoading: (v) => state.loading.push(v),
@@ -670,13 +669,6 @@ describe('5. contacts', () => {
   const result = (over) => ({
     users: [], sent: 600, checked: 600, unreadable: 0, total: 1240, notReached: 640, startBatch: 0, nextBatch: 3,
     answered: 3, throttled: false, retryAt: null, failed: false, contactCount: 900, permission: 'granted', ...over,
-  });
-
-  test('an unconfirmed address is told before the prompt, and the book is never read', async () => {
-    const { calls, go } = sync({ runs: [], unconfirmed: true });
-    await go();
-    expect(calls.syncs).toEqual([]);
-    expect(calls.verifyPrompt).toEqual(['add friends']);
   });
 
   test('a block you made on another device while this one slept is read before the merge, and the cursor does not bring them back', async () => {
@@ -1086,11 +1078,6 @@ describe('6. the wiring that is only source', () => {
       // Kept by a build from before the QR's text was kept: the JSON.
       expect(codeRead(null, { cached: { userId: 42, code: 'FLOCK-NJQXUGUM', url: LINK } }).cachedFriendCode.qr).toBe(JSON_QR);
     });
-  });
-
-  test('the confirm line handed to the screen carries this session\'s resend and re-check', () => {
-    expect(APP).toMatch(/const EmailConfirmLine = \(props\) => \{\s*const bound = React\.useContext\(EmailConfirmContext\);\s*return <EmailConfirmLineView \{\.\.\.bound\} \{\.\.\.props\} \/>;/);
-    expect(APP).toMatch(/<EmailConfirmContext\.Provider value=\{emailConfirmBound\}>\s*<AddFriends \{\.\.\.addFriendsProps\} \/>/);
   });
 
   test('Open Settings is the app\'s own page there, and only in the app', () => {
@@ -1664,7 +1651,6 @@ describe('9. a number looked up', () => {
       useRef: (v) => ({ current: v }),
       phoneLookupInput: state.input,
       phoneLookupInputRef: { get current() { return state.input; } },
-      emailUnconfirmed: false,
       setVerifyNote: () => {},
       setVerifyPrompt: () => {},
       setPhoneLookupLoading: (v) => state.loading.push(v),
