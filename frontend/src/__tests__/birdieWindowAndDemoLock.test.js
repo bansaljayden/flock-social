@@ -934,7 +934,7 @@ describe('a covered demo venue shows no crowd level', () => {
   });
 
   test('the copy is the one sentence, with no em dash', () => {
-    expect(COVERED_COPY).toBe('Make a free account to see crowd levels. A new account with a confirmed email has no venue limit for its first week.');
+    expect(COVERED_COPY).toBe('Make a free account to see crowd levels. A new account has no venue limit for its first week.');
     expect(COVERED_COPY).not.toMatch(/—/);
     expect(COVERED_COPY).not.toMatch(/no limits/i);
   });

@@ -193,7 +193,7 @@ const LOCKED_FORECAST_COPY = 'The hour by hour forecast, the best time to go and
 // The venue limit is lifted, and Birdie gets Pro's daily cap rather than none, so the
 // sentence says "no venue limit" and never "no limits".
 const crowdCovered = (v) => !!v && v.crowd_locked === true;
-const COVERED_COPY = 'Make a free account to see crowd levels. A new account with a confirmed email has no venue limit for its first week.';
+const COVERED_COPY = 'Make a free account to see crowd levels. A new account has no venue limit for its first week.';
 // Sorting key for the pins: a covered venue has no number to rank on, so it
 // goes after every venue that has one instead of sorting as a quiet 0.
 const pinRank = (v) => (crowdCovered(v) ? -1 : pct(v.score));
