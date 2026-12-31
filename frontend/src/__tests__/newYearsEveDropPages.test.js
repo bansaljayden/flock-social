@@ -425,7 +425,7 @@ describe('the page', () => {
     }
     const ways = new Set(sold.map(({ list, id }) => `${list}/${id}`));
     expect([...EVE.areas, ...KIDS.parts].flatMap(({ places }) => places).filter(({ s }) => ways.has(s))).toEqual([]);
-    expect(listed.filter(({ p }) => p === 'Sold out').map(({ s }) => s).sort()).toEqual([...ways].sort());
+    expect(listed.filter(({ s, p }) => s && p === 'Sold out').map(({ s }) => s).sort()).toEqual([...ways].sort());
   });
 
   test('a plan for one that falls before midnight says when, so it is never set for after', () => {

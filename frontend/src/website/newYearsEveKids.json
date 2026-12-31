@@ -19,7 +19,6 @@
     {"n": "Dublin Town Center", "t": "Dublin, PA", "u": "https://buckscountyparent.com/new-year-bucks-county-events/", "w": "Balloon drops, crafts and face painting", "at": "11:00", "p": "Free", "to": "13:00", "e": "13:00"},
     {"n": "Sky Zone", "t": "Chalfont, PA", "u": "https://www.skyzone.com/chalfont/", "w": "Ninety minutes of jumping, balloons at noon", "at": "11:00", "p": "$20.27", "e": "13:00"},
     {"n": "The E-House", "t": "Bensalem, PA", "u": "https://buckscountyparent.com/new-year-bucks-county-events/", "w": "Dance with DJ Rita, balloons and a noon toast", "at": "11:00", "to": "13:00", "e": "13:00"},
-    {"n": "JoyLand Club", "t": "Langhorne, PA", "u": "https://joylandclub.com/", "w": "Music with Miss Sally, balloons at noon", "at": "11:30", "p": "$35", "to": "13:30", "e": "13:30"},
     {"n": "Arnold's Family Fun Center", "t": "Oaks, PA", "u": "https://www.arnoldsffc.com/arnolds-calendar", "w": "Kids' party, a balloon drop at 4", "at": "12:00", "p": "Free", "to": "18:00", "e": "18:00"},
     {"n": "LEGOLAND Discovery Center", "t": "Plymouth Meeting, PA", "u": "https://www.valleyforge.org/events/annual-events/new-years-eve/", "w": "Brick drop and a cider toast at noon", "at": "12:00", "p": "From $25", "e": "15:00"},
     {"n": "Morrisville Lanes", "t": "Morrisville, PA", "u": "https://buckscountyparent.com/event/new-years-eve-2026-at-morrisville-lanes/", "w": "Two hours for six, pizza and a balloon drop", "at": "12:00", "p": "From $100 per lane", "e": "15:00"},
@@ -47,7 +46,6 @@
     {"n": "Harmony Kids Playhouse", "t": "Media, PA", "u": "https://mainlineparent.com/event/nye-glow-party-at-hkp/", "w": "Glow party with a DJ and pizza", "at": "17:00", "to": "19:00", "e": "19:00"}
   ]},
   {"id": "philadelphia", "title": "Philadelphia", "state": "PA", "places": [
-    {"n": "Please Touch Museum", "t": "Philadelphia, PA", "u": "https://www.pleasetouchmuseum.org/visit/signature-events/countdown2noon/", "w": "Dance party and ball drop, 9 AM or 1 PM", "at": "09:00", "falls": "11:00", "e": "16:00", "s": "drops/please-touch-museum-philadelphia"},
     {"n": "Kith + Kin", "t": "Philadelphia, PA", "u": "https://bookeo.com/classesandworkshops?type=4156936NMNJ184CB33695A", "w": "Mister Mous live, balloons at noon", "at": "10:00", "e": "13:00"},
     {"n": "Smith Memorial Playground", "t": "Philadelphia, PA", "u": "https://www.smithplayground.org/noon-years-eve", "w": "Music, crafts and drumline before noon drop", "at": "10:00", "p": "Free", "to": "12:00", "e": "12:00"},
     {"n": "Philly Skateplex", "t": "Philadelphia, PA", "u": "https://phillyskateplex.com/special-event/12-31-2026-new-years-eve-noon-bash/", "w": "Skate with characters, mock countdown at 3", "at": "12:00", "p": "From $12", "e": "15:00"},
@@ -97,7 +95,6 @@
     {"n": "City Hall", "t": "Harrisburg, PA", "u": "https://www.explorehbg.com/nye/", "w": "Glow party, balloon drop, face painting", "at": "20:30", "p": "Free", "a": "best under 13"}
   ]},
   {"id": "pittsburgh", "title": "Pittsburgh and western Pennsylvania", "state": "PA", "chip": "Pittsburgh", "places": [
-    {"n": "Experience Children's Museum", "t": "Erie, PA", "u": "https://www.eriechildrensmuseum.org/noonyearseve", "w": "Balloon drops at noon and 4, a DJ and karaoke", "at": "10:00", "falls": "12:00", "p": "$15", "e": "16:30"},
     {"n": "Pittsburgh Zoo", "t": "Pittsburgh, PA", "u": "https://www.pittsburghzoo.org/event/noon-years-eve/", "w": "Noon ball drop, dance party, free with zoo entry", "at": "11:00", "falls": "12:00", "p": "From $18", "to": "13:00", "e": "13:00", "s": "drops/pittsburgh-zoo"},
     {"n": "Monroeville Mall", "t": "Monroeville, PA", "u": "https://www.monroeville.pa.us/Calendar.aspx?EID=3259", "w": "Noon ball drop with party hats, by the library", "at": "11:30", "falls": "12:00", "p": "Free", "to": "13:00", "e": "13:00", "s": "drops/monroeville-mall"},
     {"n": "Harmony Silvester", "t": "Harmony, PA", "u": "https://www.experiencebutler.com/events/silvester-nye-celebration/", "w": "Races, then a ball drop and fireworks at 6", "at": "15:00", "falls": "18:00", "k": "drop", "e": "18:30", "s": "drops/harmony-silvester"},
@@ -117,7 +114,6 @@
     {"n": "Celebrate Westwood", "t": "Westwood, NJ", "u": "https://celebratewestwood.org/", "w": "An early countdown, a lit ball comes down at 6", "at": "17:00", "falls": "18:00", "p": "Free", "e": "18:30", "s": "drops/westwood-family-ball-drop"}
   ]},
   {"id": "south-jersey", "title": "South Jersey and the Shore", "state": "NJ", "chip": "South Jersey", "places": [
-    {"n": "Edelman Fossil Park", "t": "Mantua, NJ", "u": "https://www.efm.org/events/asteroid-drop", "w": "Asteroid drops into a fossil quarry at noon", "at": "10:00", "falls": "12:00", "p": "From $30", "to": "14:00", "e": "14:00", "s": "drops/edelman-fossil-park-mantua"},
     {"n": "The Vogel", "t": "Red Bank, NJ", "u": "https://thebasie.org/events/noon-years-eve-at-the-vogel/", "w": "Dance party, crafts and a ball drop at noon", "at": "10:30", "falls": "12:00", "to": "12:30", "e": "12:30", "s": "drops/the-vogel-red-bank"},
     {"n": "Westbrook Lanes", "t": "Brooklawn, NJ", "u": "https://www.westbrooklanes.com/", "w": "Kids' bowling party", "at": "10:30", "p": "$20", "to": "13:00", "e": "13:00"},
     {"n": "Millennium Skate World", "t": "Camden, NJ", "u": "https://www.unitedskates.com/millennium-skate-world/events/", "w": "Skating at 11, 2:30 and 6 with countdowns", "at": "11:00", "p": "$10", "e": "20:00"},
@@ -170,7 +166,6 @@
     {"n": "Terrace on the Park", "t": "Corona, NY", "u": "https://www.terraceonthepark.com/", "w": "Family party with a kids' station", "at": "20:00", "to": "01:00"}
   ]},
   {"id": "long-island", "title": "Long Island", "state": "NY", "places": [
-    {"n": "Children's Museum of the East End", "t": "Bridgehampton, NY", "u": "https://cmee.org/en/whats-on/calendar/new-years-eve-bash-2024", "w": "Noisemakers, ball at 11, ages 10 and under", "at": "10:00", "falls": "11:00", "p": "$25", "to": "12:00", "a": "ages 10 and under", "e": "12:00", "s": "drops/childrens-museum-of-the-east-end-bridgehampton"},
     {"n": "Long Island Children's Museum", "t": "Garden City, NY", "u": "https://www.licm.org/events/countdown-to-12/", "w": "A DJ and ball drops at noon, 2 and 4", "at": "10:00", "falls": "12:00", "p": "$25", "to": "17:00", "e": "17:00", "s": "drops/long-island-childrens-museum-garden-city"},
     {"n": "Lilly's", "t": "Long Beach, NY", "u": "https://lillysoflongbeach.com/lillys-of-long-beach-holiday-events/", "w": "Crafts, a kids' meal and a noon ball drop", "at": "10:30", "falls": "12:00", "p": "$15", "e": "12:30", "s": "drops/lillys-long-beach"},
     {"n": "Midnight on Main", "t": "Patchogue, NY", "u": "https://greaterlongisland.com/sponsored-events/patchogue-gears-up-for-new-years-eve-ball-drop-and-fireworks-at-8-p-m/", "w": "Ball drop and Grucci fireworks at 8", "at": "18:00", "falls": "20:00", "p": "Free", "e": "20:30", "s": "drops/patchogue-ball-drop"},
@@ -192,7 +187,6 @@
   {"id": "connecticut", "title": "Connecticut", "state": "CT", "places": [
     {"n": "White Memorial Conservation Center", "t": "Litchfield, CT", "u": "https://whitememorialcc.org/event/new-years-eve-morning-hike-to-little-pond-boardwalk-with-gerri-griswold/", "w": "Guided boardwalk walk, wear a party hat", "at": "09:00", "p": "Free", "to": "11:30", "e": "11:30"},
     {"n": "Discovery Science Center", "t": "Bridgeport, CT", "u": "https://www.shudiscovery.org/event-details/noon-years-eve-2", "w": "Make a noisemaker, see planetarium fireworks", "at": "10:00", "p": "From $18", "to": "14:00", "e": "14:00"},
-    {"n": "East Lyme Community Center", "t": "Niantic, CT", "u": "https://www.nianticchildrensmuseum.org/countdown-to-noon/", "w": "Children's Museum party, 300 balloons", "at": "10:00", "p": "$14", "to": "14:00", "e": "14:00"},
     {"n": "EverWonder Children's Museum", "t": "Newtown, CT", "u": "https://ctvisit.com/events/noon-years-eve-2026-0", "w": "Crafts and a countdown to noon", "at": "10:00", "p": "$13", "to": "13:00", "e": "13:00"},
     {"n": "KidsPlay Children's Museum", "t": "Torrington, CT", "u": "https://ctvisit.com/events/kidsplay-countdown-1", "w": "Crafts, a DJ and a balloon drop at noon or 4", "at": "10:00", "p": "$15", "a": "ages 1 to 10", "e": "17:00"},
     {"n": "Stepping Stones Museum", "t": "Norwalk, CT", "u": "https://www.steppingstonesmuseum.org/experience/events", "w": "Ice dragon puppet parade and noon countdown", "at": "11:30", "p": "$20", "to": "12:15", "e": "12:15"},
