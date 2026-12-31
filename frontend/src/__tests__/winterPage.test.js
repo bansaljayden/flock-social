@@ -85,6 +85,8 @@ test('a row says its days, and the hour only when there is one', () => {
   // One that was on before the winter says its last day.
   expect(plain(daysText({ ...place, since: 1 }))).toBe('until Feb 7');
   expect(daysText({ ...place, since: 1, til: 'to mid-March' })).toBe('to\u00a0mid\u2011March');
+  // What is on every week says which days, and its date stays in one piece.
+  expect([{ every: 'Every Fri, Sun to Mar 26' }, { every: 'Every Sat from Jan 9' }, { every: 'Every Sat' }].map((said) => daysText({ ...often, ...said }))).toEqual(['Every Fri, Sun to\u00a0Mar\u00a026', 'Every Sat from\u00a0Jan\u00a09', 'Every Sat']);
   // An hour its words name already is not said again, and another one is.
   expect(['Shows at 4 and 6 PM', 'Shows at 2, 3 and 4 PM', 'Doors at 4 PM', 'The first at 4 PM, the last at 14 PM', 'Shows at 14 PM', 'Shows at 4 AM', 'Shows at 4:30 PM'].map((w) => plain(winterWords({ ...one, w })).endsWith(', from 4 PM'))).toEqual([false, false, false, false, true, true, true]);
   expect(plain(winterWords({ ...one, w: 'One mile at noon, two miles at 12:30', h: '12:00', k: 'runs' }))).toBe('Media \u00b7 One mile at noon, two miles at 12:30');
@@ -212,6 +214,25 @@ test('a dinner show is planned for its next evening, at the hour of that evening
     if (x) expect([n, days, x.length > 1, days[0], days[days.length - 1]]).toEqual([n, x, true, d, e]);
     expect([n, days.every((day) => day >= d && day <= e), Object.values(y || {}).filter((hour) => hour < '15:00' || hour > '21:00')]).toEqual([n, true, []]);
   }
+});
+
+test('a star night is planned for its next evening, at an hour it is on', () => {
+  jest.useFakeTimers('modern');
+  const nights = placesOf(LISTS.find(({ id }) => id === 'laser-shows-and-stargazing').parts);
+  expect(nights.length).toBeGreaterThan(40);
+  const night = (name) => nights.find(({ n }) => n.includes(name));
+  const on = (now, ...places) => { jest.setSystemTime(new Date(now)); const q = asked(winterHref(places)); return [q.get('plan'), q.get('on'), q.get('at')]; };
+  // Fridays and Sundays keep their own hours.
+  expect([BEFORE, '2027-01-09T15:00:00Z', '2027-01-11T15:00:00Z'].map((now) => on(now, night('Laser Taylor Swift')).slice(1))).toEqual([['2027-01-08', '19:00'], ['2027-01-10', '16:30'], ['2027-01-15', '19:00']]);
+  // The children's show is in the morning, and the plan is for the other one.
+  expect(on('2027-02-02T15:00:00Z', night('Yahn')).slice(1)).toEqual(['2027-02-06', '11:30']);
+  // This one starts at sunset, which its page says.
+  expect(on('2027-02-20T15:00:00Z', night('Starway')).slice(1)).toEqual(['2027-02-27', '18:00']);
+  expect(on(BEFORE, night('Laser Led Zeppelin'), night('Laser Pink Floyd'))[0]).toBe('Night under the stars');
+  // Five of them are on the list of owl walks too, and lead to the pages they have there.
+  expect(nights.filter((place) => place.in).map((place) => place.page.split('/')[2])).toEqual(Array(5).fill('owl-prowls-and-moon-hikes'));
+  // Every other one has a page of its own.
+  expect(nights.filter(({ page }) => !page).map(({ n }) => n)).toEqual([]);
 });
 
 test('something before dawn is planned as the end of the night before, so it falls on its own morning', () => {

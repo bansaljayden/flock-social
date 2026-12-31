@@ -16,7 +16,7 @@ const BASE = '/winter';
 // A plunge and a run have one moment that matters, a festival is open from one hour to another.
 const PLUNGE = 'polar-plunges';
 const MOMENT = { [PLUNGE]: 'Plunge', runs: 'Start' };
-const MORE = { 'christmas-lights': 'More Christmas lights', 'ice-rinks': 'More ice rinks', 'igloo-dining': 'More igloo dining', 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'murder-mystery-dinners': 'More murder mystery dinners', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
+const MORE = { 'christmas-lights': 'More Christmas lights', 'ice-rinks': 'More ice rinks', 'igloo-dining': 'More igloo dining', 'ice-festivals': 'More ice festivals', [PLUNGE]: 'More plunges', runs: 'More runs', 'shows-and-fairs': 'More shows and fairs', 'card-and-record-shows': 'More card and record shows', 'model-train-shows': 'More train shows', 'reptile-shows': 'More reptile shows', 'bridal-shows': 'More bridal shows', 'owl-prowls-and-moon-hikes': 'More owl prowls and moon hikes', 'restaurant-weeks': 'More restaurant weeks', 'murder-mystery-dinners': 'More murder mystery dinners', 'laser-shows-and-stargazing': 'More laser shows and star nights', 'groundhog-day': 'More on Groundhog Day', 'lunar-new-year': 'More for Lunar New Year', 'st-patricks-parades': 'More parades' };
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Fact = ({ name, children }) => (
@@ -100,7 +100,7 @@ export default function WinterEvent() {
           : <a className="ed-btn ed-go" href={winterHref([rowOf(page)])}>Plan it with friends</a>}
       </div>
       <ShareButton title={n} path={path} />
-      {daily && <Days days={inRows(page)} hours={hours} />}
+      {daily && !page.every && <Days days={inRows(page)} hours={hours} />}
       {week.length > 0 && (
         <section className="tn-day" aria-labelledby="ed-hours">
           <h2 id="ed-hours">Hours</h2>

@@ -93,9 +93,10 @@ test('titles and descriptions are their own, name the town and the dates, and ar
     }
     // Every date of a show that comes back, or its first and last where they would not all fit.
     const short = (words) => words.replace(/(?<=Jan|Feb|Mar)[a-z]+/g, '');
-    const dates = page.x ? [short(datesText(page)), short(datesText({ ...page, x: 0 }))] : [datesText(page)];
+    // What is on every week with no last day has its hours or its weekdays there.
+    const dates = page.head ? [page.head] : page.x ? [short(datesText(page)), short(datesText({ ...page, x: 0 }))] : [datesText(page)];
     expect([page.id, title.length <= 90, description.length <= 230, Boolean(page.wide) || title.includes(page.t.slice(0, -4)), dates.some((said) => title.includes(said))]).toEqual([page.id, true, true, true, true]);
-    if (page.x && !title.includes(dates[0])) expect([page.id, title.length - dates[1].length + dates[0].length > 90 - ' 2027'.length]).toEqual([page.id, true]);
+    if (page.x && !page.head && !title.includes(dates[0])) expect([page.id, title.length - dates[1].length + dates[0].length > 90 - ' 2027'.length]).toEqual([page.id, true]);
   }
   expect(datesText(byId('butler-carved-in-ice'))).toBe('February 19 and 20');
   expect(eventHead(lititz).title).toBe('Lititz Fire & Ice Festival 2027: February 12 to 21 | Flock');
@@ -329,6 +330,25 @@ test('the other dinner shows are the nearest ones, and one that plays in several
   // West Chester's is over by then.
   expect(near('murder-mystery-dinner-at-caseys-drexel-hill', '2027-01-10').slice(0, 3)).toEqual(['Murder Mystery Dinner at Folsom Firehouse, Folsom, PA', 'Murder Mystery Dinner at Hartefeld, Avondale, PA', 'Golden Girls Murder Mystery, Birdsboro, PA']);
   for (const page of PAGES.filter(({ list }) => list === 'murder-mystery-dinners')) expect([page.id, page.near.length, othersOf(page).length]).toEqual([page.id, 8, 5]);
+});
+
+test('what is on every week says which days, has its hours by the week and no list of dates, and is an event for each', () => {
+  const page = byId('laser-taylor-swift-at-edelman-planetarium-glassboro');
+  const { container } = open(pathOf(page));
+  expect(container.querySelector('.ed-day').textContent).toBe('Every Friday at 7 PM and Sunday at 4:30 PM, January 8 to March 26, 2027');
+  expect([...container.querySelectorAll('.ed-date')].map((line) => line.textContent)).toEqual(['Fridays7 PM', 'Sundays4:30 PM']);
+  expect(screen.queryByRole('heading', { name: 'Day by day' })).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Hours' })).toBeInTheDocument();
+  expect(eventHead(page).title).toBe('Laser Taylor Swift at Edelman Planetarium 2027 in Glassboro, NJ: Jan 8 to Mar 26 | Flock');
+  const events = eventOf(page, '');
+  expect([events.length, events[0].startDate, events[1].startDate]).toEqual([23, '2027-01-08T19:00:00-05:00', '2027-01-10T16:30:00-05:00']);
+  cleanup();
+  const free = byId('wednesday-nights-at-westport-observatory');
+  expect([open(pathOf(free)).container.querySelector('.ed-day').textContent, eventHead(free).title]).toEqual(['Every Wednesday, when the sky is clear', 'Wednesday nights at Westport Observatory 2027: free, 8 to 10 PM | Flock']);
+  for (const one of PAGES.filter(({ every }) => every)) expect([one.id, /^(every|most|three) /.test(one.every), one.days.length > 3]).toEqual([one.id, true, true]);
+  // The others are the nearest: those of the same dome first, by their dates, and around the Sound by its bridges.
+  expect(othersOf(byId('laser-love-branchburg')).map(({ n }) => n)).toEqual(['Sunset Meditation at RVCC Planetarium', 'Astronomy Tonight at RVCC Planetarium', 'Laser Pop Rock', 'Taylor Swift Laser Concert', 'K-Pop Laser Concert']);
+  expect(othersOf(byId('laser-led-zeppelin-vanderbilt-planetarium-centerport')).map(({ t }) => t)).toEqual(['Centerport, NY', 'Centerport, NY', 'Southold, NY', 'Westport, CT', 'Stamford, CT']);
 });
 
 test('a light show that opened before New Year says until when, puts evenings alike together, and is planned for the next one', () => {

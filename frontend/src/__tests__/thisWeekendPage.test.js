@@ -231,6 +231,12 @@ test('a mystery weekend at a hotel stands on its Friday, and a plan of it is for
   expect(seen('/this-weekend/poconos', '2027-03-17T17:00:00Z', 'Murder Mystery Weekend at The French Manor')).toEqual([1, 'Friday, March 19', 'Price?', 'Newfoundland \u00b7 Two nights at an inn, and you play a part, until Mar 21', '2027-03-19', '18:00']);
 });
 
+test('a star night of every week is on the weekend\'s own days, each at its hour', () => {
+  const { container } = open('/this-weekend/south-jersey', '2027-02-10T17:00:00Z');
+  const said = partsIn(container).flatMap((part) => [...part.querySelectorAll('.tn-row')].filter((row) => /Edelman/.test(row.textContent)).map((row) => [part.querySelector('h2').textContent.split(',')[0], row.querySelector('.tn-place').textContent.split(/ at |:/)[0], row.querySelector('.tn-hour').textContent]));
+  expect(said).toEqual([['Friday', 'Laser Floyd', '$8'], ['Friday', 'Laser Taylor Swift', '7 PM$8'], ['Saturday', 'Saturday star shows', '4 PM$8'], ['Sunday', 'Laser Taylor Swift', '4:30 PM$8']]);
+});
+
 test('each plan fits the start form and falls on a day the thing is on', () => {
   for (const now of TIMES) {
     for (const { id } of AREAS) {

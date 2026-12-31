@@ -146,5 +146,9 @@
   "/winter/murder-mystery-dinners": {
     "image": "https://www.flockcorp.com/cards/winter-mystery.png?v=b61891c1",
     "alt": "Murder mystery dinners 2027. A painting of a magnifying glass with a brass rim and a wooden handle."
+  },
+  "/winter/laser-shows-and-stargazing": {
+    "image": "https://www.flockcorp.com/cards/winter-stars.png?v=4bb5f36b",
+    "alt": "Laser shows and stargazing 2027. A painting of a small white observatory with a telescope looking out of its open dome."
   }
 }

@@ -45,6 +45,7 @@ const img = {
   whiteskates: uri('scripts/card-art/winter-rinks.webp', 'image/webp'),
   igloo: uri('scripts/card-art/winter-igloos.webp', 'image/webp'),
   magnifier: uri('scripts/card-art/winter-mystery.webp', 'image/webp'),
+  observatory: uri('scripts/card-art/winter-stars.webp', 'image/webp'),
   owls: uri('scripts/card-art/winter-owls.webp', 'image/webp'),
   groundhog: uri('scripts/card-art/winter-groundhogs.webp', 'image/webp'),
   lion: uri('scripts/card-art/winter-lunar.webp', 'image/webp'),
@@ -354,6 +355,14 @@ const CARDS = [
     line: 'Dinner shows from New York to Pittsburgh, with dates, hours and prices.',
     alt: 'Murder mystery dinners 2027. A painting of a magnifying glass with a brass rim and a wooden handle.',
     panel: `<div class="panel one"><img src="${img.magnifier}" alt=""></div>`,
+  },
+  {
+    route: '/winter/laser-shows-and-stargazing',
+    name: 'winter-stars',
+    title: 'Laser shows and stargazing&nbsp;2027',
+    line: 'Planetarium shows and telescope nights, with dates, hours and prices.',
+    alt: 'Laser shows and stargazing 2027. A painting of a small white observatory with a telescope looking out of its open dome.',
+    panel: `<div class="panel one"><img src="${img.observatory}" alt=""></div>`,
   },
   {
     route: '/winter/runs',

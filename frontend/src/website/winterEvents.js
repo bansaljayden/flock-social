@@ -23,7 +23,7 @@ export const datesText = ({ d, e, x, days, since }) => {
 };
 /** "this winter", "to mid-March 2027", "until April 4, 2027". */
 const seasonText = ({ til }) => (til.endsWith('winter') ? til : `${til}${/\d$/.test(til) ? ',' : ''} 2027`);
-export const whenText = (page) => (page.til ? `open ${seasonText(page)}`
+export const whenText = (page) => page.every || (page.til ? `open ${seasonText(page)}`
   : `${(page.since && `until ${longDay(page.e)}`) || (page.d === page.e ? longDay(page.d) : datesText(page))}, 2027`);
 const inShort = (text) => text.replace(/\b(Jan|Feb|Mar)[a-z]+/g, '$1');
 
@@ -76,7 +76,7 @@ export const rowOf = (page) => partOf(page).places.find(({ s }) => s === page.id
 
 const daysApart = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d));
 /** The others of its kind in its part of the map that are not over by a date, the five nearest to its own, soonest first.
-    Of the places open by the week and of the dinner shows it is the five nearest on the map, in whichever state. */
+    Of the places open by the week, the dinner shows and the star nights it is the five nearest on the map, in whichever state. */
 export const othersOf = (page, date = '') => (page.near ? page.near
   .map((name) => LISTS.find(({ id }) => id === page.list).parts.flatMap(({ places }) => places).find(({ n, t }) => n === name || `${n}, ${t}` === name))
   .filter(({ e }) => e >= date)
@@ -105,7 +105,8 @@ export const eventHead = (page) => {
   const { n, t, p, spot, more, list, wide } = page;
   const town = t.slice(0, -', PA'.length);
   const where = wide || n.includes(town) ? '' : ` in ${t}`;
-  const all = page.x ? inShort(datesText(page)) : datesText(page);
+  // What is on every week, with no last day, has its hours or weekdays here (head).
+  const all = page.head || (page.x ? inShort(datesText(page)) : datesText(page));
   // Five dates and a long name do not fit in a title: then it is the first and the last.
   const dates = `${n}${where}, ${all}`.length <= TITLE + 2 ? all : inShort(datesText({ ...page, x: 0 }));
   const [does] = DOES[list] || [];

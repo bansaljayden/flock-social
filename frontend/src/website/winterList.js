@@ -66,6 +66,15 @@ const KINDS = {
     title: `Murder mystery dinners ${YEAR}: PA, NJ, NY, MD, CT and DE | Flock`,
     description: (n) => `${n} murder mystery dinners and shows from January to March ${YEAR}, with dates, hours, prices and what you get. ${LINK}`,
   },
+  'laser-shows-and-stargazing': {
+    pic: 'stars',
+    many: 'shows and star nights',
+    name: 'Laser shows and stargazing',
+    plan: 'Night under the stars',
+    heading: `Planetarium laser shows and stargazing ${YEAR}`,
+    title: `Laser shows & stargazing nights ${YEAR}: PA, NJ, NY, CT, MD | Flock`,
+    description: (n) => `${n} planetarium laser shows, star shows and telescope nights from January to March ${YEAR}, with hours and prices. ${LINK}`,
+  },
   'shows-and-fairs': {
     pic: 'fairs',
     many: 'shows',
@@ -175,8 +184,10 @@ const saidDay = (date) => `${MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3)}${
 export const MANY = 6;
 
 /** "Feb 12", "Feb 12 to 14", "Jan 29 to Feb 7", each day of a show that comes back (x): "Jan 3, Feb 7", or
-    of one that opened before the winter (since) its last day: "until Jan 3", in its own words where it names none (til). */
-export const daysText = ({ d, e, x, since, til }) => {
+    of one that opened before the winter (since) its last day: "until Jan 3", in its own words where it names none (til).
+    What is on every week says which days: "Every Fri to Mar 26". */
+export const daysText = ({ d, e, x, since, til, every }) => {
+  if (every) return every.replace(/ (to|from) (\w+) (\d+)$/, ` $1${NBSP}$2${NBSP}$3`);
   if (til) return til.replace(/ /g, NBSP).replace('-', NB_HYPHEN);
   if (since) return `until${NBSP}${saidDay(e)}`;
   if (x && x.length <= MANY) return x.map(saidDay).join(', ');
