@@ -85,6 +85,9 @@ test('a row says its days, and the hour only when there is one', () => {
   // One that was on before the winter says its last day.
   expect(plain(daysText({ ...place, since: 1 }))).toBe('until Feb 7');
   expect(daysText({ ...place, since: 1, til: 'to mid-March' })).toBe('to\u00a0mid\u2011March');
+  // An hour its words name already is not said again, and another one is.
+  expect(['Shows at 4 and 6 PM', 'Shows at 2, 3 and 4 PM', 'Doors at 4 PM', 'The first at 4 PM, the last at 14 PM', 'Shows at 14 PM', 'Shows at 4 AM', 'Shows at 4:30 PM'].map((w) => plain(winterWords({ ...one, w })).endsWith(', from 4 PM'))).toEqual([false, false, false, false, true, true, true]);
+  expect(plain(winterWords({ ...one, w: 'One mile at noon, two miles at 12:30', h: '12:00', k: 'runs' }))).toBe('Media \u00b7 One mile at noon, two miles at 12:30');
   expect([place, one, { ...one, k: 'polar-plunges', r: 1, o: 18 }, { ...one, k: 'runs' }].map((p) => plain(winterWords(p)))).toEqual([
     'Media \u00b7 Carvers at work', 'Media \u00b7 Carvers at work, from 4 PM', 'Media \u00b7 Carvers at work, in at 4 PM, sign up first, 18 and over', 'Media \u00b7 Carvers at work, at 4 PM']);
 });

@@ -226,11 +226,13 @@ export const winterHead = (list) => {
   };
 };
 
+/** Whether a row's words name its hour themselves: "Shows at 7 and 8 PM". */
+const namesHour = (words, hour) => new RegExp(`\\b${hour.replace(/\s/, '( and [\\d:]+)* ')}\\b`).test(words);
 /** What a row says: its town, what it is, and what somebody has to know before they set out. */
 export const winterWords = ({ t, w, d, e, x, h, r, o, k }) => [
   `${t.slice(0, -', PA'.length)} ${DOT} ${w}`,
   // Something of several days keeps other hours on the others.
-  h && (x || d === e) && `${{ 'polar-plunges': 'in at', runs: 'at' }[k] || 'from'} ${saidHour(h)}`,
+  h && (x || d === e) && !namesHour(w, saidHour(h)) && `${{ 'polar-plunges': 'in at', runs: 'at' }[k] || 'from'} ${saidHour(h)}`,
   r && 'sign up first',
   o && `${o} and over`,
 ].filter(Boolean).join(', ');
