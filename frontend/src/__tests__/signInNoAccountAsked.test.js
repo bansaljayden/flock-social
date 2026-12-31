@@ -333,8 +333,8 @@ describe('F: the website', () => {
 // A Create account that does not finish leaves 'create' on no later tap.
 describe("F: a create that does not finish leaves no 'create' behind", () => {
   const UNCONFIRMED = {
-    google: 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Google instead, tap Continue with Google again.',
-    apple: 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.',
+    google: 'This email already has a Flock account with a password. To keep its friends and plans, sign in with its email and password. To start a new account with Google instead, tap Continue with Google again.',
+    apple: 'This email already has a Flock account with a password. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.',
   };
   const warned = (provider) => serverSays(409, UNCONFIRMED[provider], { error: UNCONFIRMED[provider], unconfirmedAccount: true });
   const cancelled = () => Object.assign(new Error('The user canceled the sign-in flow.'), { code: 'USER_CANCELLED' });

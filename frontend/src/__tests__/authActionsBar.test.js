@@ -290,31 +290,6 @@ describe('a held year step puts its Continue in the bar', () => {
 });
 
 describe('the confirm screen after signing up', () => {
-  const toConfirmScreen = async (onSignupSuccess = jest.fn()) => {
-    api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true, user: { id: 5 } });
-    const utils = openSignup(onSignupSuccess);
-    fillSignup(utils);
-    fireEvent.click(utils.getByRole('button', { name: 'Create account' }));
-    await waitFor(() => expect(utils.getByText('Confirm your email')).toBeTruthy());
-    return utils;
-  };
-
-  it('the filled button is the way forward, and sending the link again is the outlined one in the sheet', async () => {
-    const utils = await toConfirmScreen();
-    expect(theOneFilledButton(utils.container)).toBe(utils.getByRole('button', { name: 'I opened the link, continue' }));
-    const resend = utils.getByRole('button', { name: 'Send the link again' });
-    expect(resend.className).toBe('auth-secondary');
-    expect(resend.closest('.auth-sheet')).not.toBeNull();
-  });
-
-  it('the filled button checks the account and goes on when the address is confirmed', async () => {
-    const onSignupSuccess = jest.fn();
-    const utils = await toConfirmScreen(onSignupSuccess);
-    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 5, email_verified: true } });
-    fireEvent.click(utils.getByRole('button', { name: 'I opened the link, continue' }));
-    await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith({ id: 5, email_verified: true }));
-  });
-
   const toVenueConfirmScreen = async (onLoginSuccess = jest.fn()) => {
     api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true });
     const utils = openVenue(onLoginSuccess);
@@ -328,7 +303,7 @@ describe('the confirm screen after signing up', () => {
     return utils;
   };
 
-  it('the venue portal\'s confirm screen is laid out the same way', async () => {
+  it('the filled button is the way forward, and sending the link again is the outlined one in the sheet', async () => {
     const utils = await toVenueConfirmScreen();
     expect(theOneFilledButton(utils.container)).toBe(utils.getByRole('button', { name: 'I opened the link, continue' }));
     const resend = utils.getByRole('button', { name: 'Send the link again' });
@@ -356,17 +331,7 @@ describe('the confirm screen after signing up', () => {
     });
     const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-    it('sign-up goes on by itself, asking once', async () => {
-      const onSignupSuccess = jest.fn();
-      await toConfirmScreen(onSignupSuccess);
-      api.getCurrentUser.mockResolvedValue({ user: { id: 5, email_verified: true } });
-      comeBack();
-      await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith({ id: 5, email_verified: true }));
-      expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
-      expect(onSignupSuccess).toHaveBeenCalledTimes(1);
-    });
-
-    it('the venue portal does the same', async () => {
+    it('the venue portal goes on by itself, asking once', async () => {
       const onLoginSuccess = jest.fn();
       await toVenueConfirmScreen(onLoginSuccess);
       api.getCurrentUser.mockResolvedValue({ user: { id: 6, email_verified: true } });

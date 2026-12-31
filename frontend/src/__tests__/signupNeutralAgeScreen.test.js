@@ -199,14 +199,20 @@ DOORS.forEach((door) => {
       await waitFor(() => expect(utils.onCreated).toHaveBeenCalledWith({ id: 7, name: 'Sam' }));
     });
 
-    it('the confirm-your-email screen still follows a signup that needs one', async () => {
-      api.signup.mockResolvedValueOnce({ emailVerificationRequired: true });
+    const asks = door.signupExtra.length > 0;
+    it(asks ? 'the confirm-your-email screen still follows a signup that needs one' : 'no confirm-your-email screen follows', async () => {
+      api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, user: { id: 7 } });
 
       const utils = door.open();
       fillEverythingBut(utils);
       setYear(utils, yearForAge(21));
       submit(utils);
 
+      if (!asks) {
+        await waitFor(() => expect(utils.onCreated).toHaveBeenCalledWith({ id: 7 }));
+        expect(utils.queryByText('Confirm your email')).toBeNull();
+        return;
+      }
       await waitFor(() => expect(utils.getByText('Confirm your email')).toBeTruthy());
       expect(utils.onCreated).not.toHaveBeenCalled();
     });

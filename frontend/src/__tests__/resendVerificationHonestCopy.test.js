@@ -30,7 +30,6 @@ jest.mock('@capacitor-community/apple-sign-in', () => ({
 }));
 
 const api = require('../services/api');
-const SignupScreen = require('../components/auth/SignupScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
@@ -53,27 +52,6 @@ async function driveToResendNote(getResendButton) {
     if (!api.resendVerificationEmail.mock.calls.length) throw new Error('not yet');
   });
 }
-
-test('SignupScreen renders the server rate-limit sentence, not "a few minutes"', async () => {
-  api.signup.mockResolvedValueOnce({ emailVerificationRequired: true });
-  const utils = render(
-    React.createElement(SignupScreen, {
-      onSignupSuccess: jest.fn(),
-      onSwitchToLogin: jest.fn(),
-    })
-  );
-
-  fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
-  fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'sam@example.com' } });
-  fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
-  fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: String(new Date().getFullYear() - 25) } });
-  fireEvent.submit(utils.container.querySelector('form'));
-
-  await driveToResendNote(() => utils.getByText('Send the link again'));
-
-  await waitFor(() => expect(utils.getByText(SERVER_MSG)).toBeTruthy());
-  expect(utils.queryByText(/few minutes/i)).toBeNull();
-});
 
 test('VenueLoginScreen renders the server rate-limit sentence, not "a few minutes"', async () => {
   api.signup.mockResolvedValueOnce({ emailVerificationRequired: true });

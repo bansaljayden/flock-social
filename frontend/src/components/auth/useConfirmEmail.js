@@ -7,9 +7,8 @@ const NOT_CONFIRMED_NOTE = 'Not confirmed yet. Open the link in the email, then 
 const OTHER_ACCOUNT_NOTE = 'This browser is signed in to another account now. Sign in again to carry on.';
 const REFUSED_NOTE = 'We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.';
 
-// `screen` is an element, not a component, so the screen around it stays put. `goal` is what the
-// account is for (" to join Friday").
-export default function useConfirmEmail({ email, goal = '', refusedLabel, onConfirmed, onSignIn }) {
+// `screen` is an element, not a component, so the screen around it stays put.
+export default function useConfirmEmail({ email, refusedLabel, onConfirmed, onSignIn }) {
   const [waiting, setWaiting] = useState(false);
   // The stored session is shared with every other tab and can become another account's.
   const [account, setAccount] = useState(null);
@@ -138,8 +137,8 @@ export default function useConfirmEmail({ email, goal = '', refusedLabel, onConf
           <h1 className="auth-h1">Confirm your email</h1>
           <p className="auth-sub" style={{ maxWidth: 'none' }}>
             {linkSent
-              ? `We sent a link to ${email}. ${goal ? `Open it${goal}.` : 'Open it and you are in.'}`
-              : `The link to ${email} did not go out. Ask for it below${goal}, or tap Sign in and use Google or Apple, which needs no link.`}
+              ? `We sent a link to ${email}. Open it and you are in.`
+              : `The link to ${email} did not go out. Ask for it below, or tap Sign in and use Google or Apple, which needs no link.`}
           </p>
         </>
       )}

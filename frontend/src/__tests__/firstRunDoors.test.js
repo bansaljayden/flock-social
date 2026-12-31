@@ -4,14 +4,14 @@ const { firstAuthScreen } = require('../components/auth/AuthOpening');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const app = read('App.js');
-const signup = read('components/auth/SignupScreen.js');
+const venuePortal = read('components/auth/VenueLoginScreen.js');
 const confirmWait = read('components/auth/useConfirmEmail.js');
 const login = read('components/auth/LoginScreen.js');
 const calendarScreen = read('screens/CalendarScreen.js');
 const exploreScreen = read('screens/ExploreScreen.js');
 
-test('confirming the email in Safari has a way back into the app', () => {
-  expect(signup).toMatch(/if \(confirmEmail\.screen\) return confirmEmail\.screen;/);
+test('a venue that confirms its email in Safari has a way back into the app', () => {
+  expect(venuePortal).toMatch(/if \(confirmEmail\.screen\) return confirmEmail\.screen;/);
   expect(confirmWait).toMatch(/const me = await getCurrentUser\(\);/);
   expect(confirmWait).toMatch(/if \(user\?\.email_verified && theirs\) \{\s*if \(current\(\)\) finish\(user\);/);
   expect(confirmWait).toMatch(/I opened the link, continue/);

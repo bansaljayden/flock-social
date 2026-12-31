@@ -27,7 +27,6 @@ jest.mock('@react-oauth/google', () => ({ useGoogleLogin: () => jest.fn() }));
 jest.mock('@capacitor-community/apple-sign-in', () => ({ SignInWithApple: { authorize: jest.fn() } }));
 
 const api = require('../services/api');
-const SignupScreen = require('../components/auth/SignupScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
 const OPENED = 'I opened the link, continue';
@@ -44,19 +43,6 @@ const held = () => {
   let answer;
   api.getCurrentUser.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
   return (value) => act(async () => { answer(value); await Promise.resolve(); });
-};
-
-const toSignupWait = async ({ reply = {}, onSignupSuccess = jest.fn(), onSwitchToLogin = jest.fn() } = {}) => {
-  api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true, user: { id: 5 }, ...reply });
-  const utils = render(React.createElement(SignupScreen, { onSignupSuccess, onSwitchToLogin }));
-  fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
-  fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'sam@example.com' } });
-  const year = utils.queryByLabelText('Year of birth');
-  if (year) fireEvent.change(year, { target: { value: '1999' } });
-  fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
-  fireEvent.click(utils.getByRole('button', { name: 'Create account' }));
-  await waitFor(() => expect(utils.getByText('Confirm your email')).toBeTruthy());
-  return { ...utils, onSignupSuccess, onSwitchToLogin };
 };
 
 const toVenueWait = async ({ reply = {}, onLoginSuccess = jest.fn() } = {}) => {
@@ -79,37 +65,22 @@ beforeEach(() => {
 afterEach(() => { jest.clearAllMocks(); });
 
 describe('the answer is about the account that signed up here', () => {
-  it('another confirmed account in the browser does not carry sign-up on, on a return or on a tap', async () => {
-    const utils = await toSignupWait();
-    api.getCurrentUser.mockResolvedValue({ user: { id: 77, email_verified: true } });
-    comeBack();
-    await settle();
-    expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
-    expect(utils.onSignupSuccess).not.toHaveBeenCalled();
-    expect(utils.queryByRole('status')).toBeNull();
-
-    fireEvent.click(utils.getByRole('button', { name: OPENED }));
-    await waitFor(() => expect(utils.getByText(OTHER_ACCOUNT)).toBeTruthy());
-    expect(utils.onSignupSuccess).not.toHaveBeenCalled();
-  });
-
-  it('the venue portal holds to its own account the same way', async () => {
+  it('another confirmed account in the browser does not carry the screen on, on a return or on a tap', async () => {
     const utils = await toVenueWait();
     api.getCurrentUser.mockResolvedValue({ user: { id: 77, email_verified: true } });
     comeBack();
     await settle();
+    expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
     expect(utils.onLoginSuccess).not.toHaveBeenCalled();
+    expect(utils.queryByRole('status')).toBeNull();
+
     fireEvent.click(utils.getByRole('button', { name: OPENED }));
     await waitFor(() => expect(utils.getByText(OTHER_ACCOUNT)).toBeTruthy());
     expect(utils.onLoginSuccess).not.toHaveBeenCalled();
-
-    api.getCurrentUser.mockResolvedValue({ user: { id: 6, email_verified: true } });
-    fireEvent.click(utils.getByRole('button', { name: OPENED }));
-    await waitFor(() => expect(utils.onLoginSuccess).toHaveBeenCalledWith({ id: 6, email_verified: true }));
   });
 
   it('another unconfirmed account is named as another account, not as an unopened link', async () => {
-    const utils = await toSignupWait();
+    const utils = await toVenueWait();
     api.getCurrentUser.mockResolvedValueOnce({ user: { id: 77, email_verified: false } });
     fireEvent.click(utils.getByRole('button', { name: OPENED }));
     await waitFor(() => expect(utils.getByText(OTHER_ACCOUNT)).toBeTruthy());
@@ -125,13 +96,13 @@ describe('the answer is about the account that signed up here', () => {
 });
 
 describe('a screen that was left does not go on', () => {
-  it('sign-up closed for the sign-in screen ignores the answer that was on its way', async () => {
-    const utils = await toSignupWait();
+  it('a screen that closed ignores the answer that was on its way', async () => {
+    const utils = await toVenueWait();
     const answer = held();
     fireEvent.click(utils.getByRole('button', { name: OPENED }));
     utils.unmount();
-    await answer({ user: { id: 5, email_verified: true } });
-    expect(utils.onSignupSuccess).not.toHaveBeenCalled();
+    await answer({ user: { id: 6, email_verified: true } });
+    expect(utils.onLoginSuccess).not.toHaveBeenCalled();
   });
 
   it('the venue portal back on its sign-in form ignores it too', async () => {
@@ -159,25 +130,25 @@ describe('a screen that was left does not go on', () => {
 
 describe('the screen goes on once', () => {
   it('Continue for now, then a confirmed answer that was already on its way', async () => {
-    const utils = await toSignupWait();
+    const utils = await toVenueWait();
     const answer = held();
     comeBack();
     fireEvent.click(utils.getByRole('button', { name: 'Continue for now, confirm later' }));
-    expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1);
-    expect(utils.onSignupSuccess).toHaveBeenCalledWith({ id: 5 });
-    await answer({ user: { id: 5, email_verified: true } });
-    expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1);
+    expect(utils.onLoginSuccess).toHaveBeenCalledTimes(1);
+    expect(utils.onLoginSuccess).toHaveBeenCalledWith({ id: 6 });
+    await answer({ user: { id: 6, email_verified: true } });
+    expect(utils.onLoginSuccess).toHaveBeenCalledTimes(1);
   });
 
   it('a confirmed answer, then a second one from a tap made while the first was out', async () => {
-    const utils = await toSignupWait();
+    const utils = await toVenueWait();
     const first = held();
     comeBack();
-    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 5, email_verified: true } });
+    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 6, email_verified: true } });
     fireEvent.click(utils.getByRole('button', { name: OPENED }));
-    await waitFor(() => expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1));
-    await first({ user: { id: 5, email_verified: true } });
-    expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(utils.onLoginSuccess).toHaveBeenCalledTimes(1));
+    await first({ user: { id: 6, email_verified: true } });
+    expect(utils.onLoginSuccess).toHaveBeenCalledTimes(1);
   });
 
   it('the venue portal offers Continue for now too, once, for the account it made', async () => {
@@ -191,19 +162,10 @@ describe('the screen goes on once', () => {
     const unnamed = await toVenueWait({ reply: { user: undefined } });
     expect(unnamed.queryByRole('button', { name: 'Continue for now, confirm later' })).toBeNull();
   });
-
-  it('Continue for now a second time does nothing', async () => {
-    const utils = await toSignupWait();
-    const go = utils.getByRole('button', { name: 'Continue for now, confirm later' });
-    fireEvent.click(go);
-    fireEvent.click(go);
-    expect(utils.onSignupSuccess).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('before any link has gone out, the way forward is asking for one', () => {
   const SCREENS = [
-    ['sign-up', () => toSignupWait({ reply: { verificationSent: false } })],
     ['the venue portal', () => toVenueWait({ reply: { verificationSent: false } })],
   ];
   SCREENS.forEach(([label, open]) => {
@@ -247,7 +209,7 @@ describe('before any link has gone out, the way forward is asking for one', () =
     expect(filled.disabled).toBe(true);
   });
 
-  it.each([['personal sign-up', toSignupWait], ['venue portal', toVenueWait]])(
+  it.each([['venue portal', toVenueWait]])(
     '%s: a refused address is named even when the check answers first', async (_, open) => {
       const utils = await open();
       const checkSays = held();

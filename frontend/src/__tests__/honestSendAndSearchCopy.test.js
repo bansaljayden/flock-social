@@ -27,7 +27,6 @@ jest.mock('@capacitor-community/apple-sign-in', () => ({
 }));
 
 const api = require('../services/api');
-const SignupScreen = require('../components/auth/SignupScreen').default;
 const VenueLoginScreen = require('../components/auth/VenueLoginScreen').default;
 
 const SRC = path.join(__dirname, '..');
@@ -45,24 +44,7 @@ beforeEach(() => {
 });
 
 
-/** Drive the consumer signup form to its confirm screen. */
-function signUpConsumer(signupReply) {
-  api.signup.mockResolvedValueOnce(signupReply);
-  const utils = render(
-    React.createElement(SignupScreen, {
-      onSignupSuccess: jest.fn(),
-      onSwitchToLogin: jest.fn(),
-    })
-  );
-  fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
-  fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'sam@example.com' } });
-  fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
-  fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: String(new Date().getFullYear() - 25) } });
-  fireEvent.submit(utils.container.querySelector('form'));
-  return utils;
-}
-
-/** Drive the venue portal's registration form to the same screen. */
+/** Drive the venue portal's registration form to its confirm screen. */
 function signUpVenue(signupReply, onLoginSuccess = jest.fn()) {
   api.signup.mockResolvedValueOnce(signupReply);
   const utils = render(
@@ -82,7 +64,6 @@ function signUpVenue(signupReply, onLoginSuccess = jest.fn()) {
 }
 
 const SCREENS = [
-  ['the signup screen', signUpConsumer],
   ['the venue portal', signUpVenue],
 ];
 
@@ -146,24 +127,7 @@ describe('what the confirm screen claims about the email', () => {
 describe('asking for the link when the address is already confirmed', () => {
   const ALREADY = { message: 'Your email is already confirmed.', email_verified: true };
 
-  test('the signup screen goes on into the app instead of saying a mail was sent', async () => {
-    const onSignupSuccess = jest.fn();
-    api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true });
-    const utils = render(React.createElement(SignupScreen, { onSignupSuccess, onSwitchToLogin: jest.fn() }));
-    fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
-    fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'sam@example.com' } });
-    fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
-    fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: String(new Date().getFullYear() - 25) } });
-    fireEvent.submit(utils.container.querySelector('form'));
-    const button = await waitFor(() => utils.getByText('Send the link again'));
-    api.resendVerificationEmail.mockResolvedValueOnce(ALREADY);
-    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 7, email: 'sam@example.com', email_verified: true } });
-    fireEvent.click(button);
-    await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 7, email_verified: true })));
-    expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
-  });
-
-  test('the venue portal goes on into the portal the same way', async () => {
+  test('the venue portal goes on instead of saying a mail was sent', async () => {
     const onLoginSuccess = jest.fn();
     const utils = signUpVenue({ emailVerificationRequired: true, verificationSent: true }, onLoginSuccess);
     const button = await waitFor(() => utils.getByText('Send the link again'));

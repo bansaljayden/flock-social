@@ -9,17 +9,13 @@ import AuthShell, {
   StartWithoutAccount,
 } from './AuthShell';
 import BirthYearField, { birthYearToDob } from './BirthYearField';
-import useConfirmEmail from './useConfirmEmail';
 import { asksForAge } from '../../lib/nativeShell';
-import { forgetGuestName, pendingGuestName, pendingInvite } from '../../services/inviteHandoff';
+import { forgetGuestName, pendingGuestName } from '../../services/inviteHandoff';
 
 const RULE_MISSING = 'Your password is missing a requirement listed below it.';
 
 const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup, initialEmail }) => {
   const [name, setName] = useState(pendingGuestName);
-  const [invite] = useState(pendingInvite);
-  const joining = invite?.flockName || null;
-  const verb = invite?.keep ? 'keep' : 'join';
   useEffect(() => { forgetGuestName(); }, []);
   const [email, setEmail] = useState(() => (typeof initialEmail === 'string' ? initialEmail : ''));
   const [password, setPassword] = useState('');
@@ -51,12 +47,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
   const showGoogleError = (message) => (google.step ? google.setError(message) : showProviderError(message));
 
   useEffect(() => { trackAuthScreen('signup'); }, []);
-  const confirmEmail = useConfirmEmail({
-    email,
-    goal: joining ? ` to ${verb} ${joining}` : '',
-    onConfirmed: onSignupSuccess,
-    onSignIn: () => onSwitchToLogin(email),
-  });
 
   // The date is passed through and the server decides on it.
   const startGoogle = useGoogleAuth({
@@ -116,10 +106,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
 
     try {
       const data = await signup(name, email, password, askAge ? dob : undefined);
-      if (data?.emailVerificationRequired) {
-        confirmEmail.start(data);
-        return;
-      }
       onSignupSuccess(data.user);
     } catch (err) {
       setError(err.message);
@@ -134,8 +120,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin, onSwitchToVenueSignup,
       <h1 className="auth-h1">Create your account</h1>
     </>
   );
-
-  if (confirmEmail.screen) return confirmEmail.screen;
 
   const form = (
     <>

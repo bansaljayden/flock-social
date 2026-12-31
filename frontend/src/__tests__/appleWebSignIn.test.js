@@ -314,7 +314,7 @@ describe('a new account from the website', () => {
   // Create account's year step leaves the Apple button finishing the account once the
   // step has lost its hold.
   it('a year step the Apple button itself opened keeps its next tap starting over after the warning', async () => {
-    const UNCONFIRMED = 'This email already has a Flock account that was never confirmed. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.';
+    const UNCONFIRMED = 'This email already has a Flock account with a password. To keep its friends and plans, sign in with its email and password. To start a new account with Apple instead, tap Continue with Apple again.';
     const onLoginSuccess = jest.fn();
     const utils = render(React.createElement(LoginScreen, {
       onLoginSuccess, onSwitchToSignup: jest.fn(), onSwitchToVenueLogin: jest.fn(),
