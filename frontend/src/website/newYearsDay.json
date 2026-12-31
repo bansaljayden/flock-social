@@ -56,7 +56,6 @@
       {"n": "Blue Knob State Park", "t": "Imler, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-1181", "w": "2 miles, good for beginners, snack stop", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Canoe Creek State Park, 52 Hike Challenge", "t": "Hollidaysburg, PA", "u": "https://www.52hikechallenge.com/blogs/events/january-february-march-2027-events", "w": "Morning group hike, two and a half hours", "at": "10:00", "e": "10:00"},
       {"n": "Forbes State Forest, Laurel Summit", "t": "Rector, PA", "u": "https://events.dcnr.pa.gov/event/1st-day-with-a-ranger-preregistration-required", "w": "4 miles, moderately hard, ages 9 and up", "at": "10:00", "r": 1, "e": "10:00"},
-      {"n": "Frick Park", "t": "Pittsburgh, PA", "u": "https://www.meetup.com/going-outside-with-the-sierra-club/events/317862289/", "w": "Ages 10 up, sign up by noon on Dec. 30", "at": "10:00", "e": "10:00"},
       {"n": "Prince Gallitzin State Park, Lakeshore", "t": "Patton, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-plessinger-lakeshore-loop", "w": "2 miles along Glendale Lake, some up and down", "at": "10:00", "e": "10:00"},
       {"n": "Raccoon Creek State Park", "t": "Hookstown, PA", "u": "https://events.dcnr.pa.gov/event/first-day-hike-2240", "w": "1.5 easy miles, no pets, place sent by email", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Stackhouse Park", "t": "Johnstown, PA", "u": "https://www.visitjohnstownpa.com/event/first-day-hike-2/", "w": "About 2 miles, slight climbs, then a fire", "at": "10:00", "p": "Free", "e": "10:00"},
@@ -181,13 +180,11 @@
     {"id": "hudson-valley", "title": "Hudson Valley and the Catskills", "chip": "Hudson Valley", "places": [
       {"n": "Huckleberry Point", "t": "Elka Park, NY", "u": "https://catskillmountainclub.org/events-all/sunrise-hike", "w": "4 moderate miles to see the sun come up", "at": "06:00", "r": 1, "e": "06:00"},
       {"n": "Giant Ledge and Panther Mountain", "t": "Big Indian, NY", "u": "https://dec.ny.gov/things-to-do/hiking/first-day-hikes", "w": "7 strenuous miles, for the experienced", "at": "09:00", "p": "Free", "r": 1, "o": 18, "e": "09:00"},
-      {"n": "Kaaterskill Rail Trail", "t": "Haines Falls, NY", "u": "https://mths.org/event/january-1-first-day-hike-2027-kaaterskill-rail-trail-hike-with-the-mountain-top-historical-society-and-camp-catskill/", "w": "3.5 miles, mostly easy, sign up by Dec. 30", "at": "10:00", "p": "Free", "e": "10:00"},
       {"n": "Mount Holly Preserve", "t": "Katonah, NY", "u": "https://lewisborolandtrust.org/events/l808rzrvsr0w4oue5rspc18nr9drl5", "w": "An hour, moderate, with hot chocolate", "at": "10:00", "e": "10:00"},
       {"n": "Olana State Historic Site, with dogs", "t": "Hudson, NY", "u": "https://olana.org/program-events/first-day-hike-with-the-dogs-of-olana/", "w": "About a mile, one climb, dogs on a leash", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Staatsburgh State Historic Site", "t": "Staatsburg, NY", "u": "https://destinationdutchess.com/first-day-hikes-to-start-the-new-year-right", "w": "1.2 miles to a small cemetery, then cocoa", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Sterling Forest State Park", "t": "Tuxedo, NY", "u": "https://travelhudsonvalley.com/event/first-day-hike-at-sterling-forest-lake-at-sterling-forest-state-park/", "w": "4 miles round the lake, old iron works", "at": "10:00", "p": "Free", "r": 1, "e": "10:00"},
       {"n": "Philipse Manor Hall", "t": "Yonkers, NY", "u": "https://philipsemanorhall.com/programs-and-events/2027-yonkers-first-day-hike-saw-mill-river-history", "w": "2.5 miles through the city, some hills", "at": "10:30", "p": "Free", "e": "10:30"},
-      {"n": "Stony Kill Farm", "t": "Fishkill, NY", "u": "https://dec.ny.gov/things-to-do/hiking/first-day-hikes", "w": "2 easy miles, no pets, sign up by Dec. 30", "at": "10:45", "p": "Free", "e": "10:45"},
       {"n": "Catskills Visitor Center", "t": "Mount Tremper, NY", "u": "https://catskillcenter.org/events/first-day-hike-catskills-visitor-center", "w": "Under an easy mile, with a fire tower climb", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
       {"n": "Nyack Beach State Park", "t": "Upper Nyack, NY", "u": "https://www.palisadesparks.org/first-day-hike", "w": "Guided 4 hard miles at 11:15, jazz and cocoa", "at": "11:00", "p": "Free", "r": 1, "e": "11:00"},
       {"n": "Walkway Over the Hudson", "t": "Poughkeepsie, NY", "u": "https://destinationdutchess.com/first-day-hikes-to-start-the-new-year-right", "w": "Flat, paved, 212 feet above the river", "at": "11:00", "p": "Free", "e": "11:00"},
@@ -229,16 +226,16 @@
     {"id": "delaware", "title": "Delaware", "places": [
       {"n": "Fenwick Freeze", "t": "Fenwick Island, DE", "u": "https://fenwickisland.delaware.gov/events/fenwick-freeze-5/", "w": "Ocean at Bayard Street, sign in by 10, bonfire", "at": "10:30", "g": "09:00", "e": "10:30", "page": "/winter/polar-plunges/fenwick-freeze-fenwick-island"},
       {"n": "Dewey Dunk", "t": "Dewey Beach, DE", "u": "https://deweybusinesspartnership.com/events/", "w": "Atlantic Ocean at Dagsworthy Street", "at": "11:30", "e": "11:30", "page": "/winter/polar-plunges/dewey-dunk-dewey-beach"},
-      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, online until Dec. 31", "at": "12:00", "g": "08:30", "p": "$30", "e": "12:00", "page": "/winter/polar-plunges/leo-brady-ocean-plunge-bethany-beach"}
+      {"n": "Leo Brady Ocean Plunge", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "Ocean at the bandstand, sign up until 11:30", "at": "12:00", "g": "08:30", "p": "$35", "e": "12:00", "page": "/winter/polar-plunges/leo-brady-ocean-plunge-bethany-beach"}
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
-      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Ocean at 91st Street, sign in by 11:30", "at": "12:00", "g": "09:00", "p": "From $30", "e": "12:00", "page": "/winter/polar-plunges/penguin-swim-ocean-city"},
+      {"n": "Penguin Swim", "t": "Ocean City, MD", "u": "https://tidalhealthpenguinswim.org/", "w": "Ocean at 91st Street, sign in by 11:30", "at": "12:00", "g": "09:00", "p": "$35", "e": "12:00", "page": "/winter/polar-plunges/penguin-swim-ocean-city"},
       {"n": "Freezin' for a Reason", "t": "Brunswick, MD", "u": "https://barcmd.com/events/freezin-for-a-reason/", "w": "Potomac River at the campground, wear shoes", "at": "13:00", "g": "12:30", "e": "13:00", "page": "/winter/polar-plunges/freezin-for-a-reason-brunswick"},
       {"n": "North Beach Polar Bear Plunge", "t": "North Beach, MD", "u": "https://www.northbeachmd.gov/305/Polar-Bear-Plunge", "w": "Chesapeake Bay, sign up from 11 to 12:45", "at": "13:00", "g": "11:00", "p": "Free", "e": "13:00", "page": "/winter/polar-plunges/north-beach-polar-bear-plunge"}
     ]},
     {"id": "new-york", "title": "New York", "places": [
       {"n": "Coney Island Polar Bear Plunge", "t": "Brooklyn, NY", "u": "https://runsignup.com/Race/ConeyIslandPolarBearPlunge/Page/Schedule", "w": "Atlantic Ocean, sign in by 1:00, dip by 1:30", "at": "11:00", "g": "10:00", "p": "Free", "e": "13:00", "page": "/winter/polar-plunges/coney-island-polar-bear-plunge-brooklyn"},
-      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, sign up by Dec. 30", "at": "12:00", "e": "12:00", "page": "/winter/polar-plunges/peekskill-polar-plunge"},
+      {"n": "Peekskill Polar Plunge", "t": "Peekskill, NY", "u": "https://www.thisismefoundation.com/events-page/14th-annual-polar-plunge/", "w": "Hudson River, the last one, come and cheer", "at": "12:00", "e": "12:00", "page": "/winter/polar-plunges/peekskill-polar-plunge"},
       {"n": "Rockaway Beach Polar Plunges", "t": "Rockaway Beach, NY", "u": "https://rockawaytimes.com/things-to-do-220/", "w": "Ocean at Beach 108th, 119th, 127th and 145th", "at": "12:00", "e": "12:00", "page": "/winter/polar-plunges/rockaway-beach-polar-plunges"},
       {"n": "Rockaway Hotel Family Polar Plunge", "t": "Rockaway Park, NY", "u": "https://rockawaytimes.com/rockaway-good-times-220/", "w": "Atlantic Ocean, bagels, music, kids welcome", "at": "12:00", "g": "11:30", "p": "$25", "e": "12:00", "page": "/winter/polar-plunges/rockaway-hotel-family-polar-plunge-rockaway-park"},
       {"n": "Rye Polar Plunge", "t": "Rye, NY", "u": "https://myrye.com/event/27th-annual-rays-polar-plunge/", "w": "Long Island Sound at Oakland Beach, $70", "at": "12:00", "g": "11:00", "r": 1, "e": "12:00", "page": "/winter/polar-plunges/rye-polar-plunge"},
@@ -265,7 +262,7 @@
       {"n": "Shartlesville Fire Company", "t": "Shartlesville, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut dinners", "at": "11:00", "to": "18:00", "e": "18:00"},
       {"n": "St. John's Evangelical Lutheran Church", "t": "Sinking Spring, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Slow roasted pork, sauerkraut and dessert", "at": "11:00", "to": "14:00", "e": "14:00"},
       {"n": "United Church of Christ of Robesonia", "t": "Robesonia, PA", "u": "https://www.uccrwe.org/events/pork-and-sauerkraut-dinner-89gs5-9fs6b", "w": "Pork and sauerkraut, cake, eat in or take out", "at": "11:00", "to": "14:00", "p": "$12", "e": "14:00"},
-      {"n": "Van Reed Inn", "t": "Leinbachs, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Homemade pork and sauerkraut on the menu", "at": "11:00", "e": "14:00"},
+      {"n": "Van Reed Inn", "t": "Leinbachs, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Homemade, with sauerkraut and mashed potatoes", "at": "11:00", "p": "$13.99", "e": "14:00"},
       {"n": "St. John's Evangelical Lutheran Church", "t": "Hamburg, PA", "u": "https://stjohnshamburg.org/20th-annual-new-years-day-pork-sauerkraut-dinner/", "w": "Pork and sauerkraut, dessert, eat in or to go", "at": "11:30", "to": "14:00", "p": "$15", "e": "14:00"},
       {"n": "Mohnton VFW Post 9045", "t": "Mohnton, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut dinner", "at": "12:00", "to": "18:00", "p": "$15", "e": "18:00"},
       {"n": "West Reading Tavern", "t": "West Reading, PA", "u": "https://berkscountyeats.com/post/pork-and-sauerkraut/", "w": "Pork and sauerkraut, the daily special", "at": "12:00", "to": "20:00", "e": "20:00"},
@@ -336,7 +333,7 @@
       {"n": "OCNJ First Day 5K", "t": "Ocean City, NJ", "u": "https://runsignup.com/Race/NJ/OceanCity/OCNJFirstDay5KRunWalk", "w": "5K on the Boardwalk, then the plunge at 2:00", "at": "13:00", "p": "$40", "e": "13:00"}
     ]},
     {"id": "delaware", "title": "Delaware", "places": [
-      {"n": "Hair of the Dog 5K", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "5K or a $37 mile walk, online until Dec. 30", "at": "10:00", "p": "$42", "e": "10:00"},
+      {"n": "Hair of the Dog 5K", "t": "Bethany Beach, DE", "u": "https://runsignup.com/Race/DE/BethanyBeach/HairOfTheDog5k1MileWalkAndLeoBradyOceanPlunge", "w": "5K or a $37 mile walk, sign up 8:30 to 9:30", "at": "10:00", "p": "$42", "e": "10:00"},
       {"n": "Hoppy New Year 5K", "t": "Newark, DE", "u": "https://runsignup.com/Race/DE/Newark/HangoverHelper5K", "w": "5K, $25 up to age 18", "at": "10:00", "p": "$35", "e": "10:00"}
     ]},
     {"id": "maryland", "title": "Maryland", "places": [
@@ -350,7 +347,6 @@
     ]},
     {"id": "new-york", "title": "New York", "places": [
       {"n": "Fleet Feet New Year's Day Fun Run", "t": "Poughkeepsie, NY", "u": "https://runsignup.com/Race/NY/Poughkeepsie/FleetFeetPoughkeepsies2024NewYearsDayFunRun", "w": "Run or walk any distance you like", "at": "09:00", "p": "Free", "r": 1, "e": "09:00"},
-      {"n": "Sri Chinmoy New Year's Day Half-Marathon", "t": "Flushing, NY", "u": "https://runsignup.com/Race/NY/NewYork/SriChinmoyNewYearsDayHalfMarathon", "w": "13.1 miles, sign up by 5 PM on December 30", "at": "09:00", "p": "$66.65", "o": 16, "e": "09:00"},
       {"n": "Onteora New Year's Resolution Run", "t": "Kingston, NY", "u": "https://www.onteorarunners.org/events/orc-recover-from-th-holidays", "w": "About five miles on the O&W Trail, all paces", "at": "10:00", "p": "Free", "e": "10:00"}
     ]},
     {"id": "connecticut", "title": "Connecticut", "places": [
@@ -363,7 +359,7 @@
 ], "more": [
   {"id": "philadelphia", "title": "Shows and more around Philadelphia", "chip": "Philadelphia", "places": [
     {"n": "Mummers Parade", "t": "Philadelphia, PA", "u": "https://www.visitphilly.com/things-to-do/events/the-mummers-parade/", "w": "Costumed clubs and string bands; seats $28", "at": "09:00", "to": "19:00", "p": "Free", "e": "19:00"},
-    {"n": "A Longwood Christmas", "t": "Kennett Square, PA", "u": "https://longwoodgardens.org/events-performances/calendar", "w": "Lights, fountain shows and organ music", "at": "10:00", "to": "23:00", "r": 1, "e": "23:00"},
+    {"n": "A Longwood Christmas", "t": "Kennett Square, PA", "u": "https://longwoodgardens.org/events-performances/calendar", "w": "Lights, fountain shows and organ music", "at": "10:00", "to": "23:00", "r": 1, "e": "23:00", "page": "/winter/christmas-lights/a-longwood-christmas-kennett-square"},
     {"n": "Comcast Holiday Spectacular", "t": "Philadelphia, PA", "u": "https://comcastcentercampus.com/holidays/", "w": "Free show on a giant video wall, last at 4 PM", "at": "10:00", "p": "Free", "e": "16:15"},
     {"n": "RiverRink Winterfest", "t": "Philadelphia, PA", "u": "https://www.delawareriverwaterfront.com/where-to-go/blue-cross-riverrink-winterfest/hours-of-operation", "w": "Skating, rides and fire pits, open until 1 AM", "at": "11:00", "p": "Free", "e": "24:00"},
     {"n": "Ice skating at Dilworth Park", "t": "Philadelphia, PA", "u": "https://centercityphila.org/explore/dilworth-park-winter/rink/", "w": "90 minute sessions by City Hall, skates $11", "at": "11:30", "to": "23:00", "p": "$10", "e": "23:00"},
@@ -380,7 +376,7 @@
   ]},
   {"id": "lancaster", "title": "Shows and more in Lancaster, Reading and Lebanon", "chip": "Lancaster", "places": [
     {"n": "Akron New Year's Day Doubles", "t": "Akron, PA", "u": "https://www.discgolfscene.com/tournaments/Akron_New_Years_Day_Doubles_2027", "w": "Disc golf in teams of two, potluck lunch", "at": "09:00", "to": "15:00", "p": "$20", "r": 1, "e": "15:00"},
-    {"n": "Koziar's Christmas Village", "t": "Bernville, PA", "u": "https://www.koziarschristmasvillage.com/", "w": "Walk past a million lights", "at": "18:00", "to": "21:00", "p": "$19", "e": "21:00"}
+    {"n": "Koziar's Christmas Village", "t": "Bernville, PA", "u": "https://www.koziarschristmasvillage.com/", "w": "Walk past a million lights", "at": "18:00", "to": "21:00", "p": "$19", "e": "21:00", "page": "/winter/christmas-lights/koziars-christmas-village-bernville"}
   ]},
   {"id": "harrisburg", "title": "Shows and more in Harrisburg, York and Gettysburg", "chip": "Harrisburg", "places": [
     {"n": "New Bloomfield New Year's Day Bingo", "t": "New Bloomfield, PA", "u": "https://www.nbfd8.org//apps/public/events/eventView.cfm?Event_ID=9", "w": "Doors at 2:30, first game at 4", "at": "14:30", "e": "19:00"},
