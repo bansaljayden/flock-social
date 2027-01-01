@@ -186,6 +186,7 @@ const PRERENDER = [
   { route: '/flux', file: 'flux.html' },
   { route: '/ai', file: 'ai.html' },
   { route: '/venues', file: 'venues.html' },
+  ...['support', 'privacy', 'terms', 'guidelines', 'delete-account'].map((id) => ({ route: '/' + id, file: id + '.html' })),
   { route: '/tonight', file: 'tonight.html' },
   ...require('../src/website/tonight.json').areas.flatMap(({ id, pages }) => [id, ...pages.map((kind) => id + '/' + kind)]).map((page) => ({ route: '/tonight/' + page, file: 'tonight/' + page + '.html' })),
   { route: '/this-weekend', file: 'this-weekend.html' },
@@ -269,6 +270,7 @@ function shellPage(html, { css = () => null, preload = [], last = '' } = {}) {
 // preview: a chat app or a search engine reads them before any script has run.
 const SHELL_HEADS = {
   '/start': require('../src/website/startPlanHead.json'),
+  '/pro': require('../src/website/proHead.json'),
 };
 
 function withHead(html, route) {
@@ -492,8 +494,7 @@ async function prerender(out) {
 
 // A file is found either way.
 const APP_ROUTES = [
-  // The help and legal pages, then the web-only pages (PAGES in src/index.js).
-  '/support', '/privacy', '/terms', '/guidelines', '/delete-account',
+  // The web-only pages (PAGES in src/index.js).
   '/pro', '/tap', '/start', '/claim',
   // The app's own entry, signup, and the two standalone pages the reset and
   // verification emails link to (APP_PATHS and their branches).

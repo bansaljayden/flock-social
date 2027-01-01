@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import HEAD from './proHead.json';
 import './PrivacyPolicy.css';
 import './ProPage.css';
 import SiteFooter from './SiteFooter';
@@ -19,7 +20,6 @@ const FORECASTS_FREE_MONTHLY = 30;
 
 // The page's own "not on sale yet" line stays, for the moment the offer is ever switched
 // off again.
-const DESCRIPTION = 'Flock Pro: more Birdie and more crowd forecasts for whoever plans, monthly or yearly. How to buy it, manage it or cancel it.';
 
 const READABLE = { color: 'var(--pp-ink-2)' };
 
@@ -100,9 +100,9 @@ export default function ProPage() {
   useEffect(() => {
     if (native) return;
     trackPaywallShown('pro_page');
-    document.title = 'Flock Pro | Flock';
+    document.title = HEAD.title;
     const meta = document.querySelector('meta[name="description"]');
-    if (meta) meta.setAttribute('content', DESCRIPTION);
+    if (meta) meta.setAttribute('content', HEAD.description);
   }, [native]);
 
   const load = useCallback(() => {

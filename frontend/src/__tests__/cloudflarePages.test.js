@@ -352,6 +352,7 @@ describe('finishing an output directory', () => {
     // the shell, so "/" is landing.html and nothing claims index.html.
     expect(build.PRERENDER.map((p) => p.file)).toEqual([
       'landing.html', 'how-it-works.html', 'about.html', 'research.html', 'papers/owl.html', 'flux.html', 'ai.html', 'venues.html',
+      'support.html', 'privacy.html', 'terms.html', 'guidelines.html', 'delete-account.html',
       'tonight.html', ...require('../website/tonight.json').areas.flatMap((a) => [`tonight/${a.id}.html`, ...a.pages.map((kind) => `tonight/${a.id}/${kind}.html`)]),
       'this-weekend.html', ...require('../website/tonight.json').areas.map((a) => `this-weekend/${a.id}.html`),
       'things-to-do.html', ...require('../website/thingsToDo.json').areas.map((a) => `things-to-do/${a.id}.html`),

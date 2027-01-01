@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { shareThisPage } from './shareCard';
 
 // The last-updated date. This page makes retention promises of its own, so it is dated like
 // Privacy, Terms and the Guidelines.
@@ -16,6 +17,7 @@ export default function DeleteAccount() {
     document.title = 'Delete your account | Flock';
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
+    return shareThisPage('/delete-account');
   }, []);
 
   const mailto =

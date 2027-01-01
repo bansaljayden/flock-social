@@ -201,15 +201,13 @@ describe('the register matches the company that exists', () => {
 // ───────────────────────────────────────────────────────────────────────────
 describe('/support FAQPage: the markup describes the page it is on', () => {
   const jsonLd = () => Array.from(
-    document.head.querySelectorAll('script[type="application/ld+json"]')
+    document.querySelectorAll('script[type="application/ld+json"]')
   );
 
-  test('the script is injected on mount and removed on unmount', () => {
+  test('the script comes and goes with the page, once', () => {
     const { unmount } = mount('SupportPage.js');
     expect(jsonLd()).toHaveLength(1);
     unmount();
-    // Without the cleanup, StrictMode's double-invoked effect in development
-    // leaves two FAQPage blocks in the head.
     expect(jsonLd()).toHaveLength(0);
   });
 
@@ -298,6 +296,14 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/winter', file: 'Winter.js' },
     ...require('../website/winter.json').lists.map(({ id }) => ({ route: `/winter/${id}`, file: 'Winter.js' })),
   ];
+  // The help and legal pages share the site's own picture.
+  const PLAIN = [
+    { route: '/support', file: 'SupportPage.js' },
+    { route: '/privacy', file: 'PrivacyPolicy.js' },
+    { route: '/terms', file: 'TermsOfService.js' },
+    { route: '/guidelines', file: 'CommunityGuidelines.js' },
+    { route: '/delete-account', file: 'DeleteAccount.js' },
+  ];
   // The area pages of the lists are the same components, with the same pictures
   // (tonightPage.test.js, thisWeekendPage.test.js, thingsToDoPage.test.js, newYearsEvePage.test.js), and a drop's page has its
   // own picture (newYearsEveDropPages.test.js).
@@ -337,7 +343,7 @@ describe('the prerendered pages carry their own link card', () => {
   test('every route the build prerenders, besides "/", is listed here', () => {
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const routes = PRERENDER.map((p) => p.route).filter((route) => route !== '/');
-    expect([...routes].sort()).toEqual([...PRERENDERED.map((p) => p.route), ...AREA_PAGES].sort());
+    expect([...routes].sort()).toEqual([...[...PRERENDERED, ...PLAIN].map((p) => p.route), ...AREA_PAGES].sort());
   });
 
   test("the card a page puts back is index.html's", () => {
@@ -353,7 +359,8 @@ describe('the prerendered pages carry their own link card', () => {
     expect(INDEX_HTML).not.toMatch(/<meta property="og:url"/);
   });
 
-  test.each(PRERENDERED.map((p) => [p.route, p]))('%s', (route, { file }) => {
+  test.each([...PRERENDERED, ...PLAIN].map((p) => [p.route, p]))('%s', (route, { file }) => {
+    const picture = PAGE_CARDS[route] || { image: DEFAULT_CARD.image, alt: DEFAULT_CARD.imageAlt };
     window.history.pushState(null, '', route);
     const { unmount } = mount(file);
     window.history.pushState(null, '', '/');
@@ -363,12 +370,12 @@ describe('the prerendered pages carry their own link card', () => {
       ogTitle: document.title,
       ogDescription: describedBy(),
       ogUrl: `https://www.flockcorp.com${route}`,
-      ogImage: PAGE_CARDS[route].image,
-      ogImageAlt: PAGE_CARDS[route].alt,
+      ogImage: picture.image,
+      ogImageAlt: picture.alt,
       twitterTitle: document.title,
       twitterDescription: describedBy(),
-      twitterImage: PAGE_CARDS[route].image,
-      twitterImageAlt: PAGE_CARDS[route].alt,
+      twitterImage: picture.image,
+      twitterImageAlt: picture.alt,
     });
 
     // Navigating away inside the app leaves index.html's card, not this one.

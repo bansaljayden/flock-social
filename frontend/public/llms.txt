@@ -20,8 +20,8 @@ answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /venues, /ai, /flux,
 /research, /papers/owl and the /tonight, /this-weekend, /things-to-do, /new-years-eve,
 /new-years-day and /winter pages are served to everyone as an HTML snapshot of the
-rendered page.
-/start, /guidelines and /delete-account need JavaScript to read.
+rendered page, and so are /guidelines and /delete-account.
+/start needs JavaScript to read.
 This file is the summary and the index.
 
 Updated: December 30, 2026.

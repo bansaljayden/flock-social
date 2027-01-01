@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { shareThisPage } from './shareCard';
 import { askAgain } from '../services/analyticsConsent';
 import { isNativeShell } from '../lib/nativeShell';
 
@@ -54,6 +55,7 @@ export default function PrivacyPolicy() {
     document.title = 'Privacy Policy | Flock';
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
+    return shareThisPage('/privacy');
   }, []);
 
   // Highlight the section you're reading in the contents rail.

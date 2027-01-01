@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { shareThisPage } from './shareCard';
 
 // The date moves whenever the words do.
 const EFFECTIVE_DATE = 'November 28, 2026';
@@ -17,6 +18,7 @@ export default function TermsOfService() {
     document.title = 'Terms of Service and EULA | Flock';
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
+    return shareThisPage('/terms');
   }, []);
 
   const mail = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;

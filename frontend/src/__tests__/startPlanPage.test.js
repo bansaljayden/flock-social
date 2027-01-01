@@ -1758,6 +1758,7 @@ describe('where the page lives', () => {
     for (const key of ['property="og:title"', 'name="twitter:title"']) {
       expect(html).toContain(`<meta ${key} content="${head.title}"`);
     }
+    expect(withHead(shell, '/pro')).toContain(`<title>${require('../website/proHead.json').title}</title>`);
     expect(withHead(shell, '/app')).toBe(shell);
     expect(head.title.length).toBeLessThanOrEqual(60);
     expect(head.description.length).toBeLessThanOrEqual(155);

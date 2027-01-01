@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { shareThisPage } from './shareCard';
 
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
@@ -73,16 +74,12 @@ export default function SupportPage() {
     document.title = 'Support and common questions | Flock';
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
-
-    const script = document.createElement('script');
-    script.type = 'application/ld+json';
-    script.text = JSON.stringify(FAQ_SCHEMA);
-    document.head.appendChild(script);
-    return () => { script.remove(); };
+    return shareThisPage('/support');
   }, []);
 
   return (
     <main className="pp">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_SCHEMA).replace(/</g, '\\u003c') }} />
       <a className="pp-skip" href="#pp-content">Skip to the main content</a>
 
       <a href="/" className="pp-back" style={READABLE}>

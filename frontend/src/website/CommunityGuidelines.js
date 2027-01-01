@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { shareThisPage } from './shareCard';
 
 const EFFECTIVE_DATE = 'October 18, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
@@ -14,6 +15,7 @@ export default function CommunityGuidelines() {
     document.title = 'Community Guidelines | Flock';
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', DESCRIPTION);
+    return shareThisPage('/guidelines');
   }, []);
 
   return (
