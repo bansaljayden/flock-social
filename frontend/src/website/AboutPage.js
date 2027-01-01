@@ -41,7 +41,7 @@ const PEOPLE = [
     linkedin: 'https://www.linkedin.com/in/asad-ali-ba0a41336',
     role: 'Growth & Competitions Lead',
     line: 'On Flock since late August 2026.',
-    more: 'He leads Flock’s growth and its competition entries. With Jayden he took Flock into the Conrad Challenge’s Innovation Stage and is entering DECA’s Start-Up Business Plan and the Diamond Challenge. He also tests the app the way a new user would.',
+    more: 'He helps Flock grow and enters three competitions with the maintainer: DECA, the Diamond Challenge and the Conrad Challenge. He also tests the app the way a new user would.',
     photo: { src: '/people/asad-ali-280.webp', srcSet: '/people/asad-ali-280.webp 280w, /people/asad-ali-520.webp 520w' },
   },
 ];
@@ -52,7 +52,7 @@ const STORY = [
   'Flock exists because the group chat kept killing perfectly good Friday nights.',
   'Someone suggests a place. A few people react, nobody commits, and by the time the group agrees, the spot is packed or the night is gone. Jayden Bansal started building Flock in December 2025 to give a group one place to make the plan instead.',
   'In November 2026 the maintainer took Flock to 2nd place in Technology at LionCage, Penn State Great Valley, and was named a finalist in AwardX International. In December he won 3rd place and $500 in seed money in the Innovator Competition at the University of Iowa.',
-  'Asad Ali joined in August 2026 to grow Flock and take it to competitions, with DECA and the Diamond Challenge next. The timeline below has the rest, from the first website to the App Store.',
+  'Asad Ali joined in August 2026 to grow Flock and take it to certain competitions, like DECA, the Diamond Challenge and the Conrad Challenge. The timeline below has the rest, from the first website to the App Store.',
 ];
 
 // Competition dots carry the competition's logo, the same file the Competitions list shows. The
