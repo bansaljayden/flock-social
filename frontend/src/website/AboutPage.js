@@ -51,8 +51,8 @@ const PEOPLE = [
 const STORY = [
   'Flock exists because the group chat kept killing perfectly good Friday nights.',
   'Someone suggests a place. A few people react, nobody commits, and by the time the group agrees, the spot is packed or the night is gone. Jayden Bansal started building Flock in December 2025 to give a group one place to make the plan instead.',
-  'In Flock a group starts a flock, votes on where to go and sees how busy each place will be before anyone leaves, from Starling, Flock’s crowd forecast model. Each person can set a budget, and the group sees only one rounded-down number. Birdie, Flock’s assistant, suggests places that fit, and the bill splits in the app at the end of the night.',
-  'Asad Ali joined in August 2026 to grow it and take it to competitions. The timeline below has the rest, from the first website to the App Store.',
+  'In November 2026 the maintainer took Flock to 2nd place in Technology at LionCage, Penn State Great Valley, and was named a finalist in AwardX International. In December he won 3rd place and $500 in seed money in the Innovator Competition at the University of Iowa.',
+  'Asad Ali joined in August 2026 to grow Flock and take it to competitions, with DECA and the Diamond Challenge next. The timeline below has the rest, from the first website to the App Store.',
 ];
 
 // Competition dots carry the competition's logo, the same file the Competitions list shows. The
