@@ -57,7 +57,7 @@ function Chart({ title, scope, usLabel, themLabel, rows }) {
   return (
     <figure className="rs-chart">
       <h3>{title}</h3>
-      <p className="rs-scope">{scope}</p>
+      {scope && <p className="rs-scope">{scope}</p>}
       <p className="rs-key">
         <span><i className="rs-sw us" aria-hidden="true" />{usLabel}</span>
         <span><i className="rs-sw them" aria-hidden="true" />{themLabel}</span>
@@ -186,7 +186,6 @@ export default function ResearchPage() {
             <h2>The numbers side by side</h2>
             <Chart
               title="Flock against the popular-times chart"
-              scope="The forecast Flock served from 26 September to mid-October, replayed one hour ahead on 119,939 live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one."
               usLabel="Flock"
               themLabel="Chart"
               rows={FORECAST}

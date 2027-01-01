@@ -873,9 +873,7 @@ describe('copy rules', () => {
     expect(text).toContain('Can AI tell how busy a place is right now?');
     // The September figures are in the charts, not the hero.
     expect(text).not.toContain('With live readings coming in, Flock named the right crowd level');
-    const scope = `The forecast Flock served from 26 September to mid-October, replayed one hour ahead on ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one.`;
-    expect(page).toContain(`scope="${scope}"`);
-    expect(text).toContain(scope);
+    expect(text).not.toContain('The forecast Flock served from 26 September');
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
     // The bold line says in itself what was measured, and calls it no accuracy.

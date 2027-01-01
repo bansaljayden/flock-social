@@ -120,7 +120,7 @@ export default function NightsPage({ head: { title, description, heading }, path
         {children}
         <div className="tn-foot">
           <a className="tn-btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent(fix.subject)}`}>{`${fix.label} by email`}</a>
-          {owners && <a className="tn-btn" href="/#venues">Own one of these places?</a>}
+          {owners && <a className="tn-btn" href="/venues">Own one of these places?</a>}
         </div>
         <footer className="tn-footer">
           {/* A dot is held to what it follows, so no line starts with one. */}

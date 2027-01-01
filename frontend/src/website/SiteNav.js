@@ -4,14 +4,12 @@ const NAV_LINKS = [
   { href: '/how-it-works', label: 'How it works' },
   { href: '/ai', label: 'How the AI works' },
   { href: '/flux', label: 'Flux' },
-  { href: '#try', label: 'Try the demo' },
-  { href: '#venues', label: 'For venues' },
-  { href: '#pricing', label: 'Pricing' },
+  { href: '/venues', label: 'For venues' },
   { href: '/research', label: 'Research' },
   { href: '/about', label: 'About' },
 ];
 
-/* The menu panel opens on Home, then every section. The bar leaves Home out
+/* The menu panel opens on Home, then every page. The bar leaves Home out
    because the logo beside it already goes there. */
 const MENU_LINKS = [{ href: '/', label: 'Home' }, ...NAV_LINKS];
 
@@ -77,14 +75,10 @@ export function useSiteMenu() {
   return { menuOpen, setMenuOpen, menuRef, menuBtnRef };
 }
 
-/* The bar and the panel. `current` is this page's path, so its own link is marked aria-current. Off
-   the landing page its sections become /#section links. */
+/* The bar and the panel. `current` is this page's path, so its own link is marked aria-current. */
 export default function SiteNav({ menu, current }) {
   const { menuOpen, setMenuOpen, menuRef, menuBtnRef } = menu;
   const close = () => setMenuOpen(false);
-  const offPage = (l) => ({ ...l, href: current !== '/' && l.href.startsWith('#') ? `/${l.href}` : l.href });
-  const links = NAV_LINKS.map(offPage);
-  const menuLinks = MENU_LINKS.map(offPage);
 
   return (
     <>
@@ -101,8 +95,8 @@ export default function SiteNav({ menu, current }) {
             />
             Flock
           </a>
-          <nav className="lp-nav-links" aria-label="Sections">
-            {links.map((l) => (
+          <nav className="lp-nav-links" aria-label="Pages">
+            {NAV_LINKS.map((l) => (
               <a key={l.href} href={l.href} aria-current={l.href === current ? 'page' : undefined}>
                 {l.label}
               </a>
@@ -130,7 +124,7 @@ export default function SiteNav({ menu, current }) {
 
       <div id="lp-menu" ref={menuRef} className={`lp-menu${menuOpen ? ' is-open' : ''}`}>
         <nav className="lp-menu-in" aria-label="Site menu">
-          {menuLinks.map((l) => (
+          {MENU_LINKS.map((l) => (
             <a
               key={l.href}
               className="lp-menu-link"
