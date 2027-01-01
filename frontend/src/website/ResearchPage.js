@@ -53,11 +53,10 @@ const COUNTER = [
 const pct = (v) => `${v.toFixed(1)}%`;
 
 // Bars are drawn to 80% of the row so the value printed after them always fits.
-function Chart({ title, scope, usLabel, themLabel, rows }) {
+function Chart({ title, usLabel, themLabel, rows }) {
   return (
     <figure className="rs-chart">
       <h3>{title}</h3>
-      {scope && <p className="rs-scope">{scope}</p>}
       <p className="rs-key">
         <span><i className="rs-sw us" aria-hidden="true" />{usLabel}</span>
         <span><i className="rs-sw them" aria-hidden="true" />{themLabel}</span>
@@ -192,7 +191,6 @@ export default function ResearchPage() {
             />
             <Chart
               title="Owl against the heat rule it replaced"
-              scope="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on the test splits of six benchmark sets, which no model trained on."
               usLabel="Owl"
               themLabel="Rule"
               rows={COUNTER}

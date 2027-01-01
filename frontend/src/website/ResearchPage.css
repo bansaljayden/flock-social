@@ -89,15 +89,6 @@
 .rs-charts h2 { margin-bottom: 0; }
 .rs-chart { margin: 0; max-width: 820px; }
 .rs-chart h3 { margin: 0 0 8px; color: var(--ink); }
-/* What the figures were measured on, in the body type of .rs-measure > p,
-   between the title and the key. */
-.rs-scope {
-  max-width: 62ch;
-  margin: 0 0 16px !important;
-  font-size: clamp(16px, 1.5vw, 18px);
-  line-height: 1.65;
-  color: var(--ink-2);
-}
 .rs-key {
   display: flex;
   flex-wrap: wrap;
