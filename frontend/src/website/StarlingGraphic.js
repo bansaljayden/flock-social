@@ -1,5 +1,3 @@
-// more like a technical way ...
-
 const K = 30;                 // pixels per world unit
 const CX = 0.8660254 * K;     // cos 30°
 const SY = 0.5 * K;           // sin 30°

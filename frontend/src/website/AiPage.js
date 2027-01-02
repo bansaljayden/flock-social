@@ -27,12 +27,10 @@ export const FIGURES = {
   four: { base: '/ai-figures/four-models-v3', one: 1100, two: 2200, height: 483 },
   // Starling's figures. settings and serve are real lines from model_metadata.json and
   // mlPredictor.js, with "…" where lines are left out.
-  trees: { base: '/ai-figures/starling-trees-v2', one: 1100, two: 2200, height: 197 },
   map: { base: '/ai-figures/starling-map-v2', one: 640, two: 1280, height: 473 },
   settings: { base: '/ai-figures/starling-settings', one: 640, two: 1280, height: 459 },
   serve: { base: '/ai-figures/starling-serve', one: 1100, two: 2200, height: 214 },
-  band: { base: '/ai-figures/estimate-band', one: 900, two: 1800, height: 453 },
-  pipeline: { base: '/ai-figures/owl-pipeline', one: 1100, two: 2200, height: 249 },
+  band: { base: '/ai-figures/estimate-band-v2', one: 900, two: 1800, height: 419 },
   owlCode: { base: '/ai-figures/owl-code', one: 640, two: 1280, height: 136 },
   flow: { base: '/ai-figures/owl-flow', one: 640, two: 1280, height: 107 },
 };
@@ -211,12 +209,6 @@ export default function AiPage() {
             </div>
             <StarlingGraphic />
           </div>
-          <Figure
-            img={FIGURES.trees}
-            sizes={WIDE}
-            className="ai-wide"
-            alt="A schematic of one forecast. Inputs such as the hour, the temperature, rain and events nearby go in. On the chart, the forecast rises above the venue’s usual week toward the peak and runs through the dots that mark what happened. A counter reads 2,000 of 2,000 trees, each fixing what the ones before it got wrong. Out comes the usual week plus a correction: busyness for each hour, 0 to 100."
-          />
           <div className="ai-pair">
             <Figure
               img={FIGURES.map}
@@ -271,12 +263,6 @@ export default function AiPage() {
             </div>
             <OwlGraphic />
           </div>
-          <Figure
-            img={FIGURES.pipeline}
-            sizes={WIDE}
-            className="ai-wide"
-            alt="Owl's path through a generated thermal frame: a 160 by 120 frame goes in, through the network's layers, and out comes a 40 by 30 map where each person is a peak. Here it finds 3 people."
-          />
           <div className="ai-pair">
             <Figure
               img={FIGURES.owlCode}
