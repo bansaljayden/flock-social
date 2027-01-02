@@ -38,6 +38,7 @@
 .tn ul { list-style: none; margin: 0; padding: 0; }
 
 .tn-brand {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -56,7 +57,43 @@
   text-decoration: none;
 }
 .tn-mark img { border-radius: 50%; display: block; }
-.tn-brand-line { font-size: 13.5px; color: var(--tn-ink-3); }
+.tn-brand-line { flex-basis: 100%; font-size: 14.5px; color: var(--tn-ink-2); }
+.tn-brand > .tn-pages { display: none; }
+.tn a.tn-mark { margin-right: auto; }
+.tn-pages a { font-size: 14.5px; font-weight: 600; text-decoration: none; }
+.tn-menu > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tn-edge);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tn-ink);
+  list-style: none;
+  cursor: pointer;
+}
+.tn-menu > summary::-webkit-details-marker { display: none; }
+.tn-menu > .tn-pages {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  z-index: 3;
+  display: grid;
+  min-width: 220px;
+  padding: 6px 16px;
+  background: var(--tn-paper);
+  border: 1px solid var(--tn-edge);
+  border-radius: 12px;
+}
+.tn-menu .tn-pages a { display: flex; align-items: center; min-height: 46px; font-size: 16px; }
+.tn-menu .tn-pages a + a { border-top: 1px solid var(--tn-rule); }
+@media (min-width: 720px) {
+  .tn-menu { display: none; }
+  .tn-brand > .tn-pages { display: flex; gap: 18px; }
+  .tn-brand > .tn-pages a { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 .tn h1 {
   font-family: 'Fraunces', Georgia, serif;
@@ -228,11 +265,12 @@
 @media (hover: hover) {
   .tn a.tn-place:hover { text-decoration-color: currentcolor; }
   .tn a.tn-area:hover .tn-area-name { text-decoration: underline; text-underline-offset: 3px; }
-  .tn a.tn-btn:hover, .tn a.tn-kind:hover { border-color: var(--tn-ink); }
+  .tn a.tn-btn:hover, .tn a.tn-kind:hover, .tn-menu > summary:hover { border-color: var(--tn-ink); }
+  .tn-pages a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 /* Clear of the day's heading, which stays at the top. */
 .tn-row a { scroll-margin-top: 64px; }
-.tn a:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
+.tn a:focus-visible, .tn summary:focus-visible { outline: 2px solid var(--tn-ink); outline-offset: 2px; border-radius: 6px; }
 .tn a.tn-place:focus-visible { outline-offset: -2px; }
 @media (max-width: 359px) {
   .tn-row { gap: 8px; }

@@ -3,6 +3,7 @@
 // ThisWeekend.js, ThingsToDo.js).
 import React, { useEffect } from 'react';
 import EVE_AREAS from './newYearsEveAreas.json';
+import { NAV_LINKS } from './SiteNav';
 import START from './startPlanHead.json';
 import { dayAhead, eveAhead, winterOn } from './tonightNow';
 import { shareThisPage } from './shareCard';
@@ -92,6 +93,12 @@ export const trailOf = (path, trail) => {
   };
 };
 
+const PageLinks = ({ label }) => (
+  <nav className="tn-pages" aria-label={label}>
+    {NAV_LINKS.map(({ href, label: name }) => <a key={href} href={href}>{name}</a>)}
+  </nav>
+);
+
 export default function NightsPage({ head: { title, description, heading }, path, trail, card, fix, owners = true, className = '', credit, children }) {
   useEffect(() => {
     document.title = title;
@@ -108,13 +115,19 @@ export default function NightsPage({ head: { title, description, heading }, path
   return (
     <main className={className ? `tn ${className}` : 'tn'}>
       <div className="tn-wrap">
-        <p className="tn-brand">
+        <div className="tn-brand">
           <a className="tn-mark hit44" href="/">
             <img src="/marks/logo-64.png?v=2" width="24" height="24" alt="" aria-hidden="true" />
             Flock
           </a>
+          <PageLinks label="Pages" />
+          {/* Opens before any script has run. */}
+          <details className="tn-menu">
+            <summary>Menu</summary>
+            <PageLinks label="Site menu" />
+          </details>
           <span className="tn-brand-line">{START.line}</span>
-        </p>
+        </div>
         <YourPlans className="tn-yours" />
         <h1>{heading}</h1>
         {children}

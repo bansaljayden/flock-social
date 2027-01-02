@@ -16,6 +16,15 @@ test.each(['/', '/venues'])('on %s the bar and the menu list pages, never a sect
   expect(hrefs('a.lp-menu-link')).toEqual(['/', ...PAGES]);
 });
 
+test('a list page leads to the same pages, in its bar and in a menu that needs no script', () => {
+  const NightsPage = require('../website/NightsPage').default;
+  const { container } = render(<NightsPage head={{ title: 't', description: 'd', heading: 'h' }} path="/winter" trail={['Winter']} card="/winter" fix={{ label: 'Fix', subject: 's' }} />);
+  const hrefs = (sel) => Array.from(container.querySelectorAll(sel)).map((a) => a.getAttribute('href'));
+  expect(hrefs('.tn-brand > .tn-pages a')).toEqual(PAGES);
+  expect(hrefs('details.tn-menu .tn-pages a')).toEqual(PAGES);
+  expect(container.querySelector('details.tn-menu > summary').textContent).toBe('Menu');
+});
+
 test('the venues page marks its own link as the current one', () => {
   const { container } = render(<Nav current="/venues" />);
   expect(container.querySelector('.lp-nav-links a[aria-current="page"]').textContent).toBe('For venues');

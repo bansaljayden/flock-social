@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-const NAV_LINKS = [
+export const NAV_LINKS = [
   { href: '/how-it-works', label: 'How it works' },
   { href: '/ai', label: 'How the AI works' },
   { href: '/flux', label: 'Flux' },
