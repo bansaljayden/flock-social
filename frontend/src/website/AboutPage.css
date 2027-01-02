@@ -214,11 +214,7 @@
   object-fit: contain;
 }
 .ab-comp h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(20px, 1rem + 0.5vw, 24px);
   line-height: 1.2;
-  letter-spacing: -0.005em;
   color: var(--cream);
 }
 .ab-comp-by { margin-top: 4px; font-size: 14.5px; line-height: 1.45; color: var(--cream-3); }

@@ -158,6 +158,11 @@
      320px screen. It wraps, it does not scroll the page sideways. */
   overflow-wrap: anywhere;
 }
+.gi-start h1 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
 
 .gi-facts { border-top: 1px solid var(--gi-rule); }
 

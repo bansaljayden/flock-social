@@ -2,8 +2,7 @@
    Fraunces on the headings the way the landing page sets them. */
 
 .pro h1,
-.pro h2,
-.pro .pro-panel h3 {
+.pro h2 {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
   font-weight: 600;
   letter-spacing: -0.01em;

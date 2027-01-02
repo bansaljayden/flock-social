@@ -83,7 +83,7 @@
 
 /* ---------- the steps ---------- */
 
-.hw-steps-title { margin-bottom: 12px; }
+.lp .hw-steps-title { margin-bottom: clamp(16px, 2vw, 22px); }
 /* Each step is a full-width band, paper and navy in turn, tighter than a chapter so the
    five read as one sequence. */
 .lp-sec.hw-step-band { padding: clamp(44px, 6vw, 80px) 0; }
@@ -93,10 +93,8 @@
 .hw-step { display: grid; gap: 20px; align-items: start; }
 .hw-step-text { max-width: 56ch; }
 .hw-step h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(24px, 1.1rem + 1.4vw, 34px);
-  letter-spacing: -0.005em;
+  font-size: clamp(22px, 1.1rem + 0.8vw, 28px);
+  line-height: 1.15;
   margin: 0 0 14px;
 }
 .hw-step p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }
@@ -124,10 +122,10 @@
 }
 @media (min-width: 760px) { .hw-ai { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hw-ai dt {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(24px, 1.1rem + 1.2vw, 32px);
-  line-height: 1.1;
+  font-weight: 700;
+  font-size: clamp(21px, 1.1rem + 0.6vw, 26px);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
   color: var(--cream);
   margin-bottom: 8px;
 }

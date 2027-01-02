@@ -44,6 +44,15 @@ const FACES = [
 ];
 
 describe('the website sets its display type in Fraunces', () => {
+  test('small headings are Hanken Grotesk on every page, and the start page\'s title is not', () => {
+    const wrong = websiteCss.flatMap((file) => [...noComments(read(`src/website/${file}`)).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /font-family:[^;]*(?:--font-display|Fraunces)/.test(body))
+      .flatMap(([, selectors]) => selectors.split(',').map((s) => s.trim()).filter((s) => /(?:^|[\s>])(?:h[3-6]|dt)$|step-title$/.test(s)))
+      .map((selector) => `${file} ${selector}`));
+    expect(wrong).toEqual([]);
+    expect(read('src/website/GuestInvite.css')).toMatch(/\.gi-start h1 \{\n  font-family: 'Fraunces', Georgia, serif;\n  font-weight: 600;/);
+  });
+
   test('the Pages build preloads the name webpack emits for it', () => {
     expect(build.DISPLAY_FONT.test('/static/media/Fraunces-var.252d721d4b7469f6889f.woff2')).toBe(true);
     expect(build.DISPLAY_FONT.test('/static/media/HankenGrotesk-var.442fd9727f3ba8156605.woff2')).toBe(false);

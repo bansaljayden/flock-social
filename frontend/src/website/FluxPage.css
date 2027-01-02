@@ -16,15 +16,14 @@
 #fx-main { scroll-margin-top: 76px; }
 
 .fx h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(21px, 1rem + 1vw, 26px);
-  letter-spacing: -0.005em;
+  font-size: clamp(19px, 1rem + 0.5vw, 22px);
+  line-height: 1.2;
   margin: 0 0 8px;
 }
 .fx-measure { max-width: 60ch; }
 .fx-measure p, .fx-where p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; }
 .fx-measure p + p { margin-top: 1em; }
+.fx-measure > h2 { margin-bottom: clamp(16px, 2vw, 22px); }
 .fx-sub { margin: 14px 0 clamp(24px, 3.5vw, 36px); }
 
 /* A render on its own ground, rounded like the site's other plates. */
@@ -218,7 +217,7 @@ button.fx-chip:hover { border-color: var(--ink-3); }
 @media (min-width: 700px) { .fx-words { min-height: 5.2em; } }
 .fx-step-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .fx-step-num { font-size: 14.5px; font-weight: 700; color: var(--steel); font-variant-numeric: tabular-nums; }
-.fx-step-title { font-family: var(--font-display); font-weight: 600; font-size: clamp(20px, 1rem + 0.8vw, 24px); color: var(--ink); }
+.fx-step-title { font-weight: 700; font-size: clamp(19px, 1rem + 0.5vw, 22px); letter-spacing: -0.015em; color: var(--ink); }
 .fx-step-cap { margin-top: 6px; max-width: 62ch; font-size: 16px; line-height: 1.55; color: var(--ink-2); }
 
 /* ---------- inside ---------- */
