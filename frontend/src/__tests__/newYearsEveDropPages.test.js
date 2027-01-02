@@ -693,15 +693,14 @@ describe('what a search engine is told', () => {
 });
 
 describe('where the pages live', () => {
-  test('on the website only, each written out and in the sitemap', () => {
+  test('on the website only, each written out, and out of the sitemap once the night is over', () => {
     const src = read('src', 'index.js');
     for (const list of ['drops', 'fireworks']) expect(src).toContain(`test: (p) => p.startsWith('/new-years-eve/${list}/') && !isNativeShell,`);
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const sitemap = read('public', 'sitemap.xml');
     for (const page of PAGES) {
-      expect([page.id, sitemap.includes(`<loc>https://www.flockcorp.com${pageOf(page)}</loc>`), PRERENDER.some(({ route }) => route === pageOf(page))]).toEqual([page.id, true, true]);
+      expect([page.id, sitemap.includes(`<loc>https://www.flockcorp.com${pageOf(page)}</loc>`), PRERENDER.some(({ route }) => route === pageOf(page))]).toEqual([page.id, false, true]);
     }
-    expect(sitemap.match(/\/new-years-eve\/(drops|fireworks)\//g)).toHaveLength(PAGES.length);
     expect(read('cloudflare', '_headers')).toContain('\n/new-years-eve/:list/:drop\n  Link: <https://www.flockcorp.com/new-years-eve/:list/:drop>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
   });
 

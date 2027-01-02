@@ -721,8 +721,6 @@ const NAV_LINKS = [
   ['/tonight', 'Trivia nights and live music near you'],
   ['/this-weekend', 'Things to do this weekend near you'],
   ['/things-to-do', 'Things to do with friends near you'],
-  ['/new-years-eve', "New Year's Eve near you"],
-  ['/new-years-day', "New Year's Day near you: hikes, plunges, dinners and runs"],
   ['/winter', 'Winter festivals, shows and restaurant weeks near you'],
   ['/how-it-works', 'How it works: a plan step by step'],
   ['/venues', 'For restaurants, bars and venues: list yours free'],

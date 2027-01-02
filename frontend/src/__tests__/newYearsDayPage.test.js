@@ -283,17 +283,16 @@ describe('where the pages live', () => {
     expect(read('src', 'index.js').match(/id: 'new-years-day',\n\s*test: \(p\) => (?:p === '\/new-years-day'|p\.startsWith\('\/new-years-day\/'\)) && !isNativeShell,/g)).toHaveLength(2);
   });
 
-  test('search is sent to each of them, under its own address', () => {
+  test('each has its own address, and search is not sent there once the day is over', () => {
     const { PRERENDER } = require('../../scripts/build-cloudflare.js');
     const sitemap = read('public', 'sitemap.xml');
     for (const route of ROUTES) {
-      expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, true, true]);
-      expect([route, read('public', 'llms.txt').includes(`(https://www.flockcorp.com${route})`)]).toEqual([route, true]);
+      expect([route, sitemap.includes(`<loc>https://www.flockcorp.com${route}</loc>`), PRERENDER.some((p) => p.route === route)]).toEqual([route, false, true]);
+      expect([route, read('public', 'llms.txt').includes(`(https://www.flockcorp.com${route})`)]).toEqual([route, false]);
     }
-    expect(sitemap.match(/\/new-years-day/g)).toHaveLength(ROUTES.length);
     const headers = read('cloudflare', '_headers');
     expect(headers).toContain('\n/new-years-day\n  Link: <https://www.flockcorp.com/new-years-day>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
     expect(headers).toContain('\n/new-years-day/:list\n  Link: <https://www.flockcorp.com/new-years-day/:list>; rel="canonical"\n  Cache-Control: public, max-age=0, must-revalidate\n');
-    expect(require('../../api/marketing-page.js').NAV_LINKS.map(([href]) => href)).toContain('/new-years-day');
+    expect(require('../../api/marketing-page.js').NAV_LINKS.map(([href]) => href)).not.toContain('/new-years-day');
   });
 });
