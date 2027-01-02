@@ -124,6 +124,14 @@ const CARDS = [
     </div>`,
   },
   {
+    route: '/survey',
+    name: 'survey',
+    title: 'Do more plans happen with Flock?',
+    line: '726 answers to the 2026 Flock survey.',
+    alt: 'Do more plans happen with Flock? 89.9% of 726 survey answers said yes.',
+    panel: `<div class="panel navy"><div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;text-align:center;color:${CREAM};font-size:30px;line-height:1.3"><b style="display:block;color:${CREAM};font-size:128px;line-height:1;letter-spacing:-.045em">89.9%</b>said more of their<br>plans happen<span style="display:flex;gap:3px;width:400px;height:16px;margin:30px auto 0"><i style="flex:653;background:${BLUSH};border-radius:4px 0 0 4px"></i><i style="flex:73;background:#77849a;border-radius:0 4px 4px 0"></i></span></div></div>`,
+  },
+  {
     route: '/how-it-works',
     name: 'how-it-works',
     title: 'How Flock works',

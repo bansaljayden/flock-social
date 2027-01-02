@@ -430,6 +430,7 @@ const USES = {
     'src/screens/VenueDashboard.js': 1, // a group's badge on the venue's list
     'src/website/GuestInvite.css': 1, // Locked in on the guest page
     'src/website/VenuesPage.css': 1, // the same badge on the page about it
+    'src/website/SurveyPage.css': 1, // the people who said yes, on the bar
     'src/website/LandingPage.css': 2, // Now on the App Store, the yes in "Still in?"
   },
   onAccent: {

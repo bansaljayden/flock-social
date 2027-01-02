@@ -134,6 +134,10 @@ https://:version.:project.pages.dev/*
   Link: <https://www.flockcorp.com/research>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate
 
+/survey
+  Link: <https://www.flockcorp.com/survey>; rel="canonical"
+  Cache-Control: public, max-age=0, must-revalidate
+
 /papers/owl
   Link: <https://www.flockcorp.com/papers/owl>; rel="canonical"
   Cache-Control: public, max-age=0, must-revalidate

@@ -18,7 +18,7 @@ www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
 the home page, /about, /support, /privacy and /terms. /how-it-works, /venues, /ai, /flux,
-/research, /papers/owl and the /tonight, /this-weekend, /things-to-do and
+/research, /survey, /papers/owl and the /tonight, /this-weekend, /things-to-do and
 /winter pages are served to everyone as an HTML snapshot of the
 rendered page, and so are /guidelines and /delete-account.
 /start needs JavaScript to read.
@@ -78,6 +78,9 @@ Updated: January 2, 2027.
   and [St. Patrick's Day parades](https://www.flockcorp.com/winter/st-patricks-parades).
   Most of these have a page with the hours of each day, where
   to go, the price and what to know first.
+- [Survey](https://www.flockcorp.com/survey): The 2026 Flock survey. 653 of 726
+  answers (89.9%) said more of their plans happen since getting Flock; the middle
+  answer was 70% more. It has the question as asked and how many gave each answer.
 - [How it works](https://www.flockcorp.com/how-it-works): Each step of a plan,
   the four AIs inside Flock, and a three-minute video of the app, which is also
   on YouTube at https://www.youtube.com/@flock-social2026.

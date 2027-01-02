@@ -52,6 +52,7 @@ export default function SiteFooter({
             <li><a href="/ai">How the AI works</a></li>
             <li><a href="/flux">Flux</a></li>
             <li><a href="/research">Research</a></li>
+            <li><a href="/survey">Survey</a></li>
             <li><a href="/about">About</a></li>
             <li><a href="/support">Support</a></li>
             <li><a href="/app">Sign in</a></li>

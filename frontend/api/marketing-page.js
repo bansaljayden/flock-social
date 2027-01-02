@@ -727,6 +727,7 @@ const NAV_LINKS = [
   ['/ai', 'How the AI works: the four models in Flock'],
   ['/flux', 'Flux: the people counter for venues'],
   ['/research', 'Research: how the crowd forecast and the people counter were tested'],
+  ['/survey', 'The 2026 survey: do more plans happen with Flock?'],
   ['/papers/owl', 'The Owl paper: a thermal vision model for counting people'],
   ['/about', 'About: who makes Flock and where things stand'],
   ['/support', 'Support and common questions'],

@@ -158,5 +158,9 @@
   "/winter/mlk-day": {
     "image": "https://www.flockcorp.com/cards/winter-mlk.png?v=52e8d250",
     "alt": "MLK Day 2027. A painting of a bronze church bell hanging from a wooden beam."
+  },
+  "/survey": {
+    "image": "https://www.flockcorp.com/cards/survey.png?v=d1d3c7ee",
+    "alt": "Do more plans happen with Flock? 89.9% of 726 survey answers said yes."
   }
 }

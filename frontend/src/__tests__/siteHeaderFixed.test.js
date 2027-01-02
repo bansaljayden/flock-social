@@ -42,6 +42,7 @@ const PAGES = [
   ['/flux', '../website/FluxPage'],
   ['/how-it-works', '../website/HowItWorksPage'],
   ['/research', '../website/ResearchPage'],
+  ['/survey', '../website/SurveyPage'],
 ];
 
 test.each(PAGES)('%s: the spacer comes right after the bar, hidden from screen readers', (_route, mod) => {

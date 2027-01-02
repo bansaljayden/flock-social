@@ -1,0 +1,77 @@
+/* /survey, on the landing page's stylesheet (.lp tokens); the bar and the menu come from SiteNav.js. */
+
+.sv { min-height: 100vh; }
+.sv main:focus { outline: none; }
+#sv-main { scroll-margin-top: 76px; }
+
+.sv-hero { padding: clamp(48px, 7vw, 96px) 0; }
+.sv-hero-in { display: grid; gap: clamp(36px, 6vw, 80px); align-items: center; }
+.sv-hero h1 { max-width: 9em; }
+.sv-hero .lp-lead { margin-top: 20px; max-width: 34ch; }
+@media (min-width: 860px) { .sv-hero-in { grid-template-columns: 1.05fr 1fr; } }
+
+.sv-big {
+  font-size: clamp(76px, 21vw, 148px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  color: var(--cream);
+}
+.sv-big-line { margin-top: 14px; max-width: 24ch; font-size: clamp(19px, 2.2vw, 24px); line-height: 1.35; color: var(--cream); }
+.sv-split { display: flex; gap: 2px; margin-top: 28px; }
+.sv-split i { flex: 1 1 0; height: 16px; background: var(--accent-blush); border-radius: 4px 0 0 4px; }
+.sv-split i + i { background: var(--field-edge); border-radius: 0 4px 4px 0; }
+.sv-split-key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; margin-top: 10px; font-size: var(--fs-note); color: var(--cream-2); }
+.sv-split-key b { color: var(--cream); }
+
+.sv-head { display: grid; gap: 28px; align-items: end; }
+.sv-head .lp-lead { margin-top: 14px; }
+@media (min-width: 760px) { .sv-head { grid-template-columns: 1fr auto; } }
+.sv-stats { display: flex; gap: clamp(28px, 5vw, 52px); margin: 0; }
+.sv-stats dt { font-size: var(--fs-note); color: var(--ink-3); }
+.sv-stats dd { margin: 2px 0 0; font-size: clamp(34px, 4vw, 46px); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
+
+.sv-chart { margin: clamp(32px, 5vw, 52px) 0 0; }
+.sv-plot { position: relative; display: flex; height: clamp(230px, 34vw, 360px); border-bottom: 1px solid var(--ink-3); }
+.sv-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.sv-col i { display: block; width: calc(100% - 2px); max-width: 34px; background: var(--steel); border-radius: 4px 4px 0 0; }
+.sv-col.is-zero i { background: var(--cream-3); }
+.sv-col.is-on i { background: var(--navy); }
+.sv-col b { margin-bottom: 6px; font-size: var(--fs-note); line-height: 1.2; color: var(--ink); }
+.sv-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--navy);
+  color: var(--cream);
+  font-size: var(--fs-note);
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sv-axis { position: relative; height: 30px; font-size: var(--fs-note); color: var(--ink-3); }
+/* Each label sits under the middle of its bar, one of 21. */
+.sv-axis span { position: absolute; top: 8px; transform: translateX(-50%); }
+.sv-axis span:nth-child(1) { left: 2.38%; }
+.sv-axis span:nth-child(2) { left: 26.19%; }
+.sv-axis span:nth-child(3) { left: 50%; }
+.sv-axis span:nth-child(4) { left: 73.81%; }
+.sv-axis span:nth-child(5) { left: 97.62%; }
+
+.sv-all { margin-top: 28px; }
+.sv-all summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--steel); }
+.sv-all summary::before { content: ''; width: 7px; height: 7px; margin: 0 12px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.sv-all[open] summary::before { transform: rotate(45deg); }
+.sv-all summary:focus-visible { outline: 3px solid var(--steel); outline-offset: 3px; border-radius: 6px; }
+.sv-all table { width: 100%; max-width: 380px; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sv-all th, .sv-all td { padding: 7px 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; color: var(--ink-2); }
+.sv-all td, .sv-all thead th + th { text-align: right; }
+.sv-all thead th, .sv-all tfoot th, .sv-all tfoot td { font-weight: 700; color: var(--ink); }
+
+#sv-h-try + .lp-lead { margin-top: 14px; }
+
+.sv-asked { display: grid; gap: 20px; }
+.sv-asked blockquote { margin: 0; max-width: 30em; font-size: clamp(21px, 2.7vw, 30px); line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+@media (min-width: 860px) { .sv-asked { grid-template-columns: 1fr 2fr; } }

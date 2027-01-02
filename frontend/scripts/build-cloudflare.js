@@ -180,6 +180,7 @@ const PRERENDER = [
   { route: '/how-it-works', file: 'how-it-works.html' },
   { route: '/about', file: 'about.html' },
   { route: '/research', file: 'research.html' },
+  { route: '/survey', file: 'survey.html' },
   // In public/papers/, beside the PDF its page names: Google Scholar takes a paper's PDF
   // only from the folder its abstract page is in (src/website/owlPaper.js).
   { route: '/papers/owl', file: 'papers/owl.html' },

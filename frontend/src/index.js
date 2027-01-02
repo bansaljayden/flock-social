@@ -710,6 +710,11 @@ const PAGES = [
     test: (p) => p === '/how-it-works' && !isNativeShell,
     load: () => import(/* webpackChunkName: "howitworks" */ './website/HowItWorksPage'),
     Loading: PaperLoading,
+  }, {
+    id: 'survey',
+    test: (p) => p === '/survey' && !isNativeShell,
+    load: () => import(/* webpackChunkName: "survey" */ './website/SurveyPage'),
+    Loading: PaperLoading,
   }]),
   // Web only: it links to /ai, which describes Roost.
   ...((process.env.REACT_APP_PURCHASES === 'off' || process.env.REACT_APP_PURCHASES === 'iap') ? [] : [{
