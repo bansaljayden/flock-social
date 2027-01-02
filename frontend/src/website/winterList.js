@@ -213,13 +213,16 @@ export const LISTS = DATA.lists.map(({ id, parts }) => ({
 /** The lists of places that are open for weeks, so they have their hours by the week and stand under no month. */
 export const BY_THE_WEEK = new Set(['ice-rinks', 'igloo-dining']);
 
+// On for more than a week, so there is time for it: it goes under what is soon over.
+const isLong = ({ d, e, since }) => Number(Boolean(since) || Date.parse(e) - Date.parse(d) > 7 * 864e5);
+
 /** Everything else on the lists, by the month it starts in. */
 export const byMonth = () => {
   const all = LISTS.flatMap(({ parts }) => parts.flatMap(({ places }) => places)).filter((place) => !place.in && !BY_THE_WEEK.has(place.k));
   return MONTHS.map((title, i) => ({
     id: title.toLowerCase(),
     title,
-    places: all.filter(({ d }) => Number(d.slice(5, 7)) === i + 1).sort((a, b) => a.d.localeCompare(b.d) || a.e.localeCompare(b.e) || a.n.localeCompare(b.n)),
+    places: all.filter(({ d }) => Number(d.slice(5, 7)) === i + 1).sort((a, b) => isLong(a) - isLong(b) || a.d.localeCompare(b.d) || a.e.localeCompare(b.e) || a.n.localeCompare(b.n)),
   })).filter(({ places }) => places.length > 0);
 };
 

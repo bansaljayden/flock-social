@@ -5,7 +5,7 @@
 // New Year's Day (website/NewYearsEve.js, website/NewYearsDay.js) are served as they are until
 // their day, and on it what is over comes out. The weekend pages (website/ThisWeekend.js) hold every
 // weekend there is something for, and are served with the one it is.
-import { dayAhead, eveAhead, hourOfEve, hourOn, isOn, NEW_YEARS_DAY, nightNow, weekendNow, winterOn } from '../../src/website/tonightNow.js';
+import { AT_FIRST, dayAhead, eveAhead, hourOfEve, hourOn, isOn, NEW_YEARS_DAY, nightNow, weekendNow, winterOn } from '../../src/website/tonightNow.js';
 import EVE_AREAS from '../../src/website/newYearsEveAreas.json';
 import PAGES from '../../src/website/eventPages.json';
 
@@ -19,6 +19,7 @@ const EVE = /<p class="tn-eve">.*?<\/p>/;
 const DATED_LINK = /<li class="tn-dated">.*?<\/li>/;
 const ENDS = /<li class="tn-row" data-until="(\d\d:\d\d)">.*?<\/li>/g;
 const EMPTY = /<section class="tn-day" id="([a-z-]+)"[^>]*><h2[^>]*>[^<]*<\/h2><ul><\/ul><\/section>/g;
+const REST = /<ul>((?:(?!<\/ul>).)*)<\/ul><details class="pk-rest">(<summary>[^<]*<\/summary>)<ul>((?:(?!<\/ul>).)*)<\/ul><\/details>/g;
 const PART = /<a class="tn-kind" href="#([a-z-]+)">[^<]*<\/a>/g;
 // Links to one part alone lead nowhere.
 const ONE_PART = /<nav class="tn-kinds[^>]*>(?:<a [^>]*>[^<]*<\/a>)?<\/nav>/;
@@ -47,7 +48,12 @@ function lessEmpty(left) {
   const gone = [...left.matchAll(EMPTY)].map(([, id]) => id);
   return left.replace(EMPTY, '').replace(PART, (link, id) => (gone.includes(id) ? '' : link)).replace(ONE_PART, '');
 }
-export const forWinter = (html, now = new Date()) => lessEmpty(forToday(html, now));
+// A month opens on as many things as the page draws (website/PlanPicks.js), however many are over.
+const firstAndRest = (html) => html.replace(REST, (all, first, summary, rest) => {
+  const rows = (first + rest).match(/<li class="tn-row".*?<\/li>/g) || [];
+  return `<ul>${rows.slice(0, AT_FIRST).join('')}</ul>${rows.length > AT_FIRST ? `<details class="pk-rest">${summary}<ul>${rows.slice(AT_FIRST).join('')}</ul></details>` : ''}`;
+});
+export const forWinter = (html, now = new Date()) => lessEmpty(firstAndRest(forToday(html, now)));
 export const forEve = (html, now = new Date()) => lessOver(html, hourOfEve(now));
 export const forNewYearsDay = (html, now = new Date()) => {
   const left = lessOver(html.replace(DATED_LINK, (all) => (eveAhead(now) ? all : '')), hourOn(NEW_YEARS_DAY, now));

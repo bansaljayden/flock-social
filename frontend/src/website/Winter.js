@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import NightsPage, { AreaLinks, OtherLists } from './NightsPage';
 import PlanPicks, { Price } from './PlanPicks';
-import { nightNow } from './tonightNow';
+import { AT_FIRST, nightNow } from './tonightNow';
 import { byMonth, daysText, listLinks, LISTS, stillAhead, winterHead, winterHref, winterWords } from './winterList';
 
 const BASE = '/winter';
@@ -25,7 +25,7 @@ export default function Winter() {
   return (
     <NightsPage head={winterHead(list)} path={path} trail={['Winter', ...(list ? [list.name] : [])]} card={path} fix={{ label: 'Add or fix one', subject: `For flockcorp.com${path}` }} owners={false} className="pk">
       {!list && links}
-      <PlanPicks kinds={list ? 'Where' : 'When'} many={Boolean(list) && list.parts.length > 8} shelf="winter" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={winterWords} hrefOf={winterHref} />
+      <PlanPicks kinds={list ? 'Where' : 'When'} many={Boolean(list) && list.parts.length > 8} atFirst={list ? undefined : AT_FIRST} shelf="winter" groups={groups} keyOf={keyOf} leadOf={leadOf} wordsOf={winterWords} hrefOf={winterHref} />
       {list && links}
       <OtherLists here={BASE} />
     </NightsPage>

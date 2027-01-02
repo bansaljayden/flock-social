@@ -110,6 +110,33 @@ test('/winter leads to its lists and holds everything on them by month', () => {
   expect(namesOf(container)).toHaveLength(eachOnce.filter(({ k }) => !['ice-rinks', 'igloo-dining'].includes(k)).length);
 });
 
+test('/winter opens on a dozen things of each month, what is soon over first, and the rest a tap away', () => {
+  const { container } = open('/winter', Winter, '2027-01-20T17:00:00Z');
+  for (const day of container.querySelectorAll('.tn-day')) {
+    const rest = day.querySelector('details.pk-rest');
+    if (!rest) { expect(day.querySelectorAll('.tn-row').length).toBeLessThanOrEqual(12); continue; }
+    expect(rest.open).toBe(false);
+    expect(rest.querySelector('summary').textContent).toBe(`Everything else in ${day.querySelector('h2').textContent}`);
+    expect(day.querySelectorAll('.tn-row').length - rest.querySelectorAll('.tn-row').length).toBe(12);
+  }
+  expect(container.querySelector('.pk-rest')).not.toBeNull();
+  for (const { places } of byMonth()) {
+    const long = places.map(({ d, e, since }) => Boolean(since) || Date.parse(e) - Date.parse(d) > 7 * 864e5);
+    expect(long).toEqual([...long].sort());
+  }
+  // One list on its own page is shown whole.
+  cleanup();
+  expect(open('/winter/reptile-shows').container.querySelector('.pk-rest')).toBeNull();
+});
+
+test('a month that is over leaves the served page with the rest of it', () => {
+  const row = (until) => `<li class="tn-row" data-until="${until}"><a>x</a></li>`;
+  const month = (id, a, b) => `<section class="tn-day" id="${id}" aria-labelledby="pk-${id}"><h2 id="pk-${id}">${id}</h2><ul>${row(a)}</ul><details class="pk-rest"><summary>Everything else in ${id}</summary><ul>${row(b)}</ul></details></section>`;
+  const html = month('january', '2027-01-09', '2027-01-31') + month('february', '2027-02-09', '2027-02-20');
+  const left = forWinter(html, new Date('2027-02-01T17:00:00Z'));
+  expect([left.includes('id="january"'), left.includes('id="february"')]).toEqual([false, true]);
+});
+
 test.each(IDS)('/winter/%s has every one of its own by place, soonest first, and leads to the others', (id) => {
   const { container } = open(`/winter/${id}`);
   const { parts } = LISTS.find((list) => list.id === id);

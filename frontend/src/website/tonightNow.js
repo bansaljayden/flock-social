@@ -2,6 +2,9 @@
 // functions/_middleware.js reads this too.
 const ZONE = 'America/New_York';
 
+/** How many things of a month /winter shows before the rest is asked for. */
+export const AT_FIRST = 12;
+
 /** What the clocks show where the places are, as a Date that reads the same on this one. */
 export function clockThere(at = new Date()) {
   const is = {};

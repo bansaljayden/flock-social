@@ -55,9 +55,10 @@ function Row({ place, name, lead, words, href, added, full, onToggle }) {
 /**
  * `groups` is [{ id, title, chip, places }], and `shelf` the lists a pick is shared between
  * (keptPicks.js). `many` is for a list with more parts than a phone's first screen has room to name.
+ * `atFirst` is how many of a part to show before the rest of it is asked for.
  * The functions say how a place reads and where places lead.
  */
-export default function PlanPicks({ kinds, many = false, shelf, area = null, groups, keyOf, nameOf = itsName, leadOf, wordsOf, hrefOf }) {
+export default function PlanPicks({ kinds, many = false, atFirst = Infinity, shelf, area = null, groups, keyOf, nameOf = itsName, leadOf, wordsOf, hrefOf }) {
   const rows = useMemo(() => new Map(groups.flatMap((group) => group.places).map((place) => [place, { ...place, t: townOf(area, place) }])), [groups, area]);
   const [picked, setPicks] = useState(() => keptPicks(shelf));
   // One whose row has gone, as when its owner takes the party off, goes out of the plan too.
@@ -83,6 +84,23 @@ export default function PlanPicks({ kinds, many = false, shelf, area = null, gro
   const toggle = (pick) => setPicks(isIn(pick) ? picks.filter((p) => idOf(p) !== idOf(pick))
     : [...picks.filter((p) => !sameSpot(pick)(p)), pick].slice(0, PICKS_MAX));
 
+  const rowOf = (place) => {
+    const pick = rows.get(place);
+    return (
+      <Row
+        key={keyOf(place)}
+        place={place}
+        name={nameOf(place)}
+        lead={leadOf && leadOf(place)}
+        words={wordsOf(place)}
+        href={hrefOf([pick])}
+        added={isIn(pick)}
+        full={picks.length >= PICKS_MAX && !has(pick)}
+        onToggle={() => toggle(pick)}
+      />
+    );
+  };
+
   return (
     <>
       {groups.length > 1 && (
@@ -93,24 +111,13 @@ export default function PlanPicks({ kinds, many = false, shelf, area = null, gro
       {groups.map(({ id, title, places: here }) => (
         <section key={id} className="tn-day" id={id} aria-labelledby={`pk-${id}`}>
           <h2 id={`pk-${id}`}>{title}</h2>
-          <ul>
-            {here.map((place) => {
-              const pick = rows.get(place);
-              return (
-                <Row
-                  key={keyOf(place)}
-                  place={place}
-                  name={nameOf(place)}
-                  lead={leadOf && leadOf(place)}
-                  words={wordsOf(place)}
-                  href={hrefOf([pick])}
-                  added={isIn(pick)}
-                  full={picks.length >= PICKS_MAX && !has(pick)}
-                  onToggle={() => toggle(pick)}
-                />
-              );
-            })}
-          </ul>
+          <ul>{here.slice(0, atFirst).map(rowOf)}</ul>
+          {here.length > atFirst && (
+            <details className="pk-rest">
+              <summary>{`Everything else in ${title}`}</summary>
+              <ul>{here.slice(atFirst).map(rowOf)}</ul>
+            </details>
+          )}
         </section>
       ))}
       {picking && (

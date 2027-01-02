@@ -14,6 +14,23 @@
 .tn a.pk-add[aria-disabled] { color: var(--tn-ink-3); text-decoration: none; cursor: default; }
 .tn a.pk-added { background: var(--tn-fill); color: var(--tn-fill-ink); text-decoration: none; }
 
+.pk-rest > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 14px;
+  border: 1px solid var(--tn-edge);
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--tn-ink);
+  list-style: none;
+  cursor: pointer;
+}
+.pk-rest > summary::-webkit-details-marker { display: none; }
+.pk-rest[open] > summary { margin-bottom: 8px; }
+
 /* Links to twenty areas would fill a phone's first screen, so they are three lines that slide. */
 @media (max-width: 40rem) {
   .pk-many {
