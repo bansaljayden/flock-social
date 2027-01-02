@@ -2,11 +2,13 @@
 
 ## License
 
-The code is under the [MIT License](LICENSE). Pull requests are welcome under the
-same terms: by opening one you agree that your contribution is MIT-licensed too.
+The code is [all rights reserved](LICENSE), except Owl's training code in
+`flock-sensor/training`, which is under the [MIT License](flock-sensor/training/LICENSE).
+By opening a pull request you give Jayden Bansal permission to use your contribution
+in Flock.
 
-Copies taken between 2026-08-18 and 2026-09-23 came under PolyForm Noncommercial
-1.0.0 and keep those terms.
+Copies taken before 2027-01-02 keep the license they came with: PolyForm Noncommercial
+1.0.0 from 2026-08-18 to 2026-09-23, and MIT after that.
 
 ## Setup
 

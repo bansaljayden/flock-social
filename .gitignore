@@ -45,8 +45,7 @@ backend/scripts/ml/models/incumbent/*.pkl
 backend/scripts/ml/models/incumbent/*.json
 
 # Do not ignore the trained model (backend/scripts/ml/models/): the server is built from this
-# repository, and without the model it falls back to the rule engine and reports no error. The
-# open-source copy leaves it out; backend/scripts/ml/RETRAIN.md shows how to train one.
+# repository, and without the model it falls back to the rule engine and reports no error.
 
 # Output of a collection run
 backend/collection_log*.txt

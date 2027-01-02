@@ -126,3 +126,7 @@ counts it, by the model and by the rule. It writes `items.csv`, `report.md`,
 `report.json` and `GRADED.lock`: numbers and codes only, never a temperature or
 an image. `python -m unittest test_score_sealed` runs its checks on generated
 frames.
+
+## License
+
+The code in this folder is under the [MIT License](LICENSE).

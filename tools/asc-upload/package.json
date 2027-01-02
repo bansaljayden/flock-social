@@ -1,7 +1,7 @@
 {
   "name": "flock-asc-upload",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "main": "asc-upload.test.js",
   "description": "Signs App Store Connect requests and checks the App Review demo login. Plain Node, no packages.",

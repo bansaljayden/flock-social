@@ -1,7 +1,7 @@
 {
   "name": "flock-app",
   "version": "0.1.0",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "private": true,
   "dependencies": {
     "@capacitor-community/apple-sign-in": "^7.1.0",

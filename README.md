@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://www.flockcorp.com/about"><img alt="Made by Flock Social LLC, Pennsylvania" src="https://img.shields.io/badge/Flock_Social_LLC-Pennsylvania-1e293b?style=flat-square"></a>
-  <a href="LICENSE"><img alt="Code: MIT License" src="https://img.shields.io/badge/code-MIT_License-1e293b?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Code: all rights reserved" src="https://img.shields.io/badge/code-all_rights_reserved-1e293b?style=flat-square"></a>
   <a href="flock-sensor/models/NOTICE.md"><img alt="Owl's training data: 28 credited datasets, under their licences" src="https://img.shields.io/badge/Owl's_training_data-28_credited_datasets-1e293b?style=flat-square"></a>
   <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-1e293b?style=flat-square"></a>
 </p>
@@ -46,7 +46,7 @@ app for bringing friends together and venues to life. Friends use it to turn
 group-chat plans into real nights out: they vote on where to go, share what
 they can spend without anyone else seeing it, and see how busy a place will be
 before they arrive. Restaurants and bars use it to see when groups are coming
-and post deals to fill their slow nights. 500+ people have already used Flock in
+and post deals to fill their slow nights. 1,000+ people have already used Flock in
 the app or on the website, 10 venues are on board, and it's live on the App
 Store and at flockcorp.com.
 
@@ -66,7 +66,7 @@ one rounded number.
 
 | | |
 |--:|:--|
-| **500+** | people who have used Flock, in the app or on the website |
+| **1,000+** | people who have used Flock, in the app or on the website |
 | **23,000+** | website visits since September 2026, by Cloudflare's count |
 | **10** | venues on board |
 | **93 million** | crowd data points collected, from 58 countries |
@@ -189,8 +189,9 @@ The server needs its private parts to start, so `backend/` here is for reading.
 
 ## License
 
-[MIT](LICENSE). Use it, change it, ship it, sell it; keep the copyright and
-permission notice with any copy.
+Copyright Jayden Bansal, [all rights reserved](LICENSE). Owl's training code in
+[`flock-sensor/training/`](flock-sensor/training/) is under the
+[MIT License](flock-sensor/training/LICENSE).
 
 <br>
 
