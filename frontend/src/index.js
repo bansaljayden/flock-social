@@ -1004,7 +1004,8 @@ function renderPage(content) {
 
 if (page && prerendered) {
   // A chunk that will not load falls back to the lazy path and its error boundary.
-  page.load().then((m) => renderPage(pageThenHash(m.default)), () => renderPage(pageThenHash(React.lazy(page.load))));
+  // In slices: the page is on the screen already, and a long list drawn in one go holds up the first tap.
+  page.load().then((m) => React.startTransition(() => renderPage(pageThenHash(m.default))), () => renderPage(pageThenHash(React.lazy(page.load))));
 } else if (page) {
   const { Loading } = page;
   renderPage(<WhenLoaded load={page.load} fallback={<Loading />}>{pageThenHash}</WhenLoaded>);
