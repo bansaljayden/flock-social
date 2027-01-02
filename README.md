@@ -35,7 +35,7 @@
   <a href="#promises-the-code-keeps">Promises</a> &nbsp;·&nbsp;
   <a href="#built-with">Built with</a> &nbsp;·&nbsp;
   <a href="#run-it">Run it</a> &nbsp;·&nbsp;
-  <a href="HOW-IT-WORKS.md">How it works</a>
+  <a href="https://www.flockcorp.com/how-it-works">How it works</a>
   </b>
 </p>
 
@@ -138,14 +138,10 @@ leave the sensor.
   <img src=".github/readme/owl-3d.png" alt="Owl: one 160 by 120 thermal frame goes through the network's shrinking layers on the sensor, which puts a point on each of three people and names a hot mug without counting it." width="78%">
 </p>
 
-The trained weights stay private. Everything that made them is here: collection
-and training in `backend/scripts/ml/` (start with
-[RETRAIN.md](backend/scripts/ml/RETRAIN.md)) and the sensor's training in
-[`flock-sensor/training/`](flock-sensor/training/). A clone with no model on
-disk answers from the rule engine and says so.
-
-The full technical story, with every number and how it was tested, is in
-[HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+Owl's training code is in [`flock-sensor/training/`](flock-sensor/training/). The
+trained weights, the crowd data, the forecast's code and the rules behind Birdie
+and Roost are private. How each model was tested, with every number, is in the
+papers.
 
 ## Promises the code keeps
 
@@ -177,8 +173,7 @@ The full technical story, with every number and how it was tested, is in
 ```
 frontend/        the React app and flockcorp.com
   ios/           the iPhone app (Capacitor)
-backend/         Express API, Socket.io and the crowd model
-  scripts/ml/    data collection and training
+backend/         Express API and Socket.io, without the private parts
 flock-sensor/    Flux, the Raspberry Pi sensor, and Owl's training
 tools/           deploy and App Store helpers
 ```
@@ -186,17 +181,11 @@ tools/           deploy and App Store helpers
 ## Run it
 
 ```bash
-# backend
-cd backend && cp .env.example .env   # each line says what breaks without it
-npm install && npm start             # migrations run on boot
-
-# frontend
 cd frontend && cp .env.example .env
 npm install && npm start
 ```
 
-Backend tests: `cd backend && node --test`. End to end: `npm run e2e`. Both
-start their own throwaway Postgres, so you don't need a database.
+The server needs its private parts to start, so `backend/` here is for reading.
 
 ## License
 

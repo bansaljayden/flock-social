@@ -1,5 +1,8 @@
 # Flock Backend
 
+The forecast, Birdie, Roost and the data they read are private, so the public copy of
+this folder is for reading and does not start on its own.
+
 Real-time backend API for the Flock social coordination app. Built with Node.js, Express, PostgreSQL, and Socket.io.
 
 ## Tech Stack

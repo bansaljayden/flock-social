@@ -17,7 +17,8 @@ working without it.
 
 ## Tests
 
-Both suites have to pass before a change goes in.
+Both suites have to pass before a change goes in. The server's needs its private
+parts, so from a public copy only the frontend's runs.
 
 ```bash
 # Backend: Node's own test runner. It starts its own PostgreSQL where it needs one.
